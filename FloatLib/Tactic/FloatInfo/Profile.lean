@@ -153,8 +153,8 @@ meta structure FormatProfile where
   Installed explicit-conversion capabilities.
 
   Family elaborators populate this field by synthesizing the same `ExactDecoder`, `Quantizer`,
-  and `DefaultQuantizer` instances used by execution. An empty list is retained for third-party
-  profiles that have not opted into capability inspection yet.
+  and `DefaultQuantizer` instances used by execution. The default is the empty list, for a
+  profile without capability inspection.
   -/
   conversions : List InfoEntry := []
   /-- Runtime carrier and backend-selection behavior. -/

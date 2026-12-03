@@ -53,9 +53,6 @@ inductive Operation where
   | eqSignaling
   | leQuiet
   | ltQuiet
-  | minNum
-  | maxNum
-  | maxNumMag
   | copy
   | neg
   | abs
@@ -85,9 +82,6 @@ def Operation.parse? : String → Option Operation
   | "eq_signaling" => some .eqSignaling
   | "le_quiet" => some .leQuiet
   | "lt_quiet" => some .ltQuiet
-  | "minNum" => some .minNum
-  | "maxNum" => some .maxNum
-  | "maxNumMag" => some .maxNumMag
   | "copy" => some .copy
   | "neg" => some .neg
   | "abs" => some .abs
@@ -164,33 +158,9 @@ def checkBoolean (actual : Bool) (expectedValue expectedFlags : Nat) : Check :=
     actualFlags := 0
     expectedFlags }
 
-def maxNumMag {format : FloatFormat}
-    (left right : Model format) : Model format :=
-  if Model.isSignaling left then
-    Model.quietNaN left
-  else if Model.isSignaling right then
-    Model.quietNaN right
-  else if Model.isNaN left then
-    if Model.isNaN right then Model.quietNaN left else right
-  else if Model.isNaN right then
-    left
-  else
-    let leftMagnitude := (Model.abs left).toNatBits
-    let rightMagnitude := (Model.abs right).toNatBits
-    if rightMagnitude < leftMagnitude then
-      left
-    else if leftMagnitude < rightMagnitude then
-      right
-    else
-      Model.maximum left right
-
 def unaryOutcome {format : FloatFormat}
     (value input : Model format) : Model.IEEEOutcome format :=
   Model.outcomeWithInvalid value (Model.isSignaling input)
-
-def selectionOutcome {format : FloatFormat}
-    (value left right : Model format) : Model.IEEEOutcome format :=
-  Model.outcomeWithInvalid value (Model.isSignaling left || Model.isSignaling right)
 
 def comparisonStatus {format : FloatFormat}
     (operation : Operation) (left right : Model format) : FloatLib.Numerics.IEEEStatus :=
@@ -342,27 +312,6 @@ def checkLine (format : FloatFormat) (operation : Operation)
       let some outcome := applyBinary? operation rounding left right
         | throw s!"internal operation/arity mismatch: {repr operation}"
       pure (checkOutcome outcome expected flags)
-  | .minNum, [leftText, rightText, expectedText, flagsText] =>
-      let left ← parseFloat format leftText
-      let right ← parseFloat format rightText
-      let expected ← parseExpectedFloat format expectedText
-      let flags ← parseExpected "flags" flagsText
-      pure (checkOutcome
-        (selectionOutcome (Model.minNum left right) left right) expected flags)
-  | .maxNum, [leftText, rightText, expectedText, flagsText] =>
-      let left ← parseFloat format leftText
-      let right ← parseFloat format rightText
-      let expected ← parseExpectedFloat format expectedText
-      let flags ← parseExpected "flags" flagsText
-      pure (checkOutcome
-        (selectionOutcome (Model.maxNum left right) left right) expected flags)
-  | .maxNumMag, [leftText, rightText, expectedText, flagsText] =>
-      let left ← parseFloat format leftText
-      let right ← parseFloat format rightText
-      let expected ← parseExpectedFloat format expectedText
-      let flags ← parseExpected "flags" flagsText
-      pure (checkOutcome
-        (selectionOutcome (maxNumMag left right) left right) expected flags)
   | .eq, [leftText, rightText, expectedText, flagsText]
   | .le, [leftText, rightText, expectedText, flagsText]
   | .lt, [leftText, rightText, expectedText, flagsText]
@@ -445,7 +394,7 @@ partial def checkStream (format : FloatFormat) (operation : Operation)
 def usage : String :=
   "usage: oracle testfloat {bf16|f16|f32|f64|f128} " ++
   "{add|sub|mul|div|mulAdd|sqrt|rem|roundToInt|eq|le|lt|" ++
-  "eq_signaling|le_quiet|lt_quiet|minNum|maxNum|maxNumMag|copy|neg|abs|" ++
+  "eq_signaling|le_quiet|lt_quiet|copy|neg|abs|" ++
   "isSignaling|isSubnormal|isNormal|isInfinite|isFinite|isNaN|isZero|signBit|" ++
   "to_bf16|to_f16|to_f32|to_f64|to_f128} " ++
   "{near_even|minMag|min|max} [MAX_REPORTS]"

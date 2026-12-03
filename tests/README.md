@@ -32,6 +32,22 @@ opt-in because the whole library takes about an hour of processor time. Set
 `KERNEL_REPLAY_JOBS` to the number of processes to run at a time (default 4, up to 6 GB each),
 or name module prefixes to replay a part: `bash tests/checks/kernel-replay.sh FloatLib.Numerics.Kernel`.
 
+To also evaluate the special functions at every word of the 8-bit formats in Lean's kernel:
+
+```bash
+FLOATLIB_RUN_EXHAUSTIVE=1 bash tests/verify.sh
+```
+
+This builds `FloatLibTests.Exhaustive`, which states for E4M3, E5M2, E4M3FNUZ and E5M2FNUZ that
+`erf`, `erfc`, `ndtr`, `lgamma`, `digamma` and `polygamma` of the orders one and two computed
+through binary32 are the real functions rounded once at every finite argument, and the same for
+`erfcx` from `-9` on, for `erfInv` below one in magnitude, for `ndtri` between zero and one, and
+for the Bessel functions `J_0`, `J_1`, `I_0` and `I_1` and the scaled `I_0` and `I_1` on a
+stated range, for `igamma`, `igammac`, `igammaGradA` and `zeta` on blocks of pairs, and for
+`betainc` on blocks of triples. It's opt-in because the kernel takes about an hour of processor
+time and up to 12 GB for one module (the module `FloatLibTests.Exhaustive` has the table). The
+default suite checks a few words of E4M3 for each function.
+
 For just the proofs and native regressions, or to choose a native suite:
 
 ```bash

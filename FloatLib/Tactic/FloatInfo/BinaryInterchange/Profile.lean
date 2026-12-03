@@ -377,8 +377,6 @@ meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
         , ``Model.compare_eq_some_gt_iff_toEReal_gt
         , ``Model.toEReal_minimum_eq_min
         , ``Model.toEReal_maximum_eq_max
-        , ``Model.toEReal_minNum_eq_min
-        , ``Model.toEReal_maxNum_eq_max
         , ``Model.toEReal_minimumNumber_eq_min
         , ``Model.toEReal_maximumNumber_eq_max
         , ``Model.minimumNumber_of_isNaN_left
@@ -424,8 +422,6 @@ meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
         , ``Model.compare
         , ``Model.minimum
         , ``Model.maximum
-        , ``Model.minNum
-        , ``Model.maxNum
         , ``Model.minimumNumber
         , ``Model.maximumNumber
         , ``Model.nextUp

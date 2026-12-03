@@ -39,7 +39,8 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model
 
 open Float.Model.UnpackedFloat
 
-private theorem round_decoded_eq_ofModel {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
+/-- Rounding the exact value of a word gives the word back, packed from its unpacked value. -/
+theorem round_decoded_eq_ofModel {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (x : Model fmt) {d : Numerics.Dyadic} (hd : toDyadic? x = some d) :
     roundDyadic fmt d = ofModel fmt (toModel x) := by
   have hcanonical : IsModelCanonical x := by

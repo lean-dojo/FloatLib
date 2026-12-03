@@ -2,15 +2,15 @@
 number: "09"
 slug: fixed-point-logarithmic-codebook-and-block-scaled
 title: Fixed point, logarithmic and other formats
-summary: How to use fixed point, logarithmic numbers, codebooks, affine quantization and block-scaled formats in Lean, and what FloatLib proves about each one.
+summary: "Fixed-point and logarithmic grids, quantization with codebooks, and block-scaled representations, with proofs relating each code to its numerical value."
 phases: [exact-and-quantized, numerical-models]
 ---
 
-A fixed-point program that multiplies $1.25$ by $2.50$ has to choose a scale for the result. With two decimal places the operand coefficients are $125$ and $250$. Their product is $31250$ at a scale of $10^{-4}$, exactly $3.125$. Keeping the original scale would require rounding.
+Suppose we store $1.25$ and $2.50$ with two decimal places. Their integer coefficients are $125$ and $250$. Multiplying gives $31250$ at a scale of $10^{-4}$, exactly $3.125$. If we keep only two decimal places, we have to round.
 
-FloatLib records that choice in the type of the operation. Fixed-point multiplication can return a result with four decimal places. Logarithmic formats, codebooks and block-scaled formats have different rules for decoding a stored value, so each has its own theorem connecting arithmetic on codes to arithmetic on their values.
+In Lean the type of the product records the four decimal places. This lets us prove what the integer multiplication computes without choosing a rounding rule. For a logarithmic encoding, a codebook or a block with a shared scale, we start from a different decoding rule and ask the same question: what value does the resulting code represent?
 
-## What is a fixed-point number?
+## Fixed-point representations
 
 A fixed-point number is an integer with an agreed denominator. [[FloatLib.Floats.Formats.FixedPoint.Code]] takes a radix $\beta$, the number base, and a count $d$ of fractional digits, and it stores one integer field, `coefficient : Int`. [[FloatLib.Floats.Formats.FixedPoint.Code.toRat]] divides it by `scale`, which is $\beta^d$. So the value set is
 
@@ -18,9 +18,9 @@ $$\left\{ \frac{m}{\beta^d} : m \in \mathbb{Z} \right\},$$
 
 an evenly spaced grid, with no exponent, signed zero, infinity or NaN (not a number). The radix is a [[FloatLib.Numerics.Radix]], a natural base of at least two, such as [[FloatLib.Numerics.decimalRadix]] or `binaryRadix`. The coefficient is a Lean `Int`, which grows as needed, so it can't overflow. The proofs work in $\mathbb{Q}$, the rationals, where Lean can settle a goal about a particular value by computing it.
 
-## How to add and multiply fixed-point numbers
+## Addition and multiplication on coefficients
 
-Let's look at the price and the quantity as codes, added and multiplied:
+We can check the sum and product in Lean. For each operation we ask for both the stored coefficient and the rational number it represents.
 
 ```lean
 open FloatLib.Numerics
@@ -39,7 +39,7 @@ def quantity : FixedPoint.Code decimalRadix 2 := { coefficient := 250 }
 -- 25 / 8
 ```
 
-Adding the coefficients gives $125+250=375$, which is $3.75$, and nothing rounds. Multiplication is exact too, but it moves the scale: $m/\beta^p$ times $n/\beta^q$ is $mn/\beta^{p+q}$, so `mul` returns scale $p + q$, and rescaling back to cents would need its own rounding policy. You can see the scales in the theorem types:
+Adding the coefficients gives $125+250=375$, which is $3.75$, and nothing rounds. Multiplication is exact too, but it moves the scale: $m/\beta^p$ times $n/\beta^q$ is $mn/\beta^{p+q}$, so `mul` returns scale $p + q$, and rescaling back to cents would need its own rounding policy. We can read the input and output scales directly from the theorem types.
 
 ```lean
 #check @FixedPoint.add_refines
@@ -55,9 +55,9 @@ Adding the coefficients gives $125+250=375$, which is $3.75$, and nothing rounds
 
 [[FloatLib.Floats.Formats.FixedPoint.add_refines]] is the addition contract, the theorem that says what its result means. Both inputs and the output live in one system, and the specification is plain rational addition. `Finite2`, as its name says, marks a two-input operation that always succeeds on finite inputs.
 
-## How to prove facts about fixed-point results
+## Decoding equations
 
-The proof work is in the decoding equations `toRat_add` and [[FloatLib.Floats.Formats.FixedPoint.Code.toRat_mul]], which give the decoded sum and product, and each contract follows in a line. For a specific code the `numerics` tactic computes the answer, and for a symbolic value it picks the contract. A value of type `FixedPoint.AtFinite decimalRadix 2 a` is a code together with a proof that it means $a$, and `numerics_refine` builds one from a code you computed. Here are some examples:
+The proof work is in the decoding equations `toRat_add` and [[FloatLib.Floats.Formats.FixedPoint.Code.toRat_mul]], which give the decoded sum and product, and each contract follows in a line. For a specific code the `numerics` tactic computes the answer, and for a symbolic value it picks the contract. A value of type `FixedPoint.AtFinite decimalRadix 2 a` is a code together with a proof that it means $a$, and `numerics_refine` builds one from a code we computed. Here are some examples:
 
 ```lean
 example : FixedPoint.Code.toRat (FixedPoint.Code.mul price quantity) = 25 / 8 := by
@@ -79,9 +79,9 @@ example {a b : ℚ}
 
 Look at the `2 + 3` in the third example's result type. It's the sum of the two scales, so the type does the bookkeeping. Division, square root, fused multiply-add ($a \cdot b + c$ in one step) and transcendental functions are another matter. They can land off the grid and would need a rounding policy, so this exact family, where nothing rounds, doesn't provide them.
 
-## How to write sums and decimal literals
+## Sums and decimal literals
 
-To write plain `a + b` and `1.25`, use `ExecFloat.FixedPoint`, one of FloatLib's *configured* types, the ones you compute with. It puts the same codes behind `ExecFloat`, FloatLib's common interface for such numbers, so `+`, `-` and unary minus work, and [[FloatLib.Floats.ExecFloat.Proof.add_eq_spec]] connects the public operation to its specification. Multiplication skips `ExecFloat.Mul`, so you call `mul` itself, with the composed scale in its result type.
+To write plain `a + b` and `1.25`, use `ExecFloat.FixedPoint`, one of FloatLib's *configured* types, the ones we compute with. It puts the same codes behind `ExecFloat`, FloatLib's common interface for such numbers, so `+`, `-` and unary minus work, and [[FloatLib.Floats.ExecFloat.Proof.add_eq_spec]] connects the public operation to its specification. Multiplication skips `ExecFloat.Mul`, so we call `mul` itself, with the composed scale in its result type.
 
 Literals are where rounding comes in. A natural-number literal goes in exactly. A decimal literal such as `1.25` is parsed as an exact rational, and `ofRat` rounds it once to the nearest coefficient, ties to even, with [[FloatLib.Numerics.roundRatEven]], never through a host floating-point value. Here's a type of cents and a few literals:
 
@@ -108,13 +108,13 @@ example : a + b = ExecFloat.Spec.add a b :=
 
 $0.125$ is $12.5$ hundredths, a tie, so it goes to the even coefficient 12. $0.375$ goes to its even neighbour 38, and one third is 33 cents. Conversion from another numerical system follows the same rule: `run` rounds a finite rational once, reports whether the result was inexact, and rejects an infinity or an exceptional value such as NaN, which the grid has no code for (`run_infinity`). We'll come back to these systems at the end.
 
-## What happens when a fixed-point number overflows?
+## Overflow in a bounded representation
 
 When the coefficient has to fit a machine word, [[FloatLib.Floats.Formats.FixedPoint.Bounded.Code]] takes a width and stores the coefficient in a [[FloatLib.Numerics.Representations.FixedInt]], a signed two's-complement word of that many bits. Two's complement is the usual way computers store signed integers. At width $w$ the value set is
 
 $$\left\{ \frac{m}{\beta^d} : -2^{w-1} \le m \le 2^{w-1} - 1 \right\},$$
 
-so a sum outside this interval needs an overflow policy. Let's look at one sum done three ways, wrapped, rejected and saturated, then two products:
+so a sum outside this interval needs an overflow policy. We can compare the policies by evaluating the same sum with wraparound, rejection and saturation, then checking two products.
 
 ```lean
 open FloatLib.Numerics.Representations
@@ -138,7 +138,7 @@ def small : Q8 := FixedInt.ofInt 16
 
 The exact coefficient sum is $136$, outside the range of an eight-bit signed integer. `wrapAdd` uses `BitVec` addition modulo $256$, so the stored coefficient represents $-120$, giving the value $-1.20$. `checkedAdd` returns `none` because the exact coefficient is out of range. `saturatingAdd` returns the largest coefficient, $127$. Multiplication also takes a destination width: $120\times16=1920$ fits in sixteen bits and denotes $0.1920$ at scale four, while `checkedMul` into eight bits returns `none`.
 
-## What does each overflow policy promise?
+## Specifications of the overflow policies
 
 Wrapping has a total `Finite2` contract against the exact coefficient sum reduced by `Int.bmod` modulo $2^w$, using signed representatives centred on zero. Checked addition has a `Checked2On` contract against rational addition, with [[FloatLib.Numerics.Representations.FixedInt.InRange]] on the exact coefficient sum as its precondition. The theorem `checkedAdd_refines` guarantees success on finite inputs satisfying this condition. Saturating addition has a contract against exact addition followed by `clamp`. These contracts, and the wrapping contracts for subtraction and multiplication, hold at every width, including zero.
 
@@ -162,11 +162,11 @@ example {a b : ℚ}
   Operation.Checked2On.applyAt FixedPoint.Bounded.checkedAdd_refines h x y
 ```
 
-In the second example, `At (.finite v)` is the general form of `AtFinite v`. Hand `applyAt` the precondition and two represented inputs and you get the represented output. `coefficientOf` recovers a rational's coefficient, and `coefficientOf_toRat` says the recovery is exact on stored values, so `h` is about the scalars $a$ and $b$.
+In the second example, `At (.finite v)` is the general form of `AtFinite v`. Hand `applyAt` the precondition and two represented inputs and we get the represented output. `coefficientOf` recovers a rational's coefficient, and `coefficientOf_toRat` says the recovery is exact on stored values, so `h` is about the scalars $a$ and $b$.
 
-## How to choose an overflow policy
+## Explicit overflow policies
 
-The configured type `ExecFloat.BoundedFixedPoint` leaves the choice to you. An [[FloatLib.Floats.ExecFloat.BoundedFixedPoint.OverflowPolicy]] is one of `reject`, `wrap` or `saturate`, and you pass it as the `(overflow := ...)` option of `ofRat`, `add`, `sub` and `mul`. All three policies first round to nearest, ties to even. The default, `reject`, returns `none` when the coefficient doesn't fit:
+The configured type `ExecFloat.BoundedFixedPoint` leaves the policy as a parameter. An [[FloatLib.Floats.ExecFloat.BoundedFixedPoint.OverflowPolicy]] is one of `reject`, `wrap` or `saturate`, and we pass it as the `(overflow := ...)` option of `ofRat`, `add`, `sub` and `mul`. All three policies first round to nearest, ties to even. The default, `reject`, returns `none` when the coefficient doesn't fit:
 
 ```lean
 #eval (ExecFloat.BoundedFixedPoint.ofRat (radix := decimalRadix)
@@ -182,9 +182,9 @@ The configured type `ExecFloat.BoundedFixedPoint` leaves the choice to you. An [
 -- -12
 ```
 
-Five is 500 hundredths, and 500 wrapped into eight signed bits is $-12$. Ask for five and get minus twelve cents. That's why the default rejects overflow: picking a type alias can't quietly change how overflow is handled. The status from the [bounded-conversion implementation](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/FixedPoint/Bounded/Configured/Conversion/Runtime.lean) tells `overflow`, `saturated` and `wrapped` apart, and `toUnbounded` drops the width, with `toUnbounded_toRat` proving the value unchanged.
+Five is 500 hundredths, and 500 wrapped into eight signed bits is $-12$. Our five dollars would become minus twelve cents. The default conversion rejects this overflow. The status from the [bounded-conversion implementation](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/FixedPoint/Bounded/Configured/Conversion/Runtime.lean) tells `overflow`, `saturated` and `wrapped` apart, and `toUnbounded` drops the width, with `toUnbounded_toRat` proving the value unchanged.
 
-## How does this follow Embedded C?
+## Fixed point in Embedded C
 
 Embedded C (ISO/IEC TR 18037) is the standard for fixed-point types in C: `_Fract` and `_Accum`, with saturating and rounding operations. FloatLib follows the committee draft WG14 N1169 [@wg14N1169], and has one family for it, `FixedPoint.Embedded`, with the layout (signedness, integer and fractional widths), the rounding choice and the overflow policy as parameters. It covers the usual conversions and operators, the `stdfix.h` functions and limits, shifts, constants and the text conversions. Here are the four arithmetic operators on the greatest `short fract` value, $127/128$, and the least positive one, $1/128$, at a layout with 8-bit `short fract`:
 
@@ -220,9 +220,9 @@ end EmbeddedC
 
 Take two fractional bits, so that a signed fractional type has spacing $1/4$ and the range $[-1, 3/4]$. With nearest-even rounding, converting $7/8$ first rounds to $1$, and only then does the result need an overflow decision. Clipping the exact input before rounding would hide that step, and it can change what an unsaturated conversion is allowed to do. So here too rounding comes before overflow, as the document's revision notes require.
 
-Text conversion has a boundary of its own. `1e+` isn't a complete number, but it can become one: append `0` and you get `1e+0`. Formatted input has to tell such a prefix from characters that can't begin a number. Our grammar proof does it for decimal and hexadecimal input of any length: a completing suffix exists exactly when the prefix is already accepted or appending one `0` makes it accepted. What stays outside the model is C itself: whole format strings and streams, the ABI, memory, and locales other than the C locale.
+Text conversion has a boundary of its own. `1e+` isn't a complete number, but it can become one: append `0` and we get `1e+0`. Formatted input has to tell such a prefix from characters that can't begin a number. Our grammar proof does it for decimal and hexadecimal input of any length: a completing suffix exists exactly when the prefix is already accepted or appending one `0` makes it accepted. What stays outside the model is C itself: whole format strings and streams, the ABI, memory, and locales other than the C locale.
 
-## What is a logarithmic number?
+## Logarithmic representations
 
 A logarithmic number system stores an exponent instead of a significand. Nonzero values have the form $\pm\beta^e$, so multiplication adds exponents and combines signs. Addition generally requires a separate approximation. [[FloatLib.Floats.Formats.Logarithmic.Code]] has two constructors: `zero` and `value negative exponent`, with a sign flag and an unbounded integer exponent. The operation `mul` returns zero if either operand is zero; otherwise it combines the signs by exclusive or and adds the exponents,
 
@@ -253,13 +253,13 @@ example {a b : ℝ}
 
 These proofs work in $\mathbb{R}$, the real numbers, like the binary formats' proofs, so mixing a logarithmic factor with a binary32 value (a 32-bit float) needs no cast. Proofs decode with the noncomputable [[FloatLib.Floats.Formats.Logarithmic.Code.toReal]], which Lean can reason about but not run. Execution uses the exact `toRat`, and `cast_toRat` proves the two agree. The decoding equation [[FloatLib.Floats.Formats.Logarithmic.Code.toReal_mul]] and the `Finite2` contract `mul_refines` hold for every radix.
 
-## Why can't logarithmic numbers add?
+## Addition in a logarithmic number system
 
-Because $2^3+2^2=12$ isn't a power of two. In the sign/logarithm system of Swartzlander and Alexopoulos [@swartzlanderAlexopoulos1975], same-sign addition adds the correction $\log_\beta(1 + \beta^{b-a})$ to the larger exponent $a$. Supporting that means choosing an approximation, a tie rule, underflow behaviour and an exponent bound, so our exact family has no addition, and for the same reason the configured `Logarithmic` has no quantizer to bring values in. It does give you `*` through `ExecFloat.Mul`, tied to its specification by [[FloatLib.Floats.ExecFloat.Proof.mul_eq_spec]], and `exactDecoder` to get values out. A bounded hardware encoding or a fractional logarithm field would need its own representation and rounding rules.
+Powers of two are closed under multiplication, but their sums can lie outside the grid. For example, $2^3+2^2=12$. In the sign/logarithm system of Swartzlander and Alexopoulos [@swartzlanderAlexopoulos1975], same-sign addition adds the correction $\log_\beta(1 + \beta^{b-a})$ to the larger exponent $a$. Supporting that means choosing an approximation, a tie rule, underflow behaviour and an exponent bound, so our exact family has no addition, and for the same reason the configured `Logarithmic` has no quantizer to bring values in. It does give us `*` through `ExecFloat.Mul`, tied to its specification by [[FloatLib.Floats.ExecFloat.Proof.mul_eq_spec]], and `exactDecoder` to get values out. A bounded hardware encoding or a fractional logarithm field would need its own representation and rounding rules.
 
-## What is a codebook?
+## Codebooks
 
-Sometimes you want a list of values instead of a formula, a table giving the value of each bit pattern. That's a codebook. [[FloatLib.Floats.Formats.Codebook]] maps every `BitVec width`, a word of `width` bits, to a `NumericalValue α`, the word's value. Arithmetic is defined table by table, since the width alone can't say how an operation on words relates to the values. The catalog ships `bipolar1`, with $0 \mapsto -1$ and $1 \mapsto +1$, and `ternary2`, with $00 \mapsto 0$, $01 \mapsto +1$, $10 \mapsto -1$, and $11$ reserved, an exceptional value carrying the pattern that was read:
+How do we decode a word when there is no scale to divide by? With a codebook we use the word as an index and read its value from a table. [[FloatLib.Floats.Formats.Codebook]] maps every `BitVec width`, a word of `width` bits, to a `NumericalValue α`, the word's value. Arithmetic is defined table by table, since the width alone can't say how an operation on words relates to the values. The catalog ships `bipolar1`, with $0 \mapsto -1$ and $1 \mapsto +1$, and `ternary2`, with $00 \mapsto 0$, $01 \mapsto +1$, $10 \mapsto -1$, and $11$ reserved, an exceptional value carrying the pattern that was read:
 
 ```lean
 #eval Codebook.Catalog.ternary2.denote (BitVec.ofNat 2 2)
@@ -288,7 +288,7 @@ example {a b : ℤ}
   Operation.Checked2.applyAt Codebook.Catalog.ternary2.mul_refines x y
 ```
 
-## How to find the nearest code
+## Nearest-code quantization
 
 Going the other way, from a number to a code, is called quantizing, and for a codebook it's a search. `nearestCode` walks the words in ascending order, keeping the best so far, and replaces it only when the distance $|x - c|$ strictly improves, so a tie goes to the lower word. [[FloatLib.Floats.Formats.Codebook.nearestCode_spec]] proves the result is finite and at least as close to $x$ as every finite word, and another theorem proves the search succeeds when the table has a finite word. Any scalar type with subtraction, negation and a linear order works. Let's try it on both tables:
 
@@ -301,9 +301,9 @@ Going the other way, from a number to a code, is called quantizing, and for a co
 -- some 0#1
 ```
 
-In the last line zero sits exactly between $-1$ and $+1$, and the lower-word rule picks $-1$, so zero quantizes to minus one. On the configured `Codebook` the table is part of the type, so same-width tables never mix, and you call `nearest?` yourself, because a generic conversion would need a policy for reserved words and ties.
+In the last line zero sits exactly between $-1$ and $+1$, and the lower-word rule picks $-1$, so zero quantizes to minus one. On the configured `Codebook` the table is part of the type, so same-width tables never mix, and we call `nearest?` explicitly, because a generic conversion would need a policy for reserved words and ties.
 
-## What is affine quantization?
+## Affine quantization
 
 When the codes stand for evenly spaced values, [[FloatLib.Numerics.Quantization.AffineQuantizer]] computes the code with a formula in place of a table (affine means a scaling plus a shift). It implements the scale-and-zero-point scheme of integer neural network inference, described by [Jacob and colleagues (2018), §2.1](https://openaccess.thecvf.com/content_cvpr_2018/html/Jacob_Quantization_and_Training_CVPR_2018_paper.html). The `scale` determines the spacing between decoded values, and the integer `zeroPoint` is the code that decodes to zero.
 
@@ -314,7 +314,7 @@ $$
 \tfrac14,\quad \tfrac12,\quad \tfrac34,\quad 1.
 $$
 
-Let's quantize $\tfrac58$ by hand. Divide by the scale to get $\tfrac52$, round to the even 2, and add the zero point: code 5, which reconstructs to $\tfrac12$. Here are three inputs taken through every step:
+Consider the input $\tfrac58$. Divide by the scale to get $\tfrac52$, round to the even 2, and add the zero point: code 5, which reconstructs to $\tfrac12$. Here are three inputs taken through every step:
 
 | Input | Input divided by scale | Nearest-even integer | Code before clamp | Stored code | Reconstruction |
 | --- | --- | --- | --- | --- | --- |
@@ -324,7 +324,7 @@ Let's quantize $\tfrac58$ by hand. Divide by the scale to get $\tfrac52$, round 
 
 **Note:** The order matters. As `rawCode` specifies, nearest-even applies before the offset, and rounding $\tfrac52 + 3$ would give 6.
 
-## How big is the quantization error?
+## Quantization error
 
 The first two rows are off by $\tfrac18$, half a step. With $r=\operatorname{roundEven}(x/s)$ and the clamp inactive, reconstruction gives
 
@@ -339,9 +339,9 @@ The offset cancels, and since the scale is positive, the integer half-step bound
 
 The descriptor, the structure holding $s$, $z$ and the code interval, asks only for a positive scale and an ordered code interval, and `dequantize_zeroPoint` holds even when the zero point lies outside it. `quantize_mem` puts every quantized code in the interval, `quantize_dequantize` brings every in-range code back from a round trip, and when the clamp is inactive, `dequantize_quantize_error_le` puts the reconstruction within $s / 2$ of the input. Each quantizer is also a numerical system whose codes denote their reconstruction, and it satisfies `QuantizerOn` by definition. But it's a conversion only, with no configured `ExecFloat` type and no arithmetic on codes.
 
-## Can the scale be irrational?
+## Real-valued scales
 
-Yes. [[FloatLib.Numerics.Quantization.RealAffineQuantizer]] accepts irrational scales and inputs and takes its integer rounder as an argument. Its order theorem (larger inputs never get smaller codes) needs a monotone rounder, its round-trip theorem one that leaves integers unchanged, and with a nearest rounder the $s/2$ bound holds when clipping is inactive. On the same grid, for every rational input, clipped or not, [[FloatLib.Floats.Formats.Flocq.affine_toReal_quantize]] proves the rational implementation matches the real nearest-even specification, as this complete Lean file shows:
+[[FloatLib.Numerics.Quantization.RealAffineQuantizer]] accepts irrational scales and inputs and takes its integer rounder as an argument. Its order theorem (larger inputs never get smaller codes) needs a monotone rounder, its round-trip theorem one that leaves integers unchanged, and with a nearest rounder the $s/2$ bound holds when clipping is inactive. On the same grid, for every rational input, clipped or not, [[FloatLib.Floats.Formats.Flocq.affine_toReal_quantize]] proves the rational implementation matches the real nearest-even specification, as this complete Lean file shows:
 
 ```lean standalone
 import FloatLib
@@ -365,9 +365,9 @@ example (x : ℚ) :
   affine_toReal_quantize offsetGrid x
 ```
 
-## What is a block-scaled format?
+## Block-scaled representations
 
-A financial report often says "all figures in thousands" once, at the top. Block-scaled formats do the same: a block of small numbers shares one scale, stored once. That scale moves the whole block's range and adds no precision to its elements.
+In a block-scaled format, one scale is stored for a group of elements. Changing the shared scale shifts the range of the whole block while preserving the precision of each element.
 
 FloatLib has one definition for all of them. A [[FloatLib.Floats.Formats.Block.CodedFormat]] names an element codec and a list of scale levels, each with its groups of positions and its scale codec. A [[FloatLib.Floats.Formats.Block.Tensor]] of that format stores one element code per position and one scale code per group, and position $i$ decodes to
 
@@ -375,7 +375,7 @@ $$e_i \cdot s_{g(i)},$$
 
 its element times the scale of its group, times the scales of any outer levels. How a scale is chosen isn't part of the format. That is a policy, and the quantizer takes it as an argument.
 
-The simplest instance is [[FloatLib.Floats.Formats.Block.sharedScale]]: unbounded integer elements and one power-of-two scale for the block. With the policy [[FloatLib.Floats.Formats.Block.sharedExponent]], which stores the exponent you supply, each lane is rounded to the nearest multiple of $2^e$, ties to even:
+The simplest instance is [[FloatLib.Floats.Formats.Block.sharedScale]]: unbounded integer elements and one power-of-two scale for the block. With the policy [[FloatLib.Floats.Formats.Block.sharedExponent]], which stores the exponent we supply, each lane is rounded to the nearest multiple of $2^e$, ties to even:
 
 ```lean
 def lanes : Vector Rat 4 := #v[1/3, 5/4, -7/8, 100]
@@ -398,18 +398,18 @@ example (lane : Fin 4) :
 
 With exponent $-2$ the step is a quarter: one third rounds to 1, five quarters is exactly 5, minus seven eighths is $-3.5$ quarters and rounds to the even $-4$, and 100 is 400 quarters. With exponent 3 the step is eight, the small lanes round to zero, and 100, which is $12.5$ eights, rounds to 12 and decodes to 96.
 
-## What is proved about a block?
+## Correctness of block decoding
 
 Every theorem here holds for every element codec, scale codec, level structure and policy. [[FloatLib.Floats.Formats.Block.CodedFormat.value_quantize]] proves that the stored values are those of the value theory, where each element is one rounding of its input in the element format scaled by its total scale ([[FloatLib.Floats.Formats.Block.Format.reconstruct_eq]]). For a positive total scale, the element format supplies two useful bounds.
 
 - An element's error is the element format's error budget, with the absolute part multiplied by the scale ([[FloatLib.Floats.Formats.Block.Format.abs_reconstruct_sub_le]]).
 - An element is flushed to zero when its magnitude is at most the element format's zero threshold times the scale. Under a policy that chooses the scale from the largest magnitude in the block, one large element can therefore make smaller ones round to zero.
 
-With the configured type `ExecFloat.Block` you pass the policy as the conversion context, and converting an infinity or another exceptional value into a block fails.
+With the configured type `ExecFloat.Block` we pass the policy as the conversion context, and converting an infinity or another exceptional value into a block fails.
 
 The named formats are instances. OCP MX has a power-of-two scale stored as E8M0, a byte that is all exponent, and its six element profiles (E5M2, E4M3, E3M2, E2M3, E2M1 and INT8) are in [the machine-learning chapter](#/chapter/low-precision-formats-for-machine-learning). Four Over Six and a fixed-point format with power-of-two scales are in the same [catalog](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/Block/Catalog.lean).
 
-## What does a second scale add?
+## Two levels of scaling
 
 NVIDIA's NVFP4 (arXiv:2509.25149) stores four-bit E2M1 elements, one E4M3 scale for every block of 16, and one binary32 scale for the tensor. In the general format that is a second level in the list, with its own groups and its own codec. Its policy maps the largest magnitude of the tensor to $6 \cdot 448$ and the largest magnitude of each block to 6, the largest values of E4M3 and E2M1:
 
@@ -433,13 +433,13 @@ Are these theorems about the real formats or about the stored codes? Both, and t
 
 Import `FloatLib.Floats.Formats.Block.Roundoff` and the `roundoff` commands of [Intervals and roundoff bounds](#/chapter/proving-numerical-bounds) use these budgets for a quantized element, a dot product of quantized tensors, and accumulation in a narrow accumulator that is promoted to a wide one. The [NVFP4 dot-product example](https://github.com/lean-dojo/FloatLib/blob/main/tests/FloatLibTests/Tactic/Roundoff/Block.lean#L252) shows the generated error bound.
 
-### How exact is NVFP4's scale?
+### The scale in NVFP4
 
 NVFP4 isn't a numerical standard. Our reference is NVIDIA's description, Appendix B of arXiv:2509.25149 included, and it leaves one thing open that matters: the working precision of the scale selection. An exact-rational formula and a sequence of binary32 operations can choose different scales or element codes near a boundary. We measured it against torchao 0.18.0: with the same scale floor, the two computations differ in 18 one-level observations and 368 two-level ones. We prove both. For the exact policy we prove the stored codes and their decoding. For the binary32 computation, `Block.nvfp4Working` is the quantizer on binary32 encodings in torchao's order: two quotients and a clamp for the scale, one reciprocal per block, one product per element. For every finite block and every finite positive outer scale, `nvfp4Working_toReal_scale` says that the stored scale is the E4M3 rounding of the two binary32 quotients clamped to $[2^{-6}, 448]$, and `nvfp4Working_toReal_element` that a stored element is the E2M1 rounding of the binary32 product. Neither needs a premise about overflow: when a quotient or a product overflows, the machine clamps an infinity and the formula clamps a number beyond the largest binary32 value, and they land on the same code. `nvfp4Working_abs_element_sub_le` is the error of an element with the binary32 unit roundoff in it. The quantizer agrees with torchao on that corpus, and with the processor's binary32 arithmetic on 271,932 words. One case has no theorem: a zero element under a reciprocal that overflowed is $0 \cdot \infty$, a NaN.
 
-## What do all these contracts have in common?
+## Common arithmetic specifications
 
-Every contract in this chapter uses the common definitions from [Executable arithmetic and its proofs](#/chapter/the-numerical-models), which don't prescribe storage. A [[FloatLib.Numerics.NumericalSystem]] gives the stored type and a decoder to finite, infinite or exceptional values, [[FloatLib.Numerics.NumericalSystem.Represents]] says a stored value decodes to a given finite scalar, and [[FloatLib.Numerics.NumericalSystem.AtFinite]] packages the value with that proof, which compilation erases. The operation specifications differ in when they promise a result:
+With the [numerical interface from Chapter 3](#/chapter/the-numerical-models/numerical-interpretations-in-other-formats), we can give the fixed-point, logarithmic and codebook operations precise contracts. The key difference is when each operation promises a result.
 
 - [[FloatLib.Numerics.Operation.Finite2]] covers a total operation on finite inputs, such as fixed-point addition and logarithmic multiplication.
 - [[FloatLib.Numerics.Operation.Checked2]] covers an operation that returns an `Option` and succeeds on finite inputs, such as ternary multiplication.
@@ -449,6 +449,6 @@ Each specification names its own systems for the operands and the result, so fix
 
 ![Eight rows of marks on one linear axis from −8 to 8. Fixed point with step 1/4 is an even comb. The marks of the floating-point format E2M3 are dense near zero and thin out toward −7.5 and 7.5. The logarithmic row has zero and the powers of two from 1/16 to 8 with both signs. Three shared-scale rows are even combs with steps 1/4, 1 and 4. The ternary row has −1, 0 and 1, and the bipolar row has −1 and 1](assets/ch16-spacing.png "The values between −8 and 8 that each number system of this chapter can represent, on one linear axis. The logarithmic row draws the exponents −4 to 3 only, and its values go on toward zero. The ternary codebook has a fourth code, which is reserved.")
 
-## Where to find the proofs
+## Proof rules
 
 The `numerics` and `numerics_refine` automation runs on rules from our [fixed-point](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/FixedPoint/Automation.lean), [logarithmic](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/Logarithmic/Automation.lean) and [codebook](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/Codebook/Automation.lean) automation modules, and for the block family `roundoff` has the rules above, while exact statements about codes are applied by hand. `#float_info` lists the available operations and guarantees, including fixed-point multiplication's change of scale, and the main results are in the [theorem index](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/THEOREMS.md). The block formats are compared bit for bit with torchao, microxcaling and PyTorch's FP8 casts, as the [external validation guide](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#block-scaled-formats) records. For Embedded C fixed point we compared arithmetic, conversions and text handling with independent rational and grammar references, and checked fixed-point operations against Clang. The [test report](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#the-standards-operations-and-the-complex-functions) lists 1,196,256 interface cases.

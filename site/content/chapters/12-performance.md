@@ -6,13 +6,15 @@ summary: "Compiled arithmetic from small formats to 4,096 bits, the kernels behi
 phases: [kernels, backends, planner-and-configured, execution, trust]
 ---
 
-We timed `x * y` on binary64 values on one pinned Xeon core. FloatLib took 11.2 ns per call and MPFR took 27.0 ns at the same precision and exponent range. MPFR was faster for binary64 division and square root, and for every operation we measured above 64 bits. These are compiled programs, with the proofs erased before execution [@leanReference]. For timings inside a proof, see [Speeding up computation in Lean's kernel](#/chapter/proof-by-computation).
+On one pinned Xeon core we measured 11.2 ns per binary64 multiplication in FloatLib and 27.0 ns in MPFR. Division and square root on the same machine went the other way.
+
+Above 64 bits, MPFR was faster for every operation we measured. Each panel in the first figure follows one operation as we widen the format. These timings cover compiled arithmetic, where Lean has erased the proofs [@leanReference]. [Chapter 13](#/chapter/proof-by-computation) measures the time Lean spends checking a proof.
 
 <a id="timing-results"></a>
 
 ## Public binary operations
 
-We compared addition, subtraction, multiplication, division, square root and fused multiply-add (FMA). Each trial used sixteen prepared input triples. Before timing them we checked the output encodings against MPFR with nearest-even rounding, matching exponent bounds and gradual underflow. [Figure 12.1](#/chapter/performance/figure-public-binary-performance) shows the median of nine trials and their full range. For example, binary64 multiplication and addition favored FloatLib by factors of 2.4 and about 1.5, respectively. At 256 bits MPFR was 45.8 times faster at addition.
+To compare the operations on the same inputs, we used sixteen prepared triples in each trial. We measured addition, subtraction, multiplication, division, square root and fused multiply-add (FMA). Before timing them we checked the output encodings against MPFR with nearest-even rounding, matching exponent bounds and gradual underflow. [Figure 12.1](#/chapter/performance/figure-public-binary-performance) shows the median of nine trials and their full range. The crossover depends on both width and operation. At 256 bits MPFR was 45.8 times faster at addition.
 
 ![Six panels, one for each operation, each with a FloatLib line and an MPFR line against encoded width from 32 to 4,096 bits. FloatLib is at or below MPFR at 32 and 64 bits in most panels, climbs steeply between 128 and 256 bits, and stays above MPFR from there on](assets/public-binary-performance.png "Time per call of FloatLib's public binary operations and of MPFR 4.1.0 at the same precision and exponent bounds, from 32 to 4,096 bits. Markers are medians of nine trials in nanoseconds, and whiskers run from the fastest to the slowest trial, so they are not confidence intervals. Both axes are logarithmic, and lower is faster. Measured on 2026-10-31 on one pinned core of an Intel Xeon Platinum 8275CL with Lean 4.35.0.")
 
@@ -24,21 +26,21 @@ Across binary16, bfloat16, binary32 and binary64, FloatLib had the lower median 
 
 ## Comparisons with other libraries
 
-### How does FloatLib compare with Flocq?
+### Comparison with Flocq
 
-We extracted the arithmetic of Flocq 4.2.2 [@boldoMelquiond2011] into OCaml and compared it with FloatLib and MPFR on eleven matching binary formats. This loop calls FloatLib's configured word kernels directly at binary32 and binary64 and uses its throughput policy elsewhere. Each implementation allocates and exposes its result in its own representation. We checked the [values on common inputs](#/chapter/external-validation/how-floatlib-compares-with-flocq-and-mpfr) before timing.
+We extracted the arithmetic of Flocq 4.2.2 [@boldoMelquiond2011] into OCaml and compared it with FloatLib and MPFR on eleven matching binary formats. This loop calls FloatLib's configured word kernels directly at binary32 and binary64 and uses its throughput policy elsewhere. Each implementation allocates and exposes its result in its own representation. We checked the [values on common inputs](#/chapter/external-validation/comparison-with-flocq-and-mpfr) before timing.
 
 FloatLib was faster than extracted Flocq in 65 of 66 entries, by a median factor of 52. Flocq was faster at eight-bit FMA. MPFR was fastest in every entry of this particular loop. [Figure 12.3](#/chapter/performance/figure-flocq-matched) gives the results from 6 to 4,096 bits. The [Flocq wrapper](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/rocq/FlocqKernel.v) and [experiment record](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/results/flocq-matched/README.md) specify the extracted operations and compilers.
 
 ![Six panels, one per arithmetic operation: time per operation against format width, both on logarithmic axes, with one line each for FloatLib, extracted Flocq and MPFR at eleven matching binary formats from 6 to 4,096 bits](assets/flocq-matched.png "Time of one arithmetic operation in FloatLib, in Flocq 4.2.2 extracted to OCaml and in MPFR, at eleven matching binary formats from 6 to 4,096 bits. A point is the median over nine trials of the time per operation in nanoseconds, with the precision and the exponent bounds matched across the three; square root at 1,024 bits and above is timed over complete blocks of sixteen inputs. Both axes are logarithmic, and lower is faster. Measured on 2026-10-31 on an Intel Xeon Platinum 8275CL with Lean 4.35.0.")
 
-### How does FloatLib compare with FLoPS?
+### Comparison with FLoPS
 
-FLoPS [@flopsArtifact] implements P3109 arithmetic in Lean. The two libraries agreed bit for bit in [529,152 arithmetic cases](#/chapter/external-validation/how-floatlib-compares-with-flops) with nearest-even rounding and no saturation. We then timed add, multiply, divide and FMA on `Binary4p2sf`, `Binary8p4se` and `Binary8p3se`. Each operation depended on the previous result. FloatLib had the lower median in 11 of 12 pairs. For example, `Binary8p4se` division took 4.52 µs against 7.25 µs, while four-bit FMA took 5.38 µs against 5.22 µs. Each library used its own pinned Lean and Clang toolchains. [All twelve timing pairs](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/results/p3109-flops/results.json).
+FLoPS [@flopsArtifact] implements P3109 arithmetic in Lean. The two libraries agreed bit for bit in [529,152 arithmetic cases](#/chapter/external-validation/comparison-with-flops) with nearest-even rounding and no saturation. We then timed add, multiply, divide and FMA on `Binary4p2sf`, `Binary8p4se` and `Binary8p3se`. Each operation depended on the previous result. FloatLib had the lower median in 11 of 12 pairs. For example, `Binary8p4se` division took 4.52 µs against 7.25 µs, while four-bit FMA took 5.38 µs against 5.22 µs. Each library used its own pinned Lean and Clang toolchains. [All twelve timing pairs](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/results/p3109-flops/results.json).
 
-### How fast are conversions between formats?
+### Conversion timings
 
-TensorLib [@tensorLib] specializes conversions to and from `Float32`. FloatLib's `Model.cast` accepts the format as a parameter, decodes its input exactly and rounds to the destination format. On sixteen normal inputs in each direction, TensorLib was faster in all eight comparisons across FP16, BF16, E4M3 and E5M2. For FP16, encoding took 282 ns in TensorLib and 2,035 ns in FloatLib. Decoding took 273 ns and 2,103 ns, respectively. All 128 timing fixtures agreed bit for bit. The [timing record](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/results/tensorlib/results.json) and [conversion checks](#/chapter/external-validation/how-floatlib-compares-with-tensorlib) cover the duration and the results separately.
+TensorLib [@tensorLib] specializes conversions to and from `Float32`. FloatLib's `Model.cast` accepts the format as a parameter, decodes its input exactly and rounds to the destination format. On sixteen normal inputs in each direction, TensorLib was faster in all eight comparisons across FP16, BF16, E4M3 and E5M2. For FP16, encoding took 282 ns in TensorLib and 2,035 ns in FloatLib. Decoding took 273 ns and 2,103 ns, respectively. All 128 timing fixtures agreed bit for bit. The [timing record](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/results/tensorlib/results.json) and [conversion checks](#/chapter/external-validation/comparison-with-tensorlib) cover the duration and the results separately.
 
 ### Host arithmetic as a reference
 
@@ -55,17 +57,17 @@ We compared six operations at widths up to 4,096 bits. Each result selects the n
 
 Berkeley SoftFloat was about 3 to 18 times faster than FloatLib's named kernels across all six binary32 and binary64 operations. The native C rows measure the processor's `float` and `double` arithmetic. Lean's wrappers and FloatLib's optional `NativeFPU.Unchecked` calls were outside this experiment. The [backend comparison](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/results/backends/README.md) includes all six operations and the rational inputs.
 
-The same harness timed FloatLib's posit operations. At eight bits, addition, subtraction, multiplication and division took 21 to 24 ns using exhaustive tables. FMA took 121 ns. At 4,096 bits, addition took 6.3 µs and division 12.0 µs. Our [SoftPosit comparison](#/chapter/external-validation/why-did-softposit-disagree-with-floatlib) checked result bits. It supplies no comparative speed measurement.
+The same harness timed FloatLib's posit operations. At eight bits, addition, subtraction, multiplication and division took 21 to 24 ns using exhaustive tables. FMA took 121 ns. At 4,096 bits, addition took 6.3 µs and division 12.0 µs. Our [SoftPosit comparison](#/chapter/external-validation/differences-with-softposit) checked result bits. It supplies no comparative speed measurement.
 
-## How the planner selects a kernel
+## Selection of arithmetic kernels
 
-An eight-bit value has 256 encodings. To add two of them, FloatLib can compute the result or read it from a 65,536-entry byte table. Filling the table makes the first call more expensive, so the choice depends on how many calls you expect to make.
+Two eight-bit operands give us just $256^2$ possible pairs. We could add each pair as it occurs or prepare a 65,536-entry table and look up each sum. How many additions do we need before the table repays its setup cost?
 
 Each candidate supplies an executable function and a proof that the function implements the specification. The planner starts from the exact baseline, filters alternatives by their estimated memory requirements and minimizes `expectedCalls × warmCost + coldCost`. For IEEE E4M3 addition, the default policy expects 100,000 calls and picks the word kernel. The throughput policy expects five million and picks the table. The bars in [Figure 12.5](#/chapter/performance/figure-ch09-backend-ladder) show the planner's own cost units. Actual elapsed times depend on the machine. [Selection policy](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Kernels/Selection/Policy.lean) · [Scoring rules](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Kernels/Selection/Scoring.lean).
 
 ![Three horizontal bars of estimated cost: the word kernel at 1,500,000, drawn solid as the selected one, the table at 1,742,848 and the baseline at 2,100,000, both hatched](assets/ch09-backend-ladder.png "The planner's estimated cost of three implementations of E4M3 addition with UInt8 storage, under the default policy of 100,000 expected calls. An estimate is 100,000 warm costs plus one cold cost, in the planner's own units and not a measured time. The 64 KiB table fits the 1 MiB limit, so the table and the word kernel are eligible beside the baseline, and the planner selects the lowest estimate. Every candidate is already proved equal to the specification.")
 
-To look up the selected implementation, use the format's family and the operation you want.
+To look up the selected implementation, use the format's family and the operation we need.
 
 ```lean
 open FloatLib.Floats
@@ -80,7 +82,7 @@ open scoped FloatLib.Floats.ExecFloat.Backend.PlanningThroughput
 end
 ```
 
-The `PlanningLatency` scope favors a single call. A local [[FloatLib.Floats.ExecFloat.Backend.PolicyFor]] instance sets a custom workload and memory budget. The baseline remains available if every alternative is ineligible. [[FloatLib.Floats.ExecFloat.Backend.selectCertified_run_eq_spec]] proves that whichever candidate wins implements the same operation. [Chapter 3](#/chapter/the-numerical-models/how-do-we-know-the-fast-code-is-right) follows the public addition call through its refinement proof.
+The `PlanningLatency` scope favors a single call. A local [[FloatLib.Floats.ExecFloat.Backend.PolicyFor]] instance sets a custom workload and memory budget. The baseline remains available if every alternative is ineligible. [[FloatLib.Floats.ExecFloat.Backend.selectCertified_run_eq_spec]] proves that whichever candidate wins implements the same operation. [Chapter 3](#/chapter/the-numerical-models/refinement-of-executable-arithmetic) follows the public addition call through its refinement proof.
 
 | Representation | Available implementations |
 | --- | --- |
@@ -110,7 +112,7 @@ A limb array stores an integer in base $2^{32}$, lowest digit first. Adding one 
 
 ### FPBench roundoff bounds
 
-[FPBench](https://fpbench.org) supplies 136 programs in twelve suites. Running each in binary32 and binary64 gave 272 cases. The translator handled 188, with loops, tensors and unsupported operators accounting for the remaining 84. On the translated cases, `roundoff` proved 184 conditional forward bounds, 180 conditional closed forms and 22 conditional backward bounds within 60 seconds each. It discharged the range and no-overflow premises to produce numerical results for 33 forward bounds and 18 closed forms.
+[FPBench](https://fpbench.org) supplies 136 programs in twelve suites. We get 272 cases by running each program in binary32 and binary64. The translator handled 188, with loops, tensors and unsupported operators accounting for the remaining 84. On the translated cases, `roundoff` proved 184 conditional forward bounds, 180 conditional closed forms and 22 conditional backward bounds within 60 seconds each. It discharged the range and no-overflow premises to produce numerical results for 33 forward bounds and 18 closed forms.
 
 [Figure 12.8](#/chapter/performance/figure-suites-fpbench) also compares bound sizes where both tools returned a number. For 15 of 23 common FPTaylor cases, FloatLib's bound was 2.1 to 3.2 times as large. The other eight had larger ratios. For 14 common Gappa cases the ratios ranged from 1.04 to 1.94.
 
@@ -122,7 +124,7 @@ The [MetiTarski](https://bitbucket.org/lcpaulson/metitarski-git/) collection has
 
 ![Two panels with the same four rows, MetiTarski and Flyspeck each with interval alone and with the constraint engine. Left: stacked horizontal bars of goals proved, not proved and not translated. Right: one dot per proved goal on a logarithmic time axis, with a tick at the median of a row that has three goals or more.](assets/suites-inequalities.png "MetiTarski and Flyspeck inequalities given to FloatLib's interval tactic, alone and with the constraint engine. Panel (a) counts the goals by outcome (948 MetiTarski goals and 164 Flyspeck records, one tactic call each); panel (b) is the time Lean took to elaborate each proved goal, without the imports of its file, on a logarithmic axis where lower is faster. Measured with Lean v4.36.0 (Intel Xeon Platinum 8275CL @ 3.00GHz, 96 threads, shared with other jobs, 2026-11-20).")
 
-Three smaller test collections supplied another 113 goals: 52 FloatLib tests and 61 external goals. [Chapter 11](#/chapter/proving-numerical-bounds/how-many-goals-did-interval-close) gives the results for each collection.
+Three smaller test collections supplied another 113 goals: 52 FloatLib tests and 61 external goals. [Chapter 11](#/chapter/proving-numerical-bounds/counting-discharged-goals) gives the results for each collection.
 
 ### Correct rounding on hard inputs
 

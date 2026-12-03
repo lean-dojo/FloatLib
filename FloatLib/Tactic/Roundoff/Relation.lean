@@ -184,6 +184,7 @@ def stepRelationBound? (relation : StepRelation) (reader : Name) (actual : Q(ℝ
       #[validType.getArg! 2, validType.getArg! 3, validType.getArg! 4, input, first, step,
         actualCondition])
     for goal in goals do
+      if ← closeByDefinition goal then continue
       unless ← discharge (← read) goal do
         if let some condition ← (← read).tidy goal then
           modify fun state => { state with pending := state.pending.push condition }
@@ -231,7 +232,7 @@ def stepRelationBound? (relation : StepRelation) (reader : Name) (actual : Q(ℝ
   let .mixed relative absolute := mixed.bound | return some estimate
   let error : Q(ℝ) := q($relative * |$(mixed.reference)| + $absolute)
   let context ← Simp.mkContext { implicitDefEqProofs := false } #[session.budget]
-  let tidied ← session.tidyTerm error context
+  let tidied ← session.tidyTerm error context (free := session.budgetFree)
   let proof ← mkAppM ``MixedError.bound #[mixed.proof]
   let proof ← if tidied.expr == error then pure proof else do
     let motive ← withLocalDeclD `error q(ℝ) fun bound =>

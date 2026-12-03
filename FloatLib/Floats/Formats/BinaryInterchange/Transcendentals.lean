@@ -11,6 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Operations.PowerProof
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.CorrectlyRounded.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Directed.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Through
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Trig
 public import FloatLib.Numerics.Capabilities.Elementary
 

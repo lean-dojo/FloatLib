@@ -21,7 +21,9 @@ multiplication operands, and rational normalization happens once, at the end.
 
 The resulting exponential, logarithm, arctangent, sine and cosine polynomials agree with their
 finite sums for every rational argument and every number of terms. No convergence assumption is
-involved.
+involved. `ratioSum` is the same evaluation for any series whose consecutive terms have rational
+ratios, given by its constants and ratios, and `blockProduct` is the product of the multipliers
+of the steps.
 
 Lean's kernel evaluates these definitions when a proof by `decide` reaches an elementary
 enclosure, so their bodies are written with the `Int` functions of `FloatLib.Numerics.Kernel.Z`
@@ -405,6 +407,92 @@ theorem horner_trigStep (x : ℚ) (offset n : Nat) :
   intro i _
   simp only [Nat.zero_add, mul_one]
   exact prod_trigStep x offset i
+
+/--
+The Horner step `tail ↦ constant + ratio * tail` of two rationals: the general step, for a
+series whose terms have rational ratios. The steps above are written out because Lean's kernel
+evaluates them most often.
+-/
+def ratioStep (constant ratio : ℚ) : Block :=
+  ⟨Z.mul constant.num (Int.ofNat ratio.den), Z.mul ratio.num (Int.ofNat constant.den),
+    Nat.mul constant.den ratio.den, Nat.mul_pos constant.den_pos ratio.den_pos⟩
+
+/-- The fields of a general step, in ordinary notation. -/
+theorem ratioStep_def (constant ratio : ℚ) :
+    ratioStep constant ratio =
+      ⟨constant.num * ratio.den, ratio.num * constant.den, constant.den * ratio.den,
+        Nat.mul_pos constant.den_pos ratio.den_pos⟩ := by
+  unfold ratioStep
+  simp only [Z.mul_eq]
+  rfl
+
+/-- A general block evaluates to `constant + ratio * tail`. -/
+theorem eval_ratioStep (constant ratio tail : ℚ) :
+    (ratioStep constant ratio).eval tail = constant + ratio * tail := by
+  have hc : (constant.den : ℚ) ≠ 0 := by exact_mod_cast Nat.ne_of_gt constant.den_pos
+  have hr : (ratio.den : ℚ) ≠ 0 := by exact_mod_cast Nat.ne_of_gt ratio.den_pos
+  simp only [ratioStep_def, Block.eval, Int.cast_mul, Int.cast_natCast, Nat.cast_mul]
+  calc
+    _ = (constant.num : ℚ) / constant.den + (ratio.num : ℚ) / ratio.den * tail := by field_simp
+    _ = _ := by rw [Rat.num_div_den, Rat.num_div_den]
+
+/--
+The sum of the first `n` terms of the series whose term `i` is `constant i` times the product of
+the ratios `ratio j` for `j < i` (`ratioSum_eq_sum`), by binary splitting and one final rational
+normalization. With `constant i = 1 / (2 i + 1)` and `ratio j = -x ^ 2 / (j + 1)` it is the sum
+`∑ (-x ^ 2) ^ i / (i ! (2 i + 1))` of the error function.
+-/
+def ratioSum (constant ratio : Nat → ℚ) (n : Nat) : ℚ :=
+  let block := split (fun k => ratioStep (constant k) (ratio k)) 0 n
+  mkRat block.constantTerm block.denominator
+
+/-- `ratioSum constant ratio n` is the sum of its first `n` terms. -/
+theorem ratioSum_eq_sum (constant ratio : Nat → ℚ) (n : Nat) :
+    ratioSum constant ratio n =
+      ∑ i ∈ Finset.range n, (∏ j ∈ Finset.range i, ratio j) * constant i := by
+  have he := eval_split (fun k => ratioStep (constant k) (ratio k)) 0 n 0
+  simp only [Block.eval, mul_zero, add_zero] at he
+  rw [ratioSum, Rat.mkRat_eq_div, he,
+    horner_eq_sum_prod _ constant ratio (fun k tail => eval_ratioStep _ _ tail)]
+  simp only [Nat.zero_add]
+
+/--
+The product of the multipliers of the first `n` affine steps (`blockProduct_eq_prod`), by binary
+splitting and one final rational normalization. The splitting is that of the sum of the same
+steps, so a caller that needs both pays for one.
+-/
+def blockProduct (term : Nat → Block) (n : Nat) : ℚ :=
+  let block := split term 0 n
+  mkRat block.coefficient block.denominator
+
+/-- Horner evaluation of affine steps `tail ↦ a k + m k * tail` is affine in the tail, with the
+product of the multipliers as its slope. -/
+theorem horner_eq_add_prod_mul (term : Nat → Block) (a m : Nat → ℚ)
+    (hterm : ∀ k tail, (term k).eval tail = a k + m k * tail) (start n : Nat) (tail : ℚ) :
+    horner term start n tail =
+      horner term start n 0 + (∏ j ∈ Finset.range n, m (start + j)) * tail := by
+  induction n generalizing start with
+  | zero => simp [horner]
+  | succ n ih =>
+    rw [horner, horner, hterm, hterm, ih, Finset.prod_range_succ']
+    simp only [show ∀ j, start + 1 + j = start + (j + 1) by omega, Nat.add_zero]
+    ring
+
+/-- For affine steps `tail ↦ a k + m k * tail`, `blockProduct term n` is the product of the first
+`n` multipliers. -/
+theorem blockProduct_eq_prod (term : Nat → Block) (a m : Nat → ℚ)
+    (hterm : ∀ k tail, (term k).eval tail = a k + m k * tail) (n : Nat) :
+    blockProduct term n = ∏ j ∈ Finset.range n, m j := by
+  have hone := eval_split term 0 n 1
+  have hzero := eval_split term 0 n 0
+  rw [horner_eq_add_prod_mul term a m hterm] at hone
+  rw [← hzero] at hone
+  simp only [Block.eval, mul_one, mul_zero, add_zero, Nat.zero_add] at hone
+  have hden : ((split term 0 n).denominator : ℚ) ≠ 0 := by
+    exact_mod_cast Nat.ne_of_gt (split term 0 n).denominator_pos
+  rw [blockProduct, Rat.mkRat_eq_div]
+  field_simp at hone ⊢
+  linarith
 
 /-- Sum of the first `n` exponential terms, with one final rational normalization. -/
 def exp (x : ℚ) (n : Nat) : ℚ :=

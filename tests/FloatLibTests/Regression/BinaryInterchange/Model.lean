@@ -483,9 +483,6 @@ def failStandardOperations : Thunk Nat := ⟨fun _ =>
     , sameBits (Model.abs negativeSeven) seven
     , sameBits (Model.nextUp zero) (Model.posMinSubnormal fmt)
     , sameBits (Model.nextDown zero) (Model.negMinSubnormal fmt)
-    , sameBits (Model.minNum quietNaN two) two
-    , sameBits (Model.maxNum two quietNaN) two
-    , sameBits (Model.minNum signalingNaN two) (Model.quietNaN signalingNaN)
     , sameBits (Model.minimumNumber signalingNaN two) two
     , sameBits (Model.maximumNumber two signalingNaN) two
     , sameBits (Model.minimumNumber quietNaN two) two

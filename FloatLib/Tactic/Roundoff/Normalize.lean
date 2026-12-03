@@ -72,8 +72,7 @@ def programCanUnfold (intact : NameSet) (conditionals : Bool) (config : Meta.Con
     (info : ConstantInfo) : CoreM Bool := do
   if intact.contains info.name ||
       (!conditionals && (info.name == ``ite || info.name == ``dite)) ||
-      (`FloatLib).isPrefixOf info.name ||
-      (← extension).storage.any (·.isPrefixOf info.name) then return false
+      (`FloatLib).isPrefixOf info.name || (← isStorage info.name) then return false
   canUnfoldExported config info
 
 /-- Reduce control flow only when its actual discriminant computes. Selected branches keep their
@@ -245,20 +244,20 @@ A producer with a registered read (`Extension.readRules`), in `reads`, stays fol
 shape is not literal, so that its read applies. -/
 def programStep (boundaries containerProducers reads : NameSet) (containerFree : IO.Ref NameSet) :
     Simp.DSimproc := fun value => do
-  let storage := (← extension).storage
+  let storage ← storageNames
   -- Only a projection or an application of a constant outside FloatLib and the registered storage
   -- can step; the others are left before their types are inferred.
   match value.getAppFn with
   | .proj .. => pure ()
   | .const name _ =>
-      if (`FloatLib).isPrefixOf name || storage.any (·.isPrefixOf name) then return .continue
+      if (`FloatLib).isPrefixOf name || isUnder storage name then return .continue
   | _ => return .continue
   if (← isType value) || (← isProof value) then return .continue
   if let .proj structureName index receiver := value.getAppFn then
     if isClass (← getEnv) structureName then return .continue
     let some producer := receiver.getAppFn.constName? | return .continue
     if boundaries.contains producer || (`FloatLib).isPrefixOf producer ||
-        storage.any (·.isPrefixOf producer) then return .continue
+        isUnder storage producer then return .continue
     -- A component of a pair whose producer has a registered read stays folded on a shape that
     -- is not literal, so that the read applies.
     if reads.contains producer then
@@ -273,7 +272,7 @@ def programStep (boundaries containerProducers reads : NameSet) (containerFree :
         return .visit (mkAppN (.proj structureName index exposed) value.getAppArgs)
     return .continue
   let some name := value.getAppFn.constName? | return .continue
-  if (`FloatLib).isPrefixOf name || storage.any (·.isPrefixOf name) then return .continue
+  if (`FloatLib).isPrefixOf name || isUnder storage name then return .continue
   if boundaries.contains name then
     if let some reduced ← identityProducer? containerProducers value then return .visit reduced
     return .continue
@@ -502,6 +501,30 @@ def addLocalRewrites (theorems : SimpTheorems) : MetaM SimpTheorems := do
         theorems ← theorems.add (.fvar declaration.fvarId) #[] proof (post := false)
   return theorems
 
+/-- Whether no hypothesis and no instance of the local context can take part in the preparation
+of a registered rule. Preparing a rule simplifies a statement that has none of the variables of
+the context. There a hypothesis rewrites only a term that its left side unifies with
+(`addLocalRewrites`) and closes only a side condition that it states, and an instance is found
+only where its type unifies. So it is enough that a variable of the context is on the path, in a
+discrimination tree, of each such left side, of the conclusion of each hypothesis and of the
+type of each local instance: no term without that variable has this path. -/
+def isInertContext : MetaM Bool := do
+  let hasVariable (term : Lean.Expr) : MetaM Bool :=
+    return (← DiscrTree.mkPath term).any (· matches .fvar ..)
+  for declaration in ← getLCtx do
+    if declaration.isImplementationDetail then continue
+    let type ← instantiateMVars declaration.type
+    if ← isProp type then
+      let stated ← withNewMCtxDepth do hasVariable (← forallMetaTelescope type).2.2
+      unless stated do return false
+  let rewrites ← addLocalRewrites {}
+  for rewrite in rewrites.pre.values ++ rewrites.post.values do
+    let some (_, left, _) := (← whnfR (← instantiateMVars (← inferType rewrite.proof))).eq? |
+      return false
+    unless ← hasVariable left do return false
+  (← getLocalInstances).allM fun candidate => do
+    hasVariable (← instantiateMVars (← inferType candidate.fvar))
+
 /-- Observational equalities simplify representation access. Compiler equalities recover the
 source computation, including its operation order. Scalar accuracy is handled elsewhere. -/
 def addProgramRewrites (theorems : SimpTheorems) (rewrites : Array (Name × Bool)) :
@@ -639,19 +662,98 @@ def semanticTheorems (decodeClassifiers : Bool) : MetaM SimpTheorems := do
     theorems ← theorems.addConst ``Configured.Family.toModel_ofModel (post := false)
   theorems ← theorems.addConst ``ExecFloat.Binary.toReal_zero (post := false)
   return theorems
-/-- What `programRules` computes from the registered rules: names, which every declaration of
-a file reads alike. The lemma sets of the normalizers are built by every call: a set with a
-rewrite applied in reverse holds an auxiliary lemma of the declaration that built it. -/
+/-- The identities of zero and one and the read rewrites, which tidy a term (`Session.budget`),
+and whether none of them has a premise that a hypothesis could decide (`Session.budgetFree`). -/
+def tidyingTheorems : MetaM (SimpTheorems × Bool) := do
+  let mut budget : SimpTheorems := {}
+  -- A rule instantiated at a computed container, such as a row of a matrix, reads its entries
+  -- through that producer; its reference, budgets and conditions read them as the program does.
+  let tidying := #[``zero_mul, ``mul_zero, ``zero_add, ``add_zero, ``one_mul, ``mul_one,
+      ``zero_div, ``div_one, ``mul_neg_one, ``neg_one_mul, ``add_sub_cancel, ``sub_self,
+      ``sub_zero, ``abs_zero, ``abs_abs, ``abs_neg, ``abs_one, ``max_self, ``min_self,
+      ``neg_zero, ``Real.abs_exp, ``Real.exp_zero, ``Rat.cast_zero, ``Rat.cast_one,
+      ``Rat.cast_neg, ``Rat.cast_ofNat, ``Nat.cast_zero, ``Nat.cast_one, ``dite_eq_ite,
+      ``ite_self, ``neg_neg, ``zero_sub, ``sub_neg_eq_add, ``neg_add_eq_sub] ++
+    (← extension).readRewrites
+  -- A theorem with a premise, a proof it takes that is no instance, may rewrite under one
+  -- hypothesis and not under another.
+  let mut budgetFree := true
+  for name in tidying do
+    budget ← budget.addConst name
+    if budgetFree then
+      budgetFree ← forallTelescopeReducing (← getConstInfo name).type fun arguments _ =>
+        arguments.allM fun argument => do
+          return (← argument.fvarId!.getBinderInfo).isInstImplicit || !(← isProof argument)
+  return (budget, budgetFree)
+
+/-- Whether the lemma set is the same in every declaration that has the registered rules: no
+lemma has a variable, and each constant of a lemma and each definition the set unfolds is one of
+an imported module, or an equation lemma of one, which is made once for the process. A rewrite
+applied in reverse is an auxiliary lemma of the declaration that built the set, and a rule of
+the file under elaboration can change when an editor elaborates the file again. -/
+def portableLemmas (theorems : SimpTheorems) : MetaM Bool := do
+  let environment ← getEnv
+  let imported (name : Name) : MetaM Bool := do
+    if (environment.getModuleIdxFor? name).isSome then return true
+    return ((← isEqnThm? name).bind environment.getModuleIdxFor?).isSome
+  unless ← (theorems.pre.values ++ theorems.post.values).allM (fun rewrite =>
+      pure (!rewrite.proof.hasFVar && !rewrite.proof.hasMVar) <&&>
+        rewrite.proof.getUsedConstants.allM imported) do return false
+  unless ← (theorems.toUnfold.fold (·.push ·) #[]).allM imported do return false
+  theorems.toUnfoldThms.toList.allM (·.2.allM imported)
+
+/-- What a process keeps of the registered rules, which every declaration of a file reads alike:
+what `programRules` computes, the boundaries that return containers, whether no tidying lemma
+has a premise (`tidyingTheorems`), and the lemma sets of the normalizers by name, where they are
+portable (`portableLemmas`). A set that
+is not portable is `none`, and every call builds it. A kept set is read only for the `rulesKey`
+it was built for, which holds the instances in effect and the reducibility that the file has
+declared. -/
 structure Prepared where
+  /-- What the rules were prepared from (`rulesKey`). -/
+  key : Array (Name × Lean.Expr)
+  /-- The number of this set among those the process has prepared (`preparedCount`). No other
+  set has it, and the process keeps under it what it prepares from this set elsewhere: the
+  indexed rules, the indexes and the sign rules with their instances. -/
+  seed : UInt64
   /-- The program rewrites, each with whether it applies in reverse. -/
   rewrites : Array (Name × Bool)
   /-- The producers that stay folded. -/
   boundaries : NameSet
+  /-- Whether no tidying lemma has a premise that a hypothesis could decide. -/
+  budgetFree : Bool
+  /-- The boundaries returning containers (`Session.containerProducers`). -/
+  containerProducers : NameSet
+  /-- The lemma sets of the normalizers. -/
+  lemmas : Std.HashMap Name (Option SimpTheorems) := {}
 
-/-- The program rules classified in this process, by `rulesHash`: every `roundoff` of a file
-after the first reads them here. At most `keptRuleSets` are kept, and none that was computed
+/-- The program rules classified in this process and the lemma sets built from them, by
+`rulesHash`: every `roundoff` of a file after the first reads them here, where its `rulesKey` is
+the one they were prepared from. At most `keptRuleSets` are kept, and none that was computed
 when the heartbeat budget was spent (`indexedRule`). -/
 initialize preparedRules : IO.Ref (Std.HashMap UInt64 Prepared) ← IO.mkRef {}
+
+/-- The number of rule sets that this process has prepared: the seed of the next one
+(`Prepared.seed`). -/
+initialize preparedCount : IO.Ref UInt64 ← IO.mkRef 0
+
+/-- The lemma set `kind` of the rule set with the seed `seed`, which the process keeps under
+`hash` (`preparedRules`): the one it keeps, or the one that `build` returns, which it keeps
+where that is portable (`portableLemmas`). -/
+def keptLemmas (hash seed : UInt64) (kind : Name) (build : MetaM SimpTheorems) :
+    MetaM SimpTheorems := do
+  let known := (((← preparedRules.get).get? hash).filter (·.seed == seed)).bind
+    (·.lemmas.get? kind)
+  if let some (some theorems) := known then return theorems
+  let theorems ← build
+  if known.isNone then
+    let kept := if ← portableLemmas theorems then some theorems else none
+    Core.checkSystem "roundoff"
+    preparedRules.modify fun sets => sets.modify hash fun prepared =>
+      if prepared.seed == seed then
+        { prepared with lemmas := prepared.lemmas.insert kind kept }
+      else prepared
+  return theorems
 
 /-- Classify the registered rules and build every normalizer's environment lemmas. -/
 def Session.prepare : MetaM Session := do
@@ -659,22 +761,39 @@ def Session.prepare : MetaM Session := do
     let count ← IO.mkRef 0
     modifyEnv (caughtDepths.setState · (some count))
   let containerFree ← IO.mkRef {}
-  let seed ← rulesHash
-  let prepared ← match (← preparedRules.get).get? seed with
+  let key ← rulesKey
+  let hash := rulesKeyHash key
+  let mut tidying? := none
+  -- Two keys of one hash are told apart. A set prepared from another key is replaced, and what
+  -- the process kept under its seed is not read again: the new set has a seed of its own.
+  let current := ((← preparedRules.get).get? hash).filter (·.key == key)
+  let prepared ← match current with
     | some prepared => pure prepared
     | none => do
         let (rewrites, boundaries) ← programRules containerFree
+        let (budget, budgetFree) ← tidyingTheorems
+        tidying? := some budget
+        let mut containerProducers : NameSet := {}
+        for name in boundaries do
+          if let some info := (← getEnv).find? name then
+            if ← hasContainer containerFree info.type.getForallBody then
+              containerProducers := containerProducers.insert name
         Core.checkSystem "roundoff"
-        preparedRules.modify fun sets =>
-          (if sets.size ≥ keptRuleSets then {} else sets).insert seed { rewrites, boundaries }
-        pure { rewrites, boundaries }
+        let seed ← preparedCount.modifyGet fun count => (count, count + 1)
+        -- Another declaration may have prepared this key meanwhile: its set is the one kept.
+        preparedRules.modifyGet fun sets =>
+          match (sets.get? hash).filter (·.key == key) with
+          | some kept => (kept, sets)
+          | none =>
+              let prepared : Prepared :=
+                { key, seed, rewrites, boundaries, budgetFree, containerProducers }
+              (prepared, (if sets.size ≥ keptRuleSets then {} else sets).insert hash prepared)
+  let seed := prepared.seed
   let rewrites := prepared.rewrites
   let boundaries := prepared.boundaries
-  let mut containerProducers : NameSet := {}
-  for name in boundaries do
-    if let some info := (← getEnv).find? name then
-      if ← hasContainer containerFree info.type.getForallBody then
-        containerProducers := containerProducers.insert name
+  let containerProducers := prepared.containerProducers
+  let kept := keptLemmas hash seed
+  let budget ← kept `budget (tidying?.getDM (return (← tidyingTheorems).1))
   let mut reads : Array (Name × Name) := #[]
   let mut symbolicBounds : NameSet := {}
   for name in ← readRules do
@@ -705,22 +824,11 @@ def Session.prepare : MetaM Session := do
     procedures := procedures.addCore #[.star] ``readSum false (.inl (readSum sums))
   for (name, post, procedure) in (← extension).procedures do
     procedures := procedures.addCore #[.star] name post procedure
-  let decoding ← decodingTheorems rewrites
-  let mut budget : SimpTheorems := {}
-  for name in #[``zero_mul, ``mul_zero, ``zero_add, ``add_zero, ``one_mul, ``mul_one,
-      ``zero_div, ``div_one, ``mul_neg_one, ``neg_one_mul, ``add_sub_cancel, ``sub_self,
-      ``sub_zero, ``abs_zero, ``abs_abs, ``abs_neg, ``abs_one, ``max_self, ``min_self,
-      ``neg_zero, ``Real.abs_exp, ``Real.exp_zero, ``Rat.cast_zero, ``Rat.cast_one,
-      ``Rat.cast_neg, ``Rat.cast_ofNat, ``Nat.cast_zero, ``Nat.cast_one, ``dite_eq_ite,
-      ``ite_self, ``neg_neg, ``zero_sub, ``sub_neg_eq_add, ``neg_add_eq_sub] do
-    budget ← budget.addConst name
-  -- A rule instantiated at a computed container, such as a row of a matrix, reads its entries
-  -- through that producer; its reference, budgets and conditions read them as the program does.
-  for name in (← extension).readRewrites do
-    budget ← budget.addConst name
+  let decoding ← kept `decoding (decodingTheorems rewrites)
   return {
     seed
     budget
+    budgetFree := prepared.budgetFree
     boundaries
     containerProducers
     reads
@@ -741,8 +849,11 @@ def Session.prepare : MetaM Session := do
     positivityFailures := (← IO.mkRef {})
     orderFailures := (← IO.mkRef {})
     exposed := (← IO.mkRef {})
+    operands := (← IO.mkRef {})
     descriptions := (← IO.mkRef {})
     factsOf := (← IO.mkRef {})
+    dataFacts := (← IO.mkRef {})
+    realFacts := (← IO.mkRef {})
     unitPairs := (← IO.mkRef {})
     contexts := (← IO.mkRef {})
     givens := (← IO.mkRef {})
@@ -751,26 +862,41 @@ def Session.prepare : MetaM Session := do
     normalized := (← IO.mkRef {})
     memoized
     procedures := #[← branchProcedures, procedures]
-    coordinate := (← coordinateTheorems rewrites)
-    fold := (← foldTheorems rewrites)
+    coordinate := (← kept `coordinate (coordinateTheorems rewrites))
+    fold := (← kept `fold (foldTheorems rewrites))
     decoding
-    guards := (← decoding.addConst ``Bool.false_eq_true)
-    semantic := (← semanticTheorems false)
-    classifiers := (← semanticTheorems true) }
+    guards := (← kept `guards (decoding.addConst ``Bool.false_eq_true))
+    semantic := (← kept `semantic (semanticTheorems false))
+    classifiers := (← kept `classifiers (semanticTheorems true)) }
 
-/-- Whether no declaration of `context` has a metavariable in its type or value, so that no
-assignment can change what the declarations state. -/
-def isRigidContext (context : LocalContext) : Bool :=
+/-- The declarations of the local context whose types and values have no unassigned metavariable
+now (`Session.settled`). -/
+def settledDeclarations : MetaM (Std.HashSet FVarId) := do
+  let mut settled := {}
+  for declaration in ← getLCtx do
+    let type ← instantiateMVars declaration.type
+    let value? ← (declaration.value? true).mapM instantiateMVars
+    unless type.hasMVar || value?.any (·.hasMVar) do settled := settled.insert declaration.fvarId
+  return settled
+
+/-- Whether no assignment can change what the declarations of `context` state: each has no
+metavariable in its type or value, or is one of `settled`, whose metavariables were all assigned
+when the analysis began (`Session.settled`), or is an implementation detail, such as the
+declaration that the elaboration of a definition holds for the definition itself, which no
+search and no simplification reads. -/
+def isRigidContext (context : LocalContext) (settled : Std.HashSet FVarId := {}) : Bool :=
   context.all fun declaration =>
-    !declaration.type.hasMVar && !((declaration.value? true).any (·.hasMVar))
+    declaration.isImplementationDetail || settled.contains declaration.fvarId ||
+      !declaration.type.hasMVar && !((declaration.value? true).any (·.hasMVar))
 
 /-- Whether a simplification here may share the session's caches: the local context has no
 metavariable (`isRigidContext`) and the Meta context sets no unfolding predicate, no tracked or
 chosen local definitions, no instance problem and no universe approximation, so that a cached
 result is the one a fresh simplification with the same simplification context gives. -/
-def isCacheableContext : MetaM Bool := do
+def isCacheableContext (settled : Std.HashSet FVarId := {}) : MetaM Bool := do
   let metaContext ← readThe Meta.Context
-  return isRigidContext metaContext.lctx && metaContext.customCanUnfoldPredicate?.isNone &&
+  return isRigidContext metaContext.lctx settled &&
+    metaContext.customCanUnfoldPredicate?.isNone &&
     !metaContext.trackZetaDelta && metaContext.zetaDeltaSet.isEmpty &&
     !metaContext.inTypeClassResolution && !metaContext.univApprox &&
     metaContext.synthPendingDepth == 0
@@ -787,7 +913,7 @@ def Session.localContext (session : Session) (kind : Name) (theorems : SimpTheor
     (config : Simp.Config) (congruences : Bool) : MetaM Simp.Context := do
   -- A context is kept only while no local declaration has a metavariable that an assignment could
   -- turn into another rewrite.
-  let rigid := isRigidContext (← getLCtx)
+  let rigid := isRigidContext (← getLCtx) session.settled
   let key := (kind, (← getLCtx).getFVarIds)
   if rigid then
     if let some context := (← session.contexts.get).get? key then return context
@@ -847,7 +973,7 @@ definitions, no instance problem and no universe approximation. Otherwise the te
 afresh. -/
 def Session.normalize (session : Session) (kind : Name) (term : Lean.Expr)
     (context : Simp.Context) (procedures : Simp.SimprocsArray) : MetaM Simp.Result := do
-  if term.hasMVar || !(← isCacheableContext) then
+  if term.hasMVar || !(← isCacheableContext session.settled) then
     -- Nor are program steps kept below it.
     let outer ← session.memoized.swap false
     return (← tryFinally (simp term context procedures) (session.memoized.set outer)).1
@@ -866,13 +992,16 @@ def Session.normalize (session : Session) (kind : Name) (term : Lean.Expr)
 context. A term without metavariables shares the session's caches of tidied terms in this context,
 by its variables and instances, where `isCacheableContext` holds. Otherwise it is simplified afresh.
 No result is shared across local contexts: Lean's default discharger can close a premise of a
-registered read rewrite with a local hypothesis. The caches are not keyed by `context`, so every
-caller of one session passes the same simplification theorems, as the analysis does with the
-session's own. -/
-def Session.tidyTerm (session : Session) (term : Lean.Expr) (context : Simp.Context) :
-    MetaM Simp.Result := do
-  if term.hasMVar || !(← isCacheableContext) then return (← simp term context).1
+registered read rewrite with a local hypothesis. With `free`, the caller states that no theorem
+of `context` has a premise, as `Session.budgetFree` does of the session's own; the discharger is
+then never asked, and a result is shared across local contexts, by the local instances alone.
+The caches are not keyed by `context`, so every caller of one session passes the same
+simplification theorems, as the analysis does with the session's own. -/
+def Session.tidyTerm (session : Session) (term : Lean.Expr) (context : Simp.Context)
+    (free := false) : MetaM Simp.Result := do
+  if term.hasMVar || !(← isCacheableContext session.settled) then return (← simp term context).1
   let key ← contextKey
+  let key := if free then (#[], key.2) else key
   -- The caches leave the table while simp extends them, so that the extension does not copy them.
   let caches ← session.tidied.modifyGet fun states => (states.getD key {}, states.erase key)
   let (result, state) ← simpCore term context (s := caches)

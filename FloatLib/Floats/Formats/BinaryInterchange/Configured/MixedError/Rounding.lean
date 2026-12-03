@@ -11,6 +11,9 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Rational
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedError
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Operations.Proof
 
+import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.CopySign
+import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Symmetry
+
 /-!
 # Local rounding of configured operations
 
@@ -28,6 +31,12 @@ converse for sums, differences and products: a finite result has finite operands
 finite conversion of a rational is its rounding. So C's `(float) n` of an integer or a natural
 number has relative error `u`, and none when its magnitude is at most `2 ^ p`, with
 `p = fracWidth + 1`.
+
+`copySign` is exact: it has the magnitude of its first operand and the sign bit of its second
+(`toReal_copySign`), in every format. So are the four extrema of IEEE 754-2019 §9.6 on finite
+values: `minimum` and `minimumNumber` have the real `min` of the two values, `maximum` and
+`maximumNumber` the real `max`, and the result is finite (`toReal_minimum`, `isFinite_minimum`
+and their siblings, with `isFinite_min` and `isFinite_max` for `min` and `max`).
 
 A range condition bounds the enclosure `(1 + r) * |x₀| + a` of the exact operation on the
 computed operands by the largest finite value. It is an inequality on inputs and budgets, never
@@ -665,5 +674,73 @@ theorem isFinite_max {left right : ExecFloat (Configured.Family format code plan
   change Model.isFinite (toModel (max left right)) = true
   rw [toModel_max]
   exact Model.isFinite_maximum _ _ hleft hright
+
+/-- The minimum of finite configured values is finite. -/
+theorem isFinite_min {left right : ExecFloat (Configured.Family format code plan)}
+    (hleft : isFinite left = true) (hright : isFinite right = true) :
+    isFinite (min left right) = true := by
+  change Model.isFinite (toModel (min left right)) = true
+  rw [toModel_min]
+  exact Model.isFinite_minimum _ _ hleft hright
+
+set_option hygiene false in
+/--
+`extremum_rules op real value finite` declares the two facts of the configured extremum `op` of
+IEEE 754-2019 §9.6 on finite values: `toReal_op`, its real value is `real` (`min` or `max`) of
+the two real values, and `isFinite_op`, it is finite. `value` and `finite` are those facts of
+the model operation.
+-/
+local macro "extremum_rules " op:ident real:ident value:ident finite:ident : command => do
+  let valueName := Lean.mkIdent (Lean.Name.mkSimple s!"toReal_{op.getId}")
+  let finiteName := Lean.mkIdent (Lean.Name.mkSimple s!"isFinite_{op.getId}")
+  let codec := Lean.mkIdent (Lean.Name.mkSimple s!"toModel_{op.getId}")
+  `(/-- The real value of this configured extremum of finite values is the real extremum of
+    their real values. A zero of either sign has the real value `0`. -/
+    theorem $valueName {left right : ExecFloat (Configured.Family format code plan)}
+        (hleft : isFinite left = true) (hright : isFinite right = true) :
+        toReal ($op left right) = $real (toReal left) (toReal right) := by
+      change Model.toReal (toModel ($op left right)) = _
+      rw [$codec:ident]
+      exact $value _ _ hleft hright
+    /-- This configured extremum of finite values is finite. -/
+    theorem $finiteName {left right : ExecFloat (Configured.Family format code plan)}
+        (hleft : isFinite left = true) (hright : isFinite right = true) :
+        isFinite ($op left right) = true := by
+      change Model.isFinite (toModel ($op left right)) = true
+      rw [$codec:ident]
+      exact $finite _ _ hleft hright)
+
+extremum_rules minimum min Model.toReal_minimum_eq_min_of_isFinite Model.isFinite_minimum
+extremum_rules maximum max Model.toReal_maximum_eq_max_of_isFinite Model.isFinite_maximum
+extremum_rules minimumNumber min Model.toReal_minimumNumber_eq_min_of_isFinite
+  Model.isFinite_minimumNumber
+extremum_rules maximumNumber max Model.toReal_maximumNumber_eq_max_of_isFinite
+  Model.isFinite_maximumNumber
+
+/--
+Configured `copySign` of a finite value has the magnitude of that value and the sign bit of the
+sign source: `-|toReal magnitude|` when the bit is set and `|toReal magnitude|` otherwise, in
+every format.
+-/
+theorem toReal_copySign {magnitude signSource : ExecFloat (Configured.Family format code plan)}
+    (hmagnitude : isFinite magnitude = true) :
+    toReal (copySign magnitude signSource) =
+      if signBit signSource = true then -|toReal magnitude| else |toReal magnitude| := by
+  change Model.toReal (toModel (copySign magnitude signSource)) = _
+  rw [toModel_copySign]
+  exact Model.toReal_copySign _ _ hmagnitude
+
+/--
+Configured `copySign` of a finite value is that value when the two sign bits agree and its
+negation otherwise, in every format.
+-/
+theorem toReal_copySign_eq_ite
+    {magnitude signSource : ExecFloat (Configured.Family format code plan)}
+    (hmagnitude : isFinite magnitude = true) :
+    toReal (copySign magnitude signSource) =
+      if signBit magnitude = signBit signSource then toReal magnitude else -toReal magnitude := by
+  change Model.toReal (toModel (copySign magnitude signSource)) = _
+  rw [toModel_copySign]
+  exact Model.toReal_copySign_eq_ite _ _ hmagnitude
 
 end FloatLib.Floats.ExecFloat.Binary

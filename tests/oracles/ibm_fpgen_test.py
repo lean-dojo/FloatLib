@@ -176,14 +176,14 @@ class SuiteTests(unittest.TestCase):
             loaded = json.loads((output / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(loaded, summary)
 
-    def test_selection_and_classification_operations_are_emitted(self) -> None:
+    def test_sign_and_classification_operations_are_emitted(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             suite = root / "suite"
             suite.mkdir()
             (suite / "extended.fptest").write_text(
-                "b32<C =0 +1.000000P0 +1.000000P1 -> +1.000000P0\n"
-                "b32>A =0 -1.000000P0 +1.000000P0 -> +1.000000P0\n"
+                "b32~ =0 +1.000000P0 -> -1.000000P0\n"
+                "b32A =0 -1.000000P0 -> +1.000000P0\n"
                 "b32?f =0 +Inf -> 0x0\n",
                 encoding="utf-8",
             )
@@ -193,12 +193,12 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(counters["unsupported"], 0)
             fields_by_operation = {case.group.operation: case.fields for case in cases}
             self.assertEqual(
-                fields_by_operation["minNum"],
-                ("3f800000", "40000000", "3f800000", "0"),
+                fields_by_operation["neg"],
+                ("3f800000", "bf800000", "0"),
             )
             self.assertEqual(
-                fields_by_operation["maxNumMag"],
-                ("bf800000", "3f800000", "3f800000", "0"),
+                fields_by_operation["abs"],
+                ("bf800000", "3f800000", "0"),
             )
             self.assertEqual(
                 fields_by_operation["isFinite"],

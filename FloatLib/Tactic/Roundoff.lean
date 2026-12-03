@@ -34,7 +34,9 @@ It tries FloatLib's exact operations first, such as a finite `x - x`, products w
 sums with zero, whose results are finite with no range condition. Then it composes each
 operation's local rounding with propagation through the exact real operation. A sum of same-sign
 values keeps a relative error weighted by its terms' magnitudes, while cancellation keeps an
-absolute one.
+absolute one. The signs come from the hypotheses and from the forms of the terms, such as squares
+and exponentials. An input that no hypothesis is about takes both signs, so no sign is searched
+for it, nor for a sum or a product with it that the other operand does not read.
 
 Here is a dot product from our `roundoff` tests, where `Value` is the configured type
 `ExecFloat (Configured.Family format code plan)`:
@@ -166,10 +168,16 @@ and comparisons of stored values. It computes no numerical value, and these rule
 * It reads a stored value of a floating-point, rational or real type only to compare, select or
   store it. Such types include Lean's own float models, and a type counts even through an alias of
   any reducibility, a local definition or a field of a record. It does this through FloatLib's own
-  order dictionaries, which take FloatLib's own comparison, through a registered read and the
-  storage classes whose methods its laws pin (`Read.trusts`, `Read.laws`), or through a function
-  generic in the value's type, which can only compare, select or store it, or hand it to the
-  functions and dictionaries it takes.
+  order dictionaries, which take FloatLib's own comparison, through a comparison of another
+  carrier that is registered with the law that says what it compares (`Extension.orders`), through
+  a registered read and the storage classes whose methods its laws pin (`Read.trusts`,
+  `Read.laws`), or through a function generic in the value's type, which can only compare, select
+  or store it, or hand it to the functions and dictionaries it takes. FloatLib registers Lean's
+  `<`, `≤`, `==` and their decisions on `Float32` and `Float`, which are the comparisons of the
+  imports, and the linear order of the rounded reals `Flocq.NF`, which is the order of their real
+  values. So the number of stored native or rounded values equal to the largest one is index
+  data, as it is for configured values, and a comparison that computes first, such as one of
+  rounded squares, is not.
 * A numerical function is any term whose type, at default transparency and with its local
   definitions expanded, is a function type over such values. It is applied only fully and only to
   index data whose types hold no number, however the function is produced: a variable, a projection
@@ -210,6 +218,14 @@ show. Rounding to an integral value moves a value by at most one half to nearest
 and a C integer cast reads that rounding. An `int8_t` cast keeps its integer when the integer's
 bound stays below `2 ^ 7`, a condition on the reals.
 
+`copySign x y` of a finite `x` is exact: the reference is `|x₀|` under the sign bit of `y`, a
+branch on that bit, which stays as the program reads it. `nextUp x` and `nextDown x` move a finite
+value by at most one ulp, so against `x` they have relative error `2 u` and absolute error `2 η`
+in the mixed analysis and one ulp at `x` in the absolute one. The neighbour is finite when `x` is
+strictly below the largest finite value, or strictly above its negation for `nextDown`, a premise
+on the computed `x` that stays when the context does not prove it. C's `nextafter`, a branch
+between the two, is read through them.
+
 The primitive float rules require finite results, and division a finite divisor. Square root also
 requires a finite operand in its domain, which the sign of the operand establishes, and above zero
 it divides the error of its operand by about `2 √x₀`. A weak sign of a rounded value needs no
@@ -244,7 +260,10 @@ are propagated by the same registered real-error theorems.
 
 A `match` whose discriminants stay open, on a size, a case of an inductive type or a stored
 input, is analyzed alternative by alternative, each under the hypotheses of the context restated
-at its patterns (`Roundoff.Cases`). In the forward commands the reference, the budgets and the
+at its patterns (`Roundoff.Cases`). A stored input may be a variable, a field of one, an entry
+that a registered read takes from a stored container, or a stored function at index data, such as
+a row `table i` of a matrix, also when its type depends on another discriminant, as a vector's on
+its length. In the forward commands the reference, the budgets and the
 premise of the theorem are each the `match` of those of the alternatives, a term that every
 alternative shares being stated once, and the proof is the case distinction of the matcher's
 splitter. In the closed forward and backward commands the statement is the `match` of the
@@ -259,10 +278,17 @@ choice. The closed and backward commands refuse overlapping patterns.
 A program on `Float32` or `Float` observed through a registered import (`Extension.imports`:
 `ExecFloat.Binary.ofFloat32` into `Binary32` and `ofFloat` into `Binary64`) is analyzed as the
 program on the imports of its inputs. The import moves inward through the proved laws of the
-native operations (`Native/Roundoff.lean`: `+`, `-`, `*`, `/`, the square root, negation,
-natural-number literals and the round trips), which are theorems about Lean's logical model of
-the native types. An operation of the native types without a law, such as `Float32.exp`, is
-refused with the statement of trust of `TRUST.md`.
+native operations (`Native/Roundoff.lean`: `+`, `-`, `*`, `/`, the square root, negation, the
+absolute value, `minimum`, `maximum`, `minimumNumber` and `maximumNumber` with `min` and `max`,
+the fused multiply-add, scientific literals, conversions of naturals and integers and the round
+trips), which are theorems about Lean's logical model of the native types. Lean's comparisons
+and tests of native values are those of the imports on every input (`Native/Compare.lean`: `<`,
+`≤`, `==`, `isNaN`, `isInf`, and `isFinite`), so a branch on one is the branch on the imports
+and a count of them is index data. A structural function of Lean's library, which returns a
+value of a type parameter, such as `Option.getD` or the projection of a pair, is opened under an
+import as it is elsewhere, and a field of a record that a definition returns is read, with its
+finiteness, as the computation it selects. An operation of the native types without a law, such
+as `Float32.exp`, is refused with the statement of trust of `TRUST.md`.
 
 ## Is a bound useful?
 
@@ -286,7 +312,8 @@ unit roundoff of that attribute (`Model.unitRoundoffIn`), and so has a sum, a di
 product or a fused multiply-add called with an attribute, such as
 `ExecFloat.Binary.add x y (mode := .down)` or `Model.add x y (mode := .down)`, in the
 forward, closed and backward modes and in each of the six attributes. A directed
-rounding saturates on overflow, so such an operation asks that its exact result be within the
+rounding can return the largest finite magnitude on overflow, so a finite result does not show
+that the exact result is in range: such an operation asks that its exact result be within the
 largest finite magnitude, not that its result be finite. The linear constants `(n - 1) u` of a
 sum and `n u` of an inner product are theorems of `Analysis/Summation.lean`.
 
@@ -321,7 +348,9 @@ A program shape that the analysis has no rule for is refused with a message that
 `roundoff: no numerical rule` or `roundoff: no proved arithmetic rule`: an operation without a
 rule, a native operation without a law, a producer that is not exposed, a `match` that takes a
 computed value apart, a loop whose real reference would depend on its rounded accumulator. A
-caller can tell these from a failed proof search, which reports what it could not prove.
+caller can tell these from a failed proof search, which reports what it could not prove. An
+operation whose operand has no rule is refused with the operand's message: a sum, a difference, a
+product, a quotient, a negation, and a real maximum, minimum or absolute value alike.
 
 Quantified input-error assumptions can be reused at each coordinate. A hypothesis stated like a
 generated theorem, such as the contract of a function the program takes, is used as a registered
@@ -490,6 +519,9 @@ in the unit roundoff or the largest finite value of the format. Configured value
 and proofs, and the formats they depend on, keep the program's spelling, so the statement's terms
 have the types the program's do. The result is definitionally equal to `statement`. -/
 partial def nameFormats (statement : Lean.Expr) : MetaM Lean.Expr := do
+  -- Only a descriptor, or a format built from its fields, is spelled by name.
+  unless (statement.find? fun term => term.isConstOf ``ExecFloat.Binary.descriptor ||
+      term.isConstOf ``FloatFormat.mk).isSome do return statement
   let catalogue := #[``FloatFormat.binary16, ``FloatFormat.bfloat16, ``FloatFormat.binary32,
     ``FloatFormat.binary64]
   let named? (term : Lean.Expr) : MetaM (Option Lean.Expr) := do
@@ -645,14 +677,15 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
   -- The heads of the terms that are candidates without `others`.
   let heads := (recurrences ++ errorRecurrences ++ relationRecurrences ++
     (loops.filter (·.named)).map (·.fold) ++ sums).foldl (·.insert ·) ({} : Std.HashSet Name)
-  -- The candidates: recurrence functions and folds, or with `others` repeated decoded values
-  -- and coordinates, smallest first. The latter are collected once the conclusion's parts are
-  -- named, from their values too, and bound around them. Each comes with the term it was read
-  -- from: a function with its recurrence, any other candidate with itself.
-  let candidates (body : Lean.Expr) (others : Bool) (real : Bool := false) :
+  -- The candidates among the closed subterms `terms` of a statement, of which `seen` says which
+  -- are repeated: recurrence functions and folds, or with `others` repeated decoded values and
+  -- coordinates, smallest first by the sizes of `table`, or with `real` the large repeated real
+  -- terms. The latter two are collected once the conclusion's parts are named, from their
+  -- values too, and bound around them. Each comes with the term it was read from: a function
+  -- with its recurrence, any other candidate with itself.
+  let classify (terms : Array Lean.Expr) (seen : Std.HashMap Lean.Expr Bool)
+      (table : Std.HashMap Lean.Expr Nat) (others : Bool) (real : Bool := false) :
       MetaM (Array (Lean.Expr × Name × Lean.Expr)) := do
-    let (terms, seen) := occurrences body
-    let table := if others then sizes body else {}
     let repeated (term : Lean.Expr) : Bool := seen.get? term == some true
     let mut functions := #[]
     let mut folds := #[]
@@ -660,9 +693,30 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
     -- A fold is named only when fully applied; its partial applications are shared prefixes.
     let applied (term : Lean.Expr) : MetaM Bool := do
       return !(← whnfR (← inferType term)).isForall
+    -- A large repeated term with its name and size: a decoded value or a coordinate, or with
+    -- `real` a real term of the reference and budgets, named after its operation.
+    -- Representation data stays where it is.
+    let large (term : Lean.Expr) (head : Name) : MetaM (Option (Lean.Expr × Name × Nat)) := do
+      let size := table.getD term 0
+      unless size ≥ threshold do return none
+      let name? ← if real then
+          if head.isAnonymous || head == ``ExecFloat.Binary.toReal || head == ``Fin.cast then
+            pure none
+          else if (← whnfR (← inferType term)).isConstOf ``Real then
+            pure (some (realName head))
+          else pure none
+        else if head == ``ExecFloat.Binary.toReal && (← applied term) then
+          pure (some `decoded)
+        else if head == ``Fin.cast then pure (some `index)
+        else pure none
+      return name?.map fun name => (term, name, size)
     for term in terms do
       let head := term.getAppFn.constName?.getD .anonymous
-      unless others || heads.contains head do continue
+      -- Only a term headed by one of `heads` is a recurrence, a fold or a sum.
+      unless heads.contains head do
+        if others && repeated term then
+          if let some entry ← large term head then remaining := remaining.push entry
+        continue
       if recurrences.contains head || errorRecurrences.contains head ||
           relationRecurrences.contains head then
         let info ← getFunInfoNArgs term.getAppFn term.getAppNumArgs
@@ -690,21 +744,7 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
       else if sums.contains head && repeated term && (← applied term) then
         folds := folds.push (term, `computedSum, term)
       else if others && repeated term then
-        -- Decoded values and coordinates, and large repeated real terms of the reference and
-        -- budgets named after their operation; representation data stays where it is.
-        let size := table.getD term 0
-        if size ≥ threshold then
-          let name? ← if real then
-              if head.isAnonymous || head == ``ExecFloat.Binary.toReal || head == ``Fin.cast then
-                pure none
-              else if (← whnfR (← inferType term)).isConstOf ``Real then
-                pure (some (realName head))
-              else pure none
-            else if head == ``ExecFloat.Binary.toReal && (← applied term) then
-              pure (some `decoded)
-            else if head == ``Fin.cast then pure (some `index)
-            else pure none
-          if let some name := name? then remaining := remaining.push (term, name, size)
+        if let some entry ← large term head then remaining := remaining.push entry
     if others then
       -- Smallest first, then in order of first occurrence.
       let sorted := (remaining.zipIdx.qsort fun ((_, _, a), i) ((_, _, b), j) =>
@@ -728,26 +768,30 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
         else pure replaced
       mkLetFVars #[shared] (← rest replaced (used.insert fresh)) (generalizeNondepLet := false)
   -- Repeated real terms are collected once, smallest first, and bound in that order; a later
-  -- term reads the earlier ones through their names.
-  let rec bindAll (terms : List (Lean.Expr × Name)) (body : Lean.Expr) (used : NameSet) :
-      MetaM Lean.Expr := do
-    let (term, name) :: more := terms | return body
-    unless (body.find? (· == term)).isSome do return ← bindAll more body used
+  -- term reads the earlier ones through their names (`bound`), and so does the statement once
+  -- all are bound. Each term occurs there: it was read off the statement, and no term bound
+  -- before it, which is no larger, holds it.
+  let rec bindAll (terms : List (Lean.Expr × Name)) (body : Lean.Expr) (used : NameSet)
+      (bound : Std.HashMap Lean.Expr Lean.Expr) : MetaM Lean.Expr := do
+    let named (expression : Lean.Expr) : Lean.Expr :=
+      if bound.isEmpty then expression else expression.replace bound.get?
+    let (original, name) :: more := terms | return named body
+    let term := named original
     let mut fresh := name
     let mut index := 2
     while used.contains fresh do
       fresh := name.appendIndexAfter index
       index := index + 1
     withLetDecl fresh (← inferType term) term fun shared => do
-      let replace (expression : Lean.Expr) :=
-        expression.replace fun child => if child == term then some shared else none
-      let more := more.map fun (other, otherName) => (replace other, otherName)
-      mkLetFVars #[shared] (← bindAll more (replace body) (used.insert fresh))
+      mkLetFVars #[shared] (← bindAll more body (used.insert fresh) (bound.insert original shared))
         (generalizeNondepLet := false)
+  -- One scan of a statement serves its decoded values and, once none is left, its real terms.
   let rec rest (body : Lean.Expr) (used : NameSet) : MetaM Lean.Expr := do
-    let some (term, name, _) := (← candidates body true)[0]? | do
-      let found ← candidates body true (real := true)
-      bindAll (found.map fun (term, name, _) => (term, name)).toList body used
+    let (terms, seen) := occurrences body
+    let table := sizes body
+    let some (term, name, _) := (← classify terms seen table true)[0]? | do
+      let found ← classify terms seen table true (real := true)
+      bindAll (found.map fun (term, name, _) => (term, name)).toList body used {}
     letIn name used term body rest (defeq := true)
   -- The value, reference and budgets of the concluding bound are named even when they occur
   -- once. The generated conditions, an implication's premise, may use them.
@@ -770,7 +814,8 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
         pure #[(left.appArg!.appArg!, `reference), (bound.getArg! 3, `error)]
     let some (term, name) := parts[index]? | return body
     -- A constant of the format, such as the unit roundoff, reads better than a name for it.
-    if term.nat?.isSome || term.isFVar || term.hasLooseBVars || termSize term < 10 then
+    if term.nat?.isSome || term.isFVar || term.hasLooseBVars ||
+        termSize term (limit := 10) < 10 then
       return ← conclude (index + 1) body used
     letIn name used term body (conclude (index + 1))
   -- Bind the first candidate as `letIn` does, then go on with the others. Replacing a closed term
@@ -785,7 +830,12 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
       (bound : Std.HashMap Lean.Expr Lean.Expr) : MetaM Lean.Expr := do
     let found ← match known? with
       | some known => pure known
-      | none => candidates body false
+      | none =>
+          -- A candidate is headed by one of `heads`: a statement that mentions none has none.
+          if heads.any body.getUsedConstantsAsSet.contains then
+            let (terms, seen) := occurrences body
+            classify terms seen {} false
+          else pure #[]
     let some (original, name, _) := found[0]? | do
       let concluded := [`output, `reference, `relative, `absolute, `error].foldl NameSet.insert
         used

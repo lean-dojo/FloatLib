@@ -8,7 +8,9 @@ module
 
 public import FloatLib.Floats.Formats.IEEE754.Native.AddSub
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer
+public import FloatLib.Floats.Formats.IEEE754.Native.Literal
 public import FloatLib.Floats.Formats.IEEE754.Native.MulDiv
+public import FloatLib.Floats.Formats.IEEE754.Native.Operations
 public import FloatLib.Floats.Formats.IEEE754.Native.Sqrt
 public import FloatLib.Tactic.NativeRule
 
@@ -30,11 +32,18 @@ outside `import FloatLib`.
   `native_rule` from the agreement theorems of `Native.AddSub` and `Native.MulDiv`). The
   configured operation then gets its usual rounding rule, so a native operation has the bound of
   the binary32 or binary64 operation.
+* The import of a native absolute value, `minimum`, `maximum`, `minimumNumber` or
+  `maximumNumber` is the configured operation on the imports, for every input
+  (`toReal_ofFloat32_abs`, `toReal_ofFloat32_minimum` and their siblings, from the agreement
+  theorems of `Native.Operations`). The `min` and `max` of the native types are `minimum` and
+  `maximum`. The import of a native fused multiply-add of values with finite imports is the
+  configured one, with one rounding (`toReal_ofFloat32_fma`).
 * The import of a native square root has the real value and the finiteness of the configured
   square root of the import, for every input (`toReal_ofFloat32_sqrt`).
 * The import of a native negation is the negation of the import (`toReal_ofFloat32_neg`), and a
-  native numeral is the conversion of its natural number (`ofFloat32_ofNat`), which `roundoff`
-  reads as C's `(float) n`. A scientific literal such as `0.5` has no proved law and is refused.
+  native numeral or conversion of an integer is the conversion of that number (`ofFloat32_ofNat`,
+  `ofFloat32_ofInt`), which `roundoff` reads as C's `(float) n`. A scientific literal such as
+  `0.5` is the configured literal, the decimal rounded once (`ofFloat32_ofScientific`).
 * A binary32 value exported with `toFloat32` and imported again keeps its real value and its
   finiteness (`toReal_ofFloat32_toFloat32`), and likewise binary64 through `Float`.
 
@@ -92,6 +101,38 @@ native_rule ofFloat_mul : ofFloat Float into Binary64, HMul.hMul :=
   ofFloat_mul_of_isFinite by isFinite_ofFloat
 native_rule ofFloat_div : ofFloat Float into Binary64, HDiv.hDiv :=
   ofFloat_div_of_isFinite by isFinite_ofFloat
+
+set_option hygiene false in
+/--
+`native_rules op (x y)` is `native_rule` for both native carriers and an operation with one
+name on them and on the configured types: the rules of `Float32.op` through `ofFloat32_op`, and
+of `Float.op` through `ofFloat_op`, for every input. With `finite` after the operands the
+agreements are `ofFloat32_op_of_isFinite` and `ofFloat_op_of_isFinite`, for finite imports.
+-/
+local macro "native_rules " op:ident " (" args:ident* ")" finite:(&" finite")? : command => do
+  let rows : Array (Lean.Name × String × Lean.Name) :=
+    #[(`Float32, "ofFloat32", `Binary32), (`Float, "ofFloat", `Binary64)]
+  let commands ← rows.mapM fun (carrier, conversion, target) => do
+    let name := Lean.mkIdent (Lean.Name.mkSimple s!"{conversion}_{op.getId}")
+    let native := Lean.mkIdent (carrier ++ op.getId)
+    let carrier := Lean.mkIdent carrier
+    let target := Lean.mkIdent target
+    let convert := Lean.mkIdent (Lean.Name.mkSimple conversion)
+    if finite.isSome then
+      let agreement := Lean.mkIdent (Lean.Name.mkSimple s!"{conversion}_{op.getId}_of_isFinite")
+      let finiteness := Lean.mkIdent (Lean.Name.mkSimple s!"isFinite_{conversion}")
+      `(native_rule $name : $convert $carrier into $target, $native ↦ $op ($args*) :=
+        $agreement by $finiteness)
+    else
+      `(native_rule $name : $convert $carrier into $target, $native ↦ $op ($args*) := $name)
+  return ⟨Lean.mkNullNode commands⟩
+
+native_rules abs (x)
+native_rules minimum (x y)
+native_rules maximum (x y)
+native_rules minimumNumber (x y)
+native_rules maximumNumber (x y)
+native_rules fma (x y z) finite
 
 /-- The import of a native binary32 square root has the real value of the configured square root
 of the import, for every input. -/
@@ -220,6 +261,80 @@ theorem ofFloat_ofNat (n : Nat) : (ofFloat (Float.ofNat n) : Binary64) = ofRat (
     (hresult : isFinite (ofRat (n : ℚ) : Binary64) = true) :
     isFinite (ofFloat (Float.ofNat n) : Binary64) = true :=
   (congrArg isFinite (ofFloat_ofNat n)).trans hresult
+
+set_option hygiene false in
+/--
+`native_ofInt_rules` declares, for both native carriers, that the native conversion of an integer
+imports as the configured conversion of that integer, which is C's `(float) n`: `ofFloat32_ofInt`
+for `Float32.ofInt` and `ofFloat_ofInt` for `Float.ofInt`, each with its two rules.
+-/
+local macro "native_ofInt_rules" : command => do
+  let rows : Array (Lean.Name × String × Lean.Name) :=
+    #[(`Float32, "ofFloat32", `Binary32), (`Float, "ofFloat", `Binary64)]
+  let commands ← rows.mapM fun (carrier, conversion, target) => do
+    let agreement := Lean.mkIdent (Lean.Name.mkSimple s!"{conversion}_ofInt")
+    let value := Lean.mkIdent (Lean.Name.mkSimple s!"toReal_{conversion}_ofInt")
+    let finite := Lean.mkIdent (Lean.Name.mkSimple s!"isFinite_{conversion}_ofInt")
+    let model := Lean.mkIdent (Lean.Name.mkSimple s!"toModel_{conversion}_ofInt")
+    let native := Lean.mkIdent (carrier ++ `ofInt)
+    let target := Lean.mkIdent target
+    let convert := Lean.mkIdent (Lean.Name.mkSimple conversion)
+    `(/-- A native conversion of an integer is the conversion of that integer: C's `(float) n`,
+      rounded to nearest even, to an infinity beyond the range. -/
+      theorem $agreement (n : Int) : ($convert ($native n) : $target) = ofRat (n : ℚ) := by
+        apply Configured.Family.toModel_injective
+        change toModel ($convert ($native n) : $target) = toModel (ofRat (n : ℚ) : $target)
+        rw [$model:ident, ← Model.ofModel_ofInt_eq_roundDyadic _ (by decide),
+          Model.ofModel_ofInt_eq_roundRat _ (by decide), toModel_ofRat]
+        change _ = Model.roundRat _ (decide ((n : ℚ).num < 0)) (n : ℚ).num.natAbs (n : ℚ).den
+        simp [Numerics.SignedRat.negative_ofRat]
+        rfl
+      /-- The import of a native conversion of an integer has the real value of the converted
+      integer. -/
+      @[roundoff_rule] theorem $value (n : Int) :
+          toReal ($convert ($native n) : $target) = toReal (ofRat (n : ℚ) : $target) :=
+        congrArg toReal ($agreement n)
+      /-- The import of a native conversion of an integer is finite when the converted integer
+      is. -/
+      @[roundoff_rule] theorem $finite {n : Int}
+          (hresult : isFinite (ofRat (n : ℚ) : $target) = true) :
+          isFinite ($convert ($native n) : $target) = true :=
+        (congrArg isFinite ($agreement n)).trans hresult)
+  return ⟨Lean.mkNullNode commands⟩
+
+native_ofInt_rules
+
+set_option hygiene false in
+/--
+`native_literal_rules` declares, for both native carriers, the two rules of a scientific
+literal: its import has the real value and the finiteness of the configured literal, which is
+the decimal rounded once (`ofFloat32_ofScientific`, `ofFloat_ofScientific`).
+-/
+local macro "native_literal_rules" : command => do
+  let rows : Array (Lean.Name × String × Lean.Name) :=
+    #[(`Float32, "ofFloat32", `Binary32), (`Float, "ofFloat", `Binary64)]
+  let commands ← rows.mapM fun (carrier, conversion, target) => do
+    let agreement := Lean.mkIdent (Lean.Name.mkSimple s!"{conversion}_ofScientific")
+    let value := Lean.mkIdent (Lean.Name.mkSimple s!"toReal_{conversion}_ofScientific")
+    let finite := Lean.mkIdent (Lean.Name.mkSimple s!"isFinite_{conversion}_ofScientific")
+    let native := Lean.mkIdent (carrier ++ `ofScientific)
+    let target := Lean.mkIdent target
+    let convert := Lean.mkIdent (Lean.Name.mkSimple conversion)
+    `(/-- The import of a native scientific literal has the real value of the configured
+      literal: the decimal rounded once to nearest even. -/
+      @[roundoff_rule] theorem $value (m : Nat) (s : Bool) (e : Nat) :
+          toReal ($convert ($native m s e) : $target) =
+            toReal (OfScientific.ofScientific m s e : $target) :=
+        congrArg toReal ($agreement m s e)
+      /-- The import of a native scientific literal is finite when the configured literal
+      is. -/
+      @[roundoff_rule] theorem $finite {m : Nat} {s : Bool} {e : Nat}
+          (hresult : isFinite (OfScientific.ofScientific m s e : $target) = true) :
+          isFinite ($convert ($native m s e) : $target) = true :=
+        (congrArg isFinite ($agreement m s e)).trans hresult)
+  return ⟨Lean.mkNullNode commands⟩
+
+native_literal_rules
 
 /-- A round trip of binary32 through `Float32` canonicalizes its NaN and nothing else. -/
 theorem toModel_ofFloat32_toFloat32 (value : Binary32) :

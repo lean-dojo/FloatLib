@@ -31,14 +31,23 @@ namespace FloatLib.Numerics.Interval.Backend
 variable {α : Type*}
 
 /--
-Rational enclosures for elementary expression operations.
+Rational enclosures for elementary expression operations: the table `elementaryWith` with every
+degree `config.degree`, square roots at `config.precision` fractional bits, and `sharpTrig`,
+`total` and `gridExpLog` off. At the default configuration those are the default settings `{}`.
 
 Arithmetic constructors return `none`, because each backend sends them to its own arithmetic.
 Logarithm needs a positive lower endpoint and square root a nonnegative one. Inverse sine and cosine
 need inputs in `[-1, 1]`, and tangent needs a cosine enclosure that excludes zero.
 -/
 def elementaryBounds? (config : Config) : UnaryOp → Interval ℚ → Option (Interval ℚ) :=
-  elementaryWith (.legacy config)
+  elementaryWith
+    { expDegree := config.degree
+      logDegree := config.degree
+      trigDegree := config.degree
+      atanDegree := config.degree
+      inverseTrigDegree := config.degree
+      hyperbolicDegree := config.degree
+      precision := config.precision }
 
 /--
 Build an expression backend from three partial rational outward rounders on one endpoint carrier

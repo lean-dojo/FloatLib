@@ -103,6 +103,14 @@ local notation "Value" => ExecFloat (Configured.Family format code plan)
       Model.copySign (toModel magnitude) (toModel signSource) := by
   simp [copySign, toModel, Configured.Family.toModel]
 
+/-- Copying a sign keeps finiteness. -/
+theorem isFinite_copySign_of_isFinite {magnitude signSource : Value}
+    (hmagnitude : isFinite magnitude = true) :
+    isFinite (copySign magnitude signSource) = true := by
+  unfold isFinite
+  rw [toModel_copySign, Model.isFinite_copySign]
+  exact hmagnitude
+
 /-- Decoding configured absolute value gives descriptor-model absolute value. -/
 @[simp, grind =] theorem toModel_abs (value : Value) :
     toModel (abs value) = Model.abs (toModel value) := by

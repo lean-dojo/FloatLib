@@ -311,8 +311,7 @@ example :
 
 /--
 `minimumNumber` skips a signaling NaN operand and, with `status := true`, reports invalid for it.
-`minimum`, the operation that `min` runs, propagates a quiet NaN instead, and the model's 2008
-`minNum` quiets the signaling NaN.
+`minimum`, the operation that `min` runs, propagates a quiet NaN instead.
 -/
 example :
     let sNaN : Binary32 := ExecFloat.Binary.ofNatBits 0x7f800001
@@ -322,7 +321,6 @@ example :
       (two.minimumNumber sNaN (status := true)).value.toNatBits = 0x40000000 ∧
       (two.minimumNumber sNaN (status := true)).status = { invalid := true } ∧
       (two.maximumNumber ExecFloat.Binary.canonicalNaN (status := true)).status = {} ∧
-      (Formats.BinaryInterchange.Model.minNum two.toModel sNaN.toModel).toNatBits = 0x7fc00001 ∧
       (min two sNaN).toNatBits = 0x7fc00001 ∧
       (two.minimum sNaN).toNatBits = 0x7fc00001 ∧
       (two.minimum sNaN (status := true)).status = { invalid := true } ∧

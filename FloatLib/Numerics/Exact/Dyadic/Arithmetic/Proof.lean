@@ -19,6 +19,10 @@ addition and subtraction preserve rational denotation, also when the exact resul
 Addition aligns the operands at the smaller exponent and adds their signed integer significands, and
 the main step of the proof shows that recovering the sign and magnitude with `natAbs` preserves that
 sum.
+
+The last section is about the fields: a sum with a zero significand is the zero whose sign is set
+when both signs are (`add_of_significand_eq_zero`), and the sum of two negated operands is the
+negated sum, sign of zero included, unless it is a zero sum of opposite signs (`neg_add_neg`).
 -/
 
 @[expose] public section
@@ -635,6 +639,101 @@ exponent. -/
       } := by
   cases value
   simp [mul, mulFields, zero, Bool.xor]
+
+/-! ## Negated operands -/
+
+/-- The signed integer of a flipped sign is the negated signed integer. -/
+private theorem signed_not (sign : Bool) (magnitude : Nat) :
+    (if (!sign) = true then -(magnitude : Int) else (magnitude : Int)) =
+      -(if sign = true then -(magnitude : Int) else (magnitude : Int)) := by
+  cases sign <;> simp
+
+/-- The fields that `addFields` builds from the negated aligned sum are the negated fields. -/
+private theorem neg_sum_fields (sa sb : Bool) (sum exponent : Int) (h : sum ≠ 0 ∨ sa = sb) :
+    (if -sum = 0 then (⟨!sa && !sb, 0, 0⟩ : Dyadic)
+      else ⟨decide (-sum < 0), (-sum).natAbs, exponent⟩) =
+      (if sum = 0 then (⟨sa && sb, 0, 0⟩ : Dyadic)
+        else ⟨decide (sum < 0), sum.natAbs, exponent⟩).neg := by
+  by_cases hsum : sum = 0
+  · obtain rfl : sa = sb := by simpa [hsum] using h
+    cases sa <;> simp [hsum]
+  · have hneg : -sum ≠ 0 := by omega
+    simp only [hneg, hsum, ite_false, neg_eq, mk.injEq, Int.natAbs_neg, and_true]
+    rcases lt_or_gt_of_ne hsum with hlt | hgt
+    · simp [hlt]; omega
+    · simp [show ¬ sum < 0 by omega]; omega
+
+/--
+The exact sum of two negated dyadics is the negated sum, sign of zero included, when the sum is
+not zero or the two signs agree. A zero sum of opposite signs is `+0`, for the two dyadics and
+for the negated ones alike, and the negation of the first is `-0`.
+-/
+theorem neg_add_neg (a b : Dyadic)
+    (h : (a.add b).significand ≠ 0 ∨ a.negative = b.negative) :
+    a.neg.add b.neg = (a.add b).neg := by
+  rcases a with ⟨sa, ma, ea⟩
+  rcases b with ⟨sb, mb, eb⟩
+  change add ⟨!sa, ma, ea⟩ ⟨!sb, mb, eb⟩ = (add ⟨sa, ma, ea⟩ ⟨sb, mb, eb⟩).neg
+  unfold add addFields at h ⊢
+  dsimp only at h ⊢
+  by_cases hma : ma = 0
+  · by_cases hmb : mb = 0
+    · obtain rfl : sa = sb := by simpa [hma, hmb] using h
+      cases sa <;> simp [hma, hmb]
+    · simp [hma, hmb]
+  · by_cases hmb : mb = 0
+    · simp [hma, hmb]
+    · simp only [beq_iff_eq, hma, hmb, ite_false, Int.ofNat_eq_natCast] at h ⊢
+      by_cases hle : ea ≤ eb
+      · simp only [hle, ite_true] at h ⊢
+        simp only [signed_not, ← Int.neg_add]
+        refine neg_sum_fields sa sb _ ea (h.imp_left fun hne hzero => hne ?_)
+        simp only [hzero, ite_true]
+      · simp only [hle, ite_false] at h ⊢
+        simp only [signed_not, ← Int.neg_add]
+        refine neg_sum_fields sa sb _ eb (h.imp_left fun hne hzero => hne ?_)
+        simp only [hzero, ite_true]
+
+/-- An exact sum with a zero significand is the zero whose sign is set when both signs are. -/
+theorem add_of_significand_eq_zero (a b : Dyadic) (h : (a.add b).significand = 0) :
+    a.add b = ⟨a.negative && b.negative, 0, 0⟩ := by
+  rcases a with ⟨sa, ma, ea⟩
+  rcases b with ⟨sb, mb, eb⟩
+  unfold add addFields at h ⊢
+  dsimp only at h ⊢
+  by_cases hma : ma = 0
+  · by_cases hmb : mb = 0
+    · simp [hma, hmb]
+    · simp [hma, hmb] at h
+  · by_cases hmb : mb = 0
+    · simp [hma, hmb] at h
+    · simp only [beq_iff_eq, hma, hmb, ite_false, Int.ofNat_eq_natCast] at h ⊢
+      split_ifs at h ⊢ <;> first | rfl | (exfalso; simp_all)
+
+/-- A dyadic with a zero significand adds nothing: the exact sum is the right operand, when
+that one is not zero. -/
+theorem add_eq_right_of_significand_eq_zero (a b : Dyadic) (ha : a.significand = 0)
+    (hb : b.significand ≠ 0) : a.add b = b := by
+  rcases a with ⟨sa, ma, ea⟩
+  rcases b with ⟨sb, mb, eb⟩
+  obtain rfl : ma = 0 := ha
+  have hmb : mb ≠ 0 := hb
+  simp [add, addFields, hmb]
+
+/-- A dyadic with a zero significand adds nothing: the exact sum is the left operand, when that
+one is not zero. -/
+theorem add_eq_left_of_significand_eq_zero (a b : Dyadic) (hb : b.significand = 0)
+    (ha : a.significand ≠ 0) : a.add b = a := by
+  rw [add_comm, add_eq_right_of_significand_eq_zero b a hb ha]
+
+/-- The exact sum of two dyadics with zero significands has a zero significand. -/
+theorem significand_add_of_significand_eq_zero (a b : Dyadic) (ha : a.significand = 0)
+    (hb : b.significand = 0) : (a.add b).significand = 0 := by
+  rcases a with ⟨sa, ma, ea⟩
+  rcases b with ⟨sb, mb, eb⟩
+  obtain rfl : ma = 0 := ha
+  obtain rfl : mb = 0 := hb
+  simp [add, addFields]
 
 end Dyadic
 end FloatLib.Numerics

@@ -85,7 +85,7 @@ private theorem neg_le_targetExponent_shiftLeft (spec : Format) {n : Nat} (hn : 
 The exact mantissa `n <<< j` at exponent `-j` rounds to the natural-number constructor once it has
 at least the format's precision.
 -/
-private theorem roundWithAccuracy_shiftLeft_eq_ofNat (spec : Format) {n : Nat} (hn : n ≠ 0)
+theorem roundWithAccuracy_shiftLeft_eq_ofNat (spec : Format) {n : Nat} (hn : n ≠ 0)
     (j : Nat) (hj : spec.mantissaBits ≤ j + n.log2 + 1) :
     roundWithAccuracy spec .positive (n <<< j) (-(j : Int)) .exact =
       Float.Model.UnpackedFloat.ofNat spec n := by

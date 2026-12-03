@@ -2,15 +2,15 @@
 number: "13"
 slug: proof-by-computation
 title: "Speeding up computation in Lean's kernel"
-summary: "How proved rewrites speed up floating-point proofs, how Lean's kernel compares with Rocq's VM, and how to write a faster checker for exact arithmetic."
+summary: "Proved rewrites for floating-point computation in Lean’s kernel, comparisons with Rocq, and exact arithmetic in proof checkers."
 phases: [kernel-arithmetic, kernels, backends, trust]
 ---
 
 <a id="computing-in-the-kernel"></a>
 
-We wanted to prove the result of a floating-point loop by running it in Lean's kernel. Take a binary64 dot product. Every multiplication rounds, and so does every addition to the running sum. Checking 1,000 terms with `decide +kernel` on our public operations took 8.25 seconds.
+Consider proving the result of a binary64 dot product by computing it in Lean's kernel. To establish the stored result, we must account for the rounding of every product and every addition to the running sum. Checking 1,000 terms with `decide +kernel` on our public operations took 8.25 seconds.
 
-With `float_decide`, we give the kernel a shorter calculation to check. The tactic rewrites each supported operation using a proved equation on the operand bits. Lean checks the rewrite, then evaluates the loop with its built-in arithmetic on natural numbers. That brought the dot product down to 152 milliseconds. For comparison, Flocq checked the same result in 730 milliseconds with Rocq's bytecode evaluator, `vm_compute`.
+With `float_decide` the same dot product took 0.152 seconds. What work did we save? For each supported operation we use a proved equation to rewrite the calculation on the operand bits. Lean checks the rewrite and then evaluates the loop using its built-in arithmetic on natural numbers. We can compare the two proofs with Rocq's bytecode evaluator, `vm_compute`, on the same results.
 
 | Calculation (1,000 terms) | Lean, public operations | Lean, `float_decide` | Flocq, `vm_compute` |
 | --- | ---: | ---: | ---: |
@@ -20,9 +20,10 @@ With `float_decide`, we give the kernel a shorter calculation to check. The tact
 
 These are times for checking the loop. The [benchmark record](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/results/kernel/README.md#three-theorems-about-loops-of-1000-steps) gives the commands and setup. The Rocq measurements used Coq 8.20.1 with Flocq 4.2.2.
 
+
 ## Checking a loop with `float_decide`
 
-In the first row we start from zero and add binary32 `0.1` a thousand times. Rounding at each addition gives a final value just below 100. Give `float_decide` the definition of the loop so it can rewrite the addition inside the fold.
+Let us start at zero and add binary32 `0.1` a thousand times. Each addition rounds, so what exact value do we reach in the end? We give `float_decide` the definition of our loop so it can rewrite the addition inside the fold.
 
 ```lean standalone
 import FloatLib
@@ -37,11 +38,11 @@ example : ExecFloat.Binary.toRat? (sumTenth 1000) = some (13107075 / 131072) := 
   float_decide [sumTenth]
 ```
 
-The theorem states the exact rational value stored in the accumulator. To inspect a value without stating a theorem, use `#kernel_eval`. It prints the result and the time spent evaluating it.
+With a common denominator, $100$ is $13107200/131072$. Our accumulator falls short by $125/131072$. We can also inspect a value with `#kernel_eval`, which prints both the result and the time spent evaluating it.
 
-### What can `float_decide` compute?
+### Supported computations
 
-The same tactic can prove a fact about the status of an operation. Here `.ternary = .lt` means that the sum rounded downward lies strictly below the exact sum of the two operands.
+Can we use the same tactic to learn which way a sum rounded? We can ask for the status of the operation. Here `.ternary = .lt` means that the sum rounded downward lies strictly below the exact sum of the two operands.
 
 ```lean standalone
 import FloatLib
@@ -52,7 +53,7 @@ example : (ExecFloat.Binary.add (0.1 : Binary32) 0.2 (mode := .down) (status := 
   float_decide
 ```
 
-The available rewrites depend on the format. Operations that have no registered equation still have their ordinary Lean definitions. The [decimal chapter](#/chapter/decimal-arithmetic/can-leans-kernel-check-a-decimal-computation) works through a decimal proof.
+The available rewrites depend on the format. Operations that have no registered equation still have their ordinary Lean definitions. The [decimal chapter](#/chapter/decimal-arithmetic/kernel-checked-decimal-computations) works through a decimal proof.
 
 | Format | Examples of operations with rewrites |
 | --- | --- |
@@ -77,7 +78,7 @@ example : ((1.5 : ExecFloat.P3109 .binary8p4se) + 2.25).toNatBits =
   float_decide
 ```
 
-### How to prove a statement about every pair of values
+### Proving a property for every pair of inputs
 
 Suppose the theorem ranges over two `Fin 256` arguments. There are 65,536 pairs. When the indices occur only through their natural-number values, `float_decide` can enumerate the pairs. `lane_decide` can check certain equations on all the pairs together. It lays the arguments out in lanes of two large natural numbers, computes each side on the lanes, and checks that no intermediate result spilled into its neighbour. The proof that this implies the equation at every pair is [[FloatLib.Numerics.Packed.forall_pairs]].
 
@@ -120,13 +121,13 @@ The exception in `e4m3_mul_comm` matters. If both operands are NaNs, multiplicat
 
 ![7 rows, one per statement, on a logarithmic time axis: an open circle for the loop of float_decide and a filled circle for lane_decide, joined by a bar where both were run.](assets/kernel-all-pairs.png "Kernel time to decide one statement about all 65,536 pairs of encodings, by the loop of float_decide and by lane_decide in FloatLib. A mark is the time Lean's kernel takes for a statement about all pairs of an 8-bit format, or about a slice of 65,536 pairs of binary16. The time axis is logarithmic, and lower is faster. Measured with Lean v4.36.0 (Intel Xeon Platinum 8275CL @ 3.00GHz, 96 threads, shared with other jobs, 2026-11-20).")
 
-`lane_decide` handles arithmetic such as addition, subtraction and multiplication, masks, shifts, and branches on comparisons. Division, remainder and loops with a different iteration count in each lane do not have lane instructions. A failed guard gives no proof. You can supply a bounded replacement for an operation with `@[lane_call]`. The [bit-length rule](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/KernelPath/Lanes.lean) gives an example.
+`lane_decide` handles arithmetic such as addition, subtraction and multiplication, masks, shifts, and branches on comparisons. Division, remainder and loops with a different iteration count in each lane do not have lane instructions. A failed guard gives no proof. We can supply a bounded replacement for an operation with `@[lane_call]`. The [bit-length rule](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/KernelPath/Lanes.lean) gives an example.
 
 `lane_table` stores a table together with its lookup theorem. The import of `OCP.FP8.KernelTables` supplies checked tables for nearest-even addition, subtraction and multiplication of the two FP8 formats. The last proof uses the table for E4M3 multiplication.
 
-### How does an implementation get onto the kernel path?
+### Registering an implementation for kernel reduction
 
-Prove that the reference operation equals your implementation. Register the equation with `@[kernel_optimize]`, and `float_decide` can rewrite calls to the reference wherever the theorem is imported.
+Prove that the reference operation equals the proposed implementation. Register the equation with `@[kernel_optimize]`, and `float_decide` can rewrite calls to the reference wherever the theorem is imported.
 
 ```lean standalone
 import FloatLib.Tactic.FloatDecide
@@ -149,9 +150,9 @@ example : reference 2 3 = 5 := by float_decide
 
 `@[kernel_optimize ←]` uses an equality in reverse. `@[kernel_optimize unfold]` exposes the body of a wrapper, such as a definition that selects an operation by rounding direction. When multiple rules match, the smaller declared cost gives a rule priority. `KernelForm` supplies the equations that connect public arithmetic and its notation to a format's kernel implementation.
 
-### Who else uses the rules?
+### Reusing the rewrite rules
 
-`interval` does. `float_decide` is `KernelCheck.prove` applied to the main goal, and `interval` checks its evaluations, such as `Expr.checkZero … = true`, with the same function, so a rule you tag once reaches both. [The kernel check](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Tactic/KernelCheck.lean) rewrites the statement with the tagged rules, cheapest first, and the kernel then decides what's left, which is stored as one auxiliary lemma. A tactic of your own can call it on any closed decidable statement and get the proof term back.
+`interval` does. `float_decide` is `KernelCheck.prove` applied to the main goal, and `interval` checks its evaluations, such as `Expr.checkZero … = true`, with the same function, so a rule we tag once reaches both. [The kernel check](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Tactic/KernelCheck.lean) rewrites the statement with the tagged rules, cheapest first, and the kernel then decides what's left, which is stored as one auxiliary lemma. A tactic of our own can call it on any closed decidable statement and get the proof term back.
 
 Say we have a definition that rebuilds a number one successor at a time, so the kernel would unfold it a million times for the statement below. One rule turns it into the number itself, and a three-line tactic of ours gets the same rewrite as `float_decide`:
 
@@ -185,7 +186,7 @@ Without a heartbeat budget, a false statement fails with the messages of `float_
 
 The rewrite changes the statement it's given, not the definitions that the kernel unfolds later while it evaluates. So a rule reaches a caller only when its left side matches a term of the decided statement. For `interval` that means a rule about `Expr.checkZero`, `Constraint.refutes` or the constant of a backend, and a rule about an operation that only their bodies call never applies. The rules for core Lean's integers and rationals do rewrite the numbers written in a statement, and each rewrite adds to the stored proof. A rational written as `Kernel.Q.mk` of raw literals, which is how the constraint search of `interval` writes the cut points of its certificates, is in kernel form already, so the built-in rules leave it alone.
 
-### What about compiled code?
+### Compiled execution
 
 For compiled execution, `@[compiler_optimize]` registers a candidate implementing a specification. Its certificate supplies the function to run, a cost estimate, and the proof that the function computes the specification. A candidate can return `none` for formats it does not serve. Here is a candidate that adds the coefficients of decimal fixed-point numbers in reverse order.
 
@@ -228,13 +229,13 @@ example (x y : ExecFloat.FixedPoint FloatLib.Numerics.decimalRadix 2) :
 
 The planner collects candidates where a capability is elaborated. A definition that fixes its format therefore keeps the candidates available at that definition. Import a new candidate before elaborating code that should consider it.
 
-### What do the tags refuse?
+### Conditions for registration
 
 The registry checks the shape of a rule or certificate and the axioms of its proof. It rejects unfinished proofs, including imported lemmas that depend on `sorry`. The admitted axioms are `propext`, `Classical.choice` and `Quot.sound`. A lemma supplied by hand to `float_decide` contributes its own assumptions to the resulting theorem.
 
 The compiled registry also checks visible uses of `@[implemented_by]` and `@[extern]` replacements outside Lean's library. A replacement needs a registered proof, apart from a recognized compiler-generated constructor-index operation. The check can only traverse definition bodies available to the registering module. [FloatLib’s trust assumptions](https://github.com/lean-dojo/FloatLib/blob/main/TRUST.md) describe this boundary.
 
-### How to see what is registered
+### Inspecting the registry
 
 Use `#kernel_rules reference` for the rewrite rules on one operation and `#compiler_backends spec` for the compiled candidates for a specification. Both commands accept an empty argument list to show the whole registry. To measure a kernel rewrite, time the term itself.
 
@@ -253,9 +254,9 @@ open FloatLib.Floats FloatLib.Floats.Formats.BinaryInterchange.KernelPath
 
 `#kernel_cost` reports the time before and after rewriting and prints the computed value. If the original computation is too slow to run, use `#kernel_cost rewritten t`.
 
-### How to write a kernel operation of your own
+### Defining a kernel operation
 
-You can write a calculation in small definitions and prove lemmas about those definitions. For kernel evaluation, `kernel_inline%` unfolds the stages you name. `kernel_refl%` then checks the equality of the two definitions.
+We can divide a calculation into small definitions and prove a lemma for each one. For kernel evaluation, `kernel_inline%` unfolds the stages we specify. `kernel_refl%` then checks the equality of the two definitions.
 
 ```lean standalone
 import FloatLib.Tactic.KernelInline
@@ -289,13 +290,13 @@ For individual operations, the measurements cover format widths from 8 through 4
 
 ![5 panels of lines, one per operation: time per operation against format width for FloatLib in Lean's kernel and for Flocq in Coq under vm_compute and under lazy, with crosses along the top edge at the widths where Coq gave no result.](assets/kernel-vs-coq.png "Time of one floating-point operation inside the proof checker: FloatLib in Lean's kernel against Flocq 4.2.2 in Coq 8.20.1 under vm_compute and under lazy. A point is the time per operation in a loop of 100 operations (10 from 512 bits on) on the same operands; a cross at the top marks a width where Coq gave no result within 8 GB and 300 seconds. Both axes are logarithmic, and lower is faster. Measured with Lean v4.36.0 (Intel Xeon Platinum 8275CL @ 3.00GHz, 96 threads, shared with other jobs, 2026-11-20); the Coq times were recorded on 2026-11-15 in a container with 8 GB and two CPUs.")
 
-### Which proof checkers accept these proofs?
+### Independent proof checkers
 
 Five checker configurations replayed the definition modules, exact-arithmetic tests, and the three loop theorems using both kinds of Lean proof. All five accepted those four groups. We also supplied two theorems about all pairs of E4M3 encodings. Lean's ordinary and paranoid replay modes and the independent checker `con-ron` accepted both. The runs of `nanoda_bin` and `leanchecker --from-export` ended without a verdict on that group. [Figure 13.5](#/chapter/proof-by-computation/figure-kernel-checkers) gives the time for each run on the shared machine. [Checker commands and records](https://github.com/lean-dojo/FloatLib/tree/main/benchmarks/kernel)
 
 ![5 panels of horizontal bars, one panel per family of proofs and one bar per checker, each bar ending in its time in seconds; a hatched grey bar is a run that ended without a verdict.](assets/kernel-checkers.png "Time the independent checkers of Lean proofs take on the kernel proofs of FloatLib, by family of proofs. A bar is the time of one check of a family with everything it imports, and a hatched bar is a run that ended without a verdict, at the time it stopped. The checkers ran once, and the timing mode does not run them again.")
 
-### When should you use it?
+### Choosing a proof by computation
 
 Use `#eval` to see what compiled code returns, or `#kernel_eval` to inspect a kernel calculation. Use `float_decide` when the result should be a theorem, and supply the names of definitions that contain the operations to rewrite. For an equation about two finite indices, `lane_decide` is an alternative when both sides have lane instructions.
 
@@ -305,7 +306,7 @@ Costs also depend on the expression. For example, computing some binary status f
 
 ## Exact arithmetic in the kernel
 
-An interval certificate may involve thousands of exact integer operations. Lean's kernel has efficient primitives for operations on natural-number literals, including addition, multiplication, shifts and division. FloatLib implements integer and rational arithmetic in terms of these primitives, with equalities relating the implementations to Lean's ordinary operations. You can use these equalities in a proof that already mentions `Int` or `Rat`.
+An interval certificate may involve thousands of exact integer operations. Lean's kernel has efficient primitives for operations on natural-number literals, including addition, multiplication, shifts and division. FloatLib implements integer and rational arithmetic in terms of these primitives, with equalities relating the implementations to Lean's ordinary operations. We can use these equalities in a proof that already mentions `Int` or `Rat`.
 
 ```lean standalone
 import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact
@@ -319,9 +320,9 @@ example : (1 : Rat) / 3 + 1 / 6 ≤ 1 / 2 ∧ |(-7 : Rat) / 4| * 2 < 4 := by
   decide +kernel
 ```
 
-### Which type should a checker use?
+### Numerical types for a checker
 
-If you control the representation, you can often save work before the final comparison. For example, `Frac` can add a third and a sixth and compare the sum with a half without reducing it to lowest terms.
+By choosing the representation we can often save work before the final comparison. For example, `Frac` can add a third and a sixth and compare the sum with a half without reducing it to lowest terms.
 
 ```lean standalone
 import FloatLib.Numerics.Kernel.Frac
@@ -380,7 +381,7 @@ example : (cover100.total 8 fun _ => CFix.one 8).count = 100 := by decide +kerne
 
 ### Rows packed in one number
 
-We can compute a dot product with one integer multiplication. Pack the coefficients of each row into equal-width lanes, wide enough to hold each sum of products. Reversing one row puts the dot product in a single lane. This is the same [Kronecker substitution](#/chapter/proving-numerical-bounds/how-does-the-kernel-check-a-certificate-so-fast) we used for polynomial multiplication [@harvey2009]. Here the lane holds `3 * 2 + 1 * 7 + 4 * 1 = 17`.
+We can compute a dot product with one integer multiplication. Pack the coefficients of each row into equal-width lanes, wide enough to hold each sum of products. Reversing one row puts the dot product in a single lane. This is the same [Kronecker substitution](#/chapter/proving-numerical-bounds/checking-a-certificate-in-the-kernel) we used for polynomial multiplication [@harvey2009]. Here the lane holds `3 * 2 + 1 * 7 + 4 * 1 = 17`.
 
 ```lean standalone
 import FloatLib
@@ -404,9 +405,9 @@ packed_values singleRow (width := 8) := single
 example : dot 16 3 (packRev 16 [3, 1, 4]) (packFwd 16 [2, 7, 1, 8]) = 17 := by decide +kernel
 ```
 
-The width condition in [[FloatLib.Numerics.Packed.dot_eq]] bounds the intermediate sums so that adjacent lanes cannot exchange carries. The analogous checks for matrix multiplication and binary matrix inversion have their own correctness theorems, [[FloatLib.Numerics.Packed.entries_matMul]] and [[FloatLib.Numerics.Packed.F2.isInverse_sound]]. The [polynomial bound on the whole circle](#/chapter/proving-numerical-bounds/how-to-bound-a-polynomial-on-the-whole-circle) uses packed rows to check a coefficient bound.
+The width condition in [[FloatLib.Numerics.Packed.dot_eq]] bounds the intermediate sums so that adjacent lanes cannot exchange carries. The analogous checks for matrix multiplication and binary matrix inversion have their own correctness theorems, [[FloatLib.Numerics.Packed.entries_matMul]] and [[FloatLib.Numerics.Packed.F2.isInverse_sound]]. The [polynomial bound on the whole circle](#/chapter/proving-numerical-bounds/polynomial-bounds-on-the-unit-circle) uses packed rows to check a coefficient bound.
 
-### How to speed up a program you do not own
+### Applying rewrites to an existing program
 
 `kernel_twin` follows a function's definitions, rewrites their bodies, and produces an equality with the original function. The following proof still states a property of `Their.check`. Only the computation uses its twin.
 

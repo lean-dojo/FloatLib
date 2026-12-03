@@ -16,8 +16,8 @@ The operations compute exactly on finite rationals, retain signed infinities, an
 exceptional values to NaN. Opposite infinities in addition, zero times infinity, and division by
 zero are indeterminate. No encoding, destination format, or rounding policy occurs here.
 
-P3109 arithmetic and stored block dot products share these operations. The `P3109.Arithmetic`
-namespace is retained for the public API; the definitions themselves are format independent.
+P3109 arithmetic and stored block dot products share these operations. Their names are in the
+`P3109.Arithmetic` namespace, and the definitions themselves are format independent.
 -/
 
 @[expose] public section

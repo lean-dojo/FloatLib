@@ -121,6 +121,17 @@ theorem powExact_eq {z w : ExecComplex fmt} (hz : isFinite z = true) (hw : isFin
         congr 3
         ring
 
+/-- Off the branch cut of the base, the exact result of `cpow` is Mathlib's complex power,
+whatever the sign bit of the imaginary part of the base. -/
+theorem powExact_value {z w : ExecComplex fmt} (hz : isFinite z = true) (hw : isFinite w = true)
+    (hcut : (toComplex z).arg ≠ Real.pi) : (powExact z w).value = toComplex z ^ toComplex w := by
+  unfold powExact
+  split
+  · rw [toComplex_conj z hz, toComplex_conj w hw]
+    simp only [Exact.conj]
+    rw [Complex.conj_cpow _ _ hcut, Complex.conj_conj, Complex.conj_conj]
+  · rfl
+
 /-! ## Exact integer powers -/
 
 /-- `gaussPow` is the natural power of the complex rational. -/
@@ -664,6 +675,38 @@ theorem powPart_eq (hfmt : fmt.isIEEE = true) (mode : Model.IEEERoundingMode) {t
             (fun _ _ hinterval => contains_powEnclosure? hne hinterval) hziv zeroSign).symm
       | none => simp [hextreme, hziv] at h
 
+/--
+A power of a base `±1` or `±i` lies on an axis when the real part `c` of the exponent times the
+quarter turns of the base is an integer: its imaginary part vanishes where that integer is even
+and its real part where it is odd.
+-/
+theorem powPartValue_unit {x y c d : Rat} {negative : Bool} (hne : ¬(x = 0 ∧ y = 0))
+    (hy : 0 ≤ y) (hmodulus : |x| + |y| = 1) (hax : x = 0 ∨ y = 0)
+    (hden : (c * axisTurns x y negative).den = 1) :
+    ((c * axisTurns x y negative).num % 2 = 0 → powPartValue .sin x y c d negative = 0) ∧
+      (¬(c * axisTurns x y negative).num % 2 = 0 → powPartValue .cos x y c d negative = 0) := by
+  have hturns : ((c * axisTurns x y negative : Rat) : ℝ) =
+      (((c * axisTurns x y negative).num : ℤ) : ℝ) := by
+    exact_mod_cast congrArg (fun q : Rat => (q : ℝ))
+      (Rat.intCast_num_of_den_eq_one hden).symm
+  have hlog : (Complex.log ⟨(x : ℝ), (y : ℝ)⟩).re = 0 := by
+    rw [Complex.log_re, norm_mk_of_axis (by exact_mod_cast hax)]
+    have hreal : |(x : ℝ)| + |(y : ℝ)| = 1 := by exact_mod_cast hmodulus
+    rw [hreal, Real.log_one]
+  have hvalue (trig : Trig) : powPartValue trig x y c d negative =
+      Real.exp (-(d * powAngle x y negative)) *
+        trig.eval (((c * axisTurns x y negative).num : ℤ) * (Real.pi / 2)) := by
+    rw [powPartValue, hlog, ← hturns, powAngle_of_axis hne hy hax]
+    push_cast
+    congr 2 <;> ring
+  have _ := Int.emod_nonneg (c * axisTurns x y negative).num (by norm_num : (4 : ℤ) ≠ 0)
+  have _ := Int.emod_lt_of_pos (c * axisTurns x y negative).num (by norm_num : (0 : ℤ) < 4)
+  refine ⟨fun heven => ?_, fun hodd => ?_⟩
+  · rw [hvalue, Trig.eval, sin_int_mul_pi_div_two,
+      ite_eq_right (by omega), ite_eq_right (by omega), mul_zero]
+  · rw [hvalue, Trig.eval, cos_int_mul_pi_div_two,
+      ite_eq_right (by omega), ite_eq_right (by omega), mul_zero]
+
 /-! ## The certified power -/
 
 /-- A certified power of a nonzero complex rational is correctly rounded. -/
@@ -793,51 +836,33 @@ theorem powRat_eq (hfmt : fmt.isIEEE = true) (mode : Model.IEEERoundingMode) {x 
           by_cases hunit : |x| + |y| = 1 ∧ (x = 0 ∨ y = 0) ∧ (c * axisTurns x y negative).den = 1
           · rw [ite_eq_left hunit] at h ⊢
             obtain ⟨hmodulus, hax, hden⟩ := hunit
-            have hturns : ((c * axisTurns x y negative : Rat) : ℝ) =
-                (((c * axisTurns x y negative).num : ℤ) : ℝ) := by
-              exact_mod_cast congrArg (fun q : Rat => (q : ℝ))
-                (Rat.intCast_num_of_den_eq_one hden).symm
-            have hlog : (Complex.log ⟨(x : ℝ), (y : ℝ)⟩).re = 0 := by
-              rw [Complex.log_re, norm_mk_of_axis (by exact_mod_cast hax)]
-              have hreal : |(x : ℝ)| + |(y : ℝ)| = 1 := by exact_mod_cast hmodulus
-              rw [hreal, Real.log_one]
-            have hvalue (trig : Trig) : powPartValue trig x y c d negative =
-                Real.exp (-(d * powAngle x y negative)) *
-                  trig.eval (((c * axisTurns x y negative).num : ℤ) * (Real.pi / 2)) := by
-              rw [powPartValue, hlog, ← hturns, powAngle_of_axis hne hy hax]
-              push_cast
-              congr 2 <;> ring
-            have hlower := Int.emod_nonneg (c * axisTurns x y negative).num
-              (by norm_num : (4 : ℤ) ≠ 0)
-            have hupper := Int.emod_lt_of_pos (c * axisTurns x y negative).num
-              (by norm_num : (0 : ℤ) < 4)
+            have hzero := powPartValue_unit hne hy hmodulus hax hden (d := d)
             by_cases heven : (c * axisTurns x y negative).num % 2 = 0
             · rw [ite_eq_left heven] at h ⊢
               dsimp only at h ⊢
-              have hsin : powPartValue .sin x y c d negative = 0 := by
-                rw [hvalue, Trig.eval, sin_int_mul_pi_div_two,
-                  ite_eq_right (by omega), ite_eq_right (by omega), mul_zero]
-              rw [powPart_eq hfmt mode hne h false, hsin, Model.roundReal_zero]
+              rw [powPart_eq hfmt mode hne h false, hzero.1 heven, Model.roundReal_zero]
             · rw [ite_eq_right heven] at h ⊢
               dsimp only at h ⊢
-              have hcos : powPartValue .cos x y c d negative = 0 := by
-                rw [hvalue, Trig.eval, cos_int_mul_pi_div_two,
-                  ite_eq_right (by omega), ite_eq_right (by omega), mul_zero]
-              rw [powPart_eq hfmt mode hne h negative, hcos, Model.roundReal_zero]
+              rw [powPart_eq hfmt mode hne h negative, hzero.2 heven, Model.roundReal_zero]
           · rw [ite_eq_right hunit] at h ⊢
             dsimp only at h ⊢
             rw [Bool.and_eq_true] at h
             rw [powPart_eq hfmt mode hne h.1 false, powPart_eq hfmt mode hne h.2 negative]
 
 /--
-For an IEEE descriptor, a certified `powChecked` at a finite base other than zero and a finite
-exponent is the exact power with each part rounded once in the direction `mode`.
+The rational parts that `powChecked` computes with at a finite base other than zero and a finite
+exponent: the exponent `c + i d`, and the base `x + i y` conjugated into the closed upper
+half-plane where its imaginary sign bit is set.
 -/
-theorem powChecked_eq (hfmt : fmt.isIEEE = true) {z w : ExecComplex fmt}
-    (hz : isFinite z = true) (hw : isFinite w = true) (hne : toComplex z ≠ 0)
-    (mode : Model.IEEERoundingMode := .nearest) (levels : Nat := powLevels fmt)
-    (h : (powChecked z w mode levels).2 = true) :
-    (powChecked z w mode levels).1 = (powExact z w).round fmt mode := by
+theorem exists_powRat_arguments (hfmt : fmt.isIEEE = true) {z w : ExecComplex fmt}
+    (hz : isFinite z = true) (hw : isFinite w = true) (hne : toComplex z ≠ 0) :
+    ∃ x y c d : Rat, Model.toRat? w.re = some c ∧ Model.toRat? w.im = some d ∧
+      Model.toRat? z.re = some x ∧
+      Model.toRat? (if Model.signBit z.im then Model.neg z.im else z.im) = some y ∧
+      toComplex w = ⟨(c : ℝ), (d : ℝ)⟩ ∧
+      (if Model.signBit z.im then starRingEnd ℂ (toComplex z) else toComplex z) =
+        ⟨(x : ℝ), (y : ℝ)⟩ ∧
+      (⟨(x : ℝ), (y : ℝ)⟩ : ℂ) ≠ 0 ∧ ¬(x = 0 ∧ y = 0) ∧ 0 ≤ y := by
   obtain ⟨c, d, hc, hd, hexponent, -⟩ := exists_toRat?_of_isFinite hw
   have hbaseFinite : isFinite (⟨z.re, if Model.signBit z.im then Model.neg z.im else z.im⟩ :
       ExecComplex fmt) = true := by
@@ -863,6 +888,19 @@ theorem powChecked_eq (hfmt : fmt.isIEEE = true) {z w : ExecComplex fmt}
     cases hsign : Model.signBit z.im
     · simpa using hsign
     · simp [signBit_neg hfmt, hsign]
+  exact ⟨x, y, c, d, hc, hd, hx, hy, hexponent, hbaseValue, hζ, hrat, hynonneg⟩
+
+/--
+For an IEEE descriptor, a certified `powChecked` at a finite base other than zero and a finite
+exponent is the exact power with each part rounded once in the direction `mode`.
+-/
+theorem powChecked_eq (hfmt : fmt.isIEEE = true) {z w : ExecComplex fmt}
+    (hz : isFinite z = true) (hw : isFinite w = true) (hne : toComplex z ≠ 0)
+    (mode : Model.IEEERoundingMode := .nearest) (levels : Nat := powLevels fmt)
+    (h : (powChecked z w mode levels).2 = true) :
+    (powChecked z w mode levels).1 = (powExact z w).round fmt mode := by
+  obtain ⟨x, y, c, d, hc, hd, hx, hy, hexponent, hbaseValue, hζ, hrat, hynonneg⟩ :=
+    exists_powRat_arguments hfmt hz hw hne
   unfold powChecked at h ⊢
   simp only [hc, hd, hx, hy] at h ⊢
   by_cases hzero : c = 0 ∧ d = 0
@@ -900,6 +938,286 @@ theorem pow_eq (hfmt : fmt.isIEEE = true) {z w : ExecComplex fmt} (hz : isFinite
     (h : powCertified z w mode levels = true) :
     pow z w mode levels = (powExact z w).round fmt mode :=
   powChecked_eq hfmt hz hw hne mode levels h
+
+/-! ## Each part of a power on its own -/
+
+/--
+What a part of a power without a certificate is, for the exact part `t`: the rounding of the
+midpoint of a rational enclosure of `t`, or the NaN of the format where no enclosure was formed.
+-/
+def RoundsMidpoint (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (t : ℝ)
+    (result : Model fmt) : Prop :=
+  result = Model.invalidResult fmt ∨
+    ∃ interval : RationalInterval, interval.Contains t ∧
+      result = roundRat fmt mode ((interval.lo + interval.hi) / 2)
+
+/-- A part of the general case without a certificate rounds the midpoint of an enclosure of the
+part of the power, or is a NaN. -/
+theorem powPart_of_not_certified (mode : Model.IEEERoundingMode) {trig : Trig} {x y c d : Rat}
+    {negative : Bool} {levels : Nat} (hne : ¬(x = 0 ∧ y = 0))
+    (h : (powPart fmt mode trig x y c d negative levels).2 = false) :
+    RoundsMidpoint fmt mode (powPartValue trig x y c d negative)
+      (powPart fmt mode trig x y c d negative levels).1 := by
+  unfold powPart at h ⊢
+  cases hextreme : powExtreme? fmt mode trig x y c d negative with
+  | some result => simp [hextreme] at h
+  | none =>
+      cases hziv : zivRound? fmt mode (powEnclosure? fmt trig x y c d negative) levels
+          (fmt.fracWidth + 32) with
+      | some result => simp [hextreme, hziv] at h
+      | none =>
+          cases hlast : powEnclosure? fmt trig x y c d negative
+              ((fmt.fracWidth + 32) * 2 ^ (levels - 1)) with
+          | some interval => exact Or.inr ⟨interval, contains_powEnclosure? hne hlast, rfl⟩
+          | none => exact Or.inl rfl
+
+/--
+Without a certificate, `powRat` is in one of its last two cases: a base `±1` or `±i` whose power
+lies on an axis, where one part is an exact zero, or the general case.
+-/
+theorem powRat_of_not_certified {mode : Model.IEEERoundingMode} {x y c d : Rat}
+    {negative : Bool} {levels : Nat}
+    (h : (powRat fmt mode x y c d negative levels).2 = false) :
+    powRat fmt mode x y c d negative levels =
+      if |x| + |y| = 1 ∧ (x = 0 ∨ y = 0) ∧ (c * axisTurns x y negative).den = 1 then
+        if (c * axisTurns x y negative).num % 2 = 0 then
+          (⟨(powPart fmt mode .cos x y c d negative levels).1, Model.zero fmt negative⟩,
+            (powPart fmt mode .cos x y c d negative levels).2)
+        else
+          (⟨Model.zero fmt false, (powPart fmt mode .sin x y c d negative levels).1⟩,
+            (powPart fmt mode .sin x y c d negative levels).2)
+      else
+        (⟨(powPart fmt mode .cos x y c d negative levels).1,
+          (powPart fmt mode .sin x y c d negative levels).1⟩,
+          (powPart fmt mode .cos x y c d negative levels).2 &&
+            (powPart fmt mode .sin x y c d negative levels).2) := by
+  unfold powRat at h ⊢
+  by_cases hone : x = 1 ∧ y = 0
+  · rw [ite_eq_left hone] at h
+    simp at h
+  · rw [ite_eq_right hone] at h ⊢
+    cases hexact : (if d = 0 then gaussRatPow? x y c else none) with
+    | some power => simp [hexact] at h
+    | none =>
+      simp only [hexact] at h ⊢
+      by_cases haxis : d = 0 ∧ (x = 0 ∨ y = 0) ∧ (c * axisTurns x y negative).den = 1
+      · rw [ite_eq_left haxis] at h
+        simp at h
+      · rw [ite_eq_right haxis] at h ⊢
+        by_cases hdiagonal : d = 0 ∧ |x| = y ∧ (c / 2).den = 1
+        · rw [ite_eq_left hdiagonal] at h
+          simp at h
+        · rw [ite_eq_right hdiagonal]
+
+/-- The certificate of `powRat` is the conjunction of the certificates of its parts. -/
+theorem powRat_certified_eq_and (mode : Model.IEEERoundingMode) (x y c d : Rat) (negative : Bool)
+    (levels : Nat) :
+    (powRat fmt mode x y c d negative levels).2 =
+      ((powRatCertifiedParts fmt mode x y c d negative levels).1 &&
+        (powRatCertifiedParts fmt mode x y c d negative levels).2) := by
+  cases hflag : (powRat fmt mode x y c d negative levels).2 with
+  | true => simp [powRatCertifiedParts, hflag]
+  | false =>
+      have hgeneral := hflag
+      rw [powRat_of_not_certified hflag] at hgeneral
+      unfold powRatCertifiedParts
+      simp only [hflag, Bool.false_eq_true, ↓reduceIte]
+      by_cases hunit : |x| + |y| = 1 ∧ (x = 0 ∨ y = 0) ∧ (c * axisTurns x y negative).den = 1
+      · rw [ite_eq_left hunit]
+        split <;> rfl
+      · rw [ite_eq_right hunit] at hgeneral ⊢
+        exact hgeneral.symm
+
+/--
+A certified part of `powRat` is the part of the power rounded once, whatever the other part is.
+-/
+theorem powRat_parts_eq (hfmt : fmt.isIEEE = true) (mode : Model.IEEERoundingMode)
+    {x y c d : Rat} {negative : Bool} {levels : Nat} (hne : ¬(x = 0 ∧ y = 0)) (hy : 0 ≤ y) :
+    ((powRatCertifiedParts fmt mode x y c d negative levels).1 = true →
+        (powRat fmt mode x y c d negative levels).1.re =
+          Model.roundReal fmt mode (powPartValue .cos x y c d negative) false) ∧
+      ((powRatCertifiedParts fmt mode x y c d negative levels).2 = true →
+        (powRat fmt mode x y c d negative levels).1.im =
+          Model.roundReal fmt mode (powPartValue .sin x y c d negative) negative) := by
+  cases hflag : (powRat fmt mode x y c d negative levels).2 with
+  | true =>
+      have h := powRat_eq hfmt mode hne hy hflag
+      exact ⟨fun _ => congrArg ExecComplex.re h, fun _ => congrArg ExecComplex.im h⟩
+  | false =>
+      unfold powRatCertifiedParts
+      simp only [hflag, Bool.false_eq_true, ↓reduceIte]
+      rw [powRat_of_not_certified hflag]
+      by_cases hunit : |x| + |y| = 1 ∧ (x = 0 ∨ y = 0) ∧ (c * axisTurns x y negative).den = 1
+      · have hzero := powPartValue_unit hne hy hunit.1 hunit.2.1 hunit.2.2 (d := d)
+        simp only [hunit, and_self, ↓reduceIte]
+        by_cases heven : (c * axisTurns x y negative).num % 2 = 0
+        · simp only [heven, ↓reduceIte]
+          exact ⟨fun h => by simp at h, fun _ => by rw [hzero.1 heven, Model.roundReal_zero]⟩
+        · simp only [heven, ↓reduceIte]
+          exact ⟨fun _ => by rw [hzero.2 heven, Model.roundReal_zero], fun h => by simp at h⟩
+      · simp only [hunit, ↓reduceIte]
+        exact ⟨fun h => powPart_eq hfmt mode hne h false,
+          fun h => powPart_eq hfmt mode hne h negative⟩
+
+/-- A part of `powRat` without a certificate rounds the midpoint of an enclosure of the part of
+the power, or is a NaN. -/
+theorem powRat_parts_of_not_certified (mode : Model.IEEERoundingMode) {x y c d : Rat}
+    {negative : Bool} {levels : Nat} (hne : ¬(x = 0 ∧ y = 0)) :
+    ((powRatCertifiedParts fmt mode x y c d negative levels).1 = false →
+        RoundsMidpoint fmt mode (powPartValue .cos x y c d negative)
+          (powRat fmt mode x y c d negative levels).1.re) ∧
+      ((powRatCertifiedParts fmt mode x y c d negative levels).2 = false →
+        RoundsMidpoint fmt mode (powPartValue .sin x y c d negative)
+          (powRat fmt mode x y c d negative levels).1.im) := by
+  cases hflag : (powRat fmt mode x y c d negative levels).2 with
+  | true =>
+      have hparts : powRatCertifiedParts fmt mode x y c d negative levels = (true, true) := by
+        simp [powRatCertifiedParts, hflag]
+      rw [hparts]
+      exact ⟨fun h => by simp at h, fun h => by simp at h⟩
+  | false =>
+      have hgeneral := hflag
+      rw [powRat_of_not_certified hflag] at hgeneral
+      unfold powRatCertifiedParts
+      simp only [hflag, Bool.false_eq_true, ↓reduceIte]
+      rw [powRat_of_not_certified hflag]
+      by_cases hunit : |x| + |y| = 1 ∧ (x = 0 ∨ y = 0) ∧ (c * axisTurns x y negative).den = 1
+      · simp only [hunit, and_self, ↓reduceIte] at hgeneral ⊢
+        by_cases heven : (c * axisTurns x y negative).num % 2 = 0
+        · simp only [heven, ↓reduceIte] at hgeneral ⊢
+          exact ⟨fun _ => powPart_of_not_certified mode hne hgeneral, fun h => by simp at h⟩
+        · simp only [heven, ↓reduceIte] at hgeneral ⊢
+          exact ⟨fun h => by simp at h, fun _ => powPart_of_not_certified mode hne hgeneral⟩
+      · simp only [hunit, ↓reduceIte]
+        exact ⟨fun h => powPart_of_not_certified mode hne h,
+          fun h => powPart_of_not_certified mode hne h⟩
+
+/-- Without a certificate, `powChecked` at a nonzero base is `powRat` of the rational parts of
+its arguments. -/
+theorem powChecked_of_not_certified {z w : ExecComplex fmt} {x y c d : Rat}
+    {mode : Model.IEEERoundingMode} {levels : Nat} (hc : Model.toRat? w.re = some c)
+    (hd : Model.toRat? w.im = some d) (hx : Model.toRat? z.re = some x)
+    (hy : Model.toRat? (if Model.signBit z.im then Model.neg z.im else z.im) = some y)
+    (hrat : ¬(x = 0 ∧ y = 0)) (h : (powChecked z w mode levels).2 = false) :
+    powChecked z w mode levels = powRat fmt mode x y c d (Model.signBit z.im) levels := by
+  unfold powChecked at h ⊢
+  simp only [hc, hd, hx, hy] at h ⊢
+  by_cases hzero : c = 0 ∧ d = 0
+  · rw [ite_eq_left hzero] at h
+    simp at h
+  · rw [ite_eq_right hzero, ite_eq_right hrat] at h ⊢
+    by_cases hhalf : c = 1 / 2 ∧ d = 0
+    · rw [ite_eq_left hhalf] at h
+      simp at h
+    · rw [ite_eq_right hhalf]
+
+/-- A certified power has both parts certified. -/
+theorem powCertifiedParts_of_powCertified {z w : ExecComplex fmt}
+    {mode : Model.IEEERoundingMode} {levels : Nat} (h : powCertified z w mode levels = true) :
+    powCertifiedParts z w mode levels = (true, true) := by
+  simp [powCertifiedParts, show (powChecked z w mode levels).2 = true from h]
+
+/--
+At a finite base other than zero and a finite exponent, the certificates of the parts of a power
+without a certificate are those of `powRat` at the rational parts of its arguments, and the
+power is that `powRat`.
+-/
+private theorem powCertifiedParts_of_not_certified (hfmt : fmt.isIEEE = true)
+    {z w : ExecComplex fmt} (hz : isFinite z = true) (hw : isFinite w = true)
+    (hne : toComplex z ≠ 0) {mode : Model.IEEERoundingMode} {levels : Nat}
+    (hflag : (powChecked z w mode levels).2 = false) :
+    ∃ x y c d : Rat, ¬(x = 0 ∧ y = 0) ∧ 0 ≤ y ∧
+      powCertifiedParts z w mode levels =
+        powRatCertifiedParts fmt mode x y c d (Model.signBit z.im) levels ∧
+      powChecked z w mode levels = powRat fmt mode x y c d (Model.signBit z.im) levels ∧
+      powExact z w = ⟨⟨powPartValue .cos x y c d (Model.signBit z.im),
+        powPartValue .sin x y c d (Model.signBit z.im)⟩, false, Model.signBit z.im⟩ := by
+  obtain ⟨x, y, c, d, hc, hd, hx, hy, hexponent, hbaseValue, hζ, hrat, hynonneg⟩ :=
+    exists_powRat_arguments hfmt hz hw hne
+  refine ⟨x, y, c, d, hrat, hynonneg, ?_, powChecked_of_not_certified hc hd hx hy hrat hflag,
+    powExact_eq hz hw hbaseValue hζ hexponent⟩
+  simp only [powCertifiedParts, hflag, hc, hd, hx, hy, Bool.false_eq_true, ↓reduceIte]
+
+/--
+**Each part of a power on its own.** For an IEEE descriptor, a finite base other than zero and a
+finite exponent, a part of `pow` with a certificate is the exact part rounded once in the
+direction `mode`, whatever the other part is.
+-/
+theorem pow_parts_eq (hfmt : fmt.isIEEE = true) {z w : ExecComplex fmt} (hz : isFinite z = true)
+    (hw : isFinite w = true) (hne : toComplex z ≠ 0)
+    (mode : Model.IEEERoundingMode := .nearest) (levels : Nat := powLevels fmt) :
+    ((powCertifiedParts z w mode levels).1 = true →
+        (pow z w mode levels).re =
+          Model.roundReal fmt mode (powExact z w).value.re (powExact z w).reZero) ∧
+      ((powCertifiedParts z w mode levels).2 = true →
+        (pow z w mode levels).im =
+          Model.roundReal fmt mode (powExact z w).value.im (powExact z w).imZero) := by
+  cases hflag : (powChecked z w mode levels).2 with
+  | true =>
+      have h := powChecked_eq hfmt hz hw hne mode levels hflag
+      exact ⟨fun _ => congrArg ExecComplex.re h, fun _ => congrArg ExecComplex.im h⟩
+  | false =>
+      obtain ⟨x, y, c, d, hrat, hynonneg, hparts, hpow, hexact⟩ :=
+        powCertifiedParts_of_not_certified hfmt hz hw hne hflag
+      rw [hparts, pow, hpow, hexact]
+      exact powRat_parts_eq hfmt mode hrat hynonneg
+
+/--
+**A part of a power without a certificate.** For an IEEE descriptor, a finite base other than
+zero and a finite exponent, a part of `pow` without a certificate is the rounding of the midpoint
+of a rational enclosure of the exact part, or the NaN of the format where no enclosure was
+formed. No bound on the width of the enclosure is proved.
+-/
+theorem pow_parts_of_not_certified (hfmt : fmt.isIEEE = true) {z w : ExecComplex fmt}
+    (hz : isFinite z = true) (hw : isFinite w = true) (hne : toComplex z ≠ 0)
+    (mode : Model.IEEERoundingMode := .nearest) (levels : Nat := powLevels fmt) :
+    ((powCertifiedParts z w mode levels).1 = false →
+        RoundsMidpoint fmt mode (powExact z w).value.re (pow z w mode levels).re) ∧
+      ((powCertifiedParts z w mode levels).2 = false →
+        RoundsMidpoint fmt mode (powExact z w).value.im (pow z w mode levels).im) := by
+  cases hflag : (powChecked z w mode levels).2 with
+  | true =>
+      rw [powCertifiedParts_of_powCertified hflag]
+      exact ⟨fun h => by simp at h, fun h => by simp at h⟩
+  | false =>
+      obtain ⟨x, y, c, d, hrat, -, hparts, hpow, hexact⟩ :=
+        powCertifiedParts_of_not_certified hfmt hz hw hne hflag
+      rw [hparts, pow, hpow, hexact]
+      exact powRat_parts_of_not_certified mode hrat
+
+/--
+For an IEEE descriptor, a finite base other than zero and a finite exponent, the certificate of
+a power is the conjunction of the certificates of its parts.
+-/
+theorem powCertified_eq_and (hfmt : fmt.isIEEE = true) {z w : ExecComplex fmt}
+    (hz : isFinite z = true) (hw : isFinite w = true) (hne : toComplex z ≠ 0)
+    (mode : Model.IEEERoundingMode := .nearest) (levels : Nat := powLevels fmt) :
+    powCertified z w mode levels =
+      ((powCertifiedParts z w mode levels).1 && (powCertifiedParts z w mode levels).2) := by
+  cases hflag : (powChecked z w mode levels).2 with
+  | true => rw [powCertified, hflag, powCertifiedParts_of_powCertified hflag]; rfl
+  | false =>
+      obtain ⟨x, y, c, d, -, -, hparts, hpow, -⟩ :=
+        powCertifiedParts_of_not_certified hfmt hz hw hne hflag
+      rw [powCertified, hparts, hpow]
+      exact powRat_certified_eq_and mode x y c d _ levels
+
+/-- A power with a zero exponent is certified at every base: it is one. -/
+theorem powCertified_of_exponent_zero (z : ExecComplex fmt) {w : ExecComplex fmt}
+    (hw : isFinite w = true) (hzero : toComplex w = 0)
+    (mode : Model.IEEERoundingMode := .nearest) (levels : Nat := powLevels fmt) :
+    powCertified z w mode levels = true := by
+  obtain ⟨c, d, hc, hd, hexponent, -⟩ := exists_toRat?_of_isFinite hw
+  rw [hzero] at hexponent
+  have hc0 : c = 0 := by
+    have h := congrArg Complex.re hexponent
+    simp only [Complex.zero_re] at h
+    exact_mod_cast h.symm
+  have hd0 : d = 0 := by
+    have h := congrArg Complex.im hexponent
+    simp only [Complex.zero_im] at h
+    exact_mod_cast h.symm
+  simp [powCertified, powChecked, hc, hd, hc0, hd0]
 
 end ExecComplex
 end FloatLib.Floats.Formats.BinaryInterchange

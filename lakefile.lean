@@ -22,7 +22,9 @@ def lintRoots : Array String := #[
   "FloatLib",
   "FloatLib.Examples",
   "FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Rounding",
+  "FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.LogAddExp",
   "FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.PowerProof",
+  "FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Roundoff",
   "FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.ValueProof",
   "FloatLib.Floats.Formats.BinaryInterchange.Complex.Roundoff",
   "FloatLib.Floats.Formats.BinaryInterchange.Configured.NativeFPU.Unchecked",
@@ -30,6 +32,13 @@ def lintRoots : Array String := #[
   "FloatLib.Floats.Formats.BinaryInterchange.Reduction.Schedule.KernelPath",
   "FloatLib.Floats.Formats.BinaryInterchange.Reduction.Schedule.Proof",
   "FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.StochasticSupport",
+  "FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.BesselThrough",
+  "FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.ErfThrough",
+  "FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.GammaThrough",
+  "FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.IncompleteBetaThrough",
+  "FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.IncompleteGammaThrough",
+  "FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.LogAddExpThrough",
+  "FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Sigmoid",
   "FloatLib.Floats.Formats.Block.Roundoff",
   "FloatLib.Floats.Formats.DecimalInterchange.Reduction.Schedule.Proof",
   "FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Certified.Proof",
@@ -69,7 +78,7 @@ def linterOptions : Array LeanOption := #[
   ⟨`weak.linter.docPrime, true⟩]
 
 package floatlib where
-  version := v!"4.2.0"
+  version := v!"4.3.0"
   description := "Executable numerical representations with proof-backed semantics in Lean 4."
   keywords := #["numerics", "floating-point", "IEEE-754", "quantization", "verification", "mathlib"]
   license := "MIT"

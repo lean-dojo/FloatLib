@@ -12,8 +12,9 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
 /-!
 # Classification of binary comparisons and extrema
 
-Comparison is unordered exactly when an operand is NaN. The number variants of minimum and maximum
-obey their specified signaling and quiet NaN priorities.
+Comparison is unordered exactly when an operand is NaN. `minimumNumber` and `maximumNumber` return
+the operand that is not a NaN when there is one, also when the other is a signaling NaN, and a NaN
+just when both operands are NaNs.
 -/
 
 @[expose] public section
@@ -32,108 +33,6 @@ theorem compare_eq_none_iff {fmt : FloatFormat} (x y : Model fmt) :
     compare x y = none ↔ isNaN x = true ∨ isNaN y = true := by
   cases hx : isNaN x <;> cases hy : isNaN y <;> simp [compare, hx, hy]
 
-/-- Without NaNs, `minNum` is the IEEE `minimum` operation. -/
-theorem minNum_eq_minimum_of_not_isNaN {fmt : FloatFormat} (x y : Model fmt)
-    (hx : isNaN x = false) (hy : isNaN y = false) :
-    minNum x y = minimum x y := by
-  have hxSNaN := isSignaling_eq_false_of_isNaN_eq_false x hx
-  have hySNaN := isSignaling_eq_false_of_isNaN_eq_false y hy
-  simp [minNum, hxSNaN, hySNaN, hx, hy]
-
-/-- Without NaNs, `maxNum` is the IEEE `maximum` operation. -/
-theorem maxNum_eq_maximum_of_not_isNaN {fmt : FloatFormat} (x y : Model fmt)
-    (hx : isNaN x = false) (hy : isNaN y = false) :
-    maxNum x y = maximum x y := by
-  have hxSNaN := isSignaling_eq_false_of_isNaN_eq_false x hx
-  have hySNaN := isSignaling_eq_false_of_isNaN_eq_false y hy
-  simp [maxNum, hxSNaN, hySNaN, hx, hy]
-
-/--
-A signaling left operand has first priority in `minNum` and is returned after quieting.
--/
-theorem minNum_of_isSignaling_left {fmt : FloatFormat} (x y : Model fmt)
-    (hx : isSignaling x = true) :
-    minNum x y = quietNaN x := by
-  simp [minNum, hx]
-
-/--
-When the left operand is not signaling, a signaling right operand has priority in `minNum`.
--/
-theorem minNum_of_isSignaling_right {fmt : FloatFormat} (x y : Model fmt)
-    (hx : isSignaling x = false) (hy : isSignaling y = true) :
-    minNum x y = quietNaN y := by
-  simp [minNum, hx, hy]
-
-/--
-After signaling NaNs are excluded, `minNum` skips one quiet NaN on the left.
--/
-theorem minNum_of_isNaN_left {fmt : FloatFormat} (x y : Model fmt)
-    (hxSNaN : isSignaling x = false) (hxNaN : isNaN x = true) (hyNaN : isNaN y = false) :
-    minNum x y = y := by
-  have hySNaN := isSignaling_eq_false_of_isNaN_eq_false y hyNaN
-  simp [minNum, hxSNaN, hySNaN, hxNaN, hyNaN]
-
-/--
-After signaling NaNs are excluded, `minNum` skips one quiet NaN on the right.
--/
-theorem minNum_of_isNaN_right {fmt : FloatFormat} (x y : Model fmt)
-    (hySNaN : isSignaling y = false) (hxNaN : isNaN x = false) (hyNaN : isNaN y = true) :
-    minNum x y = x := by
-  have hxSNaN := isSignaling_eq_false_of_isNaN_eq_false x hxNaN
-  simp [minNum, hxSNaN, hySNaN, hxNaN, hyNaN]
-
-/--
-When both operands are NaNs and the right one is quiet, `minNum` quiets and returns the left
-operand.
--/
-theorem minNum_of_isNaN_both {fmt : FloatFormat} (x y : Model fmt)
-    (hySNaN : isSignaling y = false) (hxNaN : isNaN x = true) (hyNaN : isNaN y = true) :
-    minNum x y = quietNaN x := by
-  cases hxSNaN : isSignaling x <;> simp [minNum, hxSNaN, hySNaN, hxNaN, hyNaN]
-
-/--
-A signaling left operand has first priority in `maxNum` and is returned after quieting.
--/
-theorem maxNum_of_isSignaling_left {fmt : FloatFormat} (x y : Model fmt)
-    (hx : isSignaling x = true) :
-    maxNum x y = quietNaN x := by
-  simp [maxNum, hx]
-
-/--
-When the left operand is not signaling, a signaling right operand has priority in `maxNum`.
--/
-theorem maxNum_of_isSignaling_right {fmt : FloatFormat} (x y : Model fmt)
-    (hx : isSignaling x = false) (hy : isSignaling y = true) :
-    maxNum x y = quietNaN y := by
-  simp [maxNum, hx, hy]
-
-/--
-After signaling NaNs are excluded, `maxNum` skips one quiet NaN on the left.
--/
-theorem maxNum_of_isNaN_left {fmt : FloatFormat} (x y : Model fmt)
-    (hxSNaN : isSignaling x = false) (hxNaN : isNaN x = true) (hyNaN : isNaN y = false) :
-    maxNum x y = y := by
-  have hySNaN := isSignaling_eq_false_of_isNaN_eq_false y hyNaN
-  simp [maxNum, hxSNaN, hySNaN, hxNaN, hyNaN]
-
-/--
-After signaling NaNs are excluded, `maxNum` skips one quiet NaN on the right.
--/
-theorem maxNum_of_isNaN_right {fmt : FloatFormat} (x y : Model fmt)
-    (hySNaN : isSignaling y = false) (hxNaN : isNaN x = false) (hyNaN : isNaN y = true) :
-    maxNum x y = x := by
-  have hxSNaN := isSignaling_eq_false_of_isNaN_eq_false x hxNaN
-  simp [maxNum, hxSNaN, hySNaN, hxNaN, hyNaN]
-
-/--
-When both operands are NaNs and the right one is quiet, `maxNum` quiets and returns the left
-operand.
--/
-theorem maxNum_of_isNaN_both {fmt : FloatFormat} (x y : Model fmt)
-    (hySNaN : isSignaling y = false) (hxNaN : isNaN x = true) (hyNaN : isNaN y = true) :
-    maxNum x y = quietNaN x := by
-  cases hxSNaN : isSignaling x <;> simp [maxNum, hxSNaN, hySNaN, hxNaN, hyNaN]
-
 /-! ### IEEE 754-2019 §9.6 `minimumNumber` and `maximumNumber` -/
 
 /-- Without NaNs, `minimumNumber` is the IEEE `minimum` operation. -/
@@ -150,7 +49,7 @@ theorem maximumNumber_eq_maximum_of_not_isNaN {fmt : FloatFormat} (x y : Model f
 
 /--
 `minimumNumber` returns the right operand whenever only the left operand is a NaN, even a
-signaling one. This is the point where IEEE 754-2019 §9.6 departs from `minNum`.
+signaling one.
 -/
 theorem minimumNumber_of_isNaN_left {fmt : FloatFormat} (x y : Model fmt)
     (hx : isNaN x = true) (hy : isNaN y = false) :
@@ -203,26 +102,6 @@ theorem isNaN_bothNaNNumber {fmt : FloatFormat} {x y : Model fmt}
     isNaN (bothNaNNumber x y) = true := by
   unfold bothNaNNumber
   split <;> simp [hx, hy]
-
-/--
-When neither operand is a signaling NaN, `minimumNumber` agrees with `minNum`, including when
-one or both operands are quiet NaNs.
--/
-theorem minimumNumber_eq_minNum_of_not_isSignaling {fmt : FloatFormat} (x y : Model fmt)
-    (hx : isSignaling x = false) (hy : isSignaling y = false) :
-    minimumNumber x y = minNum x y := by
-  cases hxNaN : isNaN x <;> cases hyNaN : isNaN y <;>
-    simp [minimumNumber, Internal.Value.minimumNumber, minNum, bothNaNNumber, hx, hy, hxNaN, hyNaN]
-
-/--
-When neither operand is a signaling NaN, `maximumNumber` agrees with `maxNum`, including when
-one or both operands are quiet NaNs.
--/
-theorem maximumNumber_eq_maxNum_of_not_isSignaling {fmt : FloatFormat} (x y : Model fmt)
-    (hx : isSignaling x = false) (hy : isSignaling y = false) :
-    maximumNumber x y = maxNum x y := by
-  cases hxNaN : isNaN x <;> cases hyNaN : isNaN y <;>
-    simp [maximumNumber, Internal.Value.maximumNumber, maxNum, bothNaNNumber, hx, hy, hxNaN, hyNaN]
 
 /-- IEEE `minimum` is non-NaN when both operands are non-NaN. -/
 theorem isNaN_minimum_eq_false_of_isNaN_eq_false

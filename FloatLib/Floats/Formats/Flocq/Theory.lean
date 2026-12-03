@@ -6,6 +6,7 @@ Authors: FloatLib Team
 
 module
 
+public import FloatLib.Floats.Formats.Flocq.Theory.Analysis.Absorption
 public import FloatLib.Floats.Formats.Flocq.Theory.Analysis.Neighbors
 public import FloatLib.Floats.Formats.Flocq.Theory.Analysis.StandardUlp
 public import FloatLib.Floats.Formats.Flocq.Theory.Analysis.Sterbenz

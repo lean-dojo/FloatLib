@@ -1401,12 +1401,12 @@ section Local
 attribute [local roundoff_extension] nothing Roundoff.containers
 
 -- A local registration is in the environment, and registering an extension twice keeps one:
--- the three extensions of the tactic (native floats, containers, elementary functions) and
--- `nothing`.
+-- the four extensions of the tactic (native floats, containers, the order of the rounded reals,
+-- elementary functions) and `nothing`.
 run_cmd liftCoreM do
   unless ← registered ``nothing do throwError "the local extension is not registered"
   let names := (Roundoff.extensions.getState (← getEnv)).names
-  unless names.size == 4 do throwError "a repeated registration was added: {names}"
+  unless names.size == 5 do throwError "a repeated registration was added: {names}"
 
 end Local
 

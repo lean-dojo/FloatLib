@@ -2,23 +2,25 @@
 number: "07"
 slug: low-precision-formats-for-machine-learning
 title: Small formats for machine learning
-summary: "How FloatLib describes, rounds and proves things about the 16-, 8-, 6- and 4-bit floats of machine learning, from bfloat16 and FP8 to MX blocks and the IEEE P3109 family."
+summary: "We examine how individual encodings, conversion policies and shared block scales affect the range and precision of low-precision arithmetic."
 phases: [ml-formats, p3109]
 ---
 
-Storing neural-network weights in eight bits instead of binary32 cuts the space they occupy by a factor of four. To load those weights, a program also needs to know which eight-bit format produced them. The byte `0x7c` denotes $384$ in OCP's E4M3 and positive infinity in E5M2 [@ocpOfp8]. We can use that one byte to see how a format's exponent, precision and exceptional values affect a computation.
+The byte `0x7c` denotes $384$ in OCP's E4M3 and positive infinity in E5M2 [@ocpOfp8].
 
-## What does "FP8" mean?
+Write the byte as `01111100`. In E4M3 we read it as `0 | 1111 | 100`, so its value is $2^8(1+1/2)=384$. Move the field boundary one place to the right and we get `0 | 11111 | 00`. In E5M2 that exponent and zero fraction encode infinity. Later, when we store weights in blocks, we will need the shared scale as well as the bits of each weight.
 
-FP8 is short for eight-bit floating point. In E4M3 the sign takes one bit, the exponent four and the fraction three. E5M2 spends one more bit on the exponent and one fewer on the fraction. This extends the range and doubles the spacing between normal values of the same magnitude.
+## Eight-bit floating-point encodings
 
-## What is a format family?
+We can read the names of the FP8 encodings as bit counts. In E4M3 we have one sign bit, four exponent bits and three fraction bits. E5M2 spends one more bit on the exponent and one fewer on the fraction. This extends the range and doubles the spacing between normal values of the same magnitude.
 
-These formats share four parts: an exponent width, a fraction width, a bias (subtracted from the stored exponent so that exponents can be negative) and an encoding saying which codes are infinities, NaNs and zeros. FloatLib writes them in one record, a descriptor, of type [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat]], with an [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.Encoding]] for the last part. A format family consists of the formats obtained by varying these descriptor parameters.
+## Parameters of a format family
 
-The encoding also decides which proofs you get. Bfloat16, TF32 and E5M2 use the IEEE encoding and get its real-number theorems for free. Those compare results with exact reals and give the IEEE real error bounds. The others use one of three encodings with fewer exceptional patterns. Each finite code still means one exact number $m \cdot 2^e$ (a whole number times a power of two, called a dyadic), and refinement proofs show that what you run matches its reference definition, the plain version of what it should compute. They don't get those error bounds, as we'll see later.
+To decode a word we need the two field widths, the bias to subtract from the stored exponent, and the encodings reserved for infinities, NaNs and zeros. FloatLib writes them in one record, a descriptor, of type [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat]], with an [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.Encoding]] for the last part. A format family consists of the formats obtained by varying these descriptor parameters.
 
-## What is bfloat16?
+Which error bounds can we use? Bfloat16, TF32 and E5M2 have IEEE encodings, so we can apply the IEEE theorems that bound error relative to the exact real result. The others use one of three encodings with fewer exceptional patterns. Each finite code still means one exact number $m \cdot 2^e$ (a whole number times a power of two, called a dyadic), and a refinement proof connects the executable operation to its reference definition. For these formats we will examine the scope of that proof separately.
+
+## Bfloat16
 
 Mixed-precision training in binary16, the IEEE 16-bit float, needed loss scaling on some networks so that small gradients, which steer the weight updates, didn't underflow, becoming too small for the format [@micikevicius2018mixed]. Bfloat16 changes the format instead, keeping binary32's eight exponent bits and bias of 127 and cutting the fraction to seven bits. [Google's TPU v2 and v3](https://cloud.google.com/blog/products/ai-machine-learning/bfloat16-the-secret-to-high-performance-on-cloud-tpus) chips use it, and Kalamkar and colleagues studied it systematically [@kalamkarBfloat2019]. Near 1.0 the gap between neighbours, the ulp (short for "unit in the last place"), is
 
@@ -61,7 +63,7 @@ example (x : Model FloatFormat.bfloat16) (hx : Model.isFinite x = true) :
 
 Here `hx` says `x` is finite. The theorem is [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_cast_bfloat16_binary32]], an instance of [[FloatLib.Floats.Formats.BinaryInterchange.Model.cast_exact_of_compatibleWidening]] for formats that share their exponent field and encoding. And `bfloat16_add_eq_bf16Round` says that for a finite result, bfloat16 addition is the exact real sum rounded once, by [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_add_eq_roundAt]] with `decide` proving the IEEE hypothesis.
 
-## What is TF32?
+## TensorFloat-32
 
 On NVIDIA Ampere tensor cores, TensorFloat-32 (TF32) is a matrix multiplication mode. Its inputs are stored in binary32, the multiplication uses eight exponent bits and ten fraction bits, and the accumulator uses binary32 [@nvidiaTf32]. Our [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.tf32]], `FloatFormat.ieee 8 10`, describes the multiplication's precision, not how hardware stores the operands, and like binary16 it has eleven significant bits, so one tenth rounds the same way:
 
@@ -75,7 +77,7 @@ example : FloatFormat.tf32.bitWidth = 19 := by decide
 
 `rfl` confirms the definition, and one tenth rounds as in binary16.
 
-## What are the FP8 formats?
+## E4M3 and E5M2
 
 In 2022 NVIDIA's H100 brought hardware for two eight-bit formats [@micikevicius2022fp8], which the Open Compute Project standardized as OFP8 [@ocpOfp8]. E5M2 keeps the IEEE encoding and binary16's exponent range, so [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e5m2]] is `FloatFormat.ieee 5 2`. E4M3 has only eighteen binades (a binade runs from one power of two to the next), and an IEEE top exponent for infinity and NaN would cost one of them. In E4M3 ("finite with NaN") the all-ones exponent is ordinary, there's no infinity, and the only NaN has every exponent and fraction bit set, in either sign. The largest finite value is
 
@@ -83,7 +85,7 @@ $$\left(1 + \tfrac{6}{8}\right) \cdot 2^{15 - 7} = 1.75 \cdot 256 = 448,$$
 
 encoded as `0x7e`, with NaN at `0x7f`. [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.finiteMaxNaN]] builds a descriptor with the conventional bias and this non-IEEE encoding, and [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e4m3]] is `finiteMaxNaN 4 3`.
 
-Now we can decode our byte, $0\,1111\,100$ in bits. E5M2 reads exponent $11111_2 = 31$ and fraction $00_2$, which is $+\infty$. E4M3 reads exponent $1111_2 = 15$ and fraction $100_2 = 4$, which is $1.5 \cdot 2^{8} = 384$. `Model.ofNatBits` reads a byte in the format you name:
+We can check both interpretations of `0x7c` in Lean by passing the same byte to `Model.ofNatBits` with different descriptors.
 
 ```lean
 #eval Model.isInfinite (Model.ofNatBits (fmt := FloatFormat.e5m2) 0x7c)
@@ -96,9 +98,9 @@ Now we can decode our byte, $0\,1111\,100$ in bits. E5M2 reads exponent $11111_2
 -- true
 ```
 
-Lean agrees, and the last two lines show E4M3's 448 and NaN. Try it yourself with other bytes.
+Lean agrees, and the last two lines show E4M3's 448 and NaN.
 
-### How does a value convert to E4M3?
+### Conversion to E4M3
 
 Converting 464 to E4M3 shows why a format needs more than a bit layout. E4M3's greatest finite value is 448, and yet in the non-saturating mode 464 converts to 448, while the next binary32 value above 464 converts to NaN. Why? Rounding to the precision comes first, and the overflow decision after it. 464 lies exactly halfway between 448 and the next value of the precision grid, 480, and the tie goes to the even one, which is 448. Its binary32 successor rounds to 480, and that is where the overflow rule takes over.
 
@@ -124,7 +126,7 @@ example : e4m3Word .saturate 0x43e80001 = 126 := by decide +kernel
 
 OFP8 revision 1.0 defines the two formats and requires nearest-even conversion with two overflow modes. With saturation both formats return the greatest finite value of the sign. Without it, E4M3 overflows to NaN and E5M2 to a signed infinity. `OCP.FP8.convert` takes an exact source decoder and a destination, and its theorems cover the exceptional inputs, connect the finite result to a real rounding grid defined on its own, and say exactly when a non-saturating conversion is finite.
 
-## What are the FNUZ formats?
+## FNUZ encodings
 
 AMD's accelerators use two formats, E4M3FNUZ and E5M2FNUZ, from the float8 definitions of ONNX, a common file format for trained networks [@onnxFloat8]. UZ stands for "unsigned zero". The would-be negative zero `0x80` is the one NaN, `0x00` the only zero, and there's no infinity. ONNX also raises the bias by one, to 8 and 16, moving the extra binade from the top of the range to the bottom, so E4M3FNUZ tops out at 240 instead of 448, while E5M2FNUZ, whose all-ones exponent row is finite, keeps 57344. [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.finiteUnsignedZero]] builds [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e4m3fnuz]] and [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e5m2fnuz]]. Here are the biases and the special bytes:
 
@@ -141,7 +143,7 @@ example : FloatFormat.e5m2fnuz.exponentBias = 16 := by decide
 -- some { negative := false, significand := 7, exponent := 13 }
 ```
 
-You get biases 7, 8 and 16, NaN at `0x80`, and the two maxima at `0x7f`.
+We get biases 7, 8 and 16, NaN at `0x80`, and the two maxima at `0x7f`.
 
 IEEE formats and E4M3 flip the sign of zero, but FNUZ negation returns the single zero, as the [finite-format negation proofs](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Arithmetic/FiniteSemantics.lean) specify. Three encoding rules are theorems: [[FloatLib.Floats.Formats.BinaryInterchange.Model.isInfinite_eq_false_of_encoding_ne_ieee]] (no pattern is infinite in a non-IEEE encoding), [[FloatLib.Floats.Formats.BinaryInterchange.Model.isZero_eq_true_iff_of_encoding_finiteUnsignedZero]] (an FNUZ value is zero exactly when all its bits are) and `signMask_isNaN_of_encoding_finiteUnsignedZero` (the would-be negative zero is NaN). Here they are in use:
 
@@ -160,7 +162,7 @@ example :
 
 In each, `by decide` or `rfl` proves the format has the right encoding.
 
-## What are FP6 and FP4?
+## Six-bit and four-bit formats
 
 The element formats of the OCP Microscaling (MX) specification [@ocpMx], FP6 as E2M3 or E3M2 and FP4 as E2M1, drop infinities and NaNs and keep both zeros. An element is one number in an MX block, which we'll meet later. [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e2m1]], `e2m3` and `e3m2` use the `finite` encoding, and by [[FloatLib.Floats.Formats.BinaryInterchange.Model.isNaN_eq_false_of_encoding_finite]] and `isFinite_eq_true_of_encoding_finite` every word is finite and none is NaN. FP4's sixteen codes denote
 
@@ -188,7 +190,7 @@ Codes 8 through 15 are 0 through 7 negated, and the maxima run from 6 in FP4 to 
 
 ![Seven rows on one logarithmic axis from 2^-18 to 2^17, one for each format, with a tall mark at each positive normal value and a short mark at each subnormal one. E5M2 and E5M2FNUZ span about 2^-16 to 2^16 with 123 and 127 values, E4M3 and E4M3FNUZ about 2^-9 to 2^9 with 126 and 127, E2M3 and E3M2 a few binades around 1 with 31 each, and E2M1 has 7 values from 1/2 to 6. The count and the least and greatest value are written beside each row](assets/ch13-element-values.png "Every positive finite value of seven low-precision formats on one logarithmic axis. Each row is labelled with the widths of its sign, exponent and fraction fields, the number of its positive finite values, and the least and the greatest of them. Zero, infinities and NaNs are not drawn.")
 
-## What happens when a result doesn't fit?
+## Conversion at the limits of a format
 
 OFP8 specifies two overflow modes for conversion. In CUDA, `__NV_SATFINITE` clamps a positive E4M3 overflow to 448 and `__NV_NOSAT` returns NaN. Gradual underflow and flushing subnormals to zero are a separate choice. FloatLib's configurable dyadic rounder takes a [[FloatLib.Numerics.QuantizationPolicy]] (quantizing turns an exact value into a code) of three choices, a [[FloatLib.Numerics.RoundingMode]], an `OverflowMode` and an `UnderflowMode`:
 
@@ -202,7 +204,7 @@ If nearest-even rounding carries $x$ past $M_F$, the largest finite magnitude of
 
 $$Q_F^{\text{sat}}(x) = M_F, \qquad Q_F^{\text{native}}(x) = \begin{cases} +\infty & F \text{ is IEEE} \\ \text{NaN} & F \text{ is FN or FNUZ} \\ M_F & F \text{ is fully finite,} \end{cases}$$
 
-and within $\pm M_F$ the two agree. A theorem about one isn't about the other, so the policy is an argument to [[FloatLib.Floats.Formats.BinaryInterchange.Model.Policy.roundDyadic]], not a global setting. If you start with 500 and round it in E4M3 under two policies, then in E2M1, you get:
+and within $\pm M_F$ the two agree. A theorem about one isn't about the other, so the policy is an argument to [[FloatLib.Floats.Formats.BinaryInterchange.Model.Policy.roundDyadic]], not a global setting. If we start with 500 and round it in E4M3 under two policies, then in E2M1, we get:
 
 ```lean
 open FloatLib.Numerics
@@ -247,9 +249,9 @@ Nearest keeps code 1, flush to zero gives code 0, and the theorem says the neare
 
 <a id="using-the-low-precision-types"></a>
 
-## How to compute with the one-byte types
+## Arithmetic on one-byte types
 
-In a program you use the one-byte types in `FloatLib.Floats`, one per named small format, such as `E4M3`, `E5M2`, `E2M1` and `E4M3FNUZ`. They're distinct types, so mixing E5M2 and E5M2FNUZ takes a conversion. At eight bits or fewer, addition, subtraction, multiplication, division and square root are exhaustive lookup tables, like a times table, each a [[FloatLib.Floats.ExecFloat.Backend.TinyTable.CertifiedBinary]] or its unary cousin with a proof that it equals the reference specification. An FMA (fused multiply-add) table would need 16,777,216 entries, so the FP8 and FNUZ types use the proved generic single-rounding kernel, the general arithmetic code. Here are a few operations on bytes:
+Executable arithmetic uses the one-byte types in `FloatLib.Floats`, one per named small format, such as `E4M3`, `E5M2`, `E2M1` and `E4M3FNUZ`. They're distinct types, so mixing E5M2 and E5M2FNUZ takes a conversion. At eight bits or fewer, addition, subtraction, multiplication, division and square root are exhaustive lookup tables, like a times table, each a [[FloatLib.Floats.ExecFloat.Backend.TinyTable.CertifiedBinary]] or its unary cousin with a proof that it equals the reference specification. An FMA (fused multiply-add) table would need 16,777,216 entries, so the FP8 and FNUZ types use the proved generic single-rounding kernel, the general arithmetic code. Here are a few operations on bytes:
 
 ```lean
 open FloatLib.Floats
@@ -271,9 +273,9 @@ example (x y : E4M3) : x + y = ExecFloat.Spec.add x y :=
 
 In E4M3, 1 plus 2 is 3 and 448 plus itself is NaN, code 127. E5M2 overflows to infinity, E4M3FNUZ to its NaN, and negating FNUZ zero gives zero, because the format has only one zero encoding. [[FloatLib.Floats.ExecFloat.Proof.add_eq_spec]] says the `+` on any static-byte family, the kind behind each one-byte type, equals [[FloatLib.Floats.ExecFloat.Spec.add]], the exact dyadic sum rounded once in the family's descriptor, and matching theorems cover subtraction, multiplication, division, square root and FMA. The [ONNX comparison](#/chapter/external-validation) checks the model's decoding against an independent implementation of the specification, which doesn't settle how hardware converts values or how block arithmetic behaves.
 
-## What is a block with a shared scale?
+## Blocks with a shared scale
 
-MX (microscaling) stores a block of narrow elements with one shared scale, like the note "in thousands" at the top of a spreadsheet column. The scale moves the whole block's range and adds no significand precision. It's an E8M0 word, all exponent: code $c$ from 0 through 254 denotes $2^{c - 127}$, and 255 is NaN. [[FloatLib.Floats.Formats.OCP.MX.E8M0]] is its own type, and [[FloatLib.Floats.Formats.OCP.MX.E8M0.exponent?]] and `ofExponent?` translate between codes and exponents. Let's convert a few:
+In OCP Microscaling (MX), all the elements of a block use one scale. The scale moves the whole block's range and adds no significand precision. It's an E8M0 word, all exponent: code $c$ from 0 through 254 denotes $2^{c - 127}$, and 255 is NaN. [[FloatLib.Floats.Formats.OCP.MX.E8M0]] is its own type, and [[FloatLib.Floats.Formats.OCP.MX.E8M0.exponent?]] and `ofExponent?` translate between codes and exponents. Let's convert a few:
 
 ```lean
 open FloatLib.Floats.Formats.OCP.MX
@@ -292,9 +294,9 @@ open FloatLib.Floats.Formats.OCP.MX
 
 Code 255, the NaN, and exponent 128 have no partner, so both give `none`.
 
-### How to decode a block
+### Decoding a block
 
-FloatLib has one block-scaled format, [[FloatLib.Floats.Formats.Block.CodedFormat]], and an MX block is an instance of it: [[FloatLib.Floats.Formats.OCP.MX.Standard.format]] takes the blocks, as a map from positions to block labels, and one of the six element profiles, and gives a storage format with the profile's element codec and one E8M0 scale per block. A stored block is a [[FloatLib.Floats.Formats.Block.Tensor]] of that format: a scale code per block and an element code per position. Applying a scale is exact, since it just multiplies by a power of two. [[FloatLib.Floats.Formats.Block.Tensor.decode]] gives each position its exact value and its class, and `value` the rational value alone. If you start with scale $2^{-2}$, E2M1's nonnegative values become
+FloatLib has one block-scaled format, [[FloatLib.Floats.Formats.Block.CodedFormat]], and an MX block is an instance of it: [[FloatLib.Floats.Formats.OCP.MX.Standard.format]] takes the blocks, as a map from positions to block labels, and one of the six element profiles, and gives a storage format with the profile's element codec and one E8M0 scale per block. A stored block is a [[FloatLib.Floats.Formats.Block.Tensor]] of that format: a scale code per block and an element code per position. Applying a scale is exact, since it just multiplies by a power of two. [[FloatLib.Floats.Formats.Block.Tensor.decode]] gives each position its exact value and its class, and `value` the rational value alone. If we start with scale $2^{-2}$, E2M1's nonnegative values become
 
 $$
 0,\quad \tfrac18,\quad \tfrac14,\quad \tfrac38,\quad
@@ -303,9 +305,9 @@ $$
 
 Decoding only applies the scale it's given, so changing a stored scale without requantizing, rounding again for the new scale, changes every nonzero value in the block.
 
-### How to take the dot product of two blocks
+### The dot product of two blocks
 
-A dot product multiplies two blocks lane by lane, position by position, and adds the products. Here four E2M1 weights share the scale $2^{-2}$ and four activations, values the network computes, share $2^{1}$. [[FloatLib.Floats.Formats.Block.Tensor.dotExact]] sums in exact rational arithmetic, and [[FloatLib.Floats.Formats.OCP.MX.Dot]] rounds that sum once into the output format you name:
+A dot product multiplies two blocks lane by lane, position by position, and adds the products. Here four E2M1 weights share the scale $2^{-2}$ and four activations, values the network computes, share $2^{1}$. [[FloatLib.Floats.Formats.Block.Tensor.dotExact]] sums in exact rational arithmetic, and [[FloatLib.Floats.Formats.OCP.MX.Dot]] rounds that sum once into the output format we specify:
 
 ```lean
 open FloatLib.Floats.Formats in
@@ -352,7 +354,7 @@ example (block : Block4) (lane : Fin 4) {value : SignedRat}
 
 <a id="choosing-a-scale-for-32-lanes"></a>
 
-## How is a block's scale chosen?
+## Selection of a block scale
 
 The standard has 32 elements per block, in six profiles: E5M2, E4M3 (finite-max-NaN), E3M2, E2M3, E2M1, and INT8, a signed coefficient divided by 64. The storage format doesn't say how a scale is chosen. That is a policy, which the quantizer [[FloatLib.Floats.Formats.Block.CodedFormat.quantize]] takes as an argument, and [[FloatLib.Floats.Formats.OCP.MX.Standard.policy]] is the recommended rule of Section 6.3 of the MX specification: the scale is $2^e$, where $e$ is the binary exponent of the largest absolute input minus the element format's largest power-of-two exponent. Each input is then divided by the scale and rounded to the nearest element, ties to even, saturating by default.
 
@@ -388,9 +390,9 @@ Under a finite scale an infinite or NaN element keeps its class and leaves its n
 
 The same general format covers the other block formats of ML accelerators. NVFP4 has E2M1 elements in blocks of 16, an E4M3 scale per block and a binary32 scale per tensor, and its rule maps the largest magnitude of a block to 6, the largest E2M1 value. In the [catalog of block formats](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/Block/Catalog.lean) it is [[FloatLib.Floats.Formats.Block.nvfp4]], next to Four Over Six and a fixed-point format with power-of-two scales. The [general theory](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Numerics/Quantization/Block/Format.lean) proves, for all of them at once, the error of an element, which elements are flushed to zero ([[FloatLib.Floats.Formats.Block.Format.reconstruct_eq_zero_iff_abs_le]]) and when quantizing a matrix and its transpose agree ([[FloatLib.Floats.Formats.Block.Format.reconstruct_relabel]]).
 
-## How do MX dot products round?
+## Rounding in MX dot products
 
-The MX specification doesn't fix the precision or the order of a dot product's accumulation, so `OCP.MX.Dot` and `OCP.MX.DotGeneral` make you say which one you want. `Dot` takes two stored tensors over the same positions, each with its own element format and scales, a list of positions, and the output descriptor. With exact intermediates, which is the default, the products and sums are kept exact and the final sum is rounded once to nearest even, the way you'd keep every line of a long bill exact and round only the total. Over $n$ blocks of 32 and binary32:
+The MX specification doesn't fix the precision or the order of a dot product's accumulation, so we choose an accumulation policy when we call `OCP.MX.Dot` or `OCP.MX.DotGeneral`. `Dot` takes two stored tensors over the same positions, each with its own element format and scales, a list of positions, and the output descriptor. With exact intermediates, which is the default, the products and sums are kept exact and the final sum is rounded once to nearest even, the way we might keep every line of a long bill exact and round only the total. Over $n$ blocks of 32 and binary32:
 
 $$
 S=\sum_{j=0}^{n-1}\sum_{i=0}^{31}a_{j,i}b_{j,i},
@@ -443,21 +445,21 @@ Above 2048 the spacing of binary16 is two, and the tie goes to the even signific
 | NaN scale | NaN |
 | Zero times infinity, or adding opposite infinities | Invalid |
 
-## Which error bounds hold for which formats?
+## Scope of the error bounds
 
-Here's the promised catch. [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_roundDyadic_eq_roundAt]] connects executable rounding to the rounded-real grid [[FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt]] and carries the hypothesis `fmt.isIEEE = true`, as do the arithmetic theorems built on it. So they don't cover E4M3, FNUZ or the fully finite formats, and our MX results don't carry the IEEE half-ulp bounds of the [Rounding](#/chapter/the-mathematics-of-rounding) chapter over to operations rounded into those element formats. Directed and stochastic policies over non-IEEE scalar formats have executable semantics and an agreement theorem for the IEEE directions, but no real error theorems.
+The encoding hypothesis matters when applying a binary-interchange theorem to FP8. [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_roundDyadic_eq_roundAt]] connects executable rounding to the rounded-real grid [[FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt]] and carries the hypothesis `fmt.isIEEE = true`, as do the arithmetic theorems built on it. So they don't cover E4M3, FNUZ or the fully finite formats, and our MX results don't carry the IEEE half-ulp bounds of the [Rounding](#/chapter/the-mathematics-of-rounding) chapter over to operations rounded into those element formats. Directed and stochastic policies over non-IEEE scalar formats have executable semantics and an agreement theorem for the IEEE directions, but no real error theorems.
 
-A sequential mixed-precision dot product rounds as it goes. `dotSequential` takes a `SitePolicy` naming the storage, product, accumulator and output formats, so the policy-aware `mulAddFinite?` can accumulate E4M3 products into bfloat16 or binary32. Its error budget, [[FloatLib.Floats.Formats.BinaryInterchange.Model.dotSequential_abs_error_le_budget]], needs IEEE product, accumulator and output formats and a finite value at every step. The standard MX contracts write down our choices, and they don't tell you how an H100 or an MI300 behaves.
+A sequential mixed-precision dot product rounds as it goes. `dotSequential` takes a `SitePolicy` naming the storage, product, accumulator and output formats, so the policy-aware `mulAddFinite?` can accumulate E4M3 products into bfloat16 or binary32. Its error budget, [[FloatLib.Floats.Formats.BinaryInterchange.Model.dotSequential_abs_error_le_budget]], needs IEEE product, accumulator and output formats and a finite value at every step. The standard MX contracts write down our choices, and they don't tell us how an H100 or an MI300 behaves.
 
-Integer inference often uses an affine quantizer instead, where code $k$ means $s(k-z)$ for a scale $s>0$ and zero point $z$ ([Jacob and colleagues' 2018 inference scheme, §2.1](https://openaccess.thecvf.com/content_cvpr_2018/html/Jacob_Quantization_and_Training_CVPR_2018_paper.html)), and the [affine quantization example](#/chapter/fixed-point-logarithmic-codebook-and-block-scaled/what-is-affine-quantization) derives its half-step error bound and shows why clipping breaks it.
+Integer inference often uses an affine quantizer instead, where code $k$ means $s(k-z)$ for a scale $s>0$ and zero point $z$ ([Jacob and colleagues' 2018 inference scheme, §2.1](https://openaccess.thecvf.com/content_cvpr_2018/html/Jacob_Quantization_and_Training_CVPR_2018_paper.html)), and the [affine quantization example](#/chapter/fixed-point-logarithmic-codebook-and-block-scaled/affine-quantization) derives its half-step error bound and shows why clipping breaks it.
 
-## What is IEEE P3109?
+## The IEEE P3109 interim report
 
-Every format so far hands out its zero, infinity and NaN codes its own way. The IEEE P3109 working group does it once, for a family. We follow version 4.1 of the *IEEE Working Group P3109 Interim Report on Arithmetic Formats for Machine Learning*, dated 14 September 2026 [@p3109InterimReport]. It's a working-group draft and hasn't been approved as an IEEE standard, and section numbers below refer to it.
+The formats we have examined assign encodings to zero, infinity and NaN in different ways. The IEEE P3109 working group describes these assignments through a single parameterized family. We follow version 4.1 of the *IEEE Working Group P3109 Interim Report on Arithmetic Formats for Machine Learning*, dated 14 September 2026 [@p3109InterimReport]. It's a working-group draft and hasn't been approved as an IEEE standard, and section numbers below refer to it.
 
-A P3109 format has four knobs: total width $K$, precision $P$ (the number of significant bits), signedness, and domain, finite without infinities or extended with them. A representable value is a *datum*. The required instances are Binary8p4se, Binary8p3se, Binary4p2sf, and Binary8p1uf for block scales, and we implement the whole family and prove its decoding, projection and arithmetic rules. FLoPS formalizes P3109 in Lean too, in a paper [@flopsPaper] and an FMCAD artifact [@flopsArtifact], and [How we test FloatLib](#/chapter/external-validation/how-does-floatlib-relate-to-other-verified-libraries) compares the two developments and their proof coverage.
+A P3109 format has four knobs: total width $K$, precision $P$ (the number of significant bits), signedness, and domain, finite without infinities or extended with them. A representable value is a *datum*. The required instances are Binary8p4se, Binary8p3se, Binary4p2sf, and Binary8p1uf for block scales, and we implement the whole family and prove its decoding, projection and arithmetic rules. FLoPS formalizes P3109 in Lean too, in a paper [@flopsPaper] and an FMCAD artifact [@flopsArtifact], and [How we test FloatLib](#/chapter/external-validation/comparison-with-verified-libraries) compares the two developments and their proof coverage.
 
-## How to describe a P3109 format
+## P3109 format descriptors
 
 A [[FloatLib.Floats.Formats.P3109.Format]] holds `bitWidth` $K$, `precision` $P$ (counting the implicit leading bit), a `Signedness`, a `Domain`, and proofs of $K > 2$, $P > 0$, and $P < K$ for signed formats or $P \le K$ for unsigned ones. [[FloatLib.Floats.Formats.P3109.Format.signed]] and `unsigned` prove them with `decide` for literal parameters, and `ofParameters?` checks them at run time. The exponent field has $K - P$ bits when signed or $K - P + 1$ when unsigned, and the bias is $B = 2^{w_e - 1}$ for exponent width $w_e$, one more than the IEEE bias. [[FloatLib.Floats.Formats.P3109.Format.binary8p4se]] is Section 3.2's shorthand for eight bits, precision four, signed, extended, and `binary8p3se` has precision three. Let's look inside, with two formats of our own:
 
@@ -492,7 +494,7 @@ def b8p8uf : P3109.Format := .unsigned 8 8 .finite
 
 `binary8p4se` gets bias 8, `b8p8uf` bias 1, and precision eight in eight bits is accepted only unsigned. An unsigned format with $P = K$ has a single exponent bit, while a signed one would have no exponent field, so the checked constructor refuses it.
 
-## Where do zero, NaN and infinity go?
+## Encoding exceptional values
 
 Every P3109 format has one NaN, one zero and, depending on the knobs, two infinities, one, or none. A signed format splits its codes at $2^{K-1}$ into positives below and their negations above, with NaN on the boundary, where negative zero would be, so no format has a negative zero. An unsigned format puts NaN last. An extended domain puts positive infinity just below NaN and, if signed, negative infinity at the top, as [Figure 7.3](#/chapter/low-precision-formats-for-machine-learning/figure-ch15-code-space) shows.
 
@@ -566,11 +568,11 @@ NaN stays at 128. With $P = K$ the unsigned format turns into fixed point, evenl
 
 So `0x80` is exactly one, and the top value is 127/64. We prove these readings for every valid descriptor, with [[FloatLib.Floats.Formats.P3109.Format.decode_nanBits]] for NaN and infinity theorems that assume an extended domain and, for negative infinity, a signed format. By [[FloatLib.Floats.Formats.P3109.Format.decodePositiveFinite_strictMono]] a larger positive finite code has a larger value, at $P = 1$ too, which proves that an in-range value never lands on a reserved code.
 
-## How to convert a number into a P3109 format
+## Quantization to a P3109 format
 
-Now let's go the other way. Converting an exact number to a code, which the report calls projection, takes three steps in this order: round to precision, apply the saturation rule, encode. [[FloatLib.Floats.Formats.P3109.Format.projectValue]] gives the datum before encoding and `projectCode` the stored code, so we can prove two things: that conversions follow the order, and how big the error can get.
+The report calls conversion from an exact number to a code *projection*. It takes three steps in this order: round to precision, apply the saturation rule, encode. [[FloatLib.Floats.Formats.P3109.Format.projectValue]] gives the datum before encoding and `projectCode` the stored code, so we can prove two things: that conversions follow the order, and how big the error can get.
 
-### How to choose a rounding and saturation policy
+### Rounding and saturation policies
 
 A [[FloatLib.Floats.Formats.P3109.ProjectionPolicy]] pairs a [[FloatLib.Floats.Formats.P3109.RoundingMode]] with a [[FloatLib.Floats.Formats.P3109.SaturationMode]]. Section 4.7.4 has nine rounding modes, `towardZero`, `up`, `down`, `nearestAway`, `nearest`, `toOdd`, and `stochasticA` through `stochasticC`, which take the report's $N$ random bits as an argument, so they stay pure functions, with no hidden randomness. Section 4.7.5 has three saturation modes: finite, propagate, and none. The report names no default, but Section 4.5 requires its minimum operation specializations, the least an implementation must support, under (NearestTiesToEven, SatNone) [@p3109InterimReport], so that pair is our default policy `{}` and the default of every P3109 operation's `mode` and `saturation` options.
 
@@ -619,7 +621,7 @@ def tie : Numerics.Dyadic := { negative := false, significand := 3, exponent := 
 
 Here $Q + B = -15 + 16$ is odd, like the lower code 1, so nearest-even rounds up to code 2 and round-to-odd keeps 1. Stochastic rounding compares the discarded fraction with the supplied bits, so half of the four two-bit draws round up.
 
-## What happens when a value is too big?
+## Overflow in P3109 conversions
 
 A rounded value between `minFinite` and `maxFinite` passes. Outside that range, the rounding and saturation modes decide together:
 
@@ -629,7 +631,7 @@ A rounded value between `minFinite` and `maxFinite` passes. Outside that range, 
 | `finite` | The nearest finite endpoint | The nearest finite endpoint |
 | `propagate` | The nearest finite endpoint | Passes through when the format has an infinity, otherwise the nearest finite endpoint |
 
-Let's try 300, past 224:
+Consider converting 300 to a format whose largest finite value is 224.
 
 ```lean
 def exact300 : Numerics.Dyadic := { negative := false, significand := 300, exponent := 0 }
@@ -704,9 +706,9 @@ The default gives NaN, code 255, and the others give zero.
 
 <a id="using-the-p3109-apis"></a>
 
-## How to create P3109 values in a program
+## Executable P3109 values
 
-In a program you use [[FloatLib.Floats.ExecFloat.P3109]], one Lean type per descriptor on the `Codebook` representation of [Fixed point, logarithmic and other formats](#/chapter/fixed-point-logarithmic-codebook-and-block-scaled), and `decode_eq_format_decode` carries the decoding theorems over. `positiveInfinity` and `negativeInfinity` need a proof that the infinity exists, which `decide` supplies for literal descriptors. `ofFiniteFields?` builds a value from a sign, an exponent field and a trailing field and rejects reserved combinations, and `encode?` accepts only an exactly representable datum. Let's try both:
+In a program we use [[FloatLib.Floats.ExecFloat.P3109]], one Lean type per descriptor on the `Codebook` representation of [Fixed point, logarithmic and other formats](#/chapter/fixed-point-logarithmic-codebook-and-block-scaled), and `decode_eq_format_decode` carries the decoding theorems over. `positiveInfinity` and `negativeInfinity` need a proof that the infinity exists, which `decide` supplies for literal descriptors. `ofFiniteFields?` builds a value from a sign, an exponent field and a trailing field and rejects reserved combinations, and `encode?` accepts only an exactly representable datum. Let's try both:
 
 ```lean
 #eval ExecFloat.P3109.toNatBits (ExecFloat.P3109.nan (format := binary8p4se))
@@ -754,7 +756,7 @@ abbrev B8P4SE := ExecFloat.P3109 binary8p4se
 
 Here 3/16 comes back unchanged. The quantum near one third is $2^{-5}$, so nearest-even gives $11/32$ and toward zero $5/16$, which `convert` also flags `inexact`.
 
-### What do the status flags mean?
+### Interpretation of status flags
 
 `convert` also returns FloatLib status flags. The P3109 report does not define these flags. They use the same record as the [beginners' chapter](#/chapter/using-the-library):
 
@@ -768,7 +770,7 @@ Here 3/16 comes back unchanged. The quantum near one third is $2^{-5}$, so neare
 | `invalid` | The source is a signaling NaN, which also gives the single NaN |
 | `wrapped` | Never, in a P3109 projection |
 
-Here's 232 again:
+We can apply this policy to 232:
 
 ```lean
 #eval ExecFloat.convert (target := B8P4SE) (232 : Rat)
@@ -783,7 +785,7 @@ Only `inexact` is raised, because 232 rounds back to 224. The table's conversion
 | 300 | finite | `true` | `false` | `true` |
 | $1/3000$ | default | `false` | `true` | `false` |
 
-## What is proved about P3109 conversions?
+## Conversion specifications
 
 We prove that decoding a code and encoding the datum again gives the code back, for every code of every valid descriptor and both encoders. Conversely, a successful checked encoding decodes to the same datum under `SameDatum`, which compares finite values numerically and infinities by sign and treats all NaN payloads as one.
 
@@ -842,9 +844,9 @@ The truncation and nearest-even bounds hold for every valid descriptor and dyadi
 
 For the stochastic modes, [[FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_report_spec]] proves that the dyadic kernel follows the report's formula for every random word, and we prove that formula for all nine modes on the rational path, code parity and exact ties included. [[FloatLib.Floats.ExecFloat.P3109.Conversion.status_overflow_implies_outside]] proves that a raised overflow flag means the exact input is outside the finite range. Small descriptors, such as $3 \le K \le 10$, can be tested code by code, and our [independent comparison](#/chapter/external-validation) checks the bit layout against the working group's value tables. That tests our reading of the report, while the theorems establish the rounding formulas.
 
-## How does P3109 arithmetic round?
+## Rounding in P3109 arithmetic
 
-How much you compute before projecting matters. In `binary8p4se` the operands and answer of
+How much we compute before projecting matters. In `binary8p4se` the operands and answer of
 
 $$
 16 \cdot 16 - 224 = 32
@@ -854,7 +856,7 @@ are all representable. In two steps the default policy overflows 256 to infinity
 
 `ExecFloat.P3109.Add`, `sub`, `mul`, `div` and `fma` take `(target := ...)`, by default the operands' format, plus `mode` and `saturation`. Each forms the exact rational result before projecting, with division's finite quotient rule needing a nonzero denominator. The exceptional cases follow the P3109 model and are proved too: opposite infinities in addition, zero times infinity, and every division by zero give the single NaN, with no IEEE signaling metadata or status flags. `square` provably equals multiplication for every target and policy. A literal such as `(1.5 : B8P4SE)` rounds once by the default policy, and `==` is numerical, so NaN is unequal to itself.
 
-### How do square roots round?
+### Rounding a square root
 
 $\sqrt{2}$ isn't rational, but rounding it needs only squares of rational boundaries. In `binary8p4se` the candidates are $11/8$ and $12/8$, with midpoint $23/16$, and
 
@@ -864,7 +866,7 @@ $$
 
 so nearest-even returns $11/8$. The [square-root kernel](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Arithmetic/Sqrt/Runtime.lean) decides this way for `Sqrt`, `RSqrt` and `Hypot`, which forms $x^2+y^2$ exactly first, and rounds before saturating. We prove it agrees with the reference rounder on the exact real square root, through encoding and for all nine modes, and the stochastic tests follow the report's formulas through the exact root's fractional part, with no approximate square root. Negative square-root and nonpositive reciprocal-square-root inputs give NaN. The catch is that exact rational intermediates can get large in formats with a wide exponent range.
 
-## How to mix P3109 formats with other formats
+## Mixed-format P3109 arithmetic
 
 Section 4.5 of the report [@p3109InterimReport] spells out minimum operation specializations over three sets of formats, and we supply them, taking all three formats the report allows for the external set, the formats from outside P3109.
 
@@ -882,15 +884,15 @@ $$
 
 Rounding the first sum into `binary8p4se` would lose the one, since 17 is our tie and goes to 16, but `Mixed.FAA` sends the exact 1 to binary32, as `faa_eq_project_finite` states, and `fma_eq_project_finite` states the same for the fused product. An external destination keeps its own precision, bias and endpoints, and the [external-destination theorem](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Arithmetic/External/Proof.lean) proves that encoding preserves the rounded and saturated datum's finite value, infinity sign, or prescribed exceptional representation, with no second rounding. Following the report, external negative zero enters as the single zero, zero results are written as positive zero, and NaN diagnostics collapse to the one NaN, written in the canonical quiet encoding. Ordinary binary arithmetic keeps its IEEE signed-zero and NaN rules.
 
-### How do scaled operations work?
+### Scaled operations
 
 Binary8p1uf, the required instance for block scales, goes with `F4` or `F8` elements and an `F8` or external result in the minimum scaled operations. `Mixed.ScaledAdd`, `ScaledSubtract` and `ScaledMultiply` form $sx+ty$, $sx-ty$ and $(sx)(ty)$ exactly and project once, with an implicit result scale of one, as their theorems state. A zero scale times an infinite element is NaN, and a NaN scale propagates over a zero element, so scaling isn't a bit shift.
 
-## How to compare values and find the next one
+## Comparisons and adjacent values
 
 Comparisons are unordered at NaN, even NaN with itself, so NaN never compares as less, equal or greater. `minimum` propagates NaN, `minimumNumber` can return the other operand and `minimumFinite` prefers a finite operand even over an infinity, and the [extrema proofs](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Arithmetic/Extrema/Proof.lean) cover them and their maximum twins, and the magnitude variants settle equal magnitudes by numerical order. At precision one, with no nonzero subnormals, `maxSubnormalOf` provably returns NaN. `nextGreaterThan` and `nextLessThan` step to a strictly greater or lesser datum, so above 224 in `binary8p4se` comes positive infinity, then NaN, because no greater datum exists. The proofs connect consecutive finite codes to numerical order with no value in between. Every operation in this section has decoding, projection, ordering and classification proofs, but they don't show compliance with every requirement of the interim report.
 
-## How to inspect a P3109 type
+## Inspecting a P3109 format
 
 `#float_info` shows what a P3109 type means, and `#float_info!` adds its contracts' conditions and special values:
 
@@ -910,9 +912,9 @@ Comparisons are unordered at NaN, even NaN with itself, so NaN never compares as
 
 It reports the source specification, width, precision, signedness and datum set.
 
-## Where is each operation of the P3109 report?
+## P3109 operation coverage
 
-P3109 separates the stored format from the policy that projects a result into it. Width $K$, precision $P$, signedness and domain belong to the format, and rounding and saturation belong to the projection. The table maps the report's operations to Lean. Our independent comparisons with formulas from Interim Report v4.1 include 9,818,928 projection cases, 635,040 elementary-function projections and 7,278,336 block cases. [Test methods and counts](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#the-standards-operations-and-the-complex-functions)
+P3109 separates the stored format from the policy that projects a result into it. Width $K$, precision $P$, signedness and domain belong to the format, and rounding and saturation belong to the projection. We can use the table to trace a particular operation from the report to its definition in Lean. Our independent comparisons with formulas from Interim Report v4.1 include 9,818,928 projection cases, 635,040 elementary-function projections and 7,278,336 block cases. [Test methods and counts](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#the-standards-operations-and-the-complex-functions)
 
 | Section | Operations | In FloatLib |
 | --- | --- | --- |
@@ -936,7 +938,7 @@ example :
   float_decide
 ```
 
-The report stops at the natural and base-two exponentials and logarithms, the trigonometric and hyperbolic functions, `Sqrt`, `RSqrt` and `Hypot`. IEEE 754-2019 recommends more in its clause 9.2, so we add `Exp10`, `Exp2MinusOne`, `Exp10MinusOne`, `Log10`, `Log2OnePlus`, `Log10OnePlus`, `Rootn`, `Cbrt`, `Pown`, `Pow`, `Powr` and `Compound` under `ExecFloat.P3109`, for every format, rounding mode and saturation mode, with the source and target formats you choose. These twelve are FloatLib's own, outside the report. They keep its conventions: one zero, one NaN, and NaN at a pole at zero, as `Recip` gives there. Each compares the exact real function with every rounding threshold of the destination, so nothing is rounded on the way, and we compare them with MPFR enclosures and exact rationals ([test methods](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#ieee-754-2019-additions)).
+The report stops at the natural and base-two exponentials and logarithms, the trigonometric and hyperbolic functions, `Sqrt`, `RSqrt` and `Hypot`. IEEE 754-2019 recommends more in its clause 9.2, so we add `Exp10`, `Exp2MinusOne`, `Exp10MinusOne`, `Log10`, `Log2OnePlus`, `Log10OnePlus`, `Rootn`, `Cbrt`, `Pown`, `Pow`, `Powr` and `Compound` under `ExecFloat.P3109`, for every format, rounding mode and saturation mode, with the source and target formats we choose. These twelve are FloatLib's own, outside the report. They keep its conventions: one zero, one NaN, and NaN at a pole at zero, as `Recip` gives there. Each compares the exact real function with every rounding threshold of the destination, so nothing is rounded on the way, and we compare them with MPFR enclosures and exact rationals ([test methods](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#ieee-754-2019-additions)).
 
 Lean's kernel evaluates these operations on the encodings, with no rational number: an arithmetic operation of section 4.10 on operands of any formats, an extremum, the clamp, a comparison, a classification query or a neighbour is one function of natural numbers, and each is proved to store the reference result for every format, rounding mode, random word and saturation mode. On `Binary8p4se` the kernel takes 0.36 to 0.58 ms for an arithmetic operation, a square root, an extremum or the clamp, 0.29 ms for a comparison and 0.13 to 0.19 ms for a query ([`benchmarks/kernel/P3109.lean`](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/kernel/P3109.lean), Lean v4.36.0). A value of a binary interchange format converts into a P3109 format on its encoding as well (`convertBinary_eq`, for every binary descriptor), in 0.45 ms from binary32. The mixed operations of the report on values of P3109 formats, values of binary interchange formats and rationals, in any combination, are one projection of a class, a sign and a ratio computed from the operands (`mixedAdd_eq` and its siblings), in 0.8 to 1.4 ms. An independent `Fraction` implementation of the same sections agrees on 18,554,428 encodings. Conversions into a binary format, the scaled and the block operations and the elementary functions are evaluated by their definitions.
 
@@ -960,7 +962,7 @@ where the maximum is what gives the subnormals a fixed spacing. Dividing $|x|$ b
 
 One limit to know about the stochastic modes. They are deterministic once their random-bit operand is fixed, and the theorems are about that function of the operand. They don't establish a distribution law, and they don't establish that a caller supplies independent random bits to different lanes of a block.
 
-## How is P3109 different from the OCP formats?
+## Comparison with OCP formats
 
 It starts with that one unit of bias. E4M3 has bias 7, NaN at `0x7f` and `0xff`, and negative zero at `0x80`, while `binary8p4se` has bias 8, NaN at `0x80`, and infinities at `0x7f` and `0xff`. E4M3FNUZ makes the signed finite P3109 choices, which `sameByteValues` checks on every code:
 
@@ -989,7 +991,7 @@ def sameByteValues (format : P3109.Format) (fmt : FloatFormat) : Bool :=
 -- false
 ```
 
-The first two print `true`, so [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e4m3fnuz]] matches the signed finite descriptor with $K = 8$, $P = 4$ on all 256 codes, and [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e5m2fnuz]] the one with $P = 3$. That's an evaluation, not a theorem, and says only that the value sets coincide, not that arithmetic agrees. [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e4m3]] and [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e5m2]] aren't P3109 formats under any descriptor. Their bias is one less, E5M2 spends eight codes on infinities and NaNs where P3109 spends three, and both keep a negative zero. Let's end with the bytes we started with:
+The first two print `true`, so [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e4m3fnuz]] matches the signed finite descriptor with $K = 8$, $P = 4$ on all 256 codes, and [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e5m2fnuz]] the one with $P = 3$. That's an evaluation, not a theorem, and says only that the value sets coincide, not that arithmetic agrees. [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e4m3]] and [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.e5m2]] aren't P3109 formats under any descriptor. Their bias is one less, E5M2 spends eight codes on infinities and NaNs where P3109 spends three, and both keep a negative zero. We can now return to our opening example and decode the same bytes under each policy.
 
 ```lean
 #eval (FloatFormat.e4m3.exponentBias, binary8p4se.exponentBias)

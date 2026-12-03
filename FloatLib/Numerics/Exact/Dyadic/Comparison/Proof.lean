@@ -40,46 +40,6 @@ theorem compareFields_eq
         } :=
   rfl
 
-/-- Casting two naturals to integers preserves their ordering. -/
-private theorem compare_ofNat_ofNat (left right : Nat) :
-    Ord.compare (Int.ofNat left) (Int.ofNat right) = Ord.compare left right := by
-  cases hcomparison : Ord.compare left right with
-  | lt => exact Int.compare_eq_lt.mpr (Int.ofNat_lt.mpr (Nat.compare_eq_lt.mp hcomparison))
-  | eq => exact Int.compare_eq_eq.mpr (congrArg Int.ofNat (Nat.compare_eq_eq.mp hcomparison))
-  | gt => exact Int.compare_eq_gt.mpr (Int.ofNat_lt.mpr (Nat.compare_eq_gt.mp hcomparison))
-
-/-- The nonnegative comparator is the ordinary exact comparator with both signs cleared. -/
-theorem compareNonnegativeFields_eq_compareFields
-    (leftSignificand : Nat) (leftExponent : Int)
-    (rightSignificand : Nat) (rightExponent : Int) :
-    compareNonnegativeFields leftSignificand leftExponent
-        rightSignificand rightExponent =
-      compareFields false leftSignificand leftExponent
-        false rightSignificand rightExponent := by
-  unfold compareNonnegativeFields compareFields
-  split
-  · rfl
-  · simp only [Bool.false_eq_true, ite_false]
-    split <;> rename_i hexponents
-    · simp only [sub_self, Int.toNat_zero]
-      let rightMagnitude :=
-        Nat.shiftLeft rightSignificand
-          (Int.toNat (rightExponent - leftExponent))
-      change
-        Ord.compare leftSignificand rightMagnitude =
-          Ord.compare (Int.ofNat leftSignificand)
-            (Int.ofNat rightMagnitude)
-      exact (compare_ofNat_ofNat _ _).symm
-    · simp only [sub_self, Int.toNat_zero]
-      let leftMagnitude :=
-        Nat.shiftLeft leftSignificand
-          (Int.toNat (leftExponent - rightExponent))
-      change
-        Ord.compare leftMagnitude rightSignificand =
-          Ord.compare (Int.ofNat leftMagnitude)
-            (Int.ofNat rightSignificand)
-      exact (compare_ofNat_ofNat _ _).symm
-
 /-- Flattened strict comparison agrees with record-based strict comparison. -/
 theorem isLessFields_eq
     (leftNegative : Bool) (leftSignificand : Nat) (leftExponent : Int)

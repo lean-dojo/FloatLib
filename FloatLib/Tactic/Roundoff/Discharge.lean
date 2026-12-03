@@ -13,7 +13,9 @@ public import FloatLib.Tactic.Roundoff.Index
 
 Bounded tactics try the inexpensive side conditions: hypotheses about the same relation, budget
 simplification, reflexivity, decision, registered helper lemmas, the conditions of a loop that hold
-at every step, and semantic comparison of configured computations. A premise that a correctly
+at every step, and semantic comparison of configured computations. A search through the
+hypotheses that fails spends its whole budget, so a condition without metavariables tries it
+after simplification and reflexivity. A premise that a correctly
 rounded call is finite becomes that primitive's domain and range conditions. A condition that fails
 is remembered with the facts of its scope, and one that cannot be proved stays open for the caller.
 -/
@@ -24,6 +26,60 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Roundoff
 
 open Lean Meta Elab Tactic Qq
 open FloatLib.Floats FloatLib.Floats.Formats.BinaryInterchange FloatLib.Numerics
+
+/-- The value that `isFinite value = b` or `isZero value = b` classifies, on the configured
+carrier or on its model. -/
+def classified? (type : Lean.Expr) : Option Lean.Expr := do
+  let some (_, test, _) := type.consumeMData.eq? | none
+  guard (#[``ExecFloat.Binary.isFinite, ``ExecFloat.Binary.isZero, ``Model.isFinite,
+    ``Model.isZero].any test.isAppOf)
+  let value := test.appArg!
+  return if value.isAppOf ``ExecFloat.Binary.toModel then value.appArg! else value
+
+/-- Whether `fact` and `target` classify values whose heads differ as they are written: values
+of different operations, unless a name stands for one of them (`exposedHead?` in `Discharge`).
+Comparing them by unification would evaluate floating-point code. -/
+def otherClassified (fact target : Lean.Expr) : Bool :=
+  match classified? fact, classified? target with
+  | some left, some right => left.getAppFn != right.getAppFn
+  | _, _ => false
+
+/-- The conjuncts of a proposition. -/
+partial def conjuncts (proposition : Lean.Expr) : Array Lean.Expr :=
+  match proposition.and? with
+  | some (left, right) => conjuncts left ++ conjuncts right
+  | none => #[proposition]
+
+/-- Read the decoded finiteness `Model.isFinite (toModel v)` of a configured value as its
+finiteness `isFinite v`, which is the same by definition. -/
+def foldDecodedFinite (proposition : Lean.Expr) : MetaM Lean.Expr :=
+  Meta.transform proposition (pre := fun term => do
+    unless term.isAppOfArity ``Model.isFinite 2 && term.appArg!.isAppOf ``ExecFloat.Binary.toModel
+    do return .continue
+    return .done (← mkAppM ``ExecFloat.Binary.isFinite #[term.appArg!.appArg!]))
+
+
+/-- Compare predicate heads without evaluating floating-point classifiers. Ordinary aliases may
+expose those heads, while dependent propositions and unresolved control flow stay conservative.
+An equation between values that are not Booleans has the head of their type, since it states
+only an equation between such values: the equation of a `match` case, such as `mask = some m`,
+supplies no bound, finiteness or loop condition. -/
+def assumptionHead (type : Expr) : MetaM (Option Name) := do
+  if type.isForall then return none
+  let conclusion := type.consumeMData
+  let some (scalar, predicate, _) := conclusion.eq? | return conditionHead type true
+  let scalar ← whnfR scalar
+  unless scalar.isConstOf ``Bool do return scalar.getAppFn.constName?
+  let classifier ← withCanUnfoldPred (fun config info => do
+      if (← getProjectionFnInfo? info.name).any (·.fromClass) then return false
+      programCanUnfold {} false config info) <| withDefault (whnf predicate)
+  if classifier.isConstOf ``Bool.true || classifier.isConstOf ``Bool.false then return none
+  if let some name := classifier.getAppFn.constName? then
+    if (← getMatcherInfo? name).isSome || isAuxRecursor (← getEnv) name ||
+        ((← getEnv).find? name).any (fun info => match info with
+          | .recInfo _ => true | _ => false) then
+      return predicate.getAppFn.constName?
+  return classifier.getAppFn.constName?
 
 /-- Close `goal` by `dischargeSimp` with the hypotheses of its context, as
 `simp only [*, ...]` does. The simplification set of a context is built once, and a target
@@ -247,6 +303,188 @@ def exposedHead? (session : Session) (value : Lean.Expr) : MetaM (Option Lean.Ex
     | .proj structureName index _ => some (.proj structureName index (.bvar 0))
     | _ => none
 
+/-- Whether `positivity` cannot prove `type`. It proves `0 ≤ e`, `0 < e` and `e ≠ 0`, and it
+takes the sign of a term it has no rule for, as a decoded value or a real variable, from a
+hypothesis that bounds that term: an order, an equality or a disequality of reals. So it fails
+on any other order, and on a sum, a product or a quotient with such a term, its negation or its
+inverse, where the context has no such hypothesis. -/
+partial def Session.positivityFails (session : Session) (type : Lean.Expr) : MetaM Bool := do
+  if type.hasMVar then return false
+  let order := type.isAppOfArity ``LE.le 4 || type.isAppOfArity ``LT.lt 4
+  if order && (type.getArg! 2).nat? != some 0 then return true
+  let value? := if order then some (type.getArg! 3)
+    else if type.isAppOfArity ``Ne 3 && (type.getArg! 2).nat? == some 0 then some (type.getArg! 1)
+    else none
+  let some value := value? | return false
+  unless needsHypothesis value do return false
+  let context ← getLCtx
+  let key := context.getFVarIds
+  if let some known := (← session.realFacts.get).get? key then return !known
+  let mut real := false
+  for declaration in context do
+    if declaration.isImplementationDetail then continue
+    -- Only an order, an equality or a disequality of reals bounds a real term.
+    let stated ← whnfR (← instantiateMVars declaration.type)
+    let stated := if stated.isAppOfArity ``Not 1 then stated.appArg! else
+      if stated.isArrow && stated.bindingBody!.isConstOf ``False then stated.bindingDomain!
+      else stated
+    let carrier? := if stated.isAppOfArity ``LE.le 4 || stated.isAppOfArity ``LT.lt 4 ||
+        stated.isAppOfArity ``Eq 3 || stated.isAppOfArity ``Ne 3 then some (stated.getArg! 0)
+      else none
+    let some carrier := carrier? | continue
+    if (← whnfR carrier).isConstOf ``Real then
+      real := true
+      break
+  session.realFacts.modify (·.insert key real)
+  return !real
+where
+  /-- Whether the sign of `value` rests on that of a decoded value or of a real variable. -/
+  needsHypothesis (value : Lean.Expr) : Bool :=
+    let value := value.consumeMData
+    if value.isFVar || value.isAppOf ``ExecFloat.Binary.toReal || value.isAppOf ``Model.toReal then
+      true
+    else if value.isAppOfArity ``Neg.neg 3 || value.isAppOfArity ``Inv.inv 3 then
+      needsHypothesis value.appArg!
+    else if value.isAppOfArity ``HAdd.hAdd 6 || value.isAppOfArity ``HMul.hMul 6 ||
+        value.isAppOfArity ``HDiv.hDiv 6 then
+      needsHypothesis value.appFn!.appArg! || needsHypothesis value.appArg!
+    else false
+
+/-- Whether `value` is a numeral: a literal, or a sum, difference, product, quotient, negation or
+inverse of numerals. -/
+partial def isNumeral (value : Lean.Expr) : Bool :=
+  let value := value.consumeMData
+  if value.nat?.isSome then true
+  else if value.isAppOfArity ``Neg.neg 3 || value.isAppOfArity ``Inv.inv 3 then
+    isNumeral value.appArg!
+  else if value.isAppOfArity ``HAdd.hAdd 6 || value.isAppOfArity ``HSub.hSub 6 ||
+      value.isAppOfArity ``HMul.hMul 6 || value.isAppOfArity ``HDiv.hDiv 6 then
+    isNumeral value.appFn!.appArg! && isNumeral value.appArg!
+  else false
+
+/-- Decide the goal `goal` when it compares two numerals (`isNumeral`): `norm_num` proves it or
+its negation. `none` for any other goal, and when neither is proved. -/
+def decideNumerals? (goal : MVarId) : TacticM (Option Bool) := do
+  let type ← instantiateMVars (← goal.getType)
+  let sides? := if type.isAppOfArity ``LE.le 4 || type.isAppOfArity ``LT.lt 4 then
+      some (type.getArg! 2, type.getArg! 3)
+    else if type.isAppOfArity ``Ne 3 then some (type.getArg! 1, type.getArg! 2)
+    else none
+  let some (left, right) := sides? | return none
+  unless isNumeral left && isNumeral right do return none
+  let proved? ← attempt? 500 do
+    let remaining ← Lean.Elab.Tactic.run goal (evalTactic (← `(tactic| norm_num)))
+    return if remaining.isEmpty then some () else none
+  if proved?.isSome then return some true
+  let refuted? ← attempt? 500 do
+    let negation ← mkFreshExprMVar (mkNot type)
+    let remaining ← Lean.Elab.Tactic.run negation.mvarId! (evalTactic (← `(tactic| norm_num)))
+    return if remaining.isEmpty then some () else none
+  return if refuted?.isSome then some false else none
+
+/-- A term that no unfolding changes at its head: the head that identifies it, the universe
+levels of that head, and the parts on whose definitional equality that of two such terms with one
+head rests. `eta` marks a constructor, which the eta rule of structures may equate with a term of
+another head. -/
+structure Stuck where
+  /-- A constant, a variable, or a sort that stands for an arrow. -/
+  head : Lean.Expr
+  /-- The universe levels of a constant head. -/
+  levels : List Level := []
+  /-- The structure of a field and the arguments, in order. -/
+  parts : Array Lean.Expr := #[]
+  /-- Whether the head is a constructor. -/
+  eta : Bool := false
+
+/-- `term` as a term that no unfolding at default transparency changes at its head (`Stuck`),
+after its reducible definitions and instances are unfolded and at most `steps` other definitions
+at its head: an application of a constant with no value to unfold (an axiom, an opaque or
+irreducible definition, the former of an inductive type, a constructor), a field of such a
+structure, as the addition of the reals is a field of an instance whose value their library does
+not export, a variable without a value, or an arrow. Otherwise `none`. Matchers and recursors are
+not unfolded, so no computation is evaluated. -/
+partial def stuckForm? (term : Lean.Expr) (steps : Nat := 6) : MetaM (Option Stuck) := do
+  let term ← withReducibleAndInstances (whnf term)
+  let arguments := term.getAppArgs
+  match term.getAppFn with
+  | .fvar id =>
+      if arguments.isEmpty && (← id.getDecl).value?.isNone then
+        return some { head := .fvar id }
+      return none
+  | .forallE _ domain body _ =>
+      if body.hasLooseBVars then return none
+      return some { head := .sort .zero, parts := #[domain, body] }
+  | .proj structureName index record =>
+      unless (← stuckForm? record steps).any (!·.eta) do return none
+      let parts := #[record] ++ arguments
+      return some { head := mkNatLit index, levels := [.param structureName], parts := parts }
+  | .const name levels =>
+      let some info := (← getEnv).find? name | return none
+      let rigid : Stuck := { head := .const name [], levels := levels, parts := arguments }
+      match info with
+      | .ctorInfo _ => return some { rigid with eta := true }
+      | .inductInfo _ | .axiomInfo _ | .opaqueInfo _ => return some rigid
+      | .defnInfo definition =>
+          if (← getReducibilityStatus name) matches .irreducible then return some rigid
+          if let some field ← getProjectionFnInfo? name then
+            let some record := arguments[field.numParams]? | return none
+            unless (← stuckForm? record steps).any (!·.eta) do return none
+            let rest := arguments.extract (field.numParams + 1) arguments.size
+            return some { rigid with parts := #[record] ++ rest }
+          if steps == 0 || (← isMatcher name) || isAuxRecursor (← getEnv) name then return none
+          let value ← instantiateValueLevelParams (.defnInfo definition) levels
+          stuckForm? (value.beta arguments) (steps - 1)
+      | _ => return none
+  | _ => return none
+
+/-- The pairs of terms on whose definitional equality that of the propositions or reals `left`
+and `right` rests, or `none` when the two are not definitionally equal. Two terms that no
+unfolding changes at the head (`stuckForm?`) are equal exactly when their heads and their parts
+are: their propositions and reals are compared in turn, and their other parts are returned as a
+pair where they differ. With two different heads, neither a constructor, they are equal in no
+case. Any other two terms are returned as a pair. The pairs are appended to `found`. With
+`memo?`, the answer for two terms is kept there and read by the next comparison that reaches
+them: the premises of one statement hold the same parts many times. -/
+partial def differences? (left right : Lean.Expr)
+    (found : Array (Lean.Expr × Lean.Expr) := #[])
+    (memo? : Option (IO.Ref (Std.HashMap (Lean.Expr × Lean.Expr)
+      (Option (Array (Lean.Expr × Lean.Expr))))) := none) :
+    MetaM (Option (Array (Lean.Expr × Lean.Expr))) := do
+  if left == right then return some found
+  if left.hasMVar || right.hasMVar || left.hasLooseBVars || right.hasLooseBVars then
+    return some (found.push (left, right))
+  if let some memo := memo? then
+    if let some known := (← memo.get).get? (left, right) then return known.map (found ++ ·)
+  -- The pairs of these two terms alone.
+  let pairs? ← do
+    let unknown := some #[(left, right)]
+    let (some first, some second) := (← stuckForm? left, ← stuckForm? right) | pure unknown
+    if first.head != second.head then
+      pure (if first.eta || second.eta then unknown else none)
+    else if !(first.levels == second.levels && first.parts.size == second.parts.size) then
+      pure unknown
+    else
+      let mut pairs? := some #[]
+      for part in first.parts, other in second.parts do
+        let some pairs := pairs? | break
+        if part == other then continue
+        let type ← whnfR (← inferType part)
+        if type.isConstOf ``Real || type.isProp then
+          pairs? ← differences? part other pairs memo?
+        else pairs? := some (pairs.push (part, other))
+      pure pairs?
+  if let some memo := memo? then memo.modify (·.insert (left, right) pairs?)
+  return pairs?.map (found ++ ·)
+
+/-- Whether the two sides of the relation `target`, reals or propositions, are definitionally
+equal in no case (`differences?`), so that no reflexivity proves it. -/
+def sidesApart (target : Lean.Expr) : MetaM Bool := do
+  if target.hasMVar || target.getAppNumArgs < 2 then return false
+  let left := target.appFn!.appArg!
+  let type ← whnfR (← inferType left)
+  unless type.isConstOf ``Real || type.isProp do return false
+  return (← differences? left target.appArg!).isNone
+
 /-- Attempt inexpensive side conditions without hiding an unsolved premise. -/
 def dischargeCore (session : Session) (goal : MVarId) : TacticM Bool := goal.withContext do
   let target ← instantiateMVars (← goal.getType)
@@ -327,9 +565,16 @@ def dischargeCore (session : Session) (goal : MVarId) : TacticM Bool := goal.wit
   if supplied then attempts := attempts.push (unrelated ++ others, ← `(tactic| assumption), 1000)
   for helper in session.helpers do
     if ← helper.compatible target then attempts := attempts.push (#[], helper.tactic, 1000)
-  if supplied then
-    attempts := attempts.push (if premises then unrelated else unrelated ++ others,
-      ← `(tactic| solve_by_elim (maxDepth := 3)), 1000)
+  -- A search through the hypotheses that fails spends its whole budget. A target without
+  -- metavariables is closed alike by whichever attempt closes it, so there the search comes
+  -- after simplification and reflexivity; a target with one keeps the search first, since a
+  -- hypothesis and reflexivity would assign the metavariable differently.
+  let elimination ← if supplied then
+      pure (some (if premises then unrelated else unrelated ++ others,
+        ← `(tactic| solve_by_elim (maxDepth := 3)), 1000))
+    else pure none
+  if target.hasMVar then
+    if let some attempt := elimination then attempts := attempts.push attempt
   -- In mixed analysis the local facts prove a fact about one value, such as its finiteness, a zero
   -- test or a unit magnitude, by simplification only through a fact about every coordinate of the
   -- same relation, or a local equation that rewrites part of the target. A classification of a
@@ -358,9 +603,16 @@ def dischargeCore (session : Session) (goal : MVarId) : TacticM Bool := goal.wit
     let relation := target.appFn!.appFn!
     unless relation.getAppFn.isConst do return true
     return !(← (Lean.Meta.Rfl.reflExt.getState (← getEnv)).getMatch relation).isEmpty
-  -- Reflexivity would evaluate the floating-point code of a finiteness test.
-  if reflexive && !isFiniteness target then attempts := attempts.push (#[], ← `(tactic| rfl), 1000)
+  -- Reflexivity would evaluate the floating-point code of a finiteness test, and that of a zero
+  -- test of a value with variables, which the exact analysis of the value decides
+  -- (`proveSelection`). Two sides that no unfolding makes equal need none.
+  let zeroTest := target.hasFVar && target.isAppOfArity ``Eq 3 &&
+    target.getAppArgs[1]!.isAppOf ``ExecFloat.Binary.isZero
+  if reflexive && !isFiniteness target && !zeroTest && !(← sidesApart target) then
+    attempts := attempts.push (#[], ← `(tactic| rfl), 1000)
   if target.isForall then attempts := attempts.push (#[], ← `(tactic| (intros; rfl)), 1000)
+  unless target.hasMVar do
+    if let some attempt := elimination then attempts := attempts.push attempt
   if let some loop := extension.loops.find? (target.isAppOf ·.allSteps) then
     let ofForall := mkIdent loop.allStepsOfForall
     attempts := attempts.push (#[], ← `(tactic| (apply $ofForall; intros; trivial)), 300)
@@ -578,6 +830,138 @@ def Session.scopeFacts (session : Session) (term : Lean.Expr) : MetaM (Array FVa
   let facts := scopeFactsOf scope session.base wanted
   if !term.hasMVar then session.factsOf.modify (·.insert key facts)
   return facts
+
+/-- The local variables whose values `term` reads: those of its explicit arguments that are no
+types and no proofs, at any depth, and a variable that it applies. The format, the storage plan
+and the dictionaries of a configured value are implicit or instance arguments, so their
+variables are not among them. Under a binder every variable counts. -/
+partial def dataVariables (term : Lean.Expr) (found : Array FVarId := #[]) :
+    MetaM (Array FVarId) := do
+  unless term.hasFVar do return found
+  let term := term.consumeMData
+  match term with
+  | .fvar id => return if found.contains id then found else found.push id
+  | .proj _ _ record => dataVariables record found
+  | .app .. =>
+      let function := term.getAppFn
+      let arguments := term.getAppArgs
+      let mut found ← dataVariables function found
+      let info ← getFunInfoNArgs function arguments.size
+      for h : index in [:arguments.size] do
+        let argument := arguments[index]
+        unless argument.hasFVar do continue
+        if info.paramInfo[index]?.any fun parameter =>
+            parameter.isInstImplicit || parameter.isImplicit || parameter.isStrictImplicit then
+          continue
+        if (← isType argument) || (← isProof argument) then continue
+        found ← dataVariables argument found
+      return found
+  | other =>
+      return (collectFVars {} other).fvarIds.foldl
+        (fun found id => if found.contains id then found else found.push id) found
+
+/-- Whether a hypothesis of the context may state a fact about a value that `term` reads: it
+mentions one of the variables `term` reads (`dataVariables`) that is no index, one of them is a
+local definition, or it is a statement about every value of a type that is no type of indices. A
+variable of the format or of a dictionary is none of them, so a hypothesis about the format
+alone, about an index or about the accumulator of a loop states nothing about an input that
+`term` reads. -/
+def Session.hasFacts (session : Session) (term : Lean.Expr) : MetaM Bool := do
+  let context ← getLCtx
+  let key := (context.getFVarIds, term)
+  unless term.hasMVar do
+    if let some known := (← session.dataFacts.get).get? key then return known
+  -- A hypothesis about an index alone says nothing about the value stored there.
+  let read ← (← dataVariables term).filterM fun id => do
+    return !(← isIndexType (← id.getType))
+  let mut found ← read.anyM fun id => return (← id.getDecl).value?.isSome
+  unless found do
+    for declaration in context do
+      if declaration.isImplementationDetail then continue
+      let (hypothesis, mentioned) ← session.describe declaration
+      unless hypothesis do continue
+      if mentioned.any read.contains then
+        found := true
+        break
+      if declaration.type.isForall then
+        let general ← forallTelescopeReducing declaration.type fun binders _ =>
+          binders.anyM fun binder => do
+            let type ← inferType binder
+            return !(← isProp type) && !(← isIndexType type)
+        if general then
+          found := true
+          break
+  unless term.hasMVar do session.dataFacts.modify (·.insert key found)
+  return found
+
+/-- The inputs by which the real `value` takes both signs as far as the context says, or `none`
+when it need not. A real variable and the decoded value of a stored input about which no
+hypothesis states anything (`Session.hasFacts`) take both signs and zero, and so do their
+negation and inverse. A sum, a difference, a product or a quotient takes both signs when one
+operand does and the other reads none of that operand's inputs, a product or a quotient unless
+the other is the numeral zero: its sign rules need a sign of each operand, and no hypothesis is
+about the inputs. With `strict`, both operands must take both signs, or the other must be a
+numeral other than zero in a product or a quotient; then `value` also takes the value zero. A
+product of a term with itself and a difference of a term from itself give `none`. -/
+partial def Session.freeInputs? (session : Session) (value : Lean.Expr) (strict := false) :
+    MetaM (Option (Array Lean.Expr)) := do
+  let value := value.consumeMData
+  if value.hasMVar then return none
+  if value.isFVar then return if ← session.hasFacts value then none else some #[value]
+  let arguments := value.getAppArgs
+  if value.isAppOfArity ``Neg.neg 3 || value.isAppOfArity ``Inv.inv 3 then
+    return ← session.freeInputs? arguments[2]! strict
+  let product := value.isAppOfArity ``HMul.hMul 6 || value.isAppOfArity ``HDiv.hDiv 6
+  if product || value.isAppOfArity ``HAdd.hAdd 6 || value.isAppOfArity ``HSub.hSub 6 then
+    let left := arguments[4]!
+    let right := arguments[5]!
+    if left == right then return none
+    let apart (inputs : Array Lean.Expr) (other : Lean.Expr) : Bool :=
+      inputs.all fun input => (other.find? (· == input)).isNone
+    let first? ← session.freeInputs? left strict
+    let second? ← session.freeInputs? right strict
+    if let (some first, some second) := (first?, second?) then
+      if apart first right && apart second left then return some (first ++ second)
+    for (inputs?, other) in [(first?, right), (second?, left)] do
+      let some inputs := inputs? | continue
+      if strict then
+        if product && other.nat?.any (· != 0) then return some inputs
+      else if !(product && other.nat? == some 0) && apart inputs other then
+        return some inputs
+    return none
+  if value.isAppOf ``ExecFloat.Binary.toReal || value.isAppOf ``Model.toReal then
+    let some decoded := arguments.back? | return none
+    unless (← isStoredInput decoded) || (← isAppliedInput decoded) do return none
+    return if ← session.hasFacts value then none else some #[value]
+  return none
+
+/-- Whether `type` is a sign that no step of the analysis derives here: an order between zero
+and a real that takes both signs as far as the context says (`Session.freeInputs?`), or the
+statement that a real which also takes the value zero is not zero. -/
+def Session.unsignedGoal (session : Session) (type : Lean.Expr) : MetaM Bool := do
+  if type.hasMVar then return false
+  let order := type.isAppOfArity ``LE.le 4 || type.isAppOfArity ``LT.lt 4
+  let sides? := if order then some (type.getArg! 0, type.getArg! 2, type.getArg! 3)
+    else if type.isAppOfArity ``Ne 3 then some (type.getArg! 0, type.getArg! 1, type.getArg! 2)
+    else none
+  let some (carrier, left, right) := sides? | return false
+  let side? := if left.nat? == some 0 then some right
+    else if right.nat? == some 0 then some left else none
+  let some side := side? | return false
+  unless (← whnfR carrier).isConstOf ``Real do return false
+  return (← session.freeInputs? side (strict := !order)).isSome
+
+/-- Close `goal`, a statement `∀ xs, a = b` without metavariables, when its two sides are equal
+by definition, as the step of an augmented loop and the step of the program it projects to are.
+No hypothesis is consulted. -/
+def closeByDefinition (goal : MVarId) : TacticM Bool := do
+  let type ← instantiateMVars (← goal.getType)
+  unless type.isForall && !type.hasMVar && type.getForallBody.isAppOfArity ``Eq 3 do
+    return false
+  let closed? ← attempt? 1000 <| exported do
+    let remaining ← Lean.Elab.Tactic.run goal (evalTactic (← `(tactic| (intros; rfl))))
+    return if remaining.isEmpty then some () else none
+  return closed?.isSome
 
 /-- Range assumptions and executed code may use different container indexing notation.
 Normalize their observations by proofs before retrying the same bounded side-condition search.
@@ -831,7 +1215,8 @@ def Session.tidy (session : Session) (goal : MVarId) (hypotheses : Bool := false
     else Simp.mkContext config #[session.budget]
   let target ← instantiateMVars (← goal.getType)
   let next? ← if hypotheses || target.hasMVar then pure (← simpTarget goal context).1 else
-    applySimpResult? goal target (← session.tidyTerm target context)
+    applySimpResult? goal target
+      (← session.tidyTerm target context (free := session.budgetFree))
   let some next := next? | return none
   -- An equality whose sides already agree, up to their instances, needs no further search.
   if let some (_, left, right) := (← instantiateMVars (← next.getType)).eq? then

@@ -26,10 +26,11 @@ error of the contracted call is propagated through its model. The generated boun
 product is restated in closed form by `List.abs_sub_le_of_sumFold`, and its range conditions
 follow from bounds on its terms by `List.allSteps_sumFold_of_abs_le`. Absolute statements name
 their parts and spell a catalogued format by its name, as mixed ones do. A RoPE row, a difference
-of two products, is analyzed in a small part of the default budget. C's `(float) size` keeps the
-sign of its integer, so dividing by it leaves the square root no domain premise, and an integer
-known to be at most `2 ^ 24` in magnitude converts exactly. The range of the `int8_t` cast is a
-condition on reals, on the bound of the rounded quotient.
+of two products, is analyzed in a small part of the default budget, and so are two nested
+absolute loops, whose conditions are read on the program's own states by definition. C's
+`(float) size` keeps the sign of its integer, so dividing by it leaves the square root no domain
+premise, and an integer known to be at most `2 ^ 24` in magnitude converts exactly. The range of
+the `int8_t` cast is a condition on reals, on the bound of the rounded quotient.
 -/
 
 @[expose] public section
@@ -229,6 +230,24 @@ run_cmd do
     fun (v0 v1 c s : Binary32) => ExecFloat.Binary.toReal (rotate32 v0 v1 c s)))
   let used := ((← IO.getNumHeartbeats) - start) / 1000
   if used > 20000 then throwError "rotate32_mixedError used {used} heartbeats"
+
+/-- The sum over the rows of a matrix of the dot product of each row with a vector, at binary32:
+two nested loops from zero. -/
+def rowSums32 {m n : Nat} (w : Fin m → Fin n → Binary32) (x : Fin n → Binary32) : Binary32 :=
+  Fin.foldl m (fun s i => s + Fin.foldl n (fun t j => t + w i j * x j) 0) 0
+
+open Lean Elab Command in
+-- The conditions of an absolute loop are read on the program's own states, and the two
+-- equations that say so hold by definition. They are closed so, with no search through the
+-- hypotheses, which spends its whole budget on each: the two nested loops stay within a budget
+-- that such a search for each of their equations exceeds.
+run_cmd do
+  let start ← IO.getNumHeartbeats
+  elabCommand (← `(command| roundoff theorem $(mkIdent `rowSums32_error) :=
+    fun {m n : Nat} (w : Fin m → Fin n → Binary32) (x : Fin n → Binary32) =>
+      ExecFloat.Binary.toReal (rowSums32 w x)))
+  let used := ((← IO.getNumHeartbeats) - start) / 1000
+  if used > 2800 then throwError "rowSums32_error used {used} heartbeats"
 
 /-- The scale of an RMS normalization that divides by C's `(float) size` at binary32. -/
 def scaleSize32 (X : Nat → Binary32) (size : Nat) : Binary32 :=

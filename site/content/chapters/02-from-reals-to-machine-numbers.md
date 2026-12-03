@@ -2,33 +2,49 @@
 number: "02"
 slug: from-reals-to-machine-numbers
 title: How floating-point numbers work
-summary: "What a floating-point number is, why 0.1 can't be stored exactly, how rounding picks the value you get, and why arithmetic built on rounding is hard to get right and to prove right."
+summary: "Binary representations, rounding and error bounds, with executable examples and historical cases illustrating the scope of numerical verification."
 phases: [numerical-models, binary-format]
 ---
 
-The distance from one binary32 number to the next doubles at each power of two in the normal range. That spacing explains how a 32-bit word can represent both a number as small as $2^{-149}$ and one larger than $10^{38}$. It also explains why adding two exactly known operands can require rounding. We'll work out the stored values and the rounding of their sum by hand, following Muller and his coauthors [@mullerHandbook].
+Floating-point arithmetic gives us a wide range of magnitudes in a small amount of storage. With just 32 bits, binary32 represents positive numbers as small as $2^{-149}$ and finite numbers larger than $10^{38}$. The spacing between consecutive values changes with their magnitude, and even a sum of two exactly representable numbers may require rounding.
 
-## What is a floating-point number?
+In this chapter we work out what a floating-point word represents, how to round an exact result, and what we can prove about the resulting computation. We follow the mathematical treatment of Muller et al. [@mullerHandbook] and use Lean to examine the stored values directly.
 
-A float, short for floating-point number, approximates a real number. In a Lean theorem $\sqrt{2}$ is the exact nonnegative real whose square is two, and its floating-point approximation is a different number, one whose square needn't be two.
+## Representing real numbers
 
-A binary32 value occupies one word of 32 bits. A 32-bit word has $2^{32}$ possible patterns, about 4.3 billion, and no number of bits will represent every real number. Even the exact sum of two stored values can be missing, so a format also needs a rounding rule.
+In Lean, $\sqrt{2}$ denotes the exact nonnegative real number whose square is two. Its binary32 approximation is a different mathematical object, and squaring that approximation need not give two. A 32-bit word has only $2^{32}$ possible patterns, so we need both a representation and a rule for mapping exact values to it.
 
-Fixed point uses evenly spaced representable values at a fixed scale. With $k$ bits after the binary point, rounding to nearest within range is off by at most $2^{-k-1}$ at every magnitude, so relative error, the error as a fraction of the value, grows near zero.
+In binary fixed-point arithmetic we choose a number $f$ of fractional bits. The representable values lie on a uniformly spaced grid,
 
-Floating point fixes the number $p$ of significant bits, the precision, and stores an exponent with each value. A normal value is $\pm m \cdot 2^q$ with $2^{p-1} \le m < 2^p$. An interval $[2^e, 2^{e+1})$ between consecutive powers of two is called a binade. Throughout a normal binade the spacing is $2^{e-p+1}$. The gaps grow with the numbers, so relative error stays roughly constant across the normal range.
+$$
+x=k2^{-f},\qquad k\in\mathbb Z,
+$$
 
-## Why can't 0.1 be stored exactly?
+possibly with bounds on $k$. Within the representable range, rounding to nearest introduces an absolute error of at most $2^{-f-1}$. The spacing is constant, so this bound becomes large relative to $|x|$ as $x$ approaches zero.
 
-One third has decimal digits that never end, and one tenth has the same trouble in binary. Let's see why. In base two, $0.1101_2$ means $\tfrac{1}{2} + \tfrac{1}{4} + \tfrac{1}{16} = \tfrac{13}{16}$. A binary fraction that stops is an integer over a power of two, $m / 2^k$, called a dyadic rational, and every finite value of a binary floating-point format in this library is one. One tenth isn't, since $F / 2^n = 1/10$ would give $10F = 2^n$, so $5$ would divide a power of $2$. Long division in base two, doubling the fractional part, gives $0.2, 0.4, 0.8, 1.6, 1.2, 0.4, \ldots$, and the integer parts are the digits:
+Floating-point arithmetic fixes the number $p$ of significant binary digits and allows the exponent to vary. A positive normal value has the form
+
+$$
+x=m2^{e-p+1},\qquad 2^{p-1}\le m<2^p.
+$$
+
+Here $m$ is the integer significand. As $m$ increases by one, $x$ advances by $2^{e-p+1}$ within the interval $[2^e,2^{e+1})$, called a *binade*. The spacing doubles from one normal binade to the next, preserving approximately constant relative precision throughout the normal range.
+
+## Dyadic rationals
+
+Just as $1/3$ has an infinite decimal expansion, $1/10$ has an infinite binary expansion. A rational with a finite binary expansion can be written as $F/2^n$, where $F$ is an integer and $n$ is a nonnegative integer. We call these numbers *dyadic rationals*. Every finite binary floating-point value is dyadic.
+
+If $1/10=F/2^n$, then $10F=2^n$, so five would divide a power of two. Long division instead gives the repeating expansion
 
 $$
   \tfrac{1}{10} = 0.0\overline{0011}_2 = 0.000110011001100110011\ldots_2.
 $$
 
-The other direction is safe, since $10 = 2 \cdot 5$ gives every binary fraction a finite decimal expansion. Goldberg's survey [@goldberg1991] is the classic short account of what this does to arithmetic.
+Conversely, every dyadic rational has a finite decimal expansion, since $F/2^n=5^nF/10^n$. Goldberg [@goldberg1991] gives a classic account of the numerical consequences of representing a number in different bases.
 
-Binary32, the standard 32-bit format, has 24 significant bits, and the literal `0.1` becomes the nearest value it can store. [[FloatLib.Floats.ExecFloat.Binary.toRat?]] returns the exact rational value of a finite word. If you start with this
+### The binary32 representation of 0.1
+
+Binary32 has 24 bits of significand precision. We can recover the exact rational stored for the literal `0.1` with [[FloatLib.Floats.ExecFloat.Binary.toRat?]].
 
 ```lean
 open FloatLib.Floats
@@ -41,15 +57,15 @@ open FloatLib.Floats.Formats.BinaryInterchange
 -- "0.1"
 ```
 
-you get $13421773 \cdot 2^{-27}$, which is exactly
+The stored value is
 
 $$
-  0.100000001490116119384765625,
+\frac{13421773}{2^{27}}=0.100000001490116119384765625,
 $$
 
-about $1.49 \times 10^{-9}$ above one tenth. The `some` means the word was finite. `toString` prints `0.1` because that's the shortest decimal that reads back as this word.
+about $1.49\times10^{-9}$ above one tenth. FloatLib prints `0.1` because it is the shortest decimal that rounds back to this word.
 
-The type [[FloatLib.Numerics.Dyadic]] holds $\pm m \cdot 2^e$ as sign, significand (the integer of significant digits) and exponent, [[FloatLib.Numerics.Dyadic.toRat]] gives its value, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.toDyadic?]] reads it off a finite word. We'll build $13421773 \cdot 2^{-27}$ by hand, then read it off the stored `0.1`:
+The type [[FloatLib.Numerics.Dyadic]] records a sign, a nonnegative integer significand and an exponent. We can construct $13421773\cdot2^{-27}$ directly or decode it from the binary32 representation.
 
 ```lean
 open FloatLib.Numerics in
@@ -60,9 +76,7 @@ open FloatLib.Numerics in
 -- some { negative := false, significand := 13421773, exponent := -27 }
 ```
 
-Both lines give $13421773 \cdot 2^{-27}$, once built by hand and once read off the stored word.
-
-The Lean proof that one tenth isn't dyadic is the cross-multiplication from above:
+The argument that one tenth is not dyadic also translates directly into Lean.
 
 ```lean
 theorem tenth_not_dyadic (F n : ℕ) : (F : ℚ) / 2 ^ n ≠ 1 / 10 := by
@@ -76,20 +90,21 @@ theorem tenth_not_dyadic (F n : ℕ) : (F : ℚ) / 2 ^ n ≠ 1 / 10 := by
   omega
 ```
 
-`intro h` assumes the fraction is one tenth. Clearing denominators leads to `h5`, which says $5$ divides a power of $2$. Five is prime, so it would divide 2, which `omega` rules out.
+Clearing denominators gives $10F=2^n$. Since five is prime, its divisibility of $2^n$ would imply its divisibility of two, a contradiction.
 
-## How does a word store a number?
+## Binary floating-point representations
 
-A stored word contains a sign bit $s$, an exponent field $E$ of $w_e$ bits and a fraction field $F$ of $w_f$ bits. In the library a format is a [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat]] record of those widths, a bias and an encoding policy for the special values. We'll call it a format descriptor.
-
-A normal significand always starts with a $1$, so this hidden bit isn't stored, and binary32 keeps 23 fraction bits for 24 bits of precision. The exponent field is unsigned, so it holds $E = e + b$, the exponent shifted up by a bias $b = 2^{w_e - 1} - 1$. `ieeeBias` computes the conventional bias, $127$ for eight exponent bits and $1023$ for eleven. A normal word stands for
+A binary word contains a sign bit $s$, an exponent field $E$ of width $w$, and a fraction field $F$ of width $f$. The [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat]] descriptor specifies the widths, the bias and the encoding of exceptional values. A normal IEEE binary interchange word represents
 
 $$
-  (-1)^s \cdot \left(1 + \frac{F}{2^{w_f}}\right) \cdot 2^{E - b}
-  = (-1)^s (2^{w_f} + F) \cdot 2^{E - b - w_f}.
+x=(-1)^s\left(1+\frac F{2^f}\right)2^{E-B},\qquad B=2^{w-1}-1.
 $$
 
-For binary32 the number one has $E = 127$ and $F = 0$. Let's ask Lean for a few words. `toBits32` returns a word's 32 bits as one integer:
+The leading one is implicit, so the precision of a normal significand is $p=f+1$. In binary32, eight exponent bits give a bias of 127, and 23 fraction bits give 24 bits of precision. In binary64, eleven exponent bits give a bias of 1023.
+
+### Examining the stored representation
+
+For binary32, `toBits32` returns the underlying word. An integer or its hexadecimal spelling identifies the same encoding.
 
 ```lean
 #eval ExecFloat.Binary.toBits32 (1 : Binary32)
@@ -105,23 +120,31 @@ For binary32 the number one has $E = 127$ and $F = 0$. Let's ask Lean for a few 
 -- 127
 ```
 
-In hexadecimal those are `0x3f800000`, `0x40000000` and `0xc0200000`. The last has the sign bit set, $E = 128$ and $F = 2^{21}$, so it's $-(1 + 1/4) \cdot 2 = -2.5$. [Figure 2.1](#/chapter/from-reals-to-machine-numbers/figure-ch01-binary32-layout) reads it and the word for `0.1` bit by bit, and [Chapter 05](#/chapter/ieee-binary-formats) decodes every class of word.
+| Value | Encoding |
+| --- | --- |
+| $1$ | `0x3f800000` |
+| $2$ | `0x40000000` |
+| $-2.5$ | `0xc0200000` |
+
+In the encoding of $-2.5$ in [Figure 2.1](#/chapter/from-reals-to-machine-numbers/figure-ch01-binary32-layout), the sign bit is one, $E=128$ and $F=2^{21}$. Substitution into the decoding formula gives $-(1+2^{21}/2^{23})2^{128-127}=-5/2$.
 
 ![A 32-bit strip divided into a sign bit s, an 8-bit exponent field E and a 23-bit fraction field F. Below it are the 32 bits of 0x3dcccccd, with s = 0, E = 123 and F = 5,033,165, and of 0xc0200000, with s = 1, E = 128 and F = 2,097,152](assets/ch01-binary32-layout.png "The three fields of a binary32 word, and the words that store 0.1 and −2.5. The first word holds 13421773 × 2^-27, the binary32 value nearest to 0.1, and the second holds −5/2 exactly. Both values are normal, so the leading 1 of the significand is not stored.")
 
-For `0.1` the exponent field is $123$, because one tenth lies between $2^{-4}$ and $2^{-3}$, where values are integer multiples of $2^{-27}$. In those units one tenth is
+We can now derive the word for one tenth. Since $2^{-4}<1/10<2^{-3}$, the spacing in its binade is $2^{-27}$. In units of this spacing, one tenth is $2^{27}/10=13421772.8$, so nearest rounding selects the significand $13421773$. The exponent field is $123$ and the fraction field is $13421773-2^{23}=5033165$, giving `0x3dcccccd`. [Chapter 05](#/chapter/ieee-binary-formats) develops the general encoding and decoding laws.
+
+## Subnormal numbers and exceptional values
+
+IEEE formats reserve the all-zero and all-one exponent fields for values that require a different decoding rule.
+
+### Subnormal numbers
+
+When $E=0$, the decoded value is
 
 $$
-  \frac{1/10}{2^{-27}} = 13421772 + \frac45,
+x=(-1)^s\frac F{2^f}2^{1-B}.
 $$
 
-so nearest rounding picks 13421773, a fifth of a step up, and the stored tenth is a little too big. Its fraction field, $13421773 - 2^{23} = 5033165$, gives `0x3dcccccd`.
-
-## What are subnormals, signed zeros, infinities and NaN?
-
-In the IEEE encodings, the all-zeros and all-ones exponent fields hold the other kinds of word. Near zero, the all-zeros field means $(-1)^s \cdot F \cdot 2^{1 - b - w_f}$ with no hidden bit. These subnormal numbers carry the grid below the smallest normal with the same spacing, down to zero. They keep $x - y = 0$ exactly when $x = y$ for finite operands. Underflowing onto this grid instead of to zero is called gradual underflow, and it was a contested part of the 1985 standard, as Kahan's account [@kahan1997] and [the history at the end of this chapter](#/chapter/from-reals-to-machine-numbers/a-short-history-of-floating-point) describe.
-
-`nextUp` steps to the next value up, and `isSubnormal` tests for a subnormal. A literal like `1e-39`, below the smallest normal $2^{-126}$, lands on this grid:
+With $F>0$, these *subnormal* values extend the grid toward zero at the spacing of the smallest normal binade. In binary32 the smallest positive normal is $2^{-126}$ and the smallest positive subnormal is $2^{-149}$. Small results lose significant digits gradually as they approach zero. One consequence of this *gradual underflow* is that the difference of two numerically distinct finite values cannot round to zero merely by falling below the normal range.
 
 ```lean
 #eval ExecFloat.Binary.toRat?
@@ -136,13 +159,13 @@ In the IEEE encodings, the all-zeros and all-ones exponent fields hold the other
 -- 1e-39
 ```
 
-The first line is the smallest positive value, $2^{-149}$, and the second confirms it's subnormal. `1e-39` is stored as $713624 \cdot 2^{-149}$, not flushed to zero. In the toy format of [Figure 2.2](#/chapter/from-reals-to-machine-numbers/figure-ch01-toy-grid), the subnormals $1/16$, $2/16$ and $3/16$ run into the first normal, $4/16$, with no change of spacing.
+The successor of zero is exactly $2^{-149}$. The literal `1e-39` also lies below the normal range and rounds to a positive subnormal. The six-bit format in [Figure 2.2](#/chapter/from-reals-to-machine-numbers/figure-ch01-toy-grid) lets us see every grid point, including the transition from subnormal to normal. Kahan [@kahan1997] describes why retaining this part of the grid mattered in the design of IEEE 754.
 
 ![Two number lines. The upper one, from 0 to 14, marks all 28 values, with brackets over the binades from 1 to 14 that give the exponent fields 3 to 6 and the spacings 1/4, 1/2, 1 and 2. The lower one enlarges 0 to 1 and labels each value with its exponent and fraction bits: four open squares at spacing 1/16 for exponent field 0, then filled circles at spacing 1/16 up to 1/2 and at spacing 1/8 up to 1](assets/ch01-toy-grid.png "Nonnegative values of a six-bit toy format of our own, with one sign bit, three exponent bits (bias 3) and two fraction bits: (a) all 28 values, (b) the values up to 1 with their exponent and fraction fields. The spacing doubles at each power of two, and the subnormals keep the spacing 1/16 of the first normal binade down to zero. The largest value is 14, because the exponent field 7 is reserved for infinity and NaN.")
 
-The all-zeros word with the sign bit set is $-0$. The two zeros compare equal, but $1 / (-0) = -\infty$, so a zero from underflow remembers which side the exact result was on. Branch cuts of complex functions, the lines where their values jump, depend on that.
+### Signed zeros
 
-[[FloatLib.Floats.ExecFloat.Binary.decode]] returns a [[FloatLib.Numerics.NumericalValue]] whose finite case carries a [[FloatLib.Numerics.SignedRat]], a rational paired with the stored sign bit. Here's $-0$ decoded, and one divided by it:
+Positive and negative zero compare equal under IEEE numerical equality, but their signs affect division: $1/(+0)=+\infty$ and $1/(-0)=-\infty$. This distinction also matters for limits and for functions with complex branch cuts. FloatLib preserves the sign in [[FloatLib.Numerics.NumericalValue]] and [[FloatLib.Numerics.SignedRat]].
 
 ```lean
 #eval ExecFloat.Binary.decode (-(0 : Binary32))
@@ -152,9 +175,7 @@ The all-zeros word with the sign bit set is $-0$. The two zeros compare equal, b
 -- -inf
 ```
 
-You get a finite `-0`, sign intact, and one over it is `-inf`.
-
-Here are some more examples. Under nearest-even, $(-0) + (-0) = -0$ but $(-0) + 0 = +0$:
+The sign of an exact zero sum depends on the operands and the rounding mode. Under round-to-nearest, ties-to-even, we obtain the following representations.
 
 ```lean
 #eval ExecFloat.Binary.decode ((-(0 : Binary32)) + (-(0 : Binary32)))
@@ -167,11 +188,11 @@ Here are some more examples. Under nearest-even, $(-0) + (-0) = -0$ but $(-0) + 
 -- some 0
 ```
 
-The sums come out as promised, but `toRat?` gives a plain `some 0`.
+A rational has only one zero, so `toRat?` loses a distinction that `decode` preserves. The theorem `negative_add_of_eq_zero` characterizes the sign of an exact zero sum under nearest-even rounding. [[FloatLib.Floats.ExecFloat.Binary.Conversion.run_default_negZero_value?]] describes conversion into formats with a negative zero as well as formats with a single zero, such as FNUZ.
 
-**Note:** A `Rat` has no negative zero, so `toRat?` reports $-0$ as `0`, and a cast that lost the sign would pass any test that compared the zeros with `==`. FloatLib keeps the sign where it matters. `negative_add_of_eq_zero` says an exact zero sum of `SignedRat` values, added with the nearest-even sign rule, is negative exactly when both operands are. [[FloatLib.Floats.ExecFloat.Binary.Conversion.run_default_negZero_value?]] says converting an exact $-0$ into a binary format gives its negative zero, or its only zero in formats that have just one, such as FNUZ (the UZ stands for "unsigned zero").
+### Infinities
 
-Infinities have the all-ones exponent field and a zero fraction. Dividing a finite nonzero value by zero makes one, and depending on the rounding direction, so does overflow. For nearest-even the binary32 threshold is the midpoint between the largest finite value, about $3.4028235 \times 10^{38}$, and $2^{128}$:
+An all-one exponent field with a zero fraction represents a signed infinity. In binary32 the largest finite value is $(2-2^{-23})2^{127}$. Under nearest-even rounding, the positive overflow threshold is halfway between this value and $2^{128}$, at $2^{128}-2^{103}$.
 
 ```lean
 #eval (1 : Binary32) / 0
@@ -184,24 +205,31 @@ Infinities have the all-ones exponent field and a zero fraction. Dividing a fini
 -- inf
 ```
 
-One over zero is `inf`, and `3.5e38`, past the threshold, overflows to `inf`.
+Both the division and the final literal give positive infinity. The first arises from division of a finite nonzero value by zero, the last from overflow.
 
-In the IEEE encodings, a nonzero fraction under the all-ones field is a NaN, short for "not a number", the answer to invalid operations such as $0/0$, $\infty - \infty$, $0 \cdot \infty$ or $\sqrt{-1}$. Arithmetic passes it along, and its fraction can carry a payload of extra information. Binary32 has $2^{24}-2$ NaN encodings. They all produce the same text output:
+### NaNs
+
+An all-one exponent field with a nonzero fraction represents a NaN (*Not a Number*). Invalid operations such as $0/0$, $\infty/\infty$, $0\cdot\infty$ or $\sqrt{-1}$ produce NaNs. The fraction carries a payload, and binary32 has $2(2^{23}-1)$ distinct NaN encodings.
 
 ```lean
 #eval (0 : Binary32) / 0
 -- nan
 ```
 
-Zero over zero gives `nan`.
+These values allow us to specify arithmetic as total operations on words. [[FloatLib.Floats.Formats.BinaryInterchange.Model.exactValue]] retains the sign of a zero or infinity and the sign, signaling class and payload of a NaN.
 
-Including exceptional values makes each arithmetic operation a total function on stored words: every input has a specified result. [[FloatLib.Floats.Formats.BinaryInterchange.Model.exactValue]] records a word's complete meaning: a finite dyadic with its sign of zero, a signed infinity, or a NaN with its sign, signaling class and payload.
+## Rounding
 
-## How does rounding work?
+Correct rounding specifies the result we would obtain by evaluating an operation exactly and rounding once according to the selected rule. An implementation may use any intermediate computation that returns this result. IEEE 754 requires four rounding directions for binary arithmetic. [@ieee754_2019]
 
-Say you add two finite binary32 values and the exact sum needs more than 24 significant bits, or exceeds the range. Correct rounding means the format computes the exact result, at least conceptually, and rounds it once by the chosen rule [@ieee754_2019]. Overflow and exceptional operands get fixed answers at the word level. The inputs and the mode then decide the output, so a correctness theorem can name the one right answer instead of bounding its distance from the exact result.
+| Rounding direction | Rule |
+| --- | --- |
+| Nearest, ties to even | Choose the nearer neighbour. At a midpoint, choose the one with an even significand. |
+| Toward zero | Choose the neighbour with smaller magnitude. |
+| Toward positive infinity | Choose the smallest representable value at least as large as the exact result. |
+| Toward negative infinity | Choose the largest representable value at most as large as the exact result. |
 
-IEEE 754 requires four rounding directions for binary formats. Nearest-even picks the nearer neighbour and, at a midpoint, the one with an even significand. Toward zero picks the smaller magnitude, and up or down the neighbour on that side. [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEERoundingMode]] adds ties away from zero, which the 2008 revision [@ieee754_2008] requires for decimal formats, and MPFR's rounding away from zero. `roundToIntegral` rounds to a whole number. Let's try it on `2.5`, `3.5` and `-2.5`, each halfway between two integers:
+For an exactly representable result, all four directions select the result itself. FloatLib also supports nearest with ties away from zero and MPFR's rounding away from zero. Rounding to integers makes the midpoint rule particularly easy to see.
 
 ```lean
 #eval ExecFloat.Binary.roundToIntegral (2.5 : Binary32) (mode := .nearest)
@@ -220,13 +248,15 @@ IEEE 754 requires four rounding directions for binary formats. Nearest-even pick
 -- -3
 ```
 
-Nearest-even sends `2.5` down to 2 and `3.5` up to 4, the even neighbours. Toward zero gives 2, up gives 3 and down gives -3. [Figure 2.3](#/chapter/from-reals-to-machine-numbers/figure-ch01-rounding-directions) draws them.
-
-Each has a theorem, such as [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_roundToIntegral_nearest]], saying that the decoded result is the nearest-even integer, the truncation, the ceiling $\lceil x \rceil$ or the floor $\lfloor x \rfloor$ of the decoded input. They cover finite inputs in a conventional IEEE format, and all but truncation also need `(fmt.fracWidth : Int) ≤ fmt.maxNormalExponent`, which keeps the rounded integer representable. Every standard IEEE interchange format satisfies it, but a custom descriptor needs its own proof.
+In [Figure 2.3](#/chapter/from-reals-to-machine-numbers/figure-ch01-rounding-directions) the nearest-even rule sends $2.5$ down and $3.5$ up. In directed rounding the sign and direction determine which neighbour is selected.
 
 ![A grid of twelve short number lines, one row for each rounding direction (nearest even, toward zero, toward plus infinity, toward minus infinity) and one column for each input (−2.5, 2.5 and 3.5). On each line an open diamond marks the input halfway between two integers, and an arrow leads to a filled circle at the integer chosen](assets/ch01-rounding-directions.png "The four rounding directions on three inputs that lie halfway between two integers. Nearest even sends −2.5 to −2, 2.5 to 2 and 3.5 to 4, the even neighbour each time, and the three directed modes ignore the tie.")
 
-Arithmetic rounds the same way. Let's add `1e-9` to one, rounding to nearest and then up:
+The theorem [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_roundToIntegral_nearest]] relates the floating-point operation to integer rounding for finite inputs under conventional IEEE encoding. Except for truncation, the corresponding theorems require `(fmt.fracWidth : Int) ≤ fmt.maxNormalExponent` so the rounded integer fits. The standard interchange formats satisfy this condition.
+
+### Rounding arithmetic operations
+
+Consider adding the binary32 approximation of $10^{-9}$ to one.
 
 ```lean
 #eval ExecFloat.Binary.add (1 : Binary32) 1e-9 (mode := .nearest)
@@ -240,19 +270,19 @@ Arithmetic rounds the same way. Let's add `1e-9` to one, rounding to nearest and
 -- some (8388609 / 8388608)
 ```
 
-$1 + 10^{-9}$ sits only about $0.0084$ of the way from $1$ to its binary32 upper neighbour, so nearest rounding returns $1$ and rounding up returns that neighbour. The last line shows that neighbour exactly, $1 + 2^{-23}$.
+The next value above one is $1+2^{-23}$, so the increment is less than half the gap. Nearest rounding returns one, while upward rounding selects its successor.
 
-## Where is the exact result kept?
+## Exact arithmetic and executable implementations
 
-In code, the exact result of adding two finite binary values is a dyadic. Addition's reference definition, [[FloatLib.Floats.Formats.BinaryInterchange.Model.Spec.add]], decodes both finite operands with `toDyadic?`, adds them exactly with integers that grow as needed, and rounds once to nearest-even with [[FloatLib.Floats.Formats.BinaryInterchange.Model.roundDyadic]]. Multiplication and fused multiply-add work the same way. Division and square root are harder, because their exact results need not be dyadic, but rounding only needs to know which side of a midpoint the true result is on.
+The sum and product of two finite binary values are dyadic. FloatLib's reference addition decodes the operands with `toDyadic?`, adds the dyadics exactly, and rounds once with `roundDyadic`. The same approach describes multiplication and fused multiply-add.
 
-Our [finite binary64 divider](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/ExecFloat/Backends/Compiled/Word/Full/Division/Proof.lean) is a loop on `UInt64` machine words doing long division in base two, with an integer quotient and an exact remainder. Dividing 13 by 7, after $j$ binary digits the divider keeps
+Division and square root need different methods because their exact results can have infinite binary expansions. For division we can decide how to round from an integer quotient and its remainder. For example, after generating $k$ fractional digits of $13/7$, we have
 
 $$
-  13\cdot 2^j = 7q_j + r_j, \qquad 0 \le r_j < 7,
+13\cdot 2^k=7q_k+r_k,\qquad 0\le r_k<7.
 $$
 
-and each step doubles the remainder and subtracts 7 when it can:
+Doubling the remainder determines the next quotient digit.
 
 | Digits generated | Scaled numerator | Quotient | Remainder |
 | --- | ---: | ---: | ---: |
@@ -261,30 +291,24 @@ and each step doubles the remainder and subtracts 7 when it can:
 | 2 | 52 | 7 | 3 |
 | 3 | 104 | 14 | 6 |
 
-At three fractional bits the remainder 6 is more than half of 7, so nearest rounding bumps 14 to 15 and returns $15/8$. The proof also shows that the doubled quotient and remainder fit in the machine words ([Chapter 03](#/chapter/the-numerical-models)).
+After three fractional bits the remainder is six, greater than half of seven. Nearest rounding therefore increments the integer quotient from 14 to 15, giving $15/8=1.875$ on this grid. FloatLib's [binary64 divider](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/ExecFloat/Backends/Compiled/Word/Full/Division/Proof.lean) uses this principle with `UInt64` words. Its proof maintains the identity relating quotient and remainder and establishes that the intermediate values fit. [Chapter 03](#/chapter/the-numerical-models) follows the refinement of executable arithmetic.
 
-For proofs, [[FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt]] rounds to nearest-even on a real grid with a format's precision and subnormal spacing and no upper exponent limit, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal]] reads a finite word as its real value.
+### A real-valued specification
 
-**Note:** By convention `toReal` gives zero for infinities and NaNs, so a theorem that uses it to describe arithmetic has to keep exceptional words out.
+[[FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt]] rounds a real number to a grid with the format's precision and subnormal spacing, without an upper exponent bound. This construction follows the grid-based approach of Flocq. [@boldoMelquiond2011]
 
-[[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_roundDyadic_eq_roundAt]] says that for a format with the IEEE encoding and conventional bias, whenever the executable rounder returns a finite word, its real value is `roundAt` of the real value of the exact input. For addition, [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_add_eq_roundAt]] gives
+Under the conventional IEEE encoding and bias, [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_roundDyadic_eq_roundAt]] connects dyadic rounding to this real model whenever the computed result is finite. For addition the corresponding equation is
 
 $$
   \operatorname{toReal}(\operatorname{add}(x, y))
   = \operatorname{roundAt}_{f}(\operatorname{toReal}(x) + \operatorname{toReal}(y))
 $$
 
-under the IEEE encoding, the conventional bias and a finite computed sum. That last hypothesis forces finite operands and excludes overflow, which finite inputs alone don't. [Chapter 03](#/chapter/the-numerical-models) proves one case on concrete words and [shows how to prove the result is finite](#/chapter/the-numerical-models/how-to-prove-a-result-is-finite). This real-valued view, on a grid in the style of the Coq library Flocq [@boldoMelquiond2011], sits next to the word-level [[FloatLib.Floats.ExecFloat.Proof.add_eq_spec]]: the implementation and its specification return the same complete output on every input, including ties and exceptional values, and the selected implementation supplies the proof.
+Finiteness of the computed sum rules out overflow and exceptional operands here. This hypothesis matters because `toReal` returns zero on infinities and NaNs. The word-level theorem `add_eq_spec` applies to every pair of input words, including these exceptional cases.
 
-## How big can a rounding error be?
+## Absolute and relative rounding errors
 
-Rounding to nearest is off by at most half the gap between neighbours. That gap is the unit in the last place, $\operatorname{ulp}(x)$, which is $2^{e-p+1}$ for $2^e \le |x| < 2^{e+1}$, so binary32 has $\operatorname{ulp}(1) = 2^{-23}$. [[FloatLib.Floats.Formats.BinaryInterchange.Model.ulpAt]] is the ulp function for a format's grid, flat subnormal spacing included, [[FloatLib.Floats.Formats.BinaryInterchange.Model.halfUlpAt]] is half of it, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.abs_roundAt_sub_le]] proves
-
-$$
-  |\operatorname{round}(x) - x| \le \tfrac{1}{2}\operatorname{ulp}(x)
-$$
-
-for every real $x$ and every binary format. The `roundAt` grid can't overflow, so applying the bound to a stored result needs the finiteness hypotheses above. Here's the binary32 case as a Lean `example`, a theorem without a name:
+In a normal binade $2^e\le |x|<2^{e+1}$, the spacing is $\operatorname{ulp}(x)=2^{e-p+1}$. The abbreviation *ulp* stands for *unit in the last place*. Just above one, a binary32 ulp is $2^{-23}$. With nearest rounding the absolute error is at most half the spacing on the grid used for $x$.
 
 ```lean
 example (x : ℝ) :
@@ -293,22 +317,24 @@ example (x : ℝ) :
   Model.abs_roundAt_sub_le FloatFormat.binary32 x
 ```
 
-It needs no hypotheses about `x`.
+The grid quantities `ulpAt` and `halfUlpAt` account for the subnormal spacing as well. Because `roundAt` imposes no upper exponent bound, the theorem holds for every real $x$. To apply it to a stored result we must also establish the finiteness condition above.
 
-The relative yardstick is the unit roundoff $u = 2^{-p}$, which is $2^{-24} \approx 5.96 \times 10^{-8}$ for binary32 and $2^{-53} \approx 1.11 \times 10^{-16}$ for binary64. In the normal range $\operatorname{round}(x) = x(1 + \delta)$ with $|\delta| \le u$, which [[FloatLib.Floats.Formats.BinaryInterchange.Model.relativeError_roundAt_le_of_normal]] proves for nonzero $x$ with $|x|$ at least the smallest normal magnitude. It follows from dividing the absolute bound by $|x|$:
+### Relative error
+
+Dividing the absolute error by $|x|$ in a normal binade gives
 
 $$
-  \frac{|\operatorname{round}(x)-x|}{|x|}
-  \le \frac{2^{e-p}}{|x|}
-  \le \frac{2^{e-p}}{2^e}
-  = 2^{-p}.
+\frac{|\operatorname{roundAt}(x)-x|}{|x|}
+\le \frac{2^{e-p}}{|x|}\le \frac{2^{e-p}}{2^e}=2^{-p}.
 $$
 
-For subnormals the relative bound breaks. The binary32 midpoint $2^{-150}$ rounds to zero under nearest-even, a relative error of one, and only the absolute bound holds. [Chapter 04](#/chapter/the-mathematics-of-rounding) develops both bounds for arbitrary formats.
+Thus we can write $\operatorname{roundAt}(x)=x(1+\delta)$ with $|\delta|\le u$, where the *unit roundoff* $u=2^{-p}$ is $2^{-24}$ for binary32 and $2^{-53}$ for binary64. FloatLib proves this estimate in `relativeError_roundAt_le_of_normal`.
 
-## Why is 0.1 + 0.2 not 0.3?
+The midpoint $2^{-150}$ illustrates why the normal-range assumption matters. It rounds to zero in binary32 under nearest-even, giving a relative error of one, while the half-ulp absolute bound still holds. [Chapter 04](#/chapter/the-mathematics-of-rounding) develops both bounds for general formats.
 
-Now for the question from the last chapter. In binary32, `0.1 + 0.2` gives the same word as the literal `0.3`, but in binary64, the 64-bit format, the sum is the next value up:
+## The computation of 0.1 + 0.2
+
+We can now explain the comparison from [Chapter 01](#/chapter/using-the-library). In binary32 the computed sum equals the stored literal `0.3`. In binary64 it equals the next representable value above that literal.
 
 ```lean
 #eval (0.1 : Binary64) + 0.2
@@ -321,25 +347,36 @@ Now for the question from the last chapter. In binary32, `0.1 + 0.2` gives the s
 -- 0.30000000000000004
 ```
 
-The sum and `nextUp` of the stored `0.3` print the same digits.
+Binary64 stores one tenth as $3602879701896397/2^{55}$ and two tenths as exactly twice that value. Their exact sum lies halfway between two consecutive binary64 numbers:
 
-Every rounding here obeyed nearest-even. In binary64 `0.1` is stored as $0.1000000000000000055511\ldots$ and `0.2` as twice that. Their exact sum, $10808639105689191 \cdot 2^{-55}$, lands on the midpoint between the word for `0.3` and its upper neighbour, and ties to even picks the upper one, $0.3000000000000000444\ldots$, while the stored `0.3` is $0.2999999999999999888\ldots$.
+$$
+\frac{5404319552844595}{2^{54}}
+<\frac{10808639105689191}{2^{55}}
+<\frac{5404319552844596}{2^{54}}.
+$$
 
-## Why is floating point hard to get right?
+The lower endpoint is the stored literal `0.3`. The upper endpoint has the even significand, so addition rounds upward. Writing $\mathrm{fl}$ for rounding to binary64, we have $\mathrm{fl}(\mathrm{fl}(0.1)+\mathrm{fl}(0.2))\ne\mathrm{fl}(0.3)$. Each conversion and the addition satisfy the nearest-even rule.
 
-Correct rounding is a promise about one operation. Programs chain operations, so moving parentheses moves where rounding happens, and changing an intermediate format can change which side of a midpoint the next operation sees. One correctly rounded operation is easy to specify, and a chain of them is hard to prove. An implementation also has to get its shifts, table lookups and exceptional branches right for every input. On the way we'll meet five real failures with five different causes ([Figure 2.4](#/chapter/from-reals-to-machine-numbers/figure-ch03-incident-timeline)).
+## Correctness and exhaustive testing
 
-![A table with five rows in order of date: Vancouver index, 1982/83; Patriot, 1991; Sleipner A, 1991; Pentium FDIV, 1994; Ariane 5, 1996. Each row names the mechanism of the failure and, after an arrow, its consequence](assets/ch03-incident-timeline.png "Five failures and the mechanism behind each, in order of date. An arrow leads from a mechanism to its consequence, not from one incident to the next. The causes run from arithmetic and conversion errors to an inadequate physical model, so correct rounding alone would not have prevented all five.")
+A binary operation on $w$-bit words has $2^{2w}$ ordered pairs of inputs. As [Figure 2.4](#/chapter/from-reals-to-machine-numbers/figure-ch02-state-space) shows, moving from 16 to 32 bits multiplies the test time by $2^{32}$.
 
-### Why can't you test every input?
-
-Let's count. A binary64 addition has $2^{128}$ input pairs. At a billion tests per second, running them all takes about $10^{22}$ years, and binary32's $2^{64}$ pairs still take a few hundred. An eight-bit format has $2^{16} = 65{,}536$ ([Figure 2.5](#/chapter/from-reals-to-machine-numbers/figure-ch02-state-space)).
+| Format width | Input pairs | Time at $10^9$ pairs per second |
+| --- | --- | --- |
+| 8 bits | $2^{16}$ | 66 microseconds |
+| 16 bits | $2^{32}$ | 4.3 seconds |
+| 32 bits | $2^{64}$ | 585 years |
+| 64 bits | $2^{128}$ | $1.1\times10^{22}$ years |
 
 ![Four horizontal bars on a logarithmic axis from 1 to 2^128 input pairs. The bar for 8-bit formats reaches 2^16 and is labelled 66 microseconds, binary16 reaches 2^32 and 4.3 seconds, binary32 reaches 2^64 and 580 years, and binary64 reaches 2^128 and 1.1 × 10^22 years](assets/ch02-state-space.png "The number of ordered input pairs of one binary operation at four widths. A format of w bits has 2^(2w) pairs, drawn on a logarithmic axis. The label on each bar is the time to run every pair at one billion checks per second, an illustrative rate and not a measured test run.")
 
-So for formats of eight bits or fewer, the table backends evaluate the reference operation once at every pair and store the answers, like a times table. [[FloatLib.Floats.Formats.BinaryInterchange.Configured.ByteTable.runBinary_eq_lift]] states that calling the table gives the same result as the configured model operation, and corresponding theorems cover operations with one or three operands. For the 16-bit formats binary16 and bfloat16 we ran every pair through addition, subtraction, multiplication and division in all four rounding directions IEEE 754 requires, against SoftFloat [@hauserSoftFloat] and MPFR [@fousseMpfr2007] respectively, and every value and flag agreed ([Chapter 15](#/chapter/external-validation)). For binary32 and binary64, tests can only hunt for hard cases, while a proof's variables stand for any input word.
+For formats of eight bits or fewer, FloatLib can construct arithmetic tables by evaluating the reference operation at every pair of inputs. [[FloatLib.Floats.Formats.BinaryInterchange.Configured.ByteTable.runBinary_eq_lift]] establishes agreement between the binary table and the configured model. Related results cover unary and ternary operations.
 
-Hardware can miss hard cases. In June 1994 Thomas Nicely noticed inconsistent results on his new Pentium [@coePentium1995]. Its division table should have had 1066 populated cells, and five were missing. Divisions that hit them had relative errors of up to about $6 \times 10^{-5}$ [@coePentium1995] [@edelman1997], and Intel took a 475 million dollar pretax charge [@intelAnnualReport1994]. For $4195835 / 3145727 = 1.333820449136241002\ldots$ the flawed chips returned $1.333739068902037589$. Correctly rounded binary64 agrees with the exact quotient to seventeen significant digits:
+For binary16 and bfloat16 we checked addition, subtraction, multiplication and division in the four required IEEE directions against SoftFloat and MPFR respectively. [Chapter 15](#/chapter/external-validation) specifies precisely how values, NaNs and flags were compared. At wider precisions we combine targeted external tests with refinement theorems quantified over arbitrary input words. [@hauserSoftFloat] [@fousseMpfr2007]
+
+### The Pentium division bug
+
+In 1994 Thomas Nicely discovered incorrect floating-point division results on Intel's Pentium processor. Five missing entries in a division table affected only some inputs. One well-known example is $4195835/3145727$. [@coePentium1995] [@edelman1997]
 
 ```lean
 #eval (4195835 : Binary64) / 3145727
@@ -352,11 +389,15 @@ Hardware can miss hard cases. In June 1994 Thomas Nicely noticed inconsistent re
 -- 1333820449136241002
 ```
 
-The integer lines print nineteen digits without another floating-point conversion, the second for the stored binary64 quotient and the third for the exact one. One quotient isn't a proof, but [[FloatLib.Floats.ExecFloat.Proof.div_eq_spec]] covers every pair of stored operands, exceptional cases included, and under finite-divisor and finite-result hypotheses [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_div_eq_roundAt]] identifies the rounded quotient ([Chapter 03](#/chapter/the-numerical-models)). These are proofs about Lean definitions, not about your processor's divider.
+The integer calculations give the first eighteen digits after the decimal point for both the stored binary64 result and the exact quotient, so we can compare them without another floating-point conversion. This tests one input. FloatLib's `div_eq_spec` proves agreement with the reference for every pair of input words, and `toReal_div_eq_roundAt` relates the result to the rounded real quotient under its finiteness hypotheses. Those theorems concern FloatLib's division algorithm. Verifying a processor instruction requires a model of that processor.
 
-### Why does moving parentheses change the answer?
+## The algebra of floating-point arithmetic
 
-Rearranging an expression changes which intermediate results get rounded, so rounding breaks associativity and distributivity, the rules for regrouping and multiplying out. Let's add $2^{-24}$, half the spacing at one in binary32, to one twice, constructing it from its bit pattern to avoid decimal conversion:
+Changing the grouping of a real sum preserves its value. In floating-point arithmetic the grouping also determines which intermediate sums must be rounded.
+
+### Non-associativity
+
+Consider adding $2^{-24}$ to one twice in binary32. We construct the increment from its bits so we know its value exactly.
 
 ```lean
 open FloatLib.Floats
@@ -375,9 +416,11 @@ def halfUlp : Binary32 :=
 -- 1.0000001
 ```
 
-`halfUlp` is $2^{-24}$, and the two groupings give `1` and `1.0000001`. In the first grouping each addition lands on a tie that goes to one, whose significand is even. In the second the small terms add exactly to $2^{-23}$. Both groupings obeyed the rounding rule but saw different exact sums.
+In the first grouping, each addition reaches a midpoint and rounds back to one. In the second, the two increments first add exactly to $2^{-23}$, so the final sum is the successor of one. A parallel reduction that changes the order of summation can therefore change the answer.
 
-$x + y = x$ doesn't imply $y = 0$ either. [[FloatLib.Floats.ExecFloat.Binary.add]] with `(status := true)` also returns the five IEEE status flags, which record events such as an inexact result, and the direction of rounding:
+### Loss of small increments
+
+Binary32 represents all nonnegative integers through $2^{24}$. Immediately above that value the spacing is two, so adding one produces a midpoint.
 
 ```lean
 #eval (16777216 : Binary32) + 1
@@ -387,16 +430,20 @@ $x + y = x$ doesn't imply $y = 0$ either. [[FloatLib.Floats.ExecFloat.Binary.add
 -- { inexact := true }
 ```
 
-You get $2^{24}$ back, with only `inexact` raised. Above $2^{24}$ the binary32 integers are two apart, so adding one is a tie that goes to even, the original value. The `inexact` flag says the addition wasn't exact, not how much was lost, and repeatedly adding one at $2^{24}$ does not increase the stored value.
+Nearest-even selects $2^{24}$ again. Repeating the addition leaves the accumulator at the same value. The inexact flag records that rounding occurred, but contains no estimate of the accumulated error.
 
-Sterbenz's lemma [@sterbenz1974] says nearby floating-point values subtract exactly, and an exact difference can still be a poor answer. Try adding $10^{-6}$ to one and then subtracting one:
+### Cancellation and Sterbenz's lemma
+
+Subtracting two nearby quantities can amplify an earlier relative error even when the subtraction itself is exact. Consider $(1+10^{-6})-1$.
 
 ```lean
 #eval ((1 : Binary32) + 1e-6) - 1
 -- 9.536743e-7
 ```
 
-We wanted $10^{-6}$ and got $2^{-20}$, almost five percent off from an exact subtraction. The addition rounded $1 + 10^{-6}$ to a multiple of $2^{-23}$, and subtracting one kept that absolute error while shrinking the result a millionfold. Our lemma, [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_sub_eq_of_sterbenz_of_same_sign]], says that for finite values of the same sign whose magnitudes are within a factor of two of each other, the decoded difference is the exact real difference. At binary32, `by decide` settles the hypothesis that the format is a conventional IEEE one:
+The mathematical answer is $10^{-6}$. The stored difference is $2^{-20}$, approximately $9.536743\times10^{-7}$, a relative error of about 4.6 percent. The addition rounded to the binary32 grid near one. Subtracting one preserved the absolute error while substantially reducing the magnitude of the result.
+
+Sterbenz's lemma states that positive floating-point numbers satisfying $y/2\le x\le 2y$ have an exactly representable difference under the usual format hypotheses. FloatLib proves a corresponding same-sign result. [@sterbenz1974]
 
 ```lean
 example (x y : Model FloatFormat.binary32)
@@ -408,11 +455,13 @@ example (x y : Model FloatFormat.binary32)
   Model.toReal_sub_eq_of_sterbenz_of_same_sign (by decide) hx hy hsign hxy hyx
 ```
 
-`hx` and `hy` say both values are finite, `hsign` that they have the same sign, and `hxy` and `hyx` that each magnitude is at most twice the other. [Chapter 04](#/chapter/the-mathematics-of-rounding) develops the grid form, [[FloatLib.Floats.Formats.Flocq.genericRepresentable_flx_sterbenz]].
+Here the finiteness, sign and magnitude hypotheses concern the stored operands. Any error incurred while constructing them still contributes to the accuracy of the final result. [Chapter 04](#/chapter/the-mathematics-of-rounding) gives the underlying grid theorem, `genericRepresentable_flx_sterbenz`.
 
-### Why do small errors add up?
+## Accumulation of rounding errors
 
-In January 1982 the Vancouver Stock Exchange launched an index at 1000.000. Twenty-two months later it closed at 524.811, and after three weeks of recomputing it reopened at 1098.892 [@lilley1983]. It had been updated close to 3000 times on a busy day, each result truncated, cut off instead of rounded, to three decimal places [@quinn1983], so every error went downward. Rounding to nearest allows errors of both signs, but nothing promises that they cancel. Here is a binary32 loop, unrelated to the exchange's decimal arithmetic, that adds `0.1` ten thousand times. `accumulate` adds `step` to a running total `steps` times:
+In January 1982 the Vancouver Stock Exchange introduced an index at 1000.000. Twenty-two months later its reported value was 524.811. Recalculation gave 1098.892. Each update had truncated the index to three decimal places, so small errors of the same sign accumulated over thousands of updates. [@lilley1983] [@quinn1983]
+
+Nearest rounding permits either sign of error. To see why cancellation is still not guaranteed, consider adding the stored binary32 value of $0.1$ ten thousand times.
 
 ```lean
 open FloatLib.Floats
@@ -441,31 +490,28 @@ def accumulate (steps : Nat) (step : Binary32)
 -- { inexact := true }
 ```
 
-Ten thousand exact copies of the stored tenth come to just over 1000, yet both totals come out short, `999.9029` to nearest and `999.8049` toward zero. Inside a binade, away from ties, a fixed step makes the same rounding error at every addition until the total reaches the next binade, which gives the straight stretches and bends in [Figure 2.6](#/chapter/from-reals-to-machine-numbers/figure-ch03-binary32-accumulation).
+The exact sum of the stored increments is $10000(13421773/2^{27})\approx1000.0000149$. Both floating-point sums fall below 1000.
+
+| Rounding direction | Stored sum |
+| --- | --- |
+| Nearest-even | 999.90289306640625 |
+| Toward zero | 999.80487060546875 |
+
+Within one binade the spacing is constant. Away from ties and binade boundaries, repeatedly adding the same increment can therefore introduce the same error at each step. As the sum passes a power of two the spacing doubles, producing the changes of slope in [Figure 2.5](#/chapter/from-reals-to-machine-numbers/figure-ch03-binary32-accumulation).
 
 ![Two lines over 10,000 additions. Under nearest even the running total minus k/10 stays near zero, rises to about 0.02 where the total reaches 512, and then falls to about −0.10. Under toward zero it falls throughout, to about −0.20. Dotted vertical lines mark where the total reaches 64, 128, 256 and 512, and both lines bend there](assets/ch03-binary32-accumulation.png "The error that builds up when the binary32 value nearest to 0.1 is added 10,000 times. The vertical axis is the running total minus the exact decimal total k/10. Dotted lines mark where the total reaches a power of two: the spacing doubles there, so the error of each addition changes. The final totals are 999.90289306640625 under nearest even and 999.80487060546875 toward zero.")
 
-The last addition raises `inexact`. [[FloatLib.Numerics.IEEEStatus.union]] combines flags across a loop using logical OR. A flag records whether an exception occurred at least once; it does not record how often it occurred or bound the accumulated numerical error. An error bound requires a separate rounding analysis.
+The final example reports `inexact` for one addition. Combining flags using [[FloatLib.Numerics.IEEEStatus.union]] records whether an exception occurred at least once. Bounding the total error requires an analysis of the sum.
 
-### What happens when you chop instead of round?
+### Accumulated error in time conversion
 
-One tenth turns up again in a clock. On 25 February 1991 the Patriot battery at Dhahran failed to track an incoming Scud, which hit an Army barracks and killed 28 American soldiers. The battery had run for over 100 hours, counting time in tenths of a second and converting the count to seconds in 24-bit registers [@gaoPatriot1992]. As Robert Skeel worked out [@skeel1992], one tenth chopped (truncated) to 23 fraction bits is
-
-$$
-\frac{\lfloor 2^{23}/10 \rfloor}{2^{23}} = \frac{838860}{8388608} = \frac{1}{10}\left(1 - 2^{-20}\right),
-$$
-
-about one part in a million short. After 100 hours, $3{,}600{,}000$ ticks, that's about $0.3433$ seconds, the figure the US General Accounting Office (GAO) itself reports, and a shift of 687 meters in the range gate, which predicts where the target will appear next. Worse, a more accurate conversion added during deployment was called from only some of the places that needed it. Tracking subtracts the times $T$ and $T+\Delta$ of two radar pulses, and with $\varepsilon = 2^{-20}$, chopping both leaves an error proportional to the short interval, while the better conversion, treated as exact and used for the later time only, puts the whole uptime into the error:
+The 1991 Patriot incident at Dhahran illustrates how the error in a conversion factor can grow with elapsed time. Skeel's analysis uses the approximation obtained by truncating one tenth to 23 binary fractional bits. [@gaoPatriot1992] [@skeel1992]
 
 $$
-  (1-\varepsilon)(T+\Delta) - (1-\varepsilon)T = (1-\varepsilon)\Delta,
-  \qquad
-  (T+\Delta) - (1-\varepsilon)T = \Delta + \varepsilon T.
+\frac{1}{10}-\frac{838860}{2^{23}}=\frac{1}{10485760}.
 $$
 
-A corrected version reached Dhahran on 26 February, the day after the barracks was hit.
-
-`ClockGrid` below is the [fixed-point family](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats/Formats/FixedPoint) with 23 fraction bits. It reproduces the rounding grid but not the register's finite storage, because its coefficient, the integer it stores, is unbounded, and [[FloatLib.Floats.ExecFloat.FixedPoint.toRat]] reads it as an exact rational. We'll chop one tenth, measure the loss, and scale it to 100 hours:
+We can reconstruct this numerical grid using the fixed-point family. At ten ticks per second, 100 hours corresponds to $3{,}600{,}000$ ticks.
 
 ```lean
 /-- Binary fixed point with 23 fractional bits: the grid of the Patriot's clock conversion. -/
@@ -488,15 +534,22 @@ def choppedTenth : ClockGrid :=
 -- 838861
 ```
 
-The coefficient matches Skeel's formula, and the loss per tick times $3{,}600{,}000$ ticks is $5625 / 16384$, the GAO's 0.3433 seconds as an exact fraction. The last line is the literal `0.1 : ClockGrid`, which rounds to nearest and stores 838861, a quarter of the chopping error with the opposite sign. That's better, but only consistency, the same conversion for both times, lets nearby errors cancel.
+Multiplying the per-tick error by the count gives $5625/16384=0.34332275390625$ seconds. Nearest rounding would select the coefficient 838861. The example isolates the conversion error on this grid. Understanding the system failure also requires knowing how the program combined time readings computed with different approximations.
 
-### What happens when you round twice?
+## Double rounding
 
-In decimal, 1.46 rounds to 1.5 and then to 2, but straight to a whole number it's 1. In binary, take $x = 1 + 2^{-24} + 2^{-53}$. Straight to binary32 it rounds up, being just above the midpoint between $1$ and $1 + 2^{-23}$. Rounded to binary64 first it's a tie, since $2^{-53}$ is half the binary64 spacing at one. Nearest-even gives $1 + 2^{-24}$, a binary32 midpoint, and the second rounding returns $1$. [Figure 2.7](#/chapter/from-reals-to-machine-numbers/figure-ch02-double-rounding) draws this on smaller grids.
+Rounding first to an intermediate precision can change the result at the destination precision. In decimal, $1.46$ rounds to $1.5$ at one decimal place, and $1.5$ rounds to the even integer two. Rounding $1.46$ directly to an integer gives one.
+
+For a binary example, take $x=1+2^{-24}+2^{-53}$, just above the binary32 midpoint $1+2^{-24}$. Rounding directly to binary32 gives $1+2^{-23}$. Rounding first to binary64 gives the midpoint itself, which then rounds to one. [Figure 2.6](#/chapter/from-reals-to-machine-numbers/figure-ch02-double-rounding) illustrates the same midpoint effect on a smaller grid. For the binary32 example,
+
+$$
+\operatorname{rnd}_{32}(\operatorname{rnd}_{64}(x))=1
+\ne 1+2^{-23}=\operatorname{rnd}_{32}(x).
+$$
 
 ![Two number lines from 1 to 1.5. On the upper line, with five binary digits, x = 1 + 2^-3 + 2^-5 lies halfway between 1.125 and 1.1875, and a dashed arrow takes it to 1.125. A dotted line carries 1.125 down to the lower line, with three binary digits, where it is the midpoint of 1 and 1.25, and a second dashed arrow takes it to 1. A solid arrow takes x straight to 1.25](assets/ch02-double-rounding.png "Double rounding on grids small enough to draw, with five binary digits in the role of binary64 and three in the role of binary32. Rounded once to three digits, x lies just above a midpoint and goes up to 1.25. Rounded first to five digits, it is a tie that goes to the even neighbour 1.125, which is exactly a midpoint of the three-digit grid, and the second tie goes to the even neighbour 1.")
 
-[[FloatLib.Floats.Formats.BinaryInterchange.Model.Policy.roundDyadic]] rounds an exact dyadic into a format under a [[FloatLib.Numerics.QuantizationPolicy]]. Its third argument is entropy, the random input for stochastic rounding, which rounds up or down at random. Nearest-even ignores it, so we pass 0. Here `justAboveMidpoint` is $x$, rounded once straight to binary32 and once through binary64:
+The `roundDyadic` interface takes the exact dyadic input and a quantization policy. Its entropy argument is used for stochastic rounding. Here nearest-even is deterministic, so we supply zero.
 
 ```lean
 open FloatLib.Numerics (QuantizationPolicy)
@@ -523,9 +576,11 @@ def via64 : Model FloatFormat.binary64 :=
 -- some { negative := false, significand := 8388608, exponent := -23 }
 ```
 
-Significand $8388609$ at exponent $-23$ is $1 + 2^{-23}$. The binary64 result in the middle line is $1 + 2^{-24}$, the binary32 midpoint, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.cast]] takes it to significand $8388608$, which is $1$, one ulp lower. On x87 hardware a computation rounds first in an 80-bit register and again when it's stored to a 64-bit memory slot, so a register spill to memory can change later results. [Chapter 04](#/chapter/the-mathematics-of-rounding) proves double-rounding identities under specific hypotheses, including directed modes (up, down and toward zero) and round to odd followed by nearest even on a fixed grid. For nearest-even, the example shows why no general identity can hold.
+The two binary32 results differ by one ulp. Extended-precision intermediates on x87 hardware could introduce this extra rounding when stored to a narrower format. [Chapter 04](#/chapter/the-mathematics-of-rounding) gives conditions for safe double rounding, including directed rounding and round-to-odd followed by nearest-even on fixed grids.
 
-Fused multiply-add, or FMA, rounds $xy + z$ once. Take $a = 1 + 2^{-12}$, so $a^2 - 1 = 2^{-11} + 2^{-24}$ exactly. You can compute it fused and unfused:
+### Fused multiply-add
+
+For an expression $ab+c$, separate multiplication and addition produce $\mathrm{fl}(\mathrm{fl}(ab)+c)$. A fused multiply-add computes $\mathrm{fl}(ab+c)$ with a single rounding. Take $a=1+2^{-12}$, for which $a^2-1=2^{-11}+2^{-24}$.
 
 ```lean
 def a : Binary32 :=
@@ -541,11 +596,11 @@ def a : Binary32 :=
 -- some (1 / 2048)
 ```
 
-The first line confirms `a`, and in the second [[FloatLib.Floats.ExecFloat.fma]] returns the exact answer. The unfused product needs 25 significant bits, one more than binary32 has, so it rounds to $1 + 2^{-11}$ and the subtraction returns $2^{-11}$, the third line. A compiler allowed to contract, or fuse, `a * a - 1` into an FMA changes the answer. [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_fma_eq_roundAt]] specifies the fused operation as one rounding of the exact expression.
+The fused result is exact. The intermediate product in the separate calculation needs 25 significant bits. It rounds to $1+2^{-11}$ in binary32, and subtracting one gives $2^{-11}$. Contracting a multiplication and an addition into an FMA can therefore change the numerical result. The theorem `toReal_fma_eq_roundAt` specifies the fused operation by one rounding.
 
-### How do NaNs and infinities behave?
+## Arithmetic with exceptional values
 
-An infinity swallows every finite addend, so $x + \infty = \infty$ says nothing about $x$. A NaN isn't equal to itself under IEEE comparison, but it is under Lean's structural equality on stored words:
+An infinity remains unchanged when we add a finite value to it. A NaN compares unequal even to itself under IEEE numerical equality. In Lean we can examine both numerical equality and equality of stored representations.
 
 ```lean
 #eval ((0 : Binary32) / 0) == ((0 : Binary32) / 0)
@@ -555,9 +610,7 @@ An infinity swallows every finite addend, so $x + \infty = \infty$ says nothing 
 -- true
 ```
 
-`==` says `false` and `=` says `true`. `==` is the IEEE comparison installed for `ExecFloat` types and `=` compares bit patterns, so a theorem can say two computations return the same NaN word without claiming IEEE equality.
-
-Every IEEE ordered comparison with a NaN operand returns false, so a clamp, code that caps a value, written as `if x < bound then x else bound` quietly turns a NaN into the finite `bound`. NaNs are quiet or signaling, and arithmetic can pass a quiet NaN along without raising `invalid` again. You can check each claim:
+Two implementations can thus return the same NaN word, a fact expressible with `=`. The expression using `==` asks a different question about that value.
 
 ```lean
 def nan32 : Binary32 := (0 : Binary32) / 0
@@ -585,9 +638,11 @@ def inf32 : Binary32 := (1 : Binary32) / 0
 -- {}
 ```
 
-Both comparisons give `false`, so the `if` returns `1`. The infinity swallows `-1000000`, and the NaN passes through arithmetic. The subtraction that created the NaN set `invalid` and the addition that propagated it didn't, so the flags needn't say where a NaN came from.
+Both ordered comparisons with `nan32` return false, so the conditional selects the finite bound. Subtracting two positive infinities raises `invalid`. Propagating a quiet NaN through a later addition can give an empty status, which explains why the last operation's flags alone cannot identify all earlier exceptions.
 
-Dividing by zero and dividing zero by zero raise different flags of [[FloatLib.Numerics.IEEEStatus]]:
+### Exception conditions
+
+Division of a finite nonzero value by zero and division of zero by zero have distinct IEEE exception conditions.
 
 ```lean
 #eval (ExecFloat.Binary.div (1 : Binary32) 0 (status := true)).status
@@ -597,11 +652,11 @@ Dividing by zero and dividing zero by zero raise different flags of [[FloatLib.N
 -- { invalid := true }
 ```
 
-Dividing one by zero raises `divideByZero`, and dividing zero by zero raises `invalid`. These flags are returned with the result. [[FloatLib.Floats.Formats.BinaryInterchange.Model.div_divideByZero]] states that the divide-by-zero flag is set exactly when a finite nonzero operand is divided by zero. The theorem `div_invalid` characterizes invalid division, including signaling NaN operands and infinity divided by infinity. Decoding only the result to a real number discards this exception information.
+The theorem [[FloatLib.Floats.Formats.BinaryInterchange.Model.div_divideByZero]] characterizes the first condition. `div_invalid` covers signaling NaNs, zero divided by zero, and infinity divided by infinity. These statements describe the status returned alongside the value.
 
-### What happens when a number doesn't fit?
+## Range restrictions and conversions
 
-Say you convert the exact value 500 to E4M3, an 8-bit machine-learning format with four exponent bits and three fraction bits, the E4 and M3 of its name. FN means "finite with NaN": it has no infinity, so a positive result too large to round back to its largest finite value, $448$, becomes either a NaN word or $448$, both in the same encoding. You pick with a [[FloatLib.Numerics.QuantizationPolicy]] argument. `toNatBits` shows the stored bits as an integer:
+E4M3FN has four exponent bits, three fraction bits and a largest finite value of 448. Since it has no infinity representation, the quantization policy matters when an exact input lies outside that range. Consider converting 500.
 
 ```lean
 def exact500 : FloatLib.Numerics.Dyadic :=
@@ -616,11 +671,13 @@ def exact500 : FloatLib.Numerics.Dyadic :=
 -- 126
 ```
 
-`nearest` gives 127, which is `0x7f`, the NaN code, and `saturating` gives 126, or `0x7e`, which encodes $448$. A proof under one policy doesn't carry over to the other ([Chapter 07](#/chapter/low-precision-formats-for-machine-learning)).
+The nearest policy returns the NaN encoding `0x7f`. The saturating policy returns `0x7e`, representing 448. The destination format is the same in both computations, so a theorem about the result must specify the conversion policy. [Chapter 07](#/chapter/low-precision-formats-for-machine-learning) develops these policies.
 
-A number that didn't fit ended the Ariane 5 rocket's maiden flight on 4 June 1996, in less than a minute. The inquiry board chaired by Jacques-Louis Lions traced the loss of guidance [@lions1996] to "a data conversion from 64-bit floating point to 16-bit signed integer value". BH, the horizontal bias, exceeded 32767, the largest signed integer that fits. In IEEE 754 terms that's the invalid-operation case of conversion to an integer format, clause 5.8 of [@ieee754_2019], and rounding played no part. BH's bound came from Ariane 4, and the tests left out Ariane 5's early trajectory, with its much higher horizontal velocity. The board recommended: "Identify all implicit assumptions made by the code and its justification documents on the values of quantities provided by the equipment."
+### Conversion to bounded integer representations
 
-In FloatLib a [16-bit signed destination](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Numerics/Representations/FixedInt/Core.lean) is [[FloatLib.Numerics.Representations.FixedInt]] at width 16, and the decidable [[FloatLib.Numerics.Representations.FixedInt.InRange]] says which values fit. The board didn't publish BH's value, so we'll make one up, 40000. We check whether it fits, then try three casts from binary64:
+The inquiry into the 1996 failure of Ariane 5 traced the loss of guidance to a conversion from a 64-bit floating-point value to a 16-bit signed integer. The quantity exceeded 32767, the largest representable destination value. A range assumption inherited from Ariane 4 no longer held in the new application. [@lions1996]
+
+In FloatLib, [[FloatLib.Numerics.Representations.FixedInt.InRange]] expresses this range condition. We can illustrate the possible outcomes using 40000 as a hypothetical input.
 
 ```lean
 #eval decide (FixedInt.InRange 16 40000)
@@ -646,7 +703,7 @@ def horizontalBias : Binary64 := 40000
 -- .success 32767 { inexact := true, overflow := true, saturated := true }
 ```
 
-40000 doesn't fit, and `ofInt` wraps it around to `-25536`. By default the cast returns `outOfRange` for the caller to handle. Wrapping rolls over like an odometer and saturation pins the value at $32767$, both raising `overflow` and `inexact`. The [round-trip theorem](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Numerics/Representations/FixedInt/Semantics/Basic.lean) `toInt_ofInt_eq_self` assumes that the value fits:
+The default cast reports an out-of-range failure. Wrapping gives $-25536$ and saturation gives $32767$, each with its corresponding status. The hypothesis of the round-trip theorem tells us precisely when conversion preserves the value.
 
 ```lean
 example (value : Int) (h : FixedInt.InRange 16 value) :
@@ -654,32 +711,78 @@ example (value : Int) (h : FixedInt.InRange 16 value) :
   FixedInt.toInt_ofInt_eq_self h
 ```
 
-It says a value in range comes back unchanged from `ofInt` and `toInt`. Proving it doesn't establish `InRange 16 BH` for a trajectory, which takes evidence about what the guidance system produces. It puts the range assumption in plain sight, as a hypothesis every use has to supply.
+An application using the theorem must establish that its own inputs satisfy `InRange`. For the guidance calculation, such a proof would require bounds on the physical quantity being converted.
 
-### Why isn't an error bound enough?
+## Error bounds and correct rounding
 
-Higham [@higham2002] and Goldberg [@goldberg1991] use the model $\mathrm{fl}(x \circ y) = (x \circ y)(1 + \delta)$ with $|\delta| \le u$, where fl is the computed result and the circle any basic operation. Under its range assumptions the model bounds an operation's error without knowing the rounded result. Subnormal results need an absolute-error treatment, and overflow its own handling. And meeting the bound doesn't prove correct rounding. At the binary32 tie $1 + 2^{-24}$, both one and $1 + 2^{-23}$ pass it, and nearest-even wants one. A bit-level specification fixes one output word for each input and rounding mode, so its proof needs enough about the exact intermediate to pick that word, including ties and exceptional cases. Error bounds then follow from the equality, and the layers in [chapter 03](#/chapter/the-numerical-models) keep both.
+Under the usual range assumptions we can express the relative error of a basic operation as
 
-### What does a proof not cover?
+$$
+\operatorname{fl}(x\circ y)=(x\circ y)(1+\delta),\qquad |\delta|\le u.
+$$
 
-A proof about source code is only as good as the execution rules it assumes, and Monniaux [@monniaux2008] documents how those rules depend on the environment. Where it's permitted, a compiler may contract multiplication and addition into an FMA, keep an intermediate in an 80-bit register or reassociate a sum under a fast-math option, which trades exactness for speed, and a processor may flush subnormal results to zero or inherit a rounding mode that earlier code set. A theorem about Lean definitions says nothing about the processor's `addss` instruction until some argument connects the two. Certified `ExecFloat` arithmetic is software compiled from the definitions in the proofs, so you're trusting the Lean compiler to implement integer and bit-vector operations correctly, including any substitutions it makes for faster execution. [Chapter 03](#/chapter/the-numerical-models) explains how these execution assumptions differ from the axioms listed by `#print axioms`. The optional host operations, such as `Unchecked.add32`, also trust the host's arithmetic, under guards and execution conditions that [Chapter 14](#/chapter/lean-native-floats/how-to-use-the-processors-own-arithmetic) describes. They live in the [unchecked host-arithmetic module](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Configured/NativeFPU/Unchecked.lean), outside the default `import FloatLib` path.
+This model lets us analyse algorithms without following every individual bit. [@goldberg1991] [@higham2002]
 
-Our refinement theorems prove agreement with the formal reference, not that the reference says what the standard says, so a mistake shared by the implementation and its specification is invisible to the proof. Comparing with independent implementations can expose it, and [Chapter 15](#/chapter/external-validation) compares with TestFloat, MPFR, published value tables and host arithmetic. Some failures sit outside arithmetic altogether. In 1991 the concrete base of the Sleipner A platform sank, a loss of about 700 million dollars, after a finite element analysis, which models a structure as a mesh of small pieces, underestimated shear stresses by about 47 percent [@jakobsenRosendahl1994] [@selbyVecchioCollins1997] [@arnoldDisasters], and correct rounding says nothing about whether a mesh is good enough. Like [the other failures here](#/chapter/from-reals-to-machine-numbers/why-is-floating-point-hard-to-get-right), it rests on assumptions outside any single operation, so your application still has to establish its own input bounds and error budget.
+Consider the binary32 midpoint $1+2^{-24}$. The neighbours $1$ and $1+2^{-23}$ each satisfy the half-ulp error bound, yet only one has an even significand. An error estimate alone cannot determine the correctly rounded word.
 
-## A short history of floating point
+FloatLib's word-level specifications determine the stored result, including ties and exceptional values, together with flags where applicable. Its real-valued theorems connect decoded finite results to mathematical rounding and to absolute or relative error bounds. In [Chapter 03](#/chapter/the-numerical-models) we apply both kinds of theorem to addition.
 
-Before IEEE 754, a program could give three different answers on a VAX, an IBM System/360 and a CDC machine, none of them because of the algorithm. [Figure 2.8](#/chapter/from-reals-to-machine-numbers/figure-ch04-standards-timeline) places the formats along the history that followed.
+## What numerical verification establishes
 
-![Five marks on a line: 1941, the Z3, binary floating point, drawn as a triangle for a machine; 1985, IEEE 754, shared binary rules; 2008, IEEE 754, decimal formats and a required FMA; 2023, OCP, OFP8 and microscaling, these three drawn as filled squares for standards; and 2026, P3109, interim report 4.1, drawn as an open square](assets/ch04-standards-timeline.png "Five milestones in floating-point hardware, standards and proposals. They are in order of date, but the distances between them are not to scale. The open marker is the P3109 interim report, a working-group draft and not an approved standard.")
+The preceding examples distinguish five questions. What operation does the mathematical specification describe? Does the implementation satisfy it? Does the execution environment preserve those semantics? How accurate is the algorithm composed from the operations? Finally, how well does the algorithm model the problem we intended to solve?
+
+### Execution semantics
+
+Where its execution rules permit, a compiler may fuse a multiplication and addition, retain extended precision, or reassociate a sum. Hardware modes can also change the rounding direction or flush subnormals to zero. Each of these choices can change a program's numerical result. [@monniaux2008]
+
+FloatLib verifies software arithmetic expressed in Lean. Running the compiled definitions relies on Lean's compiler and runtime and on the integer and bit-vector operations they execute. For a proof by kernel reduction, the kernel checks the computation directly. [Chapter 03](#/chapter/the-numerical-models) distinguishes these execution assumptions from the logical dependencies reported by `#print axioms`. [Chapter 14](#/chapter/lean-native-floats) treats optional host operations such as `Unchecked.add32`.
+
+### Correctness of the reference specification
+
+A refinement theorem proves agreement with a formal reference. If the reference and its implementation share a mistaken interpretation of IEEE 754, their agreement can still be proved. Independent comparisons with TestFloat, MPFR, Flocq and host arithmetic provide evidence about this separate question. [Chapter 15](#/chapter/external-validation) gives the inputs, observations and limits of each comparison.
+
+### Correctness of the numerical model
+
+In 1991 the concrete base of the Sleipner A platform sank after a finite element analysis substantially underestimated shear stresses in part of the structure. The loss was estimated at about 700 million dollars. Establishing the accuracy of the discretization required evidence about the model of the structure. A proof of correctly rounded arithmetic could address only one part of that calculation. [@jakobsenRosendahl1994] [@selbyVecchioCollins1997] [@arnoldDisasters]
+
+![A table with five rows in order of date: Vancouver index, 1982/83; Patriot, 1991; Sleipner A, 1991; Pentium FDIV, 1994; Ariane 5, 1996. Each row names the mechanism of the failure and, after an arrow, its consequence](assets/ch03-incident-timeline.png "Five failures and the mechanism behind each, in order of date. An arrow leads from a mechanism to its consequence, not from one incident to the next. The causes run from arithmetic and conversion errors to an inadequate physical model, so correct rounding alone would not have prevented all five.")
+
+The cases in [Figure 2.7](#/chapter/from-reals-to-machine-numbers/figure-ch03-incident-timeline) range from an error in a division table to an error in a structural model. In scientific computing, an application-level argument may need bounds on discretization, truncation and accumulated roundoff, as well as information about conditioning and uncertain model parameters. Each historical case in the figure concerns a different assumption in such an argument.
+
+## A brief history of floating-point arithmetic
+
+Before IEEE 754, the same numerical program could produce different results on a VAX, an IBM System/360 and a CDC machine. Representations, rounding rules and exceptional values varied across architectures.
 
 Special values are older than any standard. In Raúl Rojas's [reconstruction based on Zuse's 1941 patent application](https://www.inf.fu-berlin.de/inst/ag-ki/rojas_home/documents/1996/Konrad_Zuses_Legacy.pdf), Konrad Zuse's Z3 encodes zero and infinity in the exponent and stops on $0/0$ with an exception lamp. Later, the IBM System/360 normalized its [hexadecimal formats](https://bitsavers.org/pdf/ibm/360/princOps/A22-6821-6_360PrincOpsJan67.pdf) four bits at a time (so a 32-bit float could keep as few as 21 significant binary digits), the CDC 6600 had [separate rounded and unrounded instructions](https://bitsavers.org/pdf/cdc/cyber/cyber_70/60045000_6600_Computer_System_RefMan_Aug63.pdf), DEC's VAX had no infinity or NaN, only [reserved operands](https://bitsavers.org/pdf/dec/vax/archSpec/EY-3459E-DP_VAX_Architecture_Reference_Manual_1987.pdf) that fault, and the Cray-1 [flushed vector underflow to zero](https://bitsavers.org/pdf/cray/CRAY-1/HR-0004-CRAY_1_Hardware_Reference_Manual-PRELIMINARY-1975.OCR.pdf).
 
-William Kahan was one of the main voices for a common standard with reproducible results, specified exceptional cases and correct rounding ([Chapter 03](#/chapter/the-numerical-models/what-does-the-addition-theorem-say-about-real-numbers)). Intel's 8087 coprocessor of 1980 already rounded correctly and had subnormals, infinities, NaNs and an 80-bit extended format. After five more years of argument, among other things over the cost of gradual underflow, IEEE 754-1985 was ratified [@ieee754_1985]. Kahan received the Turing Award in 1989, and his lecture notes on the contested choices [@kahan1997] are still marked "work in progress".
+### IEEE 754
 
-**Note:** The 8087's extended format stores its integer bit, the leading one, while [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat]] assumes an implicit leading one, so a descriptor with 15 exponent bits and 63 fraction bits has its normal values in different bit patterns.
+William Kahan helped develop a common specification for floating-point representations, rounding and exceptional values. Intel's 8087 coprocessor, introduced in 1980, already supported subnormals, infinities, NaNs and extended precision. IEEE 754-1985 followed several years of debate, including over gradual underflow. Kahan received the Turing Award in 1989. [@ieee754_1985] [@kahan1997]
 
-Machine-checked proofs of hardware arithmetic followed the Pentium bug, such as Moore, Lynch, and Kaufmann's ACL2 proof of the AMD5K86 division microcode [@mooreLynchKaufmann1998], Russinoff's for AMD-K7 multiplication, division and square root [@russinoff1998], and Harrison's HOL Light theory of floating point [@harrison1999], which Intel used. Boldo and Melquiond's Coq library Flocq [@boldoMelquiond2011] treats a float as a real number on a grid fixed by a radix and an exponent function, and FloatLib's rounded-real layer follows the same design ([chapter 04](#/chapter/the-mathematics-of-rounding)). [Chapter 15](#/chapter/external-validation/how-floatlib-compares-with-flocq-and-mpfr) checks that FloatLib and an independent proved implementation extracted from Flocq agree on complete input and output values at matching precision and exponent bounds.
+The 8087 stored its leading significand bit explicitly. FloatLib's conventional `FloatFormat` assumes an implicit leading bit, so choosing the same exponent and fraction widths does not reproduce the original hardware encoding.
 
-IEEE 854 [@ieee854_1987] restated the rules for radix 2 or 10, and the 2008 revision [@ieee754_2008] merged the two, adding decimal formats ([the decimal chapter](#/chapter/decimal-arithmetic/how-decimal-numbers-are-stored-in-bits)) and requiring fused multiply-add. IEEE 754-1985 hadn't covered transcendental functions at all, and the revision also recommends correctly rounded $\exp$ and $\log$, whose values near a rounding midpoint may need far more digits than the destination stores, the table maker's dilemma [@deDinechinLog2007].
+IEEE 854 described arithmetic in radix two or ten. The 2008 revision of IEEE 754 incorporated decimal formats, required fused multiply-add, and recommended correctly rounded elementary functions. For some inputs a function value lies so close to a rounding midpoint that determining the correct side requires substantial additional precision. We return to this *table maker's dilemma* in [Chapter 10](#/chapter/elementary-functions). [@ieee854_1987] [@ieee754_2008] [@deDinechinLog2007]
 
-Deep learning revived narrow formats, from binary16 in mixed-precision training [@micikevicius2018mixed] and [bfloat16 on Google's TPU v2 and v3](https://cloud.google.com/blog/products/ai-machine-learning/bfloat16-the-secret-to-high-performance-on-cloud-tpus) to the 8-bit E5M2 and E4M3 [@micikevicius2022fp8] of OCP's OFP8 [@ocpOfp8], with FNUZ variants in ONNX [@onnxFloat8] and block scales, one scale shared by a block of numbers, in OCP's Microscaling [@ocpMx]. [Chapter 07](#/chapter/low-precision-formats-for-machine-learning) covers them, and we met their [overflow policies](#/chapter/from-reals-to-machine-numbers/what-happens-when-a-number-doesnt-fit) above. Posits [@gustafsonYonemoto2017], standardized in 2022 [@positStandard2022], spend their bits differently and add the quire, an accumulator that sums products exactly until its range runs out, though one accuracy comparison tells you nothing about a calculation spanning a wide range [@deDinechinPosits2019] ([Chapter 08](#/chapter/posits-and-the-quire)). An interim report of the IEEE P3109 working group [@p3109InterimReport], not an approved standard, specifies a parameterized family of low-precision formats, and [Chapter 07](#/chapter/low-precision-formats-for-machine-learning/what-is-ieee-p3109) has our proofs against it. [Chapter 15](#/chapter/external-validation) compares posit arithmetic with an independent implementation and checks our P3109 decoding against the group's value tables, which test how a word is read and not arithmetic, exceptions or hardware.
+### Formal verification of floating-point arithmetic
+
+Early machine-checked developments include Moore, Lynch and Kaufmann's ACL2 proof of the AMD5K86 division microcode, Russinoff's verification of AMD-K7 multiplication, division and square root, and Harrison's formalization of floating-point arithmetic in HOL Light. [@mooreLynchKaufmann1998] [@russinoff1998] [@harrison1999]
+
+Boldo and Melquiond's Flocq library describes floating-point numbers by mathematical grids parameterized by a radix and an exponent function. FloatLib follows that approach for rounded real arithmetic and connects the grid to executable formats in Lean. [Chapter 15](#/chapter/external-validation) compares the results with an implementation extracted from Flocq at matching precisions and exponent bounds. [@boldoMelquiond2011]
+
+### Low-precision arithmetic
+
+Mixed-precision training popularized binary16, while Google's TPUs adopted bfloat16. The two formats occupy the same space but allocate different numbers of bits to the exponent and significand. More recent designs include E4M3 and E5M2 in OCP's OFP8 specification, the FNUZ variants in ONNX, and OCP's block-scaled Microscaling formats. [@micikevicius2018mixed] [@micikevicius2022fp8] [@ocpOfp8] [@onnxFloat8] [@ocpMx]
+
+Posits vary the precision with magnitude, and their quire permits exact accumulation of products within its range. Which trade-off is useful depends on the distribution of values and the required accuracy of the calculation. The last milestone in [Figure 2.8](#/chapter/from-reals-to-machine-numbers/figure-ch04-standards-timeline) is the IEEE P3109 working group's interim report, which describes a parameterized family of low-precision formats. FloatLib's P3109 implementation follows that report. [@gustafsonYonemoto2017] [@positStandard2022] [@deDinechinPosits2019] [@p3109InterimReport]
+
+![Five marks on a line: 1941, the Z3, binary floating point, drawn as a triangle for a machine; 1985, IEEE 754, shared binary rules; 2008, IEEE 754, decimal formats and a required FMA; 2023, OCP, OFP8 and microscaling, these three drawn as filled squares for standards; and 2026, P3109, interim report 4.1, drawn as an open square](assets/ch04-standards-timeline.png "Five milestones in floating-point hardware, standards and proposals. They are in order of date, but the distances between them are not to scale. The open marker is the P3109 interim report, a working-group draft and not an approved standard.")
+
+[Chapter 07](#/chapter/low-precision-formats-for-machine-learning) develops low-precision formats and quantization policies, and [Chapter 08](#/chapter/posits-and-the-quire) studies tapered precision and the quire.
+
+## Further reading
+
+Goldberg's *What Every Computer Scientist Should Know About Floating-Point Arithmetic* [@goldberg1991] is a short introduction to representation and rounding. For a fuller account of arithmetic and its implementation, see Muller et al., *Handbook of Floating-Point Arithmetic* [@mullerHandbook], Kahan's lecture notes [@kahan1997], and Sterbenz's *Floating-Point Computation* [@sterbenz1974].
+
+Higham's *Accuracy and Stability of Numerical Algorithms* [@higham2002] develops the error analysis of numerical algorithms. For a formal treatment of the underlying grids, see Boldo and Melquiond's work on Flocq [@boldoMelquiond2011].
+
+In [Chapter 03](#/chapter/the-numerical-models) we follow one executable addition, prove that it agrees with its reference specification, and connect that proof to the real-valued theory developed here.

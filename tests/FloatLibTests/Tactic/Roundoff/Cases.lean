@@ -23,8 +23,12 @@ alternative by alternative. These checks read the generated statements in the fo
 * A branch that binds the proof of its condition is a conjunction of the two cases in the closed
   and backward modes, and a branch on an index condition keeps one statement.
 
+* A stored input need not be a variable: a row read from a table of vectors or from a matrix
+  stored as a function is one, also when its type depends on the size the `match` distinguishes.
+
 The refusals are checked with their messages: a `match` that binds a part of a computed number,
-an alternative whose own analysis fails, and overlapping patterns in the closed modes.
+an alternative whose own analysis fails, a row read at an index computed from rounded values, and
+overlapping patterns in the closed modes.
 -/
 
 @[expose] public section
@@ -459,5 +463,99 @@ alternatives with disjoint patterns.
 roundoff closed theorem nested_closed :=
   fun (n : Nat) (kind : Activation) (x : Value) (hformat : format.isIEEE = true) =>
     real (nested n kind x)
+
+/-! ## A match on a row of a table
+
+A row read from a stored table is a stored input that is no variable, and its type depends on
+the size that the `match` also distinguishes. The alternative for the empty row ignores it but
+still takes it as an argument, and the case distinction hands it the row itself.
+-/
+
+/-- The square of the first entry, and zero for the empty vector. -/
+def firstSquare {n : Nat} (x : Vector Value n) : Value :=
+  match n, x with
+  | 0, _ => 0
+  | _ + 1, x => x[0] * x[0]
+
+/-- `firstSquare` of row `i` of a table, added to `d`. -/
+def rowSquare {m n : Nat} (table : Vector (Vector Value n) m) (i : Fin m) (d : Value) : Value :=
+  d + firstSquare table[i]
+
+/-- Forward, mixed: the `match` is on the size and on the row `table[i]`. -/
+roundoff mixed theorem rowSquare_mixedError :=
+  fun (m n : Nat) (table : Vector (Vector Value n) m) (i : Fin m) (d : Value)
+      (hformat : format.isIEEE = true) =>
+    real (rowSquare table i d)
+
+/-- A table without columns: the reference is `d` plus the zero of the empty row. -/
+example (m : Nat) (table : Vector (Vector Value 0) m) (i : Fin m) (d : Value)
+    (hformat : format.isIEEE = true) :=
+  show _ → _ ∧ MixedError (real (rowSquare table i d)) (real d + 0) u _ from
+    rowSquare_mixedError m 0 table i d hformat
+
+/-- A table with columns: the reference reads the first entry of the row. -/
+example (m n : Nat) (table : Vector (Vector Value (n + 1)) m) (i : Fin m) (d : Value)
+    (hformat : format.isIEEE = true) :=
+  show _ → _ ∧ MixedError (real (rowSquare table i d))
+    (real d + real table[i][0] * real table[i][0]) u _ from
+    rowSquare_mixedError m (n + 1) table i d hformat
+
+/-- Forward, absolute. -/
+roundoff theorem rowSquare_error :=
+  fun (m n : Nat) (table : Vector (Vector Value n) m) (i : Fin m) (d : Value)
+      (hformat : format.isIEEE = true) =>
+    real (rowSquare table i d)
+
+/-- The same on a matrix stored as a function: its row `table i` is a stored input. -/
+def firstSquareOf {n : Nat} (x : Fin n → Value) : Value :=
+  match n, x with
+  | 0, _ => 0
+  | _ + 1, x => x 0 * x 0
+
+/-- `firstSquareOf` of row `i` of a matrix, added to `d`. -/
+def rowSquareOf {m n : Nat} (table : Fin m → Fin n → Value) (i : Fin m) (d : Value) : Value :=
+  d + firstSquareOf (table i)
+
+roundoff mixed theorem rowSquareOf_mixedError :=
+  fun (m n : Nat) (table : Fin m → Fin n → Value) (i : Fin m) (d : Value)
+      (hformat : format.isIEEE = true) =>
+    real (rowSquareOf table i d)
+
+example (m n : Nat) (table : Fin m → Fin (n + 1) → Value) (i : Fin m) (d : Value)
+    (hformat : format.isIEEE = true) :=
+  show _ → _ ∧ MixedError (real (rowSquareOf table i d))
+    (real d + real (table i 0) * real (table i 0)) u _ from
+    rowSquareOf_mixedError m (n + 1) table i d hformat
+
+/-- A row chosen by a test of a rounded product. -/
+def chosenSquare {m n : Nat} (table : Fin m → Fin n → Value) (i k : Fin m) (x y : Value) :
+    Value :=
+  firstSquareOf (table (if x * x < y then i else k))
+
+-- The row would be read at an index computed from rounded values.
+/--
+error: roundoff: no numerical rule for the `match` on `table (if x * x < y then i else k)`: it
+binds parts of a value computed from numerical values, so the reference would keep them; match on
+index data or on a stored input
+-/
+#guard_msgs (whitespace := lax) in
+roundoff mixed theorem chosenSquare_mixedError :=
+  fun (m n : Nat) (table : Fin m → Fin n → Value) (i k : Fin m) (x y : Value)
+      (hformat : format.isIEEE = true) =>
+    real (chosenSquare table i k x y)
+
+-- The closed forward mode states the cases of a `match` on the inputs of the statement only.
+/--
+error: roundoff: `match n, table[i] with
+| 0, x => 0
+| n.succ, x => x[0] * x[0]` has no closed forward bound: the closed forward mode distinguishes the
+cases of a `match` or of a branch that binds the proof of its condition only on the inputs of the
+statement. Use `roundoff mixed theorem` for a forward bound.
+-/
+#guard_msgs (whitespace := lax) in
+roundoff closed theorem rowSquare_closed :=
+  fun (m n : Nat) (table : Vector (Vector Value n) m) (i : Fin m) (d : Value)
+      (hformat : format.isIEEE = true) =>
+    real (rowSquare table i d)
 
 end FloatLibTests.Conformance.BinaryInterchange.RoundoffCases

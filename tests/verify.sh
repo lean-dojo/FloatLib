@@ -24,6 +24,16 @@ else
     'Skipping kernel replay; set FLOATLIB_RUN_INDEPENDENT_CHECKER=1 to run it.'
 fi
 
+if [[ "${FLOATLIB_RUN_EXHAUSTIVE:-0}" == "1" ]]; then
+  # Evaluate the special functions at every word of the 8-bit formats in Lean's kernel. It takes
+  # about an hour of processor time and up to 12 GB for one module, so ordinary development runs
+  # opt in. A warning fails it.
+  floatlib_test_lake build --wfail FloatLibTests.Exhaustive
+else
+  printf '%s\n' \
+    'Skipping the exhaustive 8-bit checks; set FLOATLIB_RUN_EXHAUSTIVE=1 to run them.'
+fi
+
 "$ROOT/tests/checks/architecture.sh"
 "$ROOT/tests/checks/public-api-docs.sh"
 "$ROOT/tests/checks/trust-surface.sh"

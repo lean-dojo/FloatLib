@@ -48,6 +48,22 @@ theorem tanh_mk (a b : ℝ) (hD : Real.cosh (2 * a) + Real.cos (2 * b) ≠ 0) :
       div_eq_div_iff hhalf hD, Real.sin_two_mul]
     linear_combination (Real.sin b * Real.cos b * (Real.cosh (2 * a) + Real.cos (2 * b))) * h1
 
+/-- The denominator `cosh 2a + cos 2b` of the hyperbolic tangent does not vanish at rational
+`a` and `b`: the cosine of a nonzero rational is irrational. -/
+theorem cosh_add_cos_ratCast_ne_zero (a b : Rat) :
+    Real.cosh (2 * (a : ℝ)) + Real.cos (2 * (b : ℝ)) ≠ 0 := by
+  by_cases ha : a = 0
+  · have hcos : Real.cos (b : ℝ) ≠ 0 := by
+      by_cases hb : b = 0
+      · simp [hb]
+      · exact (Enclosure.irrational_cos_ratCast b hb).ne_zero
+    have hsq := pow_pos (abs_pos.mpr hcos) 2
+    rw [sq_abs] at hsq
+    rw [ha, Real.cos_two_mul]
+    simp only [Rat.cast_zero, mul_zero, Real.cosh_zero]
+    linarith
+  · exact (TanhComparison.denominator_pos (by exact_mod_cast ha) _).ne'
+
 /-- Every enclosure that `tanBounds?` returns contains the tangent. -/
 theorem contains_tanBounds? {b : Rat} {precision : Nat} {interval : RationalInterval}
     (h : tanBounds? b precision = some interval) : interval.Contains (Real.tan (b : ℝ)) := by

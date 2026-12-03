@@ -153,9 +153,8 @@ theorem toNatBits_ofInt {width : Nat} (i : Int) :
   BitVec.toNat_ofInt i
 
 /-- Nearest-even rounding fixes zero. -/
-theorem roundRatEven_zero : roundRatEven (0 : ℚ) = 0 := by
-  have h := roundRatEven_intCast 0
-  simpa using h
+theorem roundRatEven_zero : roundRatEven (0 : ℚ) = 0 :=
+  Numerics.roundRatEven_zero
 
 /--
 Posit Standard (2022), §6.4: the word of the conversion to a signed integer is `toSigned` on

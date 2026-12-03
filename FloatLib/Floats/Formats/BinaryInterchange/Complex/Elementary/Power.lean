@@ -18,9 +18,10 @@ public import FloatLib.Numerics.Exact.RationalPower.Runtime
 
 `ExecComplex.pow` is C's `cpow` (C23 7.3.8.2 and G.6.5.1): `z ^ w = exp (w log z)`, with the
 branch cut of `clog` along the negative real axis of the base. C23 gives `cpow` no table of
-special values, and allows `cexp (w clog z)` as an implementation. Here each part of a finite
-result is the exact part rounded once, in any rounding direction and for every binary format,
-whenever the result is certified, and `powChecked` returns the certificate with the result.
+special values, and allows `cexp (w clog z)` as an implementation. Here, for an IEEE descriptor,
+a finite nonzero base and a finite exponent, each part of a certified result is the exact part
+rounded once in the direction `mode` (`pow_eq`), and `powChecked` returns the certificate with
+the result.
 
 A result is certified in these cases, and `PowerProof` proves it correctly rounded there:
 
@@ -58,6 +59,11 @@ bits with such a part; a part that the last of the `levels` enclosures does not 
 boundary; and a part with an exponent beyond `±powExponentCap` whose cosine or sine the first
 enclosure does not separate from zero. Each such part is the rounding of the midpoint of its
 last enclosure, or a NaN without an enclosure.
+
+The certificate of a result is the conjunction of the certificates of its two parts
+(`powCertifiedParts`). For an IEEE descriptor, a finite nonzero base and a finite exponent, a
+part with a certificate is the exact part rounded once in the direction `mode`, and the other
+part need not be certified (`pow_parts_eq`).
 
 The sign of a zero imaginary part of the base selects the side of the cut, as for `clog`:
 `pow (-1 ± 0 i) (1 / 2) = ±i`. An exactly zero real part of a result is a positive zero, and an
@@ -353,8 +359,8 @@ def powRat (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (x y c d : Rat) (
 
 /--
 `cpow` with its certificate: the power `z ^ w`, and whether it is certified. The module
-docstring lists the certified cases, and `powChecked_eq` proves a certified result at finite
-arguments with a nonzero base correctly rounded in the direction `mode`.
+docstring lists the certified cases. For an IEEE descriptor, `powChecked_eq` proves a certified
+result at finite arguments with a nonzero base correctly rounded in the direction `mode`.
 
 Special values, always certified: `z ^ 0 = 1 ± 0 i` for every `z`, also a NaN, with the sign bit
 of the imaginary part of `z`; a zero base gives `+0 + 0 i` for an exponent with positive real
@@ -384,8 +390,9 @@ def powChecked (z w : ExecComplex fmt) (mode : Model.IEEERoundingMode := .neares
 The complex power `cpow` (C23 7.3.8.2 and G.6.5.1): `z ^ w = exp (w log z)`, with the branch cut
 of `clog` along the negative real axis of the base.
 
-Each part of a certified result is the exact part rounded once in the direction `mode`
-(`pow_eq`). `powCertified` says whether a result is certified, and the module docstring lists the
+For an IEEE descriptor, a finite nonzero base and a finite exponent, each part of a certified
+result is the exact part rounded once in the direction `mode` (`pow_eq`). `powCertified` says
+whether a result is certified, and the module docstring lists the
 cases: a zero exponent, the base one, the exponent `1 / 2`, exponents `n / 2 ^ k` of a base with
 a complex rational `2 ^ k`-th root (integer exponents among them) of moderate size, a base on an
 axis or a diagonal whose power stays on an axis, a part that leaves the range of the format,
@@ -395,10 +402,45 @@ def pow (z w : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest)
     (levels : Nat := powLevels fmt) : ExecComplex fmt :=
   (powChecked z w mode levels).1
 
-/-- Whether `pow z w mode levels` is certified: correctly rounded by `pow_eq`. -/
+/-- Whether `pow z w mode levels` is certified. It is the flag under which `pow_eq` proves the
+result correctly rounded, for an IEEE descriptor, a finite nonzero base and a finite exponent. -/
 def powCertified (z w : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest)
     (levels : Nat := powLevels fmt) : Bool :=
   (powChecked z w mode levels).2
+
+/--
+Whether each part of `powRat` is certified on its own. A result with a certificate has both
+parts certified. Without one, a base `±1` or `±i` whose power lies on an axis has its exactly
+zero part certified, and in the general case each part has the certificate of its own
+enclosures.
+-/
+def powRatCertifiedParts (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (x y c d : Rat)
+    (negative : Bool) (levels : Nat) : Bool × Bool :=
+  if (powRat fmt mode x y c d negative levels).2 then (true, true)
+  else if |x| + |y| = 1 ∧ (x = 0 ∨ y = 0) ∧ (c * axisTurns x y negative).den = 1 then
+    if (c * axisTurns x y negative).num % 2 = 0 then (false, true) else (true, false)
+  else
+    ((powPart fmt mode .cos x y c d negative levels).2,
+      (powPart fmt mode .sin x y c d negative levels).2)
+
+/--
+Whether the real and the imaginary part of `pow z w mode levels` are certified, each on its own.
+For an IEEE descriptor, a finite nonzero base and a finite exponent, a certified part is the
+exact part rounded once in the direction `mode` (`pow_parts_eq`), and the other part need not be
+certified. A part without a certificate is then the rounding of the midpoint of an enclosure of
+the exact part, or a NaN (`pow_parts_of_not_certified`), and no bound on the width of that
+enclosure is proved. A certified result has both parts certified, and `powCertified` is the
+conjunction of the two (`powCertified_eq_and`).
+-/
+def powCertifiedParts (z w : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest)
+    (levels : Nat := powLevels fmt) : Bool × Bool :=
+  if (powChecked z w mode levels).2 then (true, true)
+  else
+    match Model.toRat? w.re, Model.toRat? w.im, Model.toRat? z.re,
+        Model.toRat? (if Model.signBit z.im then Model.neg z.im else z.im) with
+    | some c, some d, some x, some y =>
+        powRatCertifiedParts fmt mode x y c d (Model.signBit z.im) levels
+    | _, _, _, _ => (false, false)
 
 end ExecComplex
 end FloatLib.Floats.Formats.BinaryInterchange

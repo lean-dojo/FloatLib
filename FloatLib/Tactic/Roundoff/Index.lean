@@ -30,10 +30,10 @@ In all of this, local definitions in types are expanded first.
 
 Registered rules are classified by their conclusions: numerical bounds and observations, mixed
 bounds, finiteness theorems and order facts. Each is indexed in a discrimination tree by the
-complete computation it concerns. A rule that reads a container is prepared once per call, with
-its reads normalized like the analyzed program, and any other rule once per process and set of
-registered rules (`indexedRules`). Retrieval ignores instances, but applying a candidate checks
-its whole statement, selected dictionaries included.
+complete computation it concerns. A rule that reads a container has its reads normalized like the
+program's, per call where the goal could take part (`isInertContext`), and otherwise, like any other
+rule, once per process and set of registered rules (`indexedRules`). Retrieval ignores instances,
+but applying a candidate checks its whole statement, selected dictionaries included.
 -/
 
 public meta section
@@ -46,7 +46,7 @@ open FloatLib.Floats FloatLib.Floats.Formats.BinaryInterchange FloatLib.Numerics
 /-- Recognize scalar reads and coordinate maps that can still hide container indexing work: the
 registered observations, function coercions and `GetElem.getElem`. -/
 def hasObservation (expression : Lean.Expr) : CoreM Bool := do
-  let heads := (← extension).observations ++ #[``CoeFun.coe, ``GetElem.getElem]
+  let heads := (extensions.getState (← getEnv)).observed
   -- A head of an application is itself a subterm, so the constants are enough.
   return (expression.find? fun term => term.isConst && heads.contains term.constName!).isSome
 
@@ -450,8 +450,7 @@ def comparisonDictionaries : Array Name :=
   #[``FloatLib.Floats.ExecFloat.Binary.instComparisonFamily]
 
 /-- The classes that registered reads selecting stored entries (`Read.isCertified`) trust to
-store and
-fetch entries (`Read.trusts`). -/
+store and fetch entries (`Read.trusts`). -/
 def storageClasses : CoreM (Array Name) := do
   return (← extension).reads.foldl (init := #[]) fun classes read =>
     if read.isCertified then classes ++ read.trusts else classes
@@ -559,10 +558,13 @@ decoded or rounded value, such as the numerator of `toRat? (x * x)` or the numbe
 `x * x`, is not index data, also when a helper `Nat → Nat` computes it. In detail:
 
 * A dictionary whose type mentions a numerical carrier (`mentionsCarrier`) must be one of the
-  `orderDictionaries`, `execFloatBEq` only over one of the `comparisonDictionaries`, a dictionary
-  of a registered read (`Read.dictionaries`), one of a class that a lawful read trusts that is an
-  input or a constant fixing the data no law pins (`Read.laws`), or be built by a constant that
-  holds no number, such as `instDecidableEqBool`, and then pass through its arguments.
+  `orderDictionaries`, `execFloatBEq` only over one of the `comparisonDictionaries`, a registered
+  comparison of another carrier (`Extension.orders`) or a dictionary that Lean's library or
+  Mathlib builds from registered ones (`orderRoots`), as `<` and its decision are built from a
+  linear order, a dictionary of a registered read (`Read.dictionaries`), one of a class that a
+  lawful read trusts that is an input or a constant fixing the data no law pins (`Read.laws`), or
+  be built by a constant that holds no number, such as `instDecidableEqBool`, and then pass
+  through its arguments.
 * A variable whose type mentions a carrier must be a stored one, never one whose error a
   hypothesis bounds (`estimated`).
 * A numerical function (`numericalFunction`) takes only index data whose types hold no number, and
@@ -593,6 +595,7 @@ partial def indexClosed (argument : Lean.Expr) (exact : Array Lean.Expr := #[])
   -- The decisions of the propositions of `exact` met so far.
   let decisions ← IO.mkRef (#[] : Array Lean.Expr)
   let reads := (← extension).reads
+  let orders := (← extension).orders
   -- The definitions unfolded to see how they use a value that can hold a numerical function.
   let unfolded ← IO.mkRef (0 : Nat)
   -- Whether the dictionary `term` of the class `name` only compares, selects or stores values.
@@ -607,6 +610,11 @@ partial def indexClosed (argument : Lean.Expr) (exact : Array Lean.Expr := #[])
               some ``FloatLib.Floats.ExecFloat.Comparison do
             return true
           return argument.getAppFn.constName?.any comparisonDictionaries.contains
+      -- A registered comparison of another carrier, or a dictionary that Lean's library or
+      -- Mathlib builds from registered ones. A decision's operands are checked in its proposition.
+      let roots ← orderRoots head
+      if !roots.isEmpty && roots.all fun root => orders.any (·.dictionary == root) then
+        return true
       if reads.any fun read => read.isCertified && read.selectsThrough head then return true
       let some read ← storageRead? name cache | return false
       isStorageDictionary read name (indexClosed · exact cache) cache term
@@ -1152,11 +1160,11 @@ computation, and one with none restates the computation in every case. The forma
 def selects (type : Lean.Expr) : MetaM Bool :=
   pure (isDecodedRational type) <||> isSelection type
 
-/-- Index the registered numerical rules by their computation patterns. Type arguments are
-wildcards even when a format is reconstructed from its widths, and a retrieved theorem must still
-unify with the original, fully typed computation. -/
-def Session.index (session : Session) (mixed : Bool := false) : TacticM Session := do
+/-- The index of the registered numerical rules by their computation patterns
+(`Session.index`), for a goal whose context takes no part in preparing a rule when `inert`. -/
+def Session.indexRules (session : Session) (mixed inert : Bool) : TacticM Indexed := do
   let environment ← getEnv
+  let indexed := indexedRule session.seed (inert := inert)
   let exactOperations ← exactOperations
   let mut entries : DiscrTree Rule := {}
   let mut mixedEntries : DiscrTree Rule := {}
@@ -1232,9 +1240,6 @@ def Session.index (session : Session) (mixed : Bool := false) : TacticM Session 
       let ulps := conclusion.isAppOfArity ``MixedError 4 &&
         conclusion.getAppArgs[3]!.isAppOf ``Model.halfUlpAt
       some <$> located computation { name, exact := false, prepared, order, ulps }
-  let insertPrepared (tree : DiscrTree Rule) (name : Name) (prepared : AbstractMVarsResult)
-      (order : Nat) (observed : Lean.Expr → Option Lean.Expr) : MetaM (DiscrTree Rule) := do
-    add tree (← entryOf name prepared order observed)
   if mixed then
     for h : index in [:exactOperations.size] do
       if environment.contains exactOperations[index] then
@@ -1250,59 +1255,60 @@ def Session.index (session : Session) (mixed : Bool := false) : TacticM Session 
           -- Its container reads are normalized like the analyzed program's, which reads the
           -- goal's rewrites; a rule that reads no container is prepared without them.
           mixedEntries ← add mixedEntries
-            (← indexedRule session.seed name 1 (hasObservation info.type) do
+            (← indexed name 1 (hasObservation info.type) do
               let prepared? ← try
                   some <$> withNewMCtxDepth (do
                     abstractMVars (← normalizeRule session (← mkConstWithFreshMVarLevels name)))
                 catch error => do
                   trace[roundoff] "rule {name} not indexed: {error.toMessageData}"
                   pure none
-              let some prepared := prepared? | return none
-              entryOf name prepared index mixedValue?)
+              prepared?.bindM (entryOf name · index mixedValue?))
         continue
     | .finiteness =>
         if mixed then
           -- A rule about a container read is normalized like the analyzed program.
           if ← hasObservation info.type.getForallBody then
-            let prepared? ← try some <$> normalizeFact name catch error => do
-              trace[roundoff] "finiteness rule {name} not indexed: {error.toMessageData}"
-              pure none
-            if let some prepared := prepared? then
-              finiteness ← insertPrepared finiteness name prepared index equalityLeft?
+            finiteness ← add finiteness (← indexed name 4 (pure true) do
+              let prepared? ← try some <$> normalizeFact name catch error => do
+                trace[roundoff] "finiteness rule {name} not indexed: {error.toMessageData}"
+                pure none
+              prepared?.bindM (entryOf name · index equalityLeft?))
           else finiteness ← insert finiteness 2 name false index equalityLeft?
         continue
     | .order =>
         if mixed then
-          let prepared? ← try some <$> normalizeFact name catch error => do
-            trace[roundoff] "order fact {name} not indexed: {error.toMessageData}"
-            pure none
-          if let some prepared := prepared? then
-            orders := orders.push { name, exact := false, prepared, order := index }
-            if let some traversed ← traversalFact prepared then
-              orders := orders.push { name, exact := false, prepared := traversed, order := index }
+          -- An order fact has no path: one entry holds the fact, another its traversal form.
+          let fact (prepared : AbstractMVarsResult) : IndexedRule :=
+            { keys := #[], rule := { name, exact := false, prepared, order := index } }
+          let stated? ← indexed name 5 (pure true) do
+            try (some ∘ fact) <$> normalizeFact name catch error => do
+              trace[roundoff] "order fact {name} not indexed: {error.toMessageData}"
+              pure none
+          let traversed? ← stated?.bindM fun stated => indexed name 6 (pure true)
+            (return (← traversalFact stated.rule.prepared).map fact)
+          orders := orders ++ (stated?.toArray ++ traversed?.toArray).map (·.rule)
         continue
     | .numerical => pure ()
     -- A generated statement concludes the finiteness of its output and its mixed bound. Both
     -- parts are rules, under the statement's conditions. A rule with a kept entry is none.
-    let generated ← if (← keptRule? session.seed name 0).any (·.isSome) then
-        pure false else
-      withNewMCtxDepth do
+    let generated ← if ← isKeptRule session.seed name 0 inert then pure false else
+      isKeptRule session.seed name 7 inert <||> withNewMCtxDepth do
         forallTelescopeReducing info.type fun _ conclusion => pure (finiteMixed? conclusion).isSome
     if generated then
       if mixed then
         -- Only the bound's computation is normalized; its reference and budget stay as stated.
-        let bound ← withNewMCtxDepth do
-          let rule ← mkConstWithFreshMVarLevels name
-          let projected ← forallTelescopeReducing (← ruleType rule) fun arguments _ => do
-            mkLambdaFVars arguments (← mkAppM ``And.right #[mkAppN rule arguments])
-          abstractMVars (← normalizeRule session projected)
-        mixedEntries ← insertPrepared mixedEntries name bound index mixedValue?
-        let finite ← normalizeFact name ``And.left
-        finiteness ← insertPrepared finiteness name finite index equalityLeft?
+        mixedEntries ← add mixedEntries (← indexed name 7 (pure true) do
+          let bound ← withNewMCtxDepth do
+            let rule ← mkConstWithFreshMVarLevels name
+            let projected ← forallTelescopeReducing (← ruleType rule) fun arguments _ => do
+              mkLambdaFVars arguments (← mkAppM ``And.right #[mkAppN rule arguments])
+            abstractMVars (← normalizeRule session projected)
+          entryOf name bound index mixedValue?)
+        finiteness ← add finiteness (← indexed name 8 (pure true) do
+          entryOf name (← normalizeFact name ``And.left) index equalityLeft?)
       continue
     -- A rule that reads no container is prepared without the goal, and its entry is kept.
-    let entry? ← indexedRule session.seed name 0 (hasObservation info.type) <|
-        withNewMCtxDepth do
+    let entry? ← indexed name 0 (hasObservation info.type) <| withNewMCtxDepth do
       -- Normalization runs once, in the main goal's context, so a hypothesis that only a branch
       -- introduces does not rewrite a registered rule. A theorem that cannot be prepared would
       -- fail at every node, so it is not indexed.
@@ -1364,6 +1370,30 @@ def Session.index (session : Session) (mixed : Bool := false) : TacticM Session 
         ({} : DiscrTree Unit).insertIfSpecific (← numericalPattern conclusion) ()
       let head := conditionHead conclusion (classifiers := true)
       return { name, tactic, head, patterns : Helper }
+  let orderShapes ← orders.mapM fun rule => withNewMCtxDepth do
+    let (_, _, conclusion) ← forallMetaTelescopeReducing (← ruleType (← rule.instantiate))
+    return conclusion
+  return {
+    bounds := entries, mixedBounds := mixedEntries, finiteness, orders, orderShapes,
+    observations, refutations, helpers, ruled := (← ruled.get) }
+
+/-- Index the registered numerical rules by their computation patterns. Type arguments are
+wildcards even when a format is reconstructed from its widths, and a retrieved theorem must still
+unify with the original, fully typed computation. Where the goal's context takes no part in
+preparing a rule (`isInertContext`) and the process keeps every entry (`indexedRules`), it keeps
+the index too, for the other goals of this kind (`indexedSessions`). -/
+def Session.index (session : Session) (mixed : Bool := false) : TacticM Session := do
+  let inert ← isInertContext
+  let unkept ← unkeptEntries.get
+  let kept? ← if inert then pure ((← indexedSessions.get).get? (session.seed, mixed))
+    else pure none
+  let indexed ← match kept? with
+    | some indexed => pure indexed
+    | none => do
+        let indexed ← session.indexRules mixed inert
+        if inert && (← unkeptEntries.get) == unkept then
+          keepIndex session.seed mixed indexed
+        pure indexed
   -- The simplification of side conditions is elaborated once; each local context adds its
   -- hypotheses, as `*` does.
   let identities ← (← extension).loops.mapM fun loop =>
@@ -1374,13 +1404,8 @@ def Session.index (session : Session) (mixed : Bool := false) : TacticM Session 
       add_zero, zero_mul, mul_zero, zero_div, ExecFloat.Binary.toReal_zero, $identities,*,
       le_refl])
   let simplification ← mkSimpContext simplification (eraseLocal := false)
-  let orderShapes ← orders.mapM fun rule => withNewMCtxDepth do
-    let (_, _, conclusion) ← forallMetaTelescopeReducing (← ruleType (← rule.instantiate))
-    return conclusion
-  return { session with
-    bounds := entries, observations, helpers, mixed, mixedBounds := mixedEntries, finiteness,
-    refutations, orders, orderShapes, base := .ofArray (← getLCtx).getFVarIds,
-    ruled := ← ruled.get,
+  return { session.withIndexed indexed with
+    mixed, inert, base := .ofArray (← getLCtx).getFVarIds, settled := (← settledDeclarations),
     dischargeSimp := some (simplification.ctx, simplification.simprocs) }
 /-- Whether a helper lemma can apply to the target. Its index decides most targets, and the others
 are compared by unification that keeps the helper's heads and selected class methods opaque. -/
@@ -1431,59 +1456,5 @@ def sameRelation (reads : Array Read) (left right : Lean.Expr) : Bool :=
   left.getAppFn.constName? == right.getAppFn.constName? &&
     left.getAppNumArgs == right.getAppNumArgs && left.getAppNumArgs ≥ 2 &&
     ((sides left).zip (sides right)).all compatible
-
-/-- The value that `isFinite value = b` or `isZero value = b` classifies, on the configured
-carrier or on its model. -/
-def classified? (type : Lean.Expr) : Option Lean.Expr := do
-  let some (_, test, _) := type.consumeMData.eq? | none
-  guard (#[``ExecFloat.Binary.isFinite, ``ExecFloat.Binary.isZero, ``Model.isFinite,
-    ``Model.isZero].any test.isAppOf)
-  let value := test.appArg!
-  return if value.isAppOf ``ExecFloat.Binary.toModel then value.appArg! else value
-
-/-- Whether `fact` and `target` classify values whose heads differ as they are written: values
-of different operations, unless a name stands for one of them (`exposedHead?` in `Discharge`).
-Comparing them by unification would evaluate floating-point code. -/
-def otherClassified (fact target : Lean.Expr) : Bool :=
-  match classified? fact, classified? target with
-  | some left, some right => left.getAppFn != right.getAppFn
-  | _, _ => false
-
-/-- The conjuncts of a proposition. -/
-partial def conjuncts (proposition : Lean.Expr) : Array Lean.Expr :=
-  match proposition.and? with
-  | some (left, right) => conjuncts left ++ conjuncts right
-  | none => #[proposition]
-
-/-- Read the decoded finiteness `Model.isFinite (toModel v)` of a configured value as its
-finiteness `isFinite v`, which is the same by definition. -/
-def foldDecodedFinite (proposition : Lean.Expr) : MetaM Lean.Expr :=
-  Meta.transform proposition (pre := fun term => do
-    unless term.isAppOfArity ``Model.isFinite 2 && term.appArg!.isAppOf ``ExecFloat.Binary.toModel
-    do return .continue
-    return .done (← mkAppM ``ExecFloat.Binary.isFinite #[term.appArg!.appArg!]))
-
-
-/-- Compare predicate heads without evaluating floating-point classifiers. Ordinary aliases may
-expose those heads, while dependent propositions and unresolved control flow stay conservative.
-An equation between values that are not Booleans has the head of their type, since it states
-only an equation between such values: the equation of a `match` case, such as `mask = some m`,
-supplies no bound, finiteness or loop condition. -/
-def assumptionHead (type : Expr) : MetaM (Option Name) := do
-  if type.isForall then return none
-  let conclusion := type.consumeMData
-  let some (scalar, predicate, _) := conclusion.eq? | return conditionHead type true
-  let scalar ← whnfR scalar
-  unless scalar.isConstOf ``Bool do return scalar.getAppFn.constName?
-  let classifier ← withCanUnfoldPred (fun config info => do
-      if (← getProjectionFnInfo? info.name).any (·.fromClass) then return false
-      programCanUnfold {} false config info) <| withDefault (whnf predicate)
-  if classifier.isConstOf ``Bool.true || classifier.isConstOf ``Bool.false then return none
-  if let some name := classifier.getAppFn.constName? then
-    if (← getMatcherInfo? name).isSome || isAuxRecursor (← getEnv) name ||
-        ((← getEnv).find? name).any (fun info => match info with
-          | .recInfo _ => true | _ => false) then
-      return predicate.getAppFn.constName?
-  return classifier.getAppFn.constName?
 
 end FloatLib.Floats.Formats.BinaryInterchange.Roundoff

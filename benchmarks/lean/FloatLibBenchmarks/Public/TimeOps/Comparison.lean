@@ -166,34 +166,6 @@ def run55 (count trials reps : Nat) : IO Unit := do
   let (ys, dy) := inHalf seedY count
   runB "binary16/minimum" xs ys (mixFull dx dy) timed55 full55 trials reps
 
-/-! ### `binary16/maxNum` -/
-@[inline] def op56 (x y : Half) := (ExecFloat.Binary.ofModel (Model.maxNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Half)
-def timed56 (xs ys : Array Half) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed56 xs ys k (mixQuick acc (Digest.quick (op56 xs[k]! ys[k]!)))
-def full56 (xs ys : Array Half) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full56 xs ys k (Digest.full (op56 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run56 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inHalf seedX count
-  let (ys, dy) := inHalf seedY count
-  runB "binary16/maxNum" xs ys (mixFull dx dy) timed56 full56 trials reps
-
-/-! ### `binary16/minNum` -/
-@[inline] def op57 (x y : Half) := (ExecFloat.Binary.ofModel (Model.minNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Half)
-def timed57 (xs ys : Array Half) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed57 xs ys k (mixQuick acc (Digest.quick (op57 xs[k]! ys[k]!)))
-def full57 (xs ys : Array Half) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full57 xs ys k (Digest.full (op57 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run57 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inHalf seedX count
-  let (ys, dy) := inHalf seedY count
-  runB "binary16/minNum" xs ys (mixFull dx dy) timed57 full57 trials reps
-
 /-! ### `binary16/maximumNumber` -/
 @[inline] def op58 (x y : Half) := ExecFloat.Binary.maximumNumber x y
 def timed58 (xs ys : Array Half) : Nat → UInt64 → UInt64
@@ -362,34 +334,6 @@ def run142 (count trials reps : Nat) : IO Unit := do
   let (xs, dx) := inBrain seedX count
   let (ys, dy) := inBrain seedY count
   runB "bfloat16/minimum" xs ys (mixFull dx dy) timed142 full142 trials reps
-
-/-! ### `bfloat16/maxNum` -/
-@[inline] def op143 (x y : Brain) := (ExecFloat.Binary.ofModel (Model.maxNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Brain)
-def timed143 (xs ys : Array Brain) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed143 xs ys k (mixQuick acc (Digest.quick (op143 xs[k]! ys[k]!)))
-def full143 (xs ys : Array Brain) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full143 xs ys k (Digest.full (op143 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run143 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inBrain seedX count
-  let (ys, dy) := inBrain seedY count
-  runB "bfloat16/maxNum" xs ys (mixFull dx dy) timed143 full143 trials reps
-
-/-! ### `bfloat16/minNum` -/
-@[inline] def op144 (x y : Brain) := (ExecFloat.Binary.ofModel (Model.minNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Brain)
-def timed144 (xs ys : Array Brain) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed144 xs ys k (mixQuick acc (Digest.quick (op144 xs[k]! ys[k]!)))
-def full144 (xs ys : Array Brain) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full144 xs ys k (Digest.full (op144 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run144 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inBrain seedX count
-  let (ys, dy) := inBrain seedY count
-  runB "bfloat16/minNum" xs ys (mixFull dx dy) timed144 full144 trials reps
 
 /-! ### `bfloat16/maximumNumber` -/
 @[inline] def op145 (x y : Brain) := ExecFloat.Binary.maximumNumber x y
@@ -560,34 +504,6 @@ def run229 (count trials reps : Nat) : IO Unit := do
   let (ys, dy) := inSingle seedY count
   runB "binary32/minimum" xs ys (mixFull dx dy) timed229 full229 trials reps
 
-/-! ### `binary32/maxNum` -/
-@[inline] def op230 (x y : Single) := (ExecFloat.Binary.ofModel (Model.maxNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Single)
-def timed230 (xs ys : Array Single) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed230 xs ys k (mixQuick acc (Digest.quick (op230 xs[k]! ys[k]!)))
-def full230 (xs ys : Array Single) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full230 xs ys k (Digest.full (op230 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run230 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inSingle seedX count
-  let (ys, dy) := inSingle seedY count
-  runB "binary32/maxNum" xs ys (mixFull dx dy) timed230 full230 trials reps
-
-/-! ### `binary32/minNum` -/
-@[inline] def op231 (x y : Single) := (ExecFloat.Binary.ofModel (Model.minNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Single)
-def timed231 (xs ys : Array Single) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed231 xs ys k (mixQuick acc (Digest.quick (op231 xs[k]! ys[k]!)))
-def full231 (xs ys : Array Single) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full231 xs ys k (Digest.full (op231 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run231 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inSingle seedX count
-  let (ys, dy) := inSingle seedY count
-  runB "binary32/minNum" xs ys (mixFull dx dy) timed231 full231 trials reps
-
 /-! ### `binary32/maximumNumber` -/
 @[inline] def op232 (x y : Single) := ExecFloat.Binary.maximumNumber x y
 def timed232 (xs ys : Array Single) : Nat → UInt64 → UInt64
@@ -757,34 +673,6 @@ def run316 (count trials reps : Nat) : IO Unit := do
   let (ys, dy) := inDouble seedY count
   runB "binary64/minimum" xs ys (mixFull dx dy) timed316 full316 trials reps
 
-/-! ### `binary64/maxNum` -/
-@[inline] def op317 (x y : Double) := (ExecFloat.Binary.ofModel (Model.maxNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Double)
-def timed317 (xs ys : Array Double) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed317 xs ys k (mixQuick acc (Digest.quick (op317 xs[k]! ys[k]!)))
-def full317 (xs ys : Array Double) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full317 xs ys k (Digest.full (op317 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run317 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inDouble seedX count
-  let (ys, dy) := inDouble seedY count
-  runB "binary64/maxNum" xs ys (mixFull dx dy) timed317 full317 trials reps
-
-/-! ### `binary64/minNum` -/
-@[inline] def op318 (x y : Double) := (ExecFloat.Binary.ofModel (Model.minNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Double)
-def timed318 (xs ys : Array Double) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed318 xs ys k (mixQuick acc (Digest.quick (op318 xs[k]! ys[k]!)))
-def full318 (xs ys : Array Double) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full318 xs ys k (Digest.full (op318 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run318 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inDouble seedX count
-  let (ys, dy) := inDouble seedY count
-  runB "binary64/minNum" xs ys (mixFull dx dy) timed318 full318 trials reps
-
 /-! ### `binary64/maximumNumber` -/
 @[inline] def op319 (x y : Double) := ExecFloat.Binary.maximumNumber x y
 def timed319 (xs ys : Array Double) : Nat → UInt64 → UInt64
@@ -953,34 +841,6 @@ def run403 (count trials reps : Nat) : IO Unit := do
   let (xs, dx) := inQuad seedX count
   let (ys, dy) := inQuad seedY count
   runB "binary128/minimum" xs ys (mixFull dx dy) timed403 full403 trials reps
-
-/-! ### `binary128/maxNum` -/
-@[inline] def op404 (x y : Quad) := (ExecFloat.Binary.ofModel (Model.maxNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Quad)
-def timed404 (xs ys : Array Quad) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed404 xs ys k (mixQuick acc (Digest.quick (op404 xs[k]! ys[k]!)))
-def full404 (xs ys : Array Quad) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full404 xs ys k (Digest.full (op404 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run404 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inQuad seedX count
-  let (ys, dy) := inQuad seedY count
-  runB "binary128/maxNum" xs ys (mixFull dx dy) timed404 full404 trials reps
-
-/-! ### `binary128/minNum` -/
-@[inline] def op405 (x y : Quad) := (ExecFloat.Binary.ofModel (Model.minNum
-    (ExecFloat.Binary.toModel x) (ExecFloat.Binary.toModel y)) : Quad)
-def timed405 (xs ys : Array Quad) : Nat → UInt64 → UInt64
-  | 0, acc => acc
-  | k + 1, acc => timed405 xs ys k (mixQuick acc (Digest.quick (op405 xs[k]! ys[k]!)))
-def full405 (xs ys : Array Quad) : Nat → UInt64 → UInt64
-  | 0, h => h
-  | k + 1, h => full405 xs ys k (Digest.full (op405 xs[k]! ys[k]!) (mixFull h k.toUInt64))
-def run405 (count trials reps : Nat) : IO Unit := do
-  let (xs, dx) := inQuad seedX count
-  let (ys, dy) := inQuad seedY count
-  runB "binary128/minNum" xs ys (mixFull dx dy) timed405 full405 trials reps
 
 /-! ### `binary128/maximumNumber` -/
 @[inline] def op406 (x y : Quad) := ExecFloat.Binary.maximumNumber x y

@@ -193,23 +193,20 @@ export default function DependencyGraph({ index, view, selected }: {
     </li>)}</ul> : <p className="muted">None in this graph.</p>;
   return <article className="page dependency-page">
     <header className="page-header"><h1>Dependency graph</h1>
-      <p>Pick a node and follow the connections back to the pieces it uses.</p>
     </header>
     <nav className="graph-tabs" aria-label="Graph type">
       <a href={href(graphPath())} aria-current={view === 'modules' ? 'page' : undefined}>All library modules</a>
       <a href={href(graphPath('declarations'))} aria-current={view === 'declarations' ? 'page' : undefined}>Guide declarations</a>
     </nav>
     <p className="graph-explanation">{view === 'modules'
-      ? `All ${entries.length.toLocaleString()} FloatLib modules are here, including the optional ones and examples. Read upward to see what each module imports.`
-      : `Here are ${entries.length.toLocaleString()} definitions and theorems we meet in the guide. Read upward to see what a result builds on, or downward to find where we use it.`}</p>
+      ? 'Read upward to see what a module imports.'
+      : 'Read upward to see what a result builds on, or downward to find where we use it.'}</p>
     <details className="graph-reading">
       <summary>How to read the links</summary>
       {view === 'modules'
         ? <p>Each line connects a module to one it imports directly. Dashed lines are Lean’s
-          meta imports. We only show FloatLib’s own modules here; imports from Mathlib and
-          other libraries are left out.</p>
-        : <p>This is the guide’s selection. For every source module, switch to “All library modules.”
-          For definitions, we follow their types and bodies. For theorems, we follow their
+          meta imports. We only show FloatLib’s own modules here, including the optional ones and examples.</p>
+        : <p>For definitions, we follow their types and bodies. For theorems, we follow their
           statements and the theorems used in their proofs, without entering unlisted runtime
           definition bodies. We hide a direct link when another path already connects the
           same two nodes.</p>}

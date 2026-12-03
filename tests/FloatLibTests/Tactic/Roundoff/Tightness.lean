@@ -24,12 +24,19 @@ public import FloatLib.Tactic.Roundoff
 * A sum, a difference or a product with a rounding attribute, `ExecFloat.Binary.add x y
   (mode := .down)` and the others, states the unit roundoff of that attribute in the forward,
   closed and backward modes, also in a loop, in each of the six attributes. A directed rounding
-  saturates on overflow, so the exact result is asked to be within the largest finite magnitude,
-  and then the result is finite. A quotient in a directed attribute has no rule.
+  can return the largest finite magnitude on overflow, so the exact result is asked to be within
+  the largest finite magnitude, and then the result is finite. A quotient in a directed attribute
+  has no rule.
 * A fused multiply-add rounds the exact `x * y + z` once, in the default attribute and in the
   five others, in every mode of the analysis and in a loop.
 * The sum of `n` values has error at most `(n - 1) u ∑ |x i|` and the inner product at most
   `n u ∑ |x i y i|` (Rump 2012; Jeannerod and Rump 2013), here applied to loops over `Fin n`.
+* A sum of terms of one sign has a relative error only. The signs come from hypotheses about the
+  inputs or about every entry of a container, and from squares. An input that no hypothesis is
+  about has no sign, whatever is known about the index it is read at, and a sum with it keeps
+  the absolute error of the earlier roundings. A hypothesis that a factor is zero still makes
+  the product exact, and so does a factor that is zero by its definition, at a format with
+  variables and at binary32.
 -/
 
 @[expose] public section
@@ -386,7 +393,162 @@ roundoff mixed theorem lowerQuotient_mixedError :=
   fun (x y : Value) (hformat : format.isIEEE = true) =>
     real (ExecFloat.Binary.div x y (mode := .down))
 
+/-! ## The extrema of IEEE 754-2019 §9.6
+
+`minimum`, `maximum`, `minimumNumber` and `maximumNumber` select one of two finite operands, so
+they round nothing: the reference is the real `min` or `max`, and the bound is the larger of the
+operands' bounds. So does `min`, which is `minimum`.
+-/
+
+/-- The smaller of a product and a value. -/
+roundoff mixed theorem least_mixedError :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (ExecFloat.Binary.minimum (x * y) y)
+
+example (x y : Value) (hformat : format.isIEEE = true) (hx : finite x) (hy : finite y)
+    (hrange : |real x * real y| ≤ Ω) :
+    (finite ExecFloat.Binary.minimum (x * y) y) ∧
+      MixedError (real (ExecFloat.Binary.minimum (x * y) y)) (min (real x * real y) (real y)) 0
+        (max (u * |real x * real y| + η) 0) :=
+  least_mixedError x y hformat ⟨hx, hy, hrange⟩
+
+/-- The larger of two products, by the operation that ignores a NaN: on numbers it is `maximum`. -/
+roundoff mixed theorem greatestNumber_mixedError :=
+  fun (x y z : Value) (hformat : format.isIEEE = true) =>
+    real (ExecFloat.Binary.maximumNumber (x * y) (x * z))
+
+example (x y z : Value) (hformat : format.isIEEE = true) :=
+  show _ → _ ∧ MixedError (real (ExecFloat.Binary.maximumNumber (x * y) (x * z)))
+      (max (real x * real y) (real x * real z)) _ _
+    from greatestNumber_mixedError x y z hformat
+
+/-- The absolute analysis of `minimumNumber` and `maximum`, nested. -/
+roundoff theorem clampNumber_error :=
+  fun (x lo hi : Value) (hformat : format.isIEEE = true) =>
+    real (ExecFloat.Binary.minimumNumber (ExecFloat.Binary.maximum (x * x) lo) hi)
+
+example (x lo hi : Value) (hformat : format.isIEEE = true) :=
+  show _ → |real (ExecFloat.Binary.minimumNumber (ExecFloat.Binary.maximum (x * x) lo) hi) -
+      min (max (real x * real x) (real lo)) (real hi)| ≤ _
+    from clampNumber_error x lo hi hformat
+
+/-- `min` of configured values is `minimum`: its finiteness is derived, as that of `max` is. -/
+roundoff mixed theorem lesser_mixedError :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (min (x * y) y)
+
+example (x y : Value) (hformat : format.isIEEE = true) (hx : finite x) (hy : finite y)
+    (hrange : |real x * real y| ≤ Ω) :
+    (finite min (x * y) y) ∧
+      MixedError (real (min (x * y) y)) (min (real x * real y) (real y)) 0
+        (max (u * |real x * real y| + η) 0) :=
+  lesser_mixedError x y hformat ⟨hx, hy, hrange⟩
+
+/-! ## Signs of inputs -/
+
+/-- Three inputs of one sign: the error of the sum is relative only. -/
+roundoff mixed theorem nonneg_mixedError :=
+  fun (x y z : Value) (hformat : format.isIEEE = true) (hx : 0 ≤ real x) (hy : 0 ≤ real y)
+      (hz : 0 ≤ real z) => real (x + y + z)
+
+example (x y z : Value) (hformat : format.isIEEE = true) (hx : 0 ≤ real x) (hy : 0 ≤ real y)
+    (hz : 0 ≤ real z) (fx : finite x) (fy : finite y) (fz : finite z)
+    (hfirst : |real x + real y| ≤ Ω)
+    (hrange : (1 + u * |real x + real y| / |real x + real y + real z|) *
+      |real x + real y + real z| ≤ Ω) :
+    MixedError (real (x + y + z)) (real x + real y + real z)
+      ((1 + u) * (u * |real x + real y| / |real x + real y + real z|) + u) 0 :=
+  (nonneg_mixedError x y z hformat hx hy hz ⟨fx, fy, hfirst, fz, hrange⟩).2
+
+/-- The same sum of inputs that no hypothesis is about: the rounding of the first sum stays an
+absolute error. -/
+roundoff mixed theorem unsigned_mixedError :=
+  fun (x y z : Value) (hformat : format.isIEEE = true) => real (x + y + z)
+
+example (x y z : Value) (hformat : format.isIEEE = true) (fx : finite x) (fy : finite y)
+    (fz : finite z) (hfirst : |real x + real y| ≤ Ω)
+    (hrange : |real x + real y + real z| + u * |real x + real y| ≤ Ω) :
+    MixedError (real (x + y + z)) (real x + real y + real z) u
+      ((1 + u) * (u * |real x + real y|)) :=
+  (unsigned_mixedError x y z hformat ⟨fx, fy, hfirst, fz, hrange⟩).2
+
+/-- A hypothesis about every entry of a container gives the sign of each entry read. -/
+roundoff mixed theorem entries_mixedError :=
+  fun (n : Nat) (x : Fin n → Value) (i j k : Fin n) (hformat : format.isIEEE = true)
+      (hx : ∀ k, 0 ≤ real (x k)) => real (x i + x j + x k)
+
+example (n : Nat) (x : Fin n → Value) (i j k : Fin n) (hformat : format.isIEEE = true)
+    (hx : ∀ k, 0 ≤ real (x k)) (fi : finite (x i)) (fj : finite (x j)) (fk : finite (x k))
+    (hfirst : |real (x i) + real (x j)| ≤ Ω)
+    (hrange : (1 + u * |real (x i) + real (x j)| / |real (x i) + real (x j) + real (x k)|) *
+      |real (x i) + real (x j) + real (x k)| ≤ Ω) :
+    MixedError (real (x i + x j + x k)) (real (x i) + real (x j) + real (x k))
+      ((1 + u) * (u * |real (x i) + real (x j)| / |real (x i) + real (x j) + real (x k)|) + u)
+      0 :=
+  (entries_mixedError n x i j k hformat hx ⟨fi, fj, hfirst, fk, hrange⟩).2
+
+/-- A hypothesis about the indices says nothing about the entries stored there. -/
+roundoff mixed theorem indexed_mixedError :=
+  fun (n : Nat) (x : Fin n → Value) (i j k : Fin n) (hformat : format.isIEEE = true)
+      (hij : i < j) => real (x i + x j + x k)
+
+example (n : Nat) (x : Fin n → Value) (i j k : Fin n) (hformat : format.isIEEE = true)
+    (hij : i < j) (fi : finite (x i)) (fj : finite (x j)) (fk : finite (x k))
+    (hfirst : |real (x i) + real (x j)| ≤ Ω)
+    (hrange : |real (x i) + real (x j) + real (x k)| + u * |real (x i) + real (x j)| ≤ Ω) :
+    MixedError (real (x i + x j + x k)) (real (x i) + real (x j) + real (x k)) u
+      ((1 + u) * (u * |real (x i) + real (x j)|)) :=
+  (indexed_mixedError n x i j k hformat hij ⟨fi, fj, hfirst, fk, hrange⟩).2
+
+/-- Two squares have one sign with no hypothesis: their sum keeps a relative error and the
+two underflow terms. -/
+roundoff mixed theorem squares_mixedError :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (x * x + y * y)
+
+example (x y : Value) (hformat : format.isIEEE = true) (fx : finite x) (fy : finite y)
+    (hx : |real x * real x| ≤ Ω) (hy : |real y * real y| ≤ Ω)
+    (hrange : (1 + (u * |real x * real x| + u * |real y * real y|) /
+        |real x * real x + real y * real y|) * |real x * real x + real y * real y| + (η + η) ≤
+      Ω) :
+    MixedError (real (x * x + y * y)) (real x * real x + real y * real y)
+      ((1 + u) * ((u * |real x * real x| + u * |real y * real y|) /
+        |real x * real x + real y * real y|) + u) ((1 + u) * (η + η)) :=
+  (squares_mixedError x y hformat ⟨fx, hx, fy, hy, hrange⟩).2
+
+/-- A factor that a hypothesis makes zero: the product with an input of no known sign is exact,
+and so is the sum. -/
+roundoff mixed theorem vanishing_mixedError :=
+  fun (x y z : Value) (hformat : format.isIEEE = true) (hy : 0 ≤ real y) (hz : real z = 0) =>
+    real (x * z + y)
+
+example (x y z : Value) (hformat : format.isIEEE = true) (hy : 0 ≤ real y) (hz : real z = 0)
+    (fx : finite x) (fy : finite y) (fz : finite z) :
+    MixedError (real (x * z + y)) (real y) 0 0 :=
+  (vanishing_mixedError x y z hformat hy hz ⟨fz, fx, fy⟩).2
+
+/-- A value that is zero whatever its argument is. -/
+def nothing (_ : Value) : Value := 0
+
+/-- The zero test of a value with variables is decided by the exact analysis of the value, with
+no evaluation of its code: the product is exact, and finite with its other factor. -/
+roundoff mixed theorem nothing_mixedError :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (x * nothing y)
+
+example (x y : Value) (hformat : format.isIEEE = true) (fx : finite x) :
+    MixedError (real (x * nothing y)) 0 0 0 :=
+  (nothing_mixedError x y hformat fx).2
+
 end Configured
+
+/-- The same value at binary32. -/
+def nothing32 (_ : Binary32) : Binary32 := 0
+
+/-- At a format without variables too: the sum with the vanishing product is exact. -/
+roundoff mixed theorem nothing32_mixedError :=
+  fun (x y : Binary32) => ExecFloat.Binary.toReal (x * nothing32 y + y)
+
+example (x y : Binary32) (fx : ExecFloat.Binary.isFinite x = true)
+    (fy : ExecFloat.Binary.isFinite y = true) :
+    MixedError (ExecFloat.Binary.toReal (x * nothing32 y + y)) (ExecFloat.Binary.toReal y) 0 0 :=
+  (nothing32_mixedError x y ⟨fx, fy⟩).2
 
 /-! ## Rounding attributes -/
 

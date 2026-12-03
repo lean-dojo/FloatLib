@@ -9,6 +9,8 @@ module
 public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Data.Nat.Log
 
+import Mathlib.Algebra.Group.WithOne.Defs
+
 /-!
 # Parenthesized reductions
 
@@ -25,7 +27,17 @@ statement about every schedule holds for every such loop.
 A schedule has a size, `nodeCount`, and a `depth`, the largest number of combining operations
 between an input and the result. Over `n` inputs the size is always `n - 1` (`length_leaves`), and
 the depth lies between `⌈log₂ n⌉` (`clog_le_depth`) and `n - 1`, which the left chain reaches
-(`depth_leftChain`). The rounding-error bounds of `Reduction.Error` grow with the depth.
+(`depth_leftChain`). `depths` lists that number for each input, in the order of `leaves`, and the
+depth of the schedule is its largest entry (`depth_mem_depths`, `le_depth_of_mem_depths`). The
+rounding-error bounds of `Reduction.Error` grow with these depths.
+
+When does the schedule not matter? An associative operation doesn't see the parentheses
+(`eval_eq_of_leaves_eq`), and a commutative and associative one doesn't see the order of the
+inputs either (`eval_eq_of_perm`). Integer sums, bitwise operations, `min` and `max` are of that
+kind, and rounded floating-point addition is not. An observation of the result can still be
+independent of the schedule: `apply_eval_eq_of_perm` asks that it turn the operation into a
+commutative and associative one at the nodes of the two schedules, as the value of a
+floating-point minimum does once every NaN is identified.
 -/
 
 @[expose] public section
@@ -131,6 +143,49 @@ theorem length_leaves_le_two_pow_depth (t : ReductionTree α) :
 theorem clog_le_depth (t : ReductionTree α) : Nat.clog 2 t.leaves.length ≤ t.depth :=
   Nat.clog_le_of_le_pow t.length_leaves_le_two_pow_depth
 
+/-- The depth of each input, in the order of `leaves`: the number of combining operations between
+that input and the result. -/
+def depths : ReductionTree α → List ℕ
+  | .leaf _ => [0]
+  | .node a b => (a.depths ++ b.depths).map (· + 1)
+
+/-- Every input has one depth. -/
+@[simp] theorem length_depths (t : ReductionTree α) : t.depths.length = t.leaves.length := by
+  induction t with
+  | leaf x => rfl
+  | node a b ha hb => simp [depths, leaves, ha, hb]
+
+/-- Changing leaf values does not change the depth of any input. -/
+@[simp] theorem depths_map (t : ReductionTree α) (f : α → β) : (t.map f).depths = t.depths := by
+  induction t with
+  | leaf x => rfl
+  | node a b ha hb => simp [map, depths, ha, hb]
+
+/-- No input is deeper than the schedule. -/
+theorem le_depth_of_mem_depths {t : ReductionTree α} {d : ℕ} (h : d ∈ t.depths) :
+    d ≤ t.depth := by
+  induction t generalizing d with
+  | leaf _ => simpa [depths, depth] using h
+  | node a b ha hb =>
+    simp only [depths, List.map_append, List.mem_append, List.mem_map] at h
+    simp only [depth]
+    rcases h with ⟨e, he, rfl⟩ | ⟨e, he, rfl⟩
+    · have := ha he
+      omega
+    · have := hb he
+      omega
+
+/-- Some input is as deep as the schedule, so the depth is the largest entry of `depths`. -/
+theorem depth_mem_depths (t : ReductionTree α) : t.depth ∈ t.depths := by
+  induction t with
+  | leaf _ => simp [depths, depth]
+  | node a b ha hb =>
+    simp only [depths, depth, List.map_append, List.mem_append, List.mem_map,
+      Nat.add_right_cancel_iff, exists_eq_right]
+    rcases Nat.le_total a.depth b.depth with h | h
+    · exact .inr (by rwa [Nat.max_eq_right h])
+    · exact .inl (by rwa [Nat.max_eq_left h])
+
 /-- A predicate on the two evaluated operands holds at every internal node of this tree. -/
 def AllNodes (combine : β → β → β) (value : α → β) (p : β → β → Prop) :
     ReductionTree α → Prop
@@ -157,19 +212,60 @@ theorem eval_add_eq_sum [AddMonoid β] (t : ReductionTree α) (value : α → β
   | leaf x => simp [eval, leaves]
   | node a b ha hb => simp [eval, leaves, ha, hb]
 
-/-- Reordering leaves or changing parentheses preserves an exact commutative sum. -/
-theorem eval_add_eq_of_perm [AddCommMonoid β] {a b : ReductionTree α}
-    (h : a.leaves.Perm b.leaves) (value : α → β) :
-    a.eval (· + ·) value = b.eval (· + ·) value := by
-  rw [eval_add_eq_sum, eval_add_eq_sum]
-  exact (h.map value).sum_eq
-
 /-- A predicate that holds for every pair of operands holds at every node of every schedule. -/
 theorem AllNodes.of_forall (t : ReductionTree α) (combine : β → β → β) (value : α → β)
     {p : β → β → Prop} (h : ∀ x y, p x y) : t.AllNodes combine value p := by
   induction t with
   | leaf _ => trivial
   | node a b ha hb => exact ⟨ha, hb, h _ _⟩
+
+/-! ## Associative and commutative operations -/
+
+/-- In the monoid that adjoins an identity to a semigroup, the value of a schedule is the product
+of its inputs in order. -/
+private theorem coe_eval_mul [Semigroup β] (t : ReductionTree α) (value : α → β) :
+    ((t.eval (· * ·) value : β) : WithOne β) =
+      (t.leaves.map fun x => ((value x : β) : WithOne β)).prod := by
+  induction t with
+  | leaf x => simp [eval, leaves]
+  | node a b ha hb =>
+    simp only [eval, leaves, List.map_append, List.prod_append, ← ha, ← hb, WithOne.coe_mul]
+
+/-- An associative operation does not see the parentheses: two schedules over the same inputs in
+the same order have the same value. The operation need not be commutative. -/
+theorem eval_eq_of_leaves_eq (op : β → β → β) [Std.Associative op] {a b : ReductionTree α}
+    (h : a.leaves = b.leaves) (value : α → β) : a.eval op value = b.eval op value := by
+  let _ : Semigroup β := { mul := op, mul_assoc := Std.Associative.assoc }
+  exact WithOne.coe_injective ((coe_eval_mul a value).trans (h ▸ (coe_eval_mul b value).symm))
+
+/-- A commutative and associative operation sees neither the parentheses nor the order of the
+inputs: two schedules whose inputs are a permutation of each other have the same value. -/
+theorem eval_eq_of_perm (op : β → β → β) [Std.Commutative op] [Std.Associative op]
+    {a b : ReductionTree α} (h : a.leaves.Perm b.leaves) (value : α → β) :
+    a.eval op value = b.eval op value := by
+  let _ : CommSemigroup β :=
+    { mul := op, mul_assoc := Std.Associative.assoc, mul_comm := Std.Commutative.comm }
+  have hprod := (h.map fun x => ((value x : β) : WithOne β)).prod_eq
+  rw [← coe_eval_mul, ← coe_eval_mul] at hprod
+  exact WithOne.coe_injective hprod
+
+/-- What an observation `obs` sees of a reduction does not depend on the schedule when it turns
+the combining operation into a commutative and associative operation `g`. The premise
+`obs (op x y) = g (obs x) (obs y)` is asked only at the pairs of operands that the two schedules
+combine, and `AllNodes.of_forall` gives it from a statement about all pairs. -/
+theorem apply_eval_eq_of_perm (op : β → β → β) (obs : β → γ) (g : γ → γ → γ)
+    [Std.Commutative g] [Std.Associative g] {a b : ReductionTree α} (value : α → β)
+    (ha : a.AllNodes op value fun x y => obs (op x y) = g (obs x) (obs y))
+    (hb : b.AllNodes op value fun x y => obs (op x y) = g (obs x) (obs y))
+    (h : a.leaves.Perm b.leaves) : obs (a.eval op value) = obs (b.eval op value) := by
+  rw [a.map_eval op value obs g ha, b.map_eval op value obs g hb]
+  exact eval_eq_of_perm g h (obs ∘ value)
+
+/-- Reordering leaves or changing parentheses preserves an exact commutative sum. -/
+theorem eval_add_eq_of_perm [AddCommMonoid β] {a b : ReductionTree α}
+    (h : a.leaves.Perm b.leaves) (value : α → β) :
+    a.eval (· + ·) value = b.eval (· + ·) value :=
+  eval_eq_of_perm (· + ·) h value
 
 /-! ## The left chain -/
 
@@ -228,6 +324,29 @@ theorem depth_leftChain (init : α) (inputs : List α) :
       simp only [List.foldl_cons, ih, depth, List.length_cons]
       omega
   simpa [depth, leftChain] using h (.leaf init)
+
+/-- In the left chain over `n` inputs, `init` and the first input pass through all `n` combining
+operations, and each later input through one fewer than the one before it. -/
+theorem depths_leftChain (init : α) (inputs : List α) :
+    (leftChain init inputs).depths =
+      inputs.length :: (List.range' 1 inputs.length).reverse := by
+  have h : ∀ tree : ReductionTree α,
+      (inputs.foldl (fun tree input => .node tree (.leaf input)) tree).depths =
+        tree.depths.map (· + inputs.length) ++ (List.range' 1 inputs.length).reverse := by
+    induction inputs with
+    | nil => intro tree; simp
+    | cons input rest ih =>
+      intro tree
+      simp only [List.foldl_cons, ih, depths, List.map_append, List.map_map, List.map_cons,
+        List.map_nil, List.length_cons, List.range'_concat, List.reverse_append,
+        List.reverse_cons, List.reverse_nil, List.nil_append, List.append_assoc,
+        List.cons_append]
+      congr 2
+      · funext d
+        simp only [Function.comp_apply]
+        omega
+      · omega
+  simpa [depths, leftChain] using h (.leaf init)
 
 end ReductionTree
 end FloatLib.Numerics

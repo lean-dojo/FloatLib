@@ -6,21 +6,21 @@ summary: "IEEE 754-2019 binary formats, arithmetic, rounding and exception flags
 phases: [ieee-formats, binary-format, binary-arithmetic, status-and-directed, planner-and-configured]
 ---
 
-IEEE 754 specifies both the value of an operation and the exceptions it signals. Dividing one by positive zero gives positive infinity and raises the division-by-zero flag. Dividing zero by zero gives a quiet NaN and raises the invalid-operation flag. FloatLib makes both parts of the result available in Lean for binary16, binary32, binary64 and binary128. The [operation table](#/chapter/ieee-binary-formats/where-is-each-operation-of-ieee-754-2019) maps the required operations of clause 5 and the recommended families of clause 9 to their implementations and theorems. [@ieee754_2019]
+Dividing one by positive zero gives positive infinity and raises the division-by-zero flag. Dividing zero by zero gives a quiet NaN and raises the invalid-operation flag. To describe either result in full, we need both its stored word and its flags.
 
-We checked the binary model against Berkeley TestFloat on 127,741,704 level-1 vectors. All 210 campaigns matched on the five exception flags. Non-NaN results matched bit for bit, and NaNs matched by quiet or signaling class. The campaigns cover arithmetic, comparisons and conversions in the four IEEE widths, plus conversions between binary32 and bfloat16. The [validation chapter](#/chapter/external-validation/how-do-we-test-the-wider-ieee-formats) gives the format and rounding coverage.
+In Lean we can inspect the bits and flags separately, then repeat the calculation at another precision. The [operation table](#/chapter/ieee-binary-formats/ieee-754-2019-operation-coverage) links the operations in clauses 5 and 9 of IEEE 754 to their implementations and theorems [@ieee754_2019]. [Chapter 15](#/chapter/external-validation) compares the results with TestFloat.
 
-## What is a binary float?
+## Binary interchange formats
 
-Every binary float splits its bits into three fields. One bit holds the sign, and for a normal value the exponent field picks a power of two and the fraction field says where you are between that power and the next. In the ruler picture from earlier in the book, the exponent picks the ruler and the fraction picks the tick. Every ruler in the normal range (all but the tiniest values near zero) has the same number of ticks, so the ticks near a million are much wider than those near one. All the ticks together form the format's grid. More exponent bits mean more rulers, and more fraction bits mean finer ticks.
+We can read a normal IEEE binary number in three pieces. For a normal value, the sign bit distinguishes positive and negative values, the exponent selects a binade and the fraction selects one of the evenly spaced values within that binade. Increasing the exponent width extends the range. Increasing the fraction width reduces the spacing within each binade.
 
-So how would you split sixteen bits? Binary16 spends ten on the fraction, which gives it eleven significant bits (we'll see where the extra bit comes from), but its largest value is 65504, so 70000 doesn't fit. Bfloat16, another sixteen-bit layout, moves three of those bits into the exponent. Where both are normal its ticks are eight times wider, and in return it reaches as far as binary32, past $10^{38}$. Training code for machine learning tends to care more about not overflowing than about the third digit, and that's the trade bfloat16 makes.
+The choice of field widths determines both range and precision. Binary16 uses ten fraction bits for eleven bits of precision, and its largest finite value is 65504. Bfloat16, another sixteen-bit layout, moves three of those bits into the exponent. Where both are normal its ticks are eight times wider, and in return it reaches as far as binary32, past $10^{38}$. Training code for machine learning tends to care more about not overflowing than about the third digit, and that's the trade bfloat16 makes.
 
-## How to describe a format
+## The format descriptor
 
 FloatLib records the field layout in a descriptor of type [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat]]. The record contains `expWidth`, `fracWidth`, the `exponentBias` subtracted from the stored exponent, and an `encoding` ([[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.Encoding]]) that says what the reserved bit patterns, such as an all-ones exponent, mean. This chapter uses `.ieee`, and [the chapter on small formats](#/chapter/low-precision-formats-for-machine-learning) covers the other three encodings.
 
-A descriptor also has four [proof fields](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Format/Definition.lean), which hold proofs instead of data. They're checked when you build a descriptor, free at run time, and ask for at least two exponent bits, at least one fraction bit, a positive bias, and a bias no larger than the largest finite exponent code. One fraction bit is enough for quiet NaNs, and signaling NaNs need two. The `ieee` constructor takes the two widths and fills in the conventional bias and the `.ieee` encoding.
+A descriptor also has four [proof fields](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Format/Definition.lean), which hold proofs instead of data. They're checked when we build a descriptor, free at run time, and ask for at least two exponent bits, at least one fraction bit, a positive bias, and a bias no larger than the largest finite exponent code. One fraction bit is enough for quiet NaNs, and signaling NaNs need two. The `ieee` constructor takes the two widths and fills in the conventional bias and the `.ieee` encoding.
 
 A format with $w_e$ exponent bits and $w_f$ fraction bits is $1 + w_e + w_f$ bits wide (`bitWidth`), and its conventional bias, precision (significant bits), exponent range and extreme values are
 
@@ -33,7 +33,7 @@ x_{\max} &= (2 - 2^{-w_f}) \cdot 2^{e_{\max}}.
 \end{aligned}
 $$
 
-Here's what those constants come to for the [named layouts](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Format/Catalog.lean). Bfloat16 isn't in IEEE 754, but it follows the same encoding conventions with its own field widths.
+We can compare these constants across the [named layouts](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Format/Catalog.lean). Bfloat16 isn't in IEEE 754, but it follows the same encoding conventions with its own field widths.
 
 | Descriptor | $w_e$ | $w_f$ | bits | $b$ | $p$ | $e_{\min}$ | $e_{\max}$ | $x_{\max}$ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -47,7 +47,7 @@ Here's what those constants come to for the [named layouts](https://github.com/l
 
 ![Five horizontal strips on one scale, each split into a sign bit, an exponent field and a fraction field, with the field widths written inside: 5 and 10 bits for binary16, 8 and 7 for bfloat16, 8 and 23 for binary32, 11 and 52 for binary64, and 15 and 112 for binary128. The total, 16, 16, 32, 64 or 128 bits, follows each strip](assets/ch12-bit-layouts.png "The bit layouts of the five named binary formats, drawn to one scale with the most significant bit on the left. The number inside an exponent or fraction field is its width in bits, and every format has one sign bit.")
 
-Every number in the table reads straight off the descriptors, so you can ask Lean for them:
+Every number in the table reads straight off the descriptors, so we can ask Lean for them:
 
 ```lean
 open FloatLib.Floats
@@ -75,9 +75,9 @@ The last pair is binary128's $e_{\max}$ and the exponent of its least subnormal,
 
 [[FloatLib.Floats.Formats.BinaryInterchange.FloatFormat.isIEEE]] says a descriptor has the `.ieee` encoding with the conventional bias $2^{w_e-1}-1$. Nearly every real-number theorem below asks for it as a hypothesis `hfmt : fmt.isIEEE = true`, and `by simp` proves it for the named formats. Each theorem also lists the finiteness hypotheses it needs.
 
-## How to run one addition in every width
+## Addition at different precisions
 
-Now let's compute with all five. The theorems are stated on [[FloatLib.Floats.Formats.BinaryInterchange.Model]], and a `Model fmt` value is a word, `fmt.bitWidth` bits and nothing else. If you add one to itself in each format and print the word in hexadecimal (base sixteen, and our little helper drops leading zeros), you get:
+To compare the five formats under addition, we use [[FloatLib.Floats.Formats.BinaryInterchange.Model]], and a `Model fmt` value is a word, `fmt.bitWidth` bits and nothing else. If we add one to itself in each format and print the word in hexadecimal (base sixteen, and our little helper drops leading zeros), we get:
 
 ```lean
 def hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
@@ -99,9 +99,9 @@ def twoBits (fmt : FloatFormat) : String :=
 
 Every answer is the number two: sign zero, biased exponent $b + 1$, fraction zero. Binary16 and bfloat16 even print the same word, `0x4000`, because $b + 1$ is a one followed by zeros in a five-bit field and in an eight-bit one. So one definition of addition, [[FloatLib.Floats.Formats.BinaryInterchange.Model.add]], ran at five descriptors.
 
-## How to read a word
+## Decoding a stored word
 
-Let's learn to read words like these by hand. Read as an unsigned number, a word $W$ of width $1 + w_e + w_f$ splits into the sign $s$, the biased exponent $E$ and the fraction $F$:
+Interpreted as an unsigned integer, a word $W$ of width $1 + w_e + w_f$ splits into the sign $s$, the biased exponent $E$ and the fraction $F$:
 
 $$
 s = \lfloor W / 2^{w_e + w_f} \rfloor, \qquad
@@ -111,7 +111,7 @@ $$
 
 When $1\le E\le2^{w_e}-2$, the word is normal and denotes $(-1)^s(1+F/2^{w_f})\cdot2^{E-b}$. The factor $1+F/2^{w_f}$ is the significand. Its leading one is implicit, so $w_f$ stored fraction bits provide $p=w_f+1$ bits of precision. When $E=0$ and $F\ne0$, the word is subnormal and denotes $(-1)^sF\cdot2^{e_{\min}-w_f}$, without an implicit leading one. When $E=0$ and $F=0$, the word is a signed zero. An all-ones exponent denotes an infinity when $F=0$ and a NaN otherwise.
 
-In a program you'll normally use [[FloatLib.Floats.ExecFloat.Binary]], which takes the two widths and fills in the `.ieee` encoding and the conventional bias. It and its named types, `Binary16`, `BFloat16`, `Binary32`, `Binary64`, `Binary128` and a wider `Binary256`, make up what we call the configured API, and `toModel` lets the model theorems apply to their values. Here's the binary32 value nearest $\pi$, and the smallest positive one:
+In a program we normally use [[FloatLib.Floats.ExecFloat.Binary]], which takes the two widths and fills in the `.ieee` encoding and the conventional bias. It and its named types, `Binary16`, `BFloat16`, `Binary32`, `Binary64`, `Binary128` and a wider `Binary256`, make up what we call the configured API, and `toModel` lets the model theorems apply to their values. Here's the binary32 value nearest $\pi$, and the smallest positive one:
 
 ```lean
 def piWord : Binary32 := ExecFloat.Binary.ofBits32 0x40490fdb
@@ -127,9 +127,9 @@ def leastSubnormal : Binary32 := ExecFloat.Binary.ofBits32 0x00000001
 -- (true, 1e-45)
 ```
 
-Let's take `0x40490fdb` apart. Its fields are $s = 0$, $E = 128$ and $F = 4788187$. Counted as a whole number, the significand is $2^{23} + 4788187 = 13176795$, and the exponent is $128 - 127 - 23 = -22$. Its value, $13176795 \cdot 2^{-22} = 3.14159274\ldots$, is less than half a step ($2^{-22}$ there) from $\pi$, as correct rounding promises. And `0x00000001` is $2^{-149} = 2^{e_{\min} - w_f}$, the smallest positive binary32 number. [[FloatLib.Floats.ExecFloat.Binary.ofBits32]] and [[FloatLib.Floats.ExecFloat.Binary.toBits32]] carry a word across unchanged, NaN payload included.
+For the word `0x40490fdb` the fields are $s = 0$, $E = 128$ and $F = 4788187$. Counted as a whole number, the significand is $2^{23} + 4788187 = 13176795$, and the exponent is $128 - 127 - 23 = -22$. Its value, $13176795 \cdot 2^{-22} = 3.14159274\ldots$, is less than half a step ($2^{-22}$ there) from $\pi$, as correct rounding promises. And `0x00000001` is $2^{-149} = 2^{e_{\min} - w_f}$, the smallest positive binary32 number. [[FloatLib.Floats.ExecFloat.Binary.ofBits32]] and [[FloatLib.Floats.ExecFloat.Binary.toBits32]] carry a word across unchanged, NaN payload included.
 
-### What happens at the bottom of the range?
+### Gradual underflow
 
 Count up from the largest subnormal and the two decoding formulas join without a gap:
 
@@ -141,9 +141,9 @@ Count up from the largest subnormal and the two decoding formulas join without a
 
 The second word is the least normal number, $2^{-126}$, and the next is still only $2^{-149}$ away. The name changed and the spacing didn't. Below it the step stays $2^{-149}$ while the values shrink, until at the least positive subnormal the step is the whole value. Rounding there keeps an absolute half-step bound, but the normal range's relative bound, an error in proportion to the value, can't cover it.
 
-## How to make your own width
+## Custom exponent and fraction widths
 
-What if you want a format of your own? A custom format needs no new arithmetic proofs, because the IEEE theorems apply to any descriptor with `isIEEE`. Here are two of them, a 24-bit layout with seven exponent bits and sixteen fraction bits, and a 71-bit one with eleven and fifty-nine:
+Changing the widths does not require a new proof of the arithmetic, because the IEEE theorems apply to any descriptor with `isIEEE`. Here are two of them, a 24-bit layout with seven exponent bits and sixteen fraction bits, and a 71-bit one with eleven and fifty-nine:
 
 ```lean
 abbrev binary24 : FloatFormat := FloatFormat.ieee 7 16
@@ -174,9 +174,9 @@ example : binary71.bitWidth = 71 := by decide
 
 Our 24-bit format has bias 63, normal exponents from $-62$ to $63$, and $p = 17$ significant bits. The first `example` says that a finite binary24 sum is `roundAt` of the real sum, that sum rounded once to nearest even on the binary24 grid. Its `by simp` proves `binary24.isIEEE = true`. At 71 bits there are 60 significant bits, and $1/3$ shows them off with nineteen significant digits.
 
-## How NaNs and signed zeros behave
+## NaNs and signed zeros
 
-Now for the words that aren't ordinary numbers, and for zero, which comes in two signs. The top fraction bit of a NaN is called the quiet bit, because setting it makes the NaN quiet. A quiet NaN flows through arithmetic silently, while a signaling NaN is a tripwire that raises the invalid flag when used as an operand. Seven [classifiers](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Model/Carrier.lean), [[FloatLib.Floats.Formats.BinaryInterchange.Model.isZero]], `isSubnormal`, [[FloatLib.Floats.Formats.BinaryInterchange.Model.isFinite]], [[FloatLib.Floats.Formats.BinaryInterchange.Model.isInfinite]], [[FloatLib.Floats.Formats.BinaryInterchange.Model.isNaN]], `isSignaling` and `isQNaN`, test the stored fields, and `classify` sorts a value into the ten IEEE classes. One theorem matches `classify` to the exact value for every binary descriptor, whatever its bias and encoding, and the configured API inherits it through `toModel`.
+A NaN carries a sign, a signaling class and a payload. The top fraction bit distinguishes quiet from signaling NaNs. Propagating a quiet NaN through arithmetic need not raise an exception, whereas a signaling NaN raises the invalid flag. Seven [classifiers](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Model/Carrier.lean), [[FloatLib.Floats.Formats.BinaryInterchange.Model.isZero]], `isSubnormal`, [[FloatLib.Floats.Formats.BinaryInterchange.Model.isFinite]], [[FloatLib.Floats.Formats.BinaryInterchange.Model.isInfinite]], [[FloatLib.Floats.Formats.BinaryInterchange.Model.isNaN]], `isSignaling` and `isQNaN`, test the stored fields, and `classify` sorts a value into the ten IEEE classes. One theorem matches `classify` to the exact value for every binary descriptor, whatever its bias and encoding, and the configured API inherits it through `toModel`.
 
 A NaN can carry a small message in its fraction bits, called its payload. The standard leaves the choice of surviving payload to the implementation [@ieee754_2019], and ours is deterministic. An invalid operation with no NaN operand, such as $\infty - \infty$, returns `canonicalNaN`, positive with only the quiet bit set. With a NaN operand, `chooseNaN2` takes a signaling operand over a quiet one, then the left over the right, and quiets it, keeping the rest of the payload. Our [independent comparisons](#/chapter/external-validation) check NaN class and signaling behaviour, not this choice of payload.
 
@@ -199,9 +199,9 @@ def negZero : Binary32 := ExecFloat.Binary.ofBits32 0x80000000
 
 In `ExactValue.nan false false 4194304` the three fields are the sign, whether it's signaling, and the stored fraction, and $4194304 = 2^{22}$ is the quiet bit alone. The second result is `0x7f800001` quieted, and its fraction $4194305 = 2^{22} + 1$ keeps the original low bit. The two zeros are equal under `==`, IEEE numerical comparison, but their stored words differ. Dividing one by negative zero gives $-\infty$, so the zero sign affects subsequent arithmetic.
 
-## How to read the status flags
+## Exception flags
 
-IEEE 754 defines five exception flags: invalid operation, division by zero, overflow, underflow and inexact. FloatLib represents these as the five Boolean fields of [[FloatLib.Numerics.IEEEStatus]]. Pass `(status := true)` to an arithmetic operation or a conversion and you get an [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEEOutcome]] with the value, its flags and the [ternary value](#/chapter/the-mathematics-of-rounding/how-to-choose-a-rounding-direction). The ternary value gets its name from its three possible answers: the result was rounded up, down or not at all. On the configured types you read a flag as a field:
+IEEE 754 defines five exception flags: invalid operation, division by zero, overflow, underflow and inexact. FloatLib represents these as the five Boolean fields of [[FloatLib.Numerics.IEEEStatus]]. Pass `(status := true)` to an arithmetic operation or a conversion and we get an [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEEOutcome]] with the value, its flags and the [ternary value](#/chapter/the-mathematics-of-rounding/rounding-directions). The ternary value gets its name from its three possible answers: the result was rounded up, down or not at all. On the configured types we read a flag as a field:
 
 ```lean
 def largest : Binary32 := ExecFloat.Binary.maxFinite
@@ -235,13 +235,13 @@ example (x : Model FloatFormat.binary64) (mode : Model.IEEERoundingMode)
 
 Dividing one by positive zero produces $\infty$ and raises `divideByZero`; $0/0$ produces a NaN and raises `invalid`. Overflow also raises `inexact`. The product $2^{-149}\cdot0.5$ is halfway between zero and the least positive subnormal. Nearest-even returns zero, and the inexact result below the normal range raises `underflow`. The ternary value is `Ordering.gt` for the overflow and the upward-rounded third, `Ordering.lt` for the product rounded to zero, and `Ordering.eq` for the exact infinity and the two NaN results.
 
-**Note:** As in [how running code and proofs fit together](#/chapter/the-numerical-models/how-to-see-which-flags-an-operation-raised), overflow is decided on the result rounded with an unbounded exponent range. A nonzero result is tiny when, rounded to the destination precision with an unbounded exponent range, its magnitude is below the least normal number. That's what deciding tininess after rounding means. Underflow means tiny *and* inexact, so an exact subnormal result raises neither flag.
+**Note:** As in [how running code and proofs fit together](#/chapter/the-numerical-models/exception-flags), overflow is decided on the result rounded with an unbounded exponent range. A nonzero result is tiny when, rounded to the destination precision with an unbounded exponent range, its magnitude is below the least normal number. That's what deciding tininess after rounding means. Underflow means tiny *and* inexact, so an exact subnormal result raises neither flag.
 
 Each flag has a theorem saying exactly when it's set. An invalid square root ([[FloatLib.Floats.Formats.BinaryInterchange.Model.sqrt_invalid]]), for example, comes from a signaling NaN or a negative nonzero non-NaN input. For a finite input with a clear sign bit, [[FloatLib.Floats.Formats.BinaryInterchange.Model.sqrt_inexact_iff]] says square root raises inexact, in every direction, exactly when the delivered value isn't the real square root, and `value_sqrt` says asking for status never changes the value. The block's two examples apply a corollary of the invalid theorem and the inexactness theorem, both at binary64 and in every rounding direction at once.
 
-## How to choose a rounding direction
+## Rounding directions
 
-The ternary value tells you which way a result was rounded, but sometimes you'd rather choose the direction yourself, say for a lower bound you can trust. The six directions of [the rounding chapter](#/chapter/the-mathematics-of-rounding/how-to-choose-a-rounding-direction) are the constructors of [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEERoundingMode]]: `nearest` (ties to even), `nearestAway`, `towardZero`, `up`, `down` and `away`. On a configured type, plain `+`, `-`, `*`, `/`, `x.sqrt` and `x.fma y z` (fused multiply-add) round to nearest even. For any other direction you call a named operation such as [[FloatLib.Floats.ExecFloat.Binary.add]] or [[FloatLib.Floats.ExecFloat.Binary.div]] with a mode like `(mode := .up)`. After `open FloatLib.Rounding` the type is `IEEERoundingMode`, so a function can take a direction as a parameter:
+The ternary value reports the direction of the rounding error after an operation. To construct a lower bound we instead select downward rounding before the operation. The six directions of [the rounding chapter](#/chapter/the-mathematics-of-rounding/rounding-directions) are the constructors of [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEERoundingMode]]: `nearest` (ties to even), `nearestAway`, `towardZero`, `up`, `down` and `away`. On a configured type, plain `+`, `-`, `*`, `/`, `x.sqrt` and `x.fma y z` (fused multiply-add) round to nearest even. For any other direction we call a named operation such as [[FloatLib.Floats.ExecFloat.Binary.add]] or [[FloatLib.Floats.ExecFloat.Binary.div]] with a mode like `(mode := .up)`. After `open FloatLib.Rounding` the type is `IEEERoundingMode`, so a function can take a direction as a parameter:
 
 ```lean
 open FloatLib.Rounding
@@ -277,11 +277,11 @@ One third sits between two binary32 neighbours. Nearest-even and up pick the upp
 
 Interval arithmetic, which carries a lower and an upper bound, is built on directed rounding, rounding in a chosen direction, so these theorems are inequalities in the extended reals (the reals with $\pm\infty$), through [[FloatLib.Floats.Formats.BinaryInterchange.Model.toEReal]]. For finite operands [[FloatLib.Floats.Formats.BinaryInterchange.Model.toEReal_add_down_le]] says the `.down` sum never lands above the exact sum, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.le_toEReal_add_up]] says the `.up` sum never lands below it. Our [other directed operations](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats/Formats/BinaryInterchange/DirectedSemantics), subtraction, multiplication, division and square root, have bounds of the same shape with their finite-input and domain hypotheses.
 
-## How to cast between widths
+## Conversion between precisions
 
-Say you have bfloat16 model weights and want them in binary32, or a binary64 result to store as binary32. Both are casts, written `value.cast (target := …)` ([[FloatLib.Floats.ExecFloat.cast]]). A cast runs through one conversion pipeline, shared with posits (another number system, with its own chapter) and the P3109 machine-learning formats. It decodes the source to an exact signed rational, keeping the sign of zero, and quantizes once, that is, rounds onto the destination grid. That's nearest-even unless you pass `(mode := ...)`, any [[FloatLib.Numerics.RoundingMode]]: one of the six directions or `.stochastic`, which rounds up or down at random. For a binary destination `(context := ...)` holds the overflow, underflow, infinity and NaN policies, such as saturation or rejecting infinities. You get back a `ConversionOutcome`: a success with the value and its conversion flags, or a reported failure.
+How do we widen a bfloat16 weight to binary32, or narrow a binary64 result to binary32? We write both conversions as `value.cast (target := …)` ([[FloatLib.Floats.ExecFloat.cast]]). A cast runs through one conversion pipeline, shared with posits (another number system, with its own chapter) and the P3109 machine-learning formats. It decodes the source to an exact signed rational, keeping the sign of zero, and quantizes once, that is, rounds onto the destination grid. That's nearest-even unless we pass `(mode := ...)`, any [[FloatLib.Numerics.RoundingMode]]: one of the six directions or `.stochastic`, which rounds up or down at random. For a binary destination `(context := ...)` holds the overflow, underflow, infinity and NaN policies, such as saturation or rejecting infinities. We get back a `ConversionOutcome`: a success with the value and its conversion flags, or a reported failure.
 
-Let's try four casts: two binary64 values that sit exactly halfway between binary32 neighbours, 65504 from binary16 up to binary32, and 70000 from binary32 down to binary16. You get:
+Let's try four casts: two binary64 values that sit exactly halfway between binary32 neighbours, 65504 from binary16 up to binary32, and 70000 from binary32 down to binary16. We get:
 
 ```lean
 def halfUlp64 : Binary64 := ExecFloat.Binary.ofBits64 0x3ff0000010000000
@@ -310,9 +310,9 @@ example (x : Model FloatFormat.binary64)
   Model.cast_eq_roundAt (by simp) x hout
 ```
 
-Widening 65504, the largest binary16 value, sets no flags, and 70000, which binary16 can't represent, becomes an infinity with `overflow` and `inexact` set. Now the ties. The first binary64 word is $1 + 2^{-24}$, halfway between the binary32 neighbours $1$ and $1 + 2^{-23}$, and the second, $1 + 3 \cdot 2^{-24}$, is halfway between $1 + 2^{-23}$ and $1 + 2^{-22}$. A tie goes to the neighbour whose last bit is even, so the first rounds down to $1$ and the second up to $1 + 2^{-22}$. You can't see that parity in the decimals, only on the destination grid.
+Widening 65504, the largest binary16 value, sets no flags, and 70000, which binary16 can't represent, becomes an infinity with `overflow` and `inexact` set. Now the ties. The first binary64 word is $1 + 2^{-24}$, halfway between the binary32 neighbours $1$ and $1 + 2^{-23}$, and the second, $1 + 3 \cdot 2^{-24}$, is halfway between $1 + 2^{-23}$ and $1 + 2^{-22}$. A tie goes to the neighbour whose last bit is even, so the first rounds down to $1$ and the second up to $1 + 2^{-22}$. We can't see that parity in the decimals, only on the destination grid.
 
-### What the cast theorems say
+### Conversion theorems
 
 The block's two theorems are about [[FloatLib.Floats.Formats.BinaryInterchange.Model.cast]], which the configured cast doesn't call. `Model.cast` rounds a finite source to nearest even in the destination, where it can overflow to a signed infinity or land among the subnormals, and keeps an infinity a same-sign infinity when the destination has one. Into an IEEE format a NaN comes out quiet with its sign, and a signaling NaN raises invalid, as Section 7.2 of [@ieee754_2019] requires. It keeps its payload when that fits in the destination's fraction without the quiet bit, and gets a zero payload otherwise. That's Section 6.2.3 of the same standard, so a quiet NaN survives a widen-and-narrow round trip.
 
@@ -322,9 +322,9 @@ The two casts line up through our [configured conversion theorem](https://github
 
 [[FloatLib.Floats.Formats.BinaryInterchange.Model.cast_exact_of_gridExtension]] says the cast is exact when the destination grid contains the source grid. That means at least as many fraction bits and a subnormal exponent at least as low, which three `by decide` calls check along with the destination's IEEE contract. Exponent widths needn't match, so it covers binary16 to binary32, binary32 to binary64 and binary64 to binary128. A finer grid doesn't guarantee room at the top, though, so the finite-result premise stays, as IEEE 754-2019 §5.4.2 asks for range as well as precision [@ieee754_2019].
 
-### How to widen without rounding
+### Exact widening
 
-Some casts don't round at all. A finite value cast to its own format comes back unchanged. When the exponent width, bias and encoding agree and only the fraction grows, `widenExact` copies the fields. Bfloat16 to binary32 is one of these, and you can do it in your head: append sixteen zero bits, and the bfloat16 word `0x3fc0`, which is $1.5$, becomes `0x3fc00000`. The [widening proof](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Conversion/Cast/Widening.lean) covers the bit packing at arbitrary widths. For every finite source, subnormals and signed zeros included, compatible widening is exact in every rounding mode:
+Some casts don't round at all. A finite value cast to its own format comes back unchanged. When the exponent width, bias and encoding agree and only the fraction grows, `widenExact` copies the fields. Bfloat16 to binary32 is one of these, and we can work it out by appending sixteen zero bits. Then the bfloat16 word `0x3fc0`, which is $1.5$, becomes `0x3fc00000`. The [widening proof](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Conversion/Cast/Widening.lean) covers the bit packing at arbitrary widths. For every finite source, subnormals and signed zeros included, compatible widening is exact in every rounding mode:
 
 ```lean
 example {src dst : FloatFormat} (x : Model src) (mode : Model.IEEERoundingMode)
@@ -339,9 +339,9 @@ example {src dst : FloatFormat} (x : Model src) (mode : Model.IEEERoundingMode)
 
 Its exactness theorem, [[FloatLib.Floats.Formats.BinaryInterchange.Model.cast_exact_of_compatibleWidening]], needs only a finite source, with no premise on the result.
 
-## How to mix formats
+## Mixed-format arithmetic
 
-What happens when a binary32 value meets a binary64 one? In FloatLib you name where the answer lands, because formats never promote implicitly: nothing is widened behind your back. The mixed operations `ExecFloat.Mixed.add`, `sub`, `mul`, `div` and `fma` take the same `target`, `mode` and `context` as `cast` and return a `ConversionOutcome` too. Here are some casts and a mixed product:
+When the operands have different formats, we must specify the destination in which to round the exact result. The mixed operations `ExecFloat.Mixed.add`, `sub`, `mul`, `div` and `fma` take the same `target`, `mode` and `context` as `cast` and return a `ConversionOutcome` too. Here are some casts and a mixed product:
 
 ```lean standalone
 import FloatLib
@@ -383,7 +383,7 @@ Mixed operations need finite operands, and `Mixed.div` also needs a nonzero divi
 
 The last line leaves FloatLib. [[FloatLib.Floats.ExecFloat.Binary.ofFloat32]] and [[FloatLib.Floats.ExecFloat.Binary.toFloat32]] cross to Lean's native `Float32` through the interchange word, the stored bits, and the line prints in Lean's six-decimal style. Conversions to `Float32` canonicalize NaNs, swapping them for a standard NaN ([the performance chapter](#/chapter/performance/host-arithmetic-as-a-reference)), and `Float32.ofBits` canonicalizes NaN payloads, so use `toBits32` when the payload matters.
 
-### How to round a whole expression once
+### Expressions with a single final rounding
 
 Mixed operations round once, but one operation at a time. Longer finite expressions can get one final rounding too. Let's look at one where it matters. Binary32's $0.1$ is exactly $13421773 \cdot 2^{-27}$, and `threeTenths`, the stored $0.3$, is $5033165 \cdot 2^{-24}$. So the exact value of `3 * tenth - threeTenths` is
 
@@ -418,7 +418,7 @@ def onceRounded : ExecFloat.ConversionOutcome Binary32 :=
 
 In `onceRounded` the result type fixes the destination. `operand` decodes each input to an exact `SignedRat` value, so the arithmetic on `a`, `b` and `three` calls no binary32 operation, and `0`, `1` and `2` label the inputs for error reporting. `pure` hands the exact result to `roundOnce`, and rounding the exact $-2^{-27}$ gives it back unchanged, matching the `fma` line. The once in `roundOnce` is a theorem: [[FloatLib.Floats.ExecFloat.ConversionProof.preparedSpec_roundOnce]] states that a successful evaluation reaches the destination quantizer exactly once. A non-finite operand, or a checked division by zero through `ExactExpression.div`, fails without reaching the quantizer.
 
-### Which zero do you get when terms cancel?
+### The sign of zero after cancellation
 
 `roundOnce (mode := .down)` rounds only the final quantization downward. Plain `SignedRat` addition keeps the nearest-even rule for the sign of an exact zero. So if cancellation inside the expression has to follow the same direction, use `ExactExpression.add (target := Destination) x y (mode := .down)` or `ExactExpression.sub` inside the `do` block. Exact cancellation under rounding toward negative infinity then produces negative zero:
 
@@ -439,7 +439,7 @@ def cancelledDownward : ExecFloat.ConversionOutcome Binary32 :=
 
 That word is `0x80000000`, the sign bit and nothing else, so this directed addition returns negative zero. `Mixed.add`, `Mixed.sub` and `Mixed.fma` take this cancellation rule from their own `mode`.
 
-## How to work with complex numbers
+## Complex arithmetic
 
 A complex number has two parts, and multiplying two of them looks like one operation on paper:
 
@@ -505,11 +505,11 @@ Each bound is a theorem for every binary descriptor and all operands under neare
 
 With `import FloatLib.Floats.Formats.BinaryInterchange.Complex.Roundoff`, the [`roundoff`](#/chapter/proving-numerical-bounds) commands bound a component of any complex program, since that import tells them which scalar expression computes each component of `+`, `-`, `*`, `mulFma`, `/`, negation, conjugation, `normSq` and `magnitude`. The normwise bounds above are theorems about a complex number and aren't `roundoff` rules.
 
-There are two limits, though. The finite theorem doesn't give you a correctly rounded hypotenuse, and it doesn't show that every intermediate stays finite. `normSq`, the squared norm, is a rounded sum of squares with no scaling.
+There are two limits, though. The finite theorem does not guarantee a correctly rounded hypotenuse, and it doesn't show that every intermediate stays finite. `normSq`, the squared norm, is a rounded sum of squares with no scaling.
 
-### How to evaluate a complex elementary function
+### Complex elementary functions
 
-All of that arithmetic rounds at every step. An elementary function rounds once: each part of the result is the exact part, rounded in the direction you ask for. That is the contract of GNU MPC, and here it is a theorem. `ExecComplex.exp`, `log`, `sqrt`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`, `asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` are C's `cexp`, `clog`, `csqrt` and the rest of `<complex.h>` (C23 7.3 and Annex G). `expm1` and `log1p` are $e^z-1$ and $\log(1+z)$ without the cancellation at a small $z$, `rsqrt` is $1/\sqrt z$, and `pow` is `cpow`. They aren't part of `import FloatLib`. Each family has a module under `FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary`, with its theorems in the module of the same name plus `Proof`:
+All of that arithmetic rounds at every step. An elementary function rounds once: each part of the result is the exact part, rounded in the direction we choose. That is the contract of GNU MPC, and here it is a theorem. `ExecComplex.exp`, `log`, `sqrt`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `tanh`, `asin`, `acos`, `atan`, `asinh`, `acosh` and `atanh` are C's `cexp`, `clog`, `csqrt` and the rest of `<complex.h>` (C23 7.3 and Annex G). `expm1` and `log1p` are $e^z-1$ and $\log(1+z)$ without the cancellation at a small $z$, `rsqrt` is $1/\sqrt z$, and `pow` is `cpow`. They aren't part of `import FloatLib`. Each family has a module under `FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary`, with its theorems in the module of the same name plus `Proof`:
 
 ```lean standalone
 import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.ValueProof
@@ -524,7 +524,7 @@ example {fmt : FloatFormat} (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   rw [ExecComplex.exp_eq hfmt hz mode, ExecComplex.Exact.round, ExecComplex.expExact_value hz]
 ```
 
-Read the statement from the inside out. `Complex.exp (toComplex z)` is Mathlib's exponential of the complex number that `z` stores. `Model.roundReal fmt mode x` is the rounding of the real number `x`: the grid value when that fits, and the overflow result of IEEE 754-2019, clause 7.4, when it doesn't ([[FloatLib.Floats.Formats.BinaryInterchange.Model.roundReal_roundsTo]]). The last argument is the sign of the zero you get when the part is exactly zero. Nothing in the theorem mentions a search budget or a set of hard cases. It holds for every finite `z`, in binary16 as in binary128 or a format of your own, and the definition is the same one for all of them. So $e^{a+ib}$ doesn't overflow through $e^a$ when $e^a\cos b$ fits.
+Read the statement from the inside out. `Complex.exp (toComplex z)` is Mathlib's exponential of the complex number that `z` stores. `Model.roundReal fmt mode x` is the rounding of the real number `x`: the grid value when that fits, and the overflow result of IEEE 754-2019, clause 7.4, when it doesn't ([[FloatLib.Floats.Formats.BinaryInterchange.Model.roundReal_roundsTo]]). The last argument is the sign of the zero we get when the part is exactly zero. Nothing in the theorem mentions a search budget or a set of hard cases. It holds for every finite `z`, in binary16 as in binary128 or a format of our own, and the definition is the same one for all of them. So $e^{a+ib}$ doesn't overflow through $e^a$ when $e^a\cos b$ fits.
 
 How can a program round a transcendental number correctly for every input? Rounding only asks one kind of question, how the part compares with a rational, and each function answers that exactly. And the answer always comes, because a part is never a rational number unless we know which one. That is number theory: for rational $a$ and $b$, not both zero, $e^a\cos b$ is irrational, by the Lindemann-Weierstrass argument of Mathlib extended to Gaussian rational exponents ([[FloatLib.Numerics.Enclosure.gaussianInt_add_sum_exp_div_ne_zero]]). In practice one enclosure of the part settles nearly every comparison, and the exact comparison runs only for a rational inside it.
 
@@ -541,9 +541,9 @@ We compared them with GNU MPC on 10,944 results in binary16, bfloat16, binary32 
 
 A small argument needs its own enclosure. Where a function is the identity to first order, such as `sin` or `expm1` far below one, the result is the argument up to a correction that is small against $|z|$: of relative order $|z|^2$ for `sin`, and of order $|z|$ for `expm1`. So a part of the result can lie so close to a part of the argument, which is a representable number, that an enclosure at the working precision can't tell the two apart. There each part is enclosed by Taylor polynomials in exact rational arithmetic with their remainder bounds ([[FloatLib.Floats.Formats.BinaryInterchange.ExecComplex.contains_smallProduct?]] and its siblings), with a remainder four orders of $|z|$ below the working precision. When that enclosure settles the rounding, nothing is compared exactly, and when it doesn't, the general enclosure takes over. At subnormal binary64 arguments a call takes 0.7 to 2.0 milliseconds for `cos`, `exp`, `log1p`, `sin`, `sinh` and `expm1`, 2.7 to 3.0 for `atan` and `atanh`, 3.2 to 4.8 for `asinh` and `asin`, and 5.4 to 5.6 for `tan` and `tanh` ([`oracle complex-timing functions`](https://github.com/lean-dojo/FloatLib/blob/main/tests/FloatLibTests/Oracle/ComplexTiming.lean)), and Lean's kernel evaluates one part in 0.08 to 0.17 seconds. A second comparison with GNU MPC, on 234,744 arguments with small, subnormal and mixed parts in binary16, binary32 and binary64, found no difference. A third, on 60,204 powers in the same formats and six rounding directions, with bases next to an axis, perturbed perfect powers, bases whose parts have the least ratio of the format and exponents up to $2^{90}$, found no difference and no power without a certificate.
 
-You can evaluate all of this in Lean's kernel as well as in compiled code: `decide +kernel` proves `exp (1 + i)` in binary32 in under a second, with no trusted compiler in the proof.
+We can evaluate all of this in Lean's kernel as well as in compiled code: `decide +kernel` proves `exp (1 + i)` in binary32 in under a second, with no trusted compiler in the proof.
 
-## How to convert to integers and text
+## Integer and text conversions
 
 What's our binary32 $\pi$ as an 8-bit integer? And $300$? FloatLib has [integer conversions](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats/Formats/BinaryInterchange/DType) between binary values and fixed-width two's-complement integers (the usual signed machine integers). `ExecDType.convertToIntegerExact` rounds a finite value to an integer in the requested direction and succeeds only if it fits the signed width, with inexact set when a fraction was thrown away. An infinity, a NaN or an out-of-range value is a reported failure, never some fixed integer, and the [integer conversion theorem](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/DType/Semantics.lean) and its out-of-range companion pin down both finite cases. Going the other way, `ExecDType.convertFromInt` rounds a `FixedInt width` once into the destination, with the five flags under `status := true`, and `convertFromInt_nearest_eq_round` proves that a finite nearest-even result is `roundAt` of the integer. The parse and format lines come up in the next section.
 
@@ -572,11 +572,11 @@ example {width : Nat} (x : FixedInt width)
 
 Rounding the binary32 $\pi$ gives the 8-bit integer $3$ with inexact set. $300$ doesn't fit in eight signed bits, so it fails with `outOfRange`. And binary16 can't hold $2049$: its eleven significant bits cover every integer only up to $2048$, so nearest-even returns $2048$ and flags inexact.
 
-### How to parse and print numbers
+### Decimal parsing and printing
 
 That `0.1` we parsed above isn't one tenth. It's the $13421773 \cdot 2^{-27}$ we met earlier, the familiar `0x3dcccccd`, whose exact decimal takes 27 digits after the point. So `#eval` and `toString` print a decimal that parses back to the same value, normally the shortest, here `0.1`. A value prints exactly when its exact decimal fits in the nine significant digits binary32 needs, so `3.75` stays `3.75`.
 
-`ExecFloat.Binary.parse` reads decimal, hexadecimal and the compact dyadic syntax (an integer times a power of two), infinities and signed NaNs included. It rounds the exact value once, nearest-even unless you pass `mode`. `status := true` adds the five flags, `limits := some {}` checks input size and exponent bounds first, and malformed input gives a parse error. Here are some more examples:
+`ExecFloat.Binary.parse` reads decimal, hexadecimal and the compact dyadic syntax (an integer times a power of two), infinities and signed NaNs included. It rounds the exact value once, nearest-even unless we pass `mode`. `status := true` adds the five flags, `limits := some {}` checks input size and exponent bounds first, and malformed input gives a parse error. Here are some more examples:
 
 ```lean
 #eval (ExecFloat.Binary.parse "0.1" (mode := .towardZero) :
@@ -599,9 +599,9 @@ That `0.1` we parsed above isn't one tenth. It's the $13421773 \cdot 2^{-27}$ we
 
 `.fixed (places := n)` and `.scientific (places := n)` count digits after the point, like C's `%.3f` and `%.3e`, and keep trailing zeros. Our proofs reach the printed characters: the digit count, the midpoint choice, an error of at most half the last printed unit under nearest-even, and inexact exactly when the printed value differs from the stored one. The round-trip theorems bring back every finite IEEE word from its text, sign of zero included: hexadecimal output for every input rounding mode, and exact decimal output and the shortest display for nearest-even input. The tests check every binary16 and bfloat16 word and find no shorter decimal that reads back for any display that isn't exact.
 
-## How to compare two floats
+## Numerical comparison and total order
 
-Comparing two floats is easy right up until a NaN or a negative zero shows up. Is a NaN less than one? No, and it isn't equal or greater either. [[FloatLib.Floats.Formats.BinaryInterchange.Model.compare]] returns `none` when either operand is a NaN and `some` ordering otherwise, so "unordered" is an answer you can see, never a comparison that quietly says false. Its theorems match real order on finite values and extended-real order with infinities, and the two zeros compare equal.
+Finite values and infinities have a numerical order, while a comparison with a NaN is unordered. For example, a NaN is neither less than, equal to, nor greater than one. [[FloatLib.Floats.Formats.BinaryInterchange.Model.compare]] returns `none` when either operand is a NaN and `some` ordering otherwise, so "unordered" is an answer we can see, never a comparison that quietly says false. Its theorems match real order on finite values and extended-real order with infinities, and the two zeros compare equal.
 
 ```lean
 example (x y : Model FloatFormat.binary16)
@@ -615,9 +615,9 @@ example (x y : Model FloatFormat.binary16)
 -- none
 ```
 
-## Can rounding to an integer overflow?
+## Overflow in integral rounding
 
-Yes. In the six-bit IEEE-style descriptor below, two exponent bits and three fraction bits, the largest finite value is $3.75$. Truncating, which rounds toward zero, gives three, but the nearest integer is four, and four doesn't exist here, so it overflows. Truncating toward zero never increases a magnitude (IEEE 754-2019 §4.3.2 and §5.9 [@ieee754_2019]), so [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_roundToIntegral_towardZero]] needs only a finite input and the IEEE encoding convention. Its finiteness and overflow companions hold even when a custom descriptor has more fraction bits than its upper exponent bound. The other integral directions keep the range condition `fmt.fracWidth ≤ fmt.maxNormalExponent`, which the standard's interchange formats all satisfy.
+In the six-bit IEEE-style descriptor below, with two exponent bits and three fraction bits, the largest finite value is $3.75$. Truncating, which rounds toward zero, gives three, but the nearest integer is four, and four doesn't exist here, so it overflows. Truncating toward zero never increases a magnitude (IEEE 754-2019 §4.3.2 and §5.9 [@ieee754_2019]), so [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_roundToIntegral_towardZero]] needs only a finite input and the IEEE encoding convention. Its finiteness and overflow companions hold even when a custom descriptor has more fraction bits than its upper exponent bound. The other integral directions keep the range condition `fmt.fracWidth ≤ fmt.maxNormalExponent`, which the standard's interchange formats all satisfy.
 
 ```lean
 example {fmt : FloatFormat} (value : Model fmt)
@@ -637,9 +637,9 @@ abbrev IntegralNarrow := FloatFormat.ieee 2 3
 In the block, word `23` is $3.75$ and word `20` is three. `roundToIntegral` is one of a few operations with their own status and finite-value theorems, with `remainder`, `scale`, `nextUp`, `nextDown` and `logB`. That last one rounds $\lfloor\log_2|x|\rfloor$ into the source format, where a small format can lose accuracy, while `logBInt` returns it exactly.
 
 
-## Where is each operation of IEEE 754-2019?
+## IEEE 754-2019 operation coverage
 
-IEEE 754-2019 gives every operation a name, such as `roundToIntegralTiesToEven`, `compareQuietLess` or `augmentedAddition`, and you can call each operation FloatLib has by that name. For the binary formats look in `Model`, the reference model of this chapter, and in `ExecFloat.Binary`, the values you compute with. For the decimal formats look in `Arithmetic` and `Datum` ([the decimal chapter](#/chapter/decimal-arithmetic)).
+IEEE 754-2019 gives every operation a name, such as `roundToIntegralTiesToEven`, `compareQuietLess` or `augmentedAddition`, and we can use those names to find the corresponding operations in Lean. For the binary formats look in `Model`, the reference model of this chapter, and in `ExecFloat.Binary`, the values we compute with. For the decimal formats look in `Arithmetic` and `Datum` ([the decimal chapter](#/chapter/decimal-arithmetic)).
 
 Where the standard names every member of a family, as it does for the five rounding directions of `roundToIntegral…` and for the 22 comparisons, FloatLib defines the family once, with the direction or the predicate as an argument, and declares the members from it. So a member is its family at one argument by definition, and every theorem about the family applies to it:
 
@@ -650,9 +650,9 @@ example (x y : Model FloatFormat.binary64) :
   ⟨rfl, rfl⟩
 ```
 
-### What do the augmented operations return?
+### Augmented arithmetic
 
-Clause 9.5 recommends augmented arithmetic for binary formats. Where the head is finite, `augmentedAddition` returns the sum rounded to nearest with ties toward zero, together with the exact rounding error. In binary16 the successor of one, plus half a unit in the last place, is such a tie: ordinary addition rounds it to the even neighbour `0x3C02`, and the augmented operation keeps `0x3C01` and hands you the half unit back.
+Clause 9.5 recommends augmented arithmetic for binary formats. Where the head is finite, `augmentedAddition` returns the sum rounded to nearest with ties toward zero, together with the exact rounding error. In binary16 the successor of one, plus half a unit in the last place, is such a tie: ordinary addition rounds it to the even neighbour `0x3C02`, and the augmented operation keeps `0x3C01` and returns the remaining half unit separately.
 
 ```lean
 def afterOne : Binary16 := ExecFloat.Binary.ofNatBits 0x3C01
@@ -668,7 +668,7 @@ def halfUnit : Binary16 := ExecFloat.Binary.ofNatBits 0x1000
 
 [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_augmentedAddition_add]] proves that in an IEEE descriptor the head and tail add up to the exact sum whenever the head is finite.
 
-### Why isn't an operation in another format a cast afterwards?
+### Rounding directly to the destination
 
 In the standard, arithmetic is more general than `x + y` on one type. Its operations are formatOf operations: the operands and destination can have different formats of the same radix, and the exact result is rounded once into the destination. `Model.formatOfAddition`, `formatOfSubtraction`, `formatOfMultiplication`, `formatOfDivision` and `formatOfFusedMultiplyAdd` take the destination as their first argument and return the value with its flags. One rounding is not a cast after the operation. Take $1 + 2^{-24}$, which lies exactly between two binary32 values, and add $2^{-54}$ to it. In binary64 the sum rounds back to $1 + 2^{-24}$, and the cast then rounds that tie to its even neighbour, which is 1. But the exact sum lies above the tie, so one rounding gives the neighbour above 1:
 
@@ -684,7 +684,7 @@ def small : Model FloatFormat.binary64 := Model.ofNatBits 0x3C90000000000000
 
 [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_formatOfAddition]] proves that finite operands of any two binary formats give the exact sum rounded once to nearest-even, provided the destination is an IEEE descriptor and the result is finite.
 
-### Which sum does `sum` compute?
+### Semantics of sum
 
 For the reductions of clause 9.4, the standard allows different association orders and wider intermediate formats. These choices can change the numerical result [@ieee754_2019]. `Model.sum` is the member of that family that adds without error and rounds once. `Model.sumInOrder acc out values` is the loop most programs run: the values are converted to the accumulator format `acc`, added from left to right with one rounding at each addition, and the result is converted to `out`. `Model.sumAlong acc out schedule` does the same along any association order, and `sumAbs`, `sumSquare` and `dot` have the same two forms. Three binary16 values show the difference. In a binary16 accumulator each $1 + 2^{-11}$ is a tie that rounds back to one, and a binary32 accumulator keeps both small terms:
 
@@ -702,9 +702,9 @@ def reductionHalf : Model FloatFormat.binary16 := Model.ofNatBits 0x1000
 
 The import `FloatLib.Floats.Formats.BinaryInterchange.Reduction.Schedule.Proof` bounds the error of every member: `Model.abs_toReal_reduceAlong_sub_le` covers every association order, `abs_toReal_reduceAlong_sub_le_depth` bounds it by the depth of the order, which is about $\log_2 n$ for an order that pairs its $n$ terms, and four theorems (`Model.sumInOrder_mixedError` and its siblings) cover the loop for a list of any length, with the source, accumulator and destination formats as parameters. The [`roundoff` command](#/chapter/proving-numerical-bounds) derives these four bounds from the loop definitions.
 
-### Which mathematical functions are correctly rounded?
+### Correctly rounded mathematical functions
 
-Clause 9.2 recommends mathematical functions and asks that they be correctly rounded. You get them for every binary format with the import `FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded`: `exp2`, `exp10`, `log2`, `log10` with their `m1` and `p1` forms, the trigonometric functions in radians and in half-turns (`sinPi x` is the sine of π times `x`) with their inverses, the hyperbolic functions with their inverses, `atan2`, `powr`, `pow` and `compound`. Each returns the value with its flags and takes the rounding direction as an optional argument:
+Clause 9.2 recommends mathematical functions and asks that they be correctly rounded. We get them for every binary format with the import `FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded`: `exp2`, `exp10`, `log2`, `log10` with their `m1` and `p1` forms, the trigonometric functions in radians and in half-turns (`sinPi x` is the sine of π times `x`) with their inverses, the hyperbolic functions with their inverses, `atan2`, `powr`, `pow` and `compound`. Each returns the value with its flags and takes the rounding direction as an optional argument:
 
 ```lean standalone
 import FloatLib
@@ -728,7 +728,7 @@ def half : Binary64 := 0.5
 -- 1.414213562373095
 ```
 
-The result is proved correctly rounded in every direction, for every format descriptor: a finite operand in the domain, at which the real function is not zero, gives the real function rounded once in the direction you asked for. The result is the rounding of the real value on the grid of the format when that is in range and the overflow result of the direction otherwise, and in a format with signed zeros it has the sign of the real value ([[FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.Function.apply_roundsTo]]). Where the real function is zero, the result is a zero (`Function.isZero_apply`). In a conventional IEEE format the results toward negative and toward positive infinity are then the closest representable values on their side, an infinity included, so they can serve as interval endpoints (`Function.apply_encloses`). That takes the infinities: E4M3 has none, and there $2^{16}$ rounded up is its NaN. The flags are proved as well: `inexact` is raised exactly when a finite result is not the real value (`Function.inexact_apply_iff`), and where the real value is not zero, `overflow` exactly when the rounding with an unbounded exponent range exceeds the largest finite value, which is the rule of clause 7.4 (`Function.overflow_apply_iff`), and `underflow` exactly when the result is inexact and the real value is tiny after rounding in the direction, which is the rule of clause 7.5 with tininess detected after rounding (`Function.underflow_apply_iff`); `invalid` and `divideByZero` stay clear (`Function.invalid_divideByZero_apply`). `pow` has the same theorem for a positive base and for a negative base with an integral exponent, and no search has to settle for it ([[FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.pow_roundsTo_of_pos]]). The other functions of clause 9.2 have this form too: `exp`, `expm1`, `log` and `logp1` in `Model.Transcendentals.Directed`, and `rSqrt`, `hypot`, `rootn`, `cbrt` and `pown` in `Model.Algebraic.Directed`, each with its flags and its theorem in every direction. Speed depends on the direction. To nearest-even the functions round an enclosure, which takes about a millisecond for a binary64 result. With directed rounding, and for a result on a rounding boundary, they decide by one exact comparison per bit, at 1 to 200 milliseconds for binary64. Both grow quickly with the width of the format.
+The result is proved correctly rounded in every direction, for every format descriptor: a finite operand in the domain, at which the real function is not zero, gives the real function rounded once in the direction we selected. The result is the rounding of the real value on the grid of the format when that is in range and the overflow result of the direction otherwise, and in a format with signed zeros it has the sign of the real value ([[FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.Function.apply_roundsTo]]). Where the real function is zero, the result is a zero (`Function.isZero_apply`). In a conventional IEEE format the results toward negative and toward positive infinity are then the closest representable values on their side, an infinity included, so they can serve as interval endpoints (`Function.apply_encloses`). That takes the infinities: E4M3 has none, and there $2^{16}$ rounded up is its NaN. The flags are proved as well: `inexact` is raised exactly when a finite result is not the real value (`Function.inexact_apply_iff`), and where the real value is not zero, `overflow` exactly when the rounding with an unbounded exponent range exceeds the largest finite value, which is the rule of clause 7.4 (`Function.overflow_apply_iff`), and `underflow` exactly when the result is inexact and the real value is tiny after rounding in the direction, which is the rule of clause 7.5 with tininess detected after rounding (`Function.underflow_apply_iff`); `invalid` and `divideByZero` stay clear (`Function.invalid_divideByZero_apply`). `pow` has the same theorem for a positive base and for a negative base with an integral exponent, and no search has to settle for it ([[FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.pow_roundsTo_of_pos]]). The other functions of clause 9.2 have this form too: `exp`, `expm1`, `log` and `logp1` in `Model.Transcendentals.Directed`, and `rSqrt`, `hypot`, `rootn`, `cbrt` and `pown` in `Model.Algebraic.Directed`, each with its flags and its theorem in every direction. Speed depends on the direction. To nearest-even the functions round an enclosure, which takes about a millisecond for a binary64 result. With directed rounding, and for a result on a rounding boundary, they decide by one exact comparison per bit, at 1 to 200 milliseconds for binary64. Both grow quickly with the width of the format.
 
 The functions take any binary format, so they also run on the eight-bit formats of machine learning. OCP E5M2 is an IEEE format. E4M3 has no infinity: a result beyond its largest value 448 is its NaN when the direction rounds away from zero and 448 otherwise, with `overflow` raised, and the theorem above holds for it as it does for binary64. It holds for the ONNX formats E4M3FNUZ and E5M2FNUZ too, which have one zero: there a negative value that rounds to zero gives that zero.
 
@@ -755,9 +755,9 @@ Separately, we checked 30 recommended functions against high-precision `mpmath` 
 
 For the decimal formats the functions are total too. With the import `FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.Proof`, `Transcendentals.CorrectlyRounded.exp2 f mode x` and the others return the datum with its flags in each of the five rounding directions, for decimal32, decimal64, decimal128 and every other decimal format, with `atan2`, `atan2Pi` and `pow` among them. Each is proved correctly rounded with its flags ([[FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.apply_roundsTo]]). The certified functions of `Transcendentals.Certified` return the correctly rounded datum to nearest-even when an enclosure settles the rounding, and `none` otherwise.
 
-### Can the kernel check these operations?
+### Kernel evaluation
 
-Yes, nearly all of them. `float_decide` rewrites an operation to a computation on the encodings. That covers the arithmetic, the comparisons, the integral roundings, `nextUp`, `nextDown`, `remainder`, the classification, `abs`, `copySign`, `scale`, `logB`, the payload operations, the conversions to integers and to and from character sequences, the formatOf values, the minimum and maximum operations, the augmented operations, the reductions, the scaled products, `pown`, `rootn`, `rSqrt` and `hypot`. For most of them such a check costs a fraction of a millisecond:
+For kernel evaluation, `float_decide` rewrites an operation to a computation on the encodings. That covers the arithmetic, the comparisons, the integral roundings, `nextUp`, `nextDown`, `remainder`, the classification, `abs`, `copySign`, `scale`, `logB`, the payload operations, the conversions to integers and to and from character sequences, the formatOf values, the minimum and maximum operations, the augmented operations, the reductions, the scaled products, `pown`, `rootn`, `rSqrt` and `hypot`. For most of them such a check costs a fraction of a millisecond:
 
 ```lean
 example : (ExecFloat.Binary.compareQuietLess (1 : Binary64) 2).value = true ∧
@@ -766,11 +766,11 @@ example : (ExecFloat.Binary.compareQuietLess (1 : Binary64) 2).value = true ∧
   float_decide
 ```
 
-For binary64, `compareQuietLess` takes 115 microseconds with its rule where the operation as written takes 2,233, and `roundToIntegralTiesToEven` 115 where it takes 4,472 ([Figure 5.3](#/chapter/ieee-binary-formats/figure-kernel-ieee2019)). Decimal formats have a kernel form for most of their operations, which take 51 to 3,929 microseconds for decimal64 where the specification takes 149 to 64,016 ([the decimal chapter](#/chapter/decimal-arithmetic/can-leans-kernel-check-a-decimal-computation) has an example). The certified functions of clause 9.2, `exp` to `compound`, have no kernel rule, and the kernel evaluates them as they are defined. The same goes for `pow`, for the forms with flags in every direction, for the formatOf square root, and for the flags of the formatOf operations across formats.
+For binary64, `compareQuietLess` takes 115 microseconds with its rule where the operation as written takes 2,233, and `roundToIntegralTiesToEven` 115 where it takes 4,472 ([Figure 5.3](#/chapter/ieee-binary-formats/figure-kernel-ieee2019)). Decimal formats have a kernel form for most of their operations, which take 51 to 3,929 microseconds for decimal64 where the specification takes 149 to 64,016 ([the decimal chapter](#/chapter/decimal-arithmetic/kernel-checked-decimal-computations) has an example). The certified functions of clause 9.2, `exp` to `compound`, have no kernel rule, and the kernel evaluates them as they are defined. The same goes for `pow`, for the forms with flags in every direction, for the formatOf square root, and for the flags of the formatOf operations across formats.
 
 ![16 small panels of lines, one per family of operations of the standard: kernel time against format width from 8 to 4,096 bits, with a dashed line and band for the operation as written and a solid line and band for the same operation with the kernel rules.](assets/kernel-ieee2019.png "Kernel time of the operations of IEEE 754-2019 on binary formats, by family and format width, as written and with FloatLib's kernel rules. A line is the median over the operations of a family of the time Lean's kernel takes for one evaluation, at the widths at which every one of them has a time, and the band is their range; where the two lines coincide the family has no kernel rule. Both axes are logarithmic, and lower is faster. Measured with Lean v4.36.0 (Intel Xeon Platinum 8275CL @ 3.00GHz, 96 threads, shared with other jobs, 2026-11-20).")
 
-### Which names differ?
+### Names used in FloatLib
 
 A few. Addition, subtraction, multiplication and division are `+`, `-`, `*` and `/`, and `negate` is the unary minus. `squareRoot` is `sqrt`, `fusedMultiplyAdd` is `fma`, `scaleB` is `scale`, `convertFormat` is `cast`, `isSignMinus` is `signBit`, and `class` is `classify`, since `class` is a keyword of Lean. FloatLib exposes exception flags as data. Callers can handle them in Lean code. Clause 8 also describes alternate exception-handling attributes, which FloatLib does not implement. And the conformance predicates `is754version1985`, `is754version2008` and `is754version2019` answer `false`, because FloatLib is a library of operations with proofs and doesn't claim that an environment built on it conforms to the standard as a whole.
 
@@ -889,11 +889,11 @@ We used the IEEE working group's notes on the 2019 revision [@ieee754_2019_chang
 
 <!-- end of the clause map -->
 
-## What the theorems give you
+## From word-level refinement to real-valued bounds
 
-We've quoted theorems all chapter, so here's the chain behind the arithmetic ones. First, [[FloatLib.Floats.ExecFloat.Proof.add_eq_spec]], [[FloatLib.Floats.ExecFloat.Proof.sub_eq_spec]], [[FloatLib.Floats.ExecFloat.Proof.mul_eq_spec]], [[FloatLib.Floats.ExecFloat.Proof.div_eq_spec]], [[FloatLib.Floats.ExecFloat.Proof.sqrt_eq_spec]] and [[FloatLib.Floats.ExecFloat.Proof.fma_eq_spec]] show that the code that runs computes the format's reference definition, whichever kernel FloatLib's planner picked. They hold for every `FloatFormat` with no IEEE hypothesis, because the reference definitions follow the descriptor's own exceptional-value policy ([the performance chapter](#/chapter/performance)). The processor's own floating-point instructions sit behind the [unchecked native-FPU import](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Configured/NativeFPU/Unchecked.lean), and certified modules don't import it.
+We can now connect the implementation of an arithmetic operation to a bound on its real-valued error. First, [[FloatLib.Floats.ExecFloat.Proof.add_eq_spec]], [[FloatLib.Floats.ExecFloat.Proof.sub_eq_spec]], [[FloatLib.Floats.ExecFloat.Proof.mul_eq_spec]], [[FloatLib.Floats.ExecFloat.Proof.div_eq_spec]], [[FloatLib.Floats.ExecFloat.Proof.sqrt_eq_spec]] and [[FloatLib.Floats.ExecFloat.Proof.fma_eq_spec]] show that the code that runs computes the format's reference definition, whichever kernel FloatLib's planner picked. They hold for every `FloatFormat` with no IEEE hypothesis, because the reference definitions follow the descriptor's own exceptional-value policy ([the performance chapter](#/chapter/performance)). The processor's own floating-point instructions sit behind the [unchecked native-FPU import](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Configured/NativeFPU/Unchecked.lean), and certified modules don't import it.
 
-Second, under `fmt.isIEEE = true` the reference definitions meet the reals through [[FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt]]. That's nearest-even rounding in the style of the Coq library Flocq, onto the grid with precision $w_f + 1$ and gradual underflow (the subnormals) at $e_{\min} - w_f$. The grid has no top, which is where the finite-result premises come from. For addition, subtraction, multiplication and FMA you show the result is finite, which forces finite operands, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_add_eq_roundAt]], [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_sub_eq_roundAt]], [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_mul_eq_roundAt]] and [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_fma_eq_roundAt]] give you the exact real operation rounded once. Division, [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_div_eq_roundAt]], also wants a finite divisor, because a finite value over an infinity is a finite zero. [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_sqrt_eq_roundAt]] asks only for a finite input that's zero or has a clear sign bit, since [[FloatLib.Floats.Formats.BinaryInterchange.Model.isFinite_sqrt_of_isFinite]] proves a square root can't overflow. The first example ties binary32 `+` to its executable specification, the next two are rounding equations, and the last keeps a square root finite:
+Second, under `fmt.isIEEE = true` the reference definitions meet the reals through [[FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt]]. That's nearest-even rounding in the style of the Coq library Flocq, onto the grid with precision $w_f + 1$ and gradual underflow (the subnormals) at $e_{\min} - w_f$. The grid has no top, which is where the finite-result premises come from. For addition, subtraction, multiplication and FMA we show the result is finite, which forces finite operands, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_add_eq_roundAt]], [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_sub_eq_roundAt]], [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_mul_eq_roundAt]] and [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_fma_eq_roundAt]] give us the exact real operation rounded once. Division, [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_div_eq_roundAt]], also wants a finite divisor, because a finite value over an infinity is a finite zero. [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_sqrt_eq_roundAt]] asks only for a finite input that's zero or has a clear sign bit, since [[FloatLib.Floats.Formats.BinaryInterchange.Model.isFinite_sqrt_of_isFinite]] proves a square root can't overflow. The first example ties binary32 `+` to its executable specification, the next two are rounding equations, and the last keeps a square root finite:
 
 ```lean
 example (a b : Binary32) : a + b = ExecFloat.Spec.add a b :=
@@ -917,4 +917,4 @@ example (x : Model FloatFormat.binary32)
   Model.isFinite_sqrt_of_isFinite x (by simp) hx (Or.inr hpos)
 ```
 
-Once you have a rounding equation, the [general rounding theory](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats/Formats/Flocq/Theory) of [the rounding chapter](#/chapter/the-mathematics-of-rounding) takes over. [[FloatLib.Floats.Formats.BinaryInterchange.Model.abs_roundAt_sub_le]] and [[FloatLib.Floats.Formats.BinaryInterchange.Model.abs_toReal_add_sub_le]] give the half-ulp bound, half the gap between neighbouring values (ulp is short for unit in the last place), and in the normal range [[FloatLib.Floats.Formats.BinaryInterchange.Model.relativeError_roundAt_le_of_normal]] gives the relative bound $u = 2^{-p}$. `Model.mixedError_roundAt` bounds the error everywhere by $u|x| + \eta$, with $\eta = 2^{e_{\min} - w_f - 1}$ half the subnormal spacing, $2^{-150}$ for binary32, and the `mixedError_toReal_*` theorems carry that through each operation. Sometimes there's no error at all. Sterbenz's lemma, [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_sub_eq_of_sterbenz_of_same_sign]], says two finite values of the same sign within a factor of two subtract exactly, with no finite-output premise.
+Once we have a rounding equation, the [general rounding theory](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats/Formats/Flocq/Theory) of [the rounding chapter](#/chapter/the-mathematics-of-rounding) takes over. [[FloatLib.Floats.Formats.BinaryInterchange.Model.abs_roundAt_sub_le]] and [[FloatLib.Floats.Formats.BinaryInterchange.Model.abs_toReal_add_sub_le]] give the half-ulp bound, half the gap between neighbouring values (ulp is short for unit in the last place), and in the normal range [[FloatLib.Floats.Formats.BinaryInterchange.Model.relativeError_roundAt_le_of_normal]] gives the relative bound $u = 2^{-p}$. `Model.mixedError_roundAt` bounds the error everywhere by $u|x| + \eta$, with $\eta = 2^{e_{\min} - w_f - 1}$ half the subnormal spacing, $2^{-150}$ for binary32, and the `mixedError_toReal_*` theorems carry that through each operation. Sometimes there's no error at all. Sterbenz's lemma, [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_sub_eq_of_sterbenz_of_same_sign]], says two finite values of the same sign within a factor of two subtract exactly, with no finite-output premise.

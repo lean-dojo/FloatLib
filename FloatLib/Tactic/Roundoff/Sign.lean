@@ -17,7 +17,11 @@ rules of sums, differences, products, quotients, inverses and square roots, mono
 a computed value, the sign contracts of correctly rounded calls, both cases of a branch, and the
 invariant of a loop. A search that failed is not repeated at the same or a smaller depth. A sign
 rule is matched with instances unfolded only, so the search never compares two computed values by
-evaluating their code.
+evaluating their code. No search is made for the sign of a stored input about which the context
+states nothing, or of a sum or a product with such an operand that the other operand does not
+read (`Session.unsignedGoal`): the sign rules need a sign of each operand. A comparison of two
+numerals is decided by arithmetic at once, and `positivity` is not asked where it cannot answer
+(`Session.positivityFails`).
 -/
 
 public meta section
@@ -89,6 +93,8 @@ def proveSign (r : Recursor) (goal : MVarId) (fuel depth : Nat) :
   if depth == 0 then return false
   let type ← instantiateMVars (← goal.getType)
   if type.hasExprMVar then return ← r.proveSignCore goal fuel depth
+  -- An input that no hypothesis is about takes both signs, and so do sums and products with it.
+  if ← (← read).unsignedGoal type then return false
   let key := ((← getLCtx).getFVarIds, type)
   let settled := (← read).settledSigns
   if let some proof ← (← settled.get).proof? type then
@@ -120,11 +126,60 @@ def proveSign (r : Recursor) (goal : MVarId) (fuel depth : Nat) :
     if let (some proof, _) := entry then settled.set (← (← settled.get).remember type proof)
   return proved
 
+/-- The sign rules of the reals with their instances found, kept in this process: a rule applied
+to the reals and to the instances it asks for, its other arguments abstracted, or `none` for a
+rule that does not begin with its carrier, whose instances depend on its other arguments, or
+whose instances are not all of imported modules. A rule is kept under the seed of the session
+that found its instances (`Session.seed`): the number of its rule set, whose `rulesKey` holds
+the instances in effect. -/
+initialize realRules :
+    IO.Ref (Std.HashMap (UInt64 × Name) (Option AbstractMVarsResult)) ← IO.mkRef {}
+
+/-- The sign rule `name` for a goal about reals. Lean finds the instances of a rule again in
+each declaration that applies it. Where the goal's context takes no part in that (`inert`), the
+rule is applied once to the reals and to the instances it asks for, and the process keeps this
+term (`realRules`) under `seed`, the seed of the session: an instance of it, with new
+variables for the other arguments, is applied without a search. An instance that is declared,
+added or removed later gives another rule set and another seed, under which the instances are
+found again. -/
+def realRule (seed : UInt64) (inert : Bool) (name : Name) : MetaM Lean.Expr := do
+  unless inert do return ← mkConstWithFreshMVarLevels name
+  let instance? (kept : Option AbstractMVarsResult) : MetaM Lean.Expr :=
+    match kept with
+    | some kept => return (← openAbstractMVarsResult kept).2.2
+    | none => mkConstWithFreshMVarLevels name
+  if let some kept := (← realRules.get).get? (seed, name) then return ← instance? kept
+  let environment ← getEnv
+  let found? ← try withNewMCtxDepth do
+      let rule ← mkConstWithFreshMVarLevels name
+      let (arguments, binders, _) ← forallMetaTelescope (← inferType rule)
+      let some carrier := arguments[0]? | pure none
+      if !(← whnfR (← inferType carrier)).isSort || !(← isDefEq carrier (mkConst ``Real)) then
+        pure none
+      else
+        for argument in arguments, binder in binders do
+          if binder.isInstImplicit then
+            let type ← instantiateMVars (← inferType argument)
+            if type.hasExprMVar then throwError "roundoff: an instance of {name} waits for data"
+            unless ← isDefEq argument (← synthInstance type) do
+              throwError "roundoff: an instance of {name} does not fit"
+        let applied ← abstractMVars (← instantiateMVars (mkAppN rule arguments))
+        let portable := applied.paramNames.isEmpty && !applied.expr.hasFVar &&
+          applied.expr.getUsedConstants.all fun used => (environment.getModuleIdxFor? used).isSome
+        pure (if portable then some applied else none)
+    catch _ => pure none
+  Core.checkSystem "roundoff"
+  realRules.modify fun kept =>
+    (if kept.size ≥ 256 * keptRuleSets then {} else kept).insert (seed, name) found?
+  instance? found?
+
 /-- Signs and orders of real expressions: hypotheses, `positivity`, the sign rules of sums,
 differences and products, and monotone rounding for a computed value. -/
 def proveSignCore (r : Recursor) (goal : MVarId) (fuel depth : Nat) :
     AnalyzeM Bool := goal.withContext do
   if ← withReducible goal.assumptionCore then return true
+  -- A comparison of numerals is decided by arithmetic.
+  if let some decided ← decideNumerals? goal then return decided
   -- A strict sign among the hypotheses gives the weak one.
   if (← instantiateMVars (← goal.getType)).isAppOfArity ``LE.le 4 then
     let strict? ← attempt? 200 do
@@ -143,13 +198,14 @@ def proveSignCore (r : Recursor) (goal : MVarId) (fuel depth : Nat) :
       return if goals.isEmpty then some () else none
     if applied?.isSome then return true
   if ← boundByHypothesis goal then return true
-  let split (rules : Array Name) : AnalyzeM Bool := do
+  let split (rules : Array Name) (real := false) : AnalyzeM Bool := do
     for rule in rules do
       let proved? ← speculate? do
         -- Instances unfolded only: a conclusion that repeats a factor, as `mul_self_nonneg`'s
         -- does, would otherwise compare two computed values by their code.
-        let goals ← withTransparency .instances
-          (goal.apply (← mkConstWithFreshMVarLevels rule))
+        let goals ← withTransparency .instances (goal.apply
+          (← if real then realRule (← read).seed (← read).inert rule
+            else mkConstWithFreshMVarLevels rule))
         for next in goals do
           let (introduced, next) ← next.intros
           let before := (← get).pending.size
@@ -162,6 +218,7 @@ def proveSignCore (r : Recursor) (goal : MVarId) (fuel depth : Nat) :
       if proved?.isSome then return true
     return false
   let positive : AnalyzeM Bool := do
+    if ← (← read).positivityFails type then return false
     let closed := !type.hasMVar
     let facts ← if closed then (← read).scopeFacts type else pure #[]
     if closed && ((← (← read).positivityFailures.get).getD type #[]).contains facts then
@@ -174,7 +231,22 @@ def proveSignCore (r : Recursor) (goal : MVarId) (fuel depth : Nat) :
       (← read).positivityFailures.modify fun failures =>
         failures.insert type ((failures.getD type #[]).push facts)
     return proved?.isSome
-  let rules : Array Name ← match type with
+  -- A sign rule states the sign of an operation of the reals. A variable without a value and the
+  -- decoded value of a stored input are none, whatever is unfolded, so their signs are not
+  -- compared with the rules' statements.
+  let atom (value : Lean.Expr) : MetaM Bool := do
+    let value := value.consumeMData
+    if let .fvar id := value then return (← id.getDecl).value?.isNone
+    unless value.isAppOf ``ExecFloat.Binary.toReal || value.isAppOf ``Model.toReal do
+      return false
+    let some decoded := value.getAppArgs.back? | return false
+    isStoredInput decoded <||> isAppliedInput decoded
+  let unruled ← if type.isAppOfArity ``LE.le 4 || type.isAppOfArity ``LT.lt 4 then
+      if (type.getArg! 2).nat? == some 0 then atom (type.getArg! 3)
+      else if (type.getArg! 3).nat? == some 0 then atom (type.getArg! 2)
+      else pure false
+    else pure false
+  let rules : Array Name ← if unruled then pure #[] else match type with
     | ~q(0 ≤ ($_a : ℝ) * $_b) =>
         pure #[``mul_self_nonneg, ``mul_nonneg, ``mul_nonneg_of_nonpos_of_nonpos]
     | ~q(($_a : ℝ) * $_b ≤ 0) =>
@@ -209,7 +281,7 @@ def proveSignCore (r : Recursor) (goal : MVarId) (fuel depth : Nat) :
     | ~q(1 < 1 + ($_a : ℝ)) => pure #[``lt_add_of_pos_right]
     | ~q(-1 < ($_a : ℝ)) => pure #[``neg_one_lt_of_nonneg]
     | _ => pure #[]
-  if ← split rules then return true
+  if ← split rules (real := true) then return true
   -- A sum over the coordinates of a vector is positive when each of its terms is.
   if type.isAppOfArity ``LT.lt 4 && type.getAppArgs[2]!.nat? == some 0 then
     if let some loop := (← extension).loops.find? (type.getAppArgs[3]!.isAppOf ·.fold) then

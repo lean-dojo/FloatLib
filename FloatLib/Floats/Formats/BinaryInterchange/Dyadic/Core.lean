@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Optimized
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Lean
-public import FloatLib.Numerics.Exact.Dyadic.Basic
+public import FloatLib.Numerics.Exact.Dyadic.Comparison.Runtime
 public import FloatLib.Numerics.Quantization.Deterministic
 
 /-!
@@ -59,9 +59,10 @@ theorem pow2_eq_two_pow (k : Nat) : pow2 k = 2 ^ k := by
 /--
 Exact comparison of two dyadics by aligning their exponents and comparing signed mantissas.
 
-The alignment shift is the full exponent difference, so this form is only cheap when the
-exponents are close. `cmpDyadic` decides every other case first and uses this form only when the
-leading bit positions coincide.
+The alignment shift is the full exponent difference, so in the kernel this form is only cheap when
+the exponents are close. `cmpDyadic` decides every other case first and uses this form only when
+the leading bit positions coincide. Compiled code runs `Numerics.Dyadic.compare` in its place
+(`cmpDyadicAligned_eq_compare`), which shifts by at most a significand width.
 -/
 def cmpDyadicAligned (a b : Numerics.Dyadic) : Ordering :=
   if a.significand == 0 && b.significand == 0 then
@@ -75,6 +76,13 @@ def cmpDyadicAligned (a b : Numerics.Dyadic) : Ordering :=
     let aInt : Int := if a.negative then -(Int.ofNat aNat) else Int.ofNat aNat
     let bInt : Int := if b.negative then -(Int.ofNat bNat) else Int.ofNat bNat
     compare aInt bInt
+
+/--
+Compiled calls of `cmpDyadicAligned` run `Numerics.Dyadic.compare`: the two functions have the same
+body.
+-/
+@[csimp] theorem cmpDyadicAligned_eq_compare : @cmpDyadicAligned = @Numerics.Dyadic.compare :=
+  rfl
 
 /--
 Exact comparison of two dyadics.

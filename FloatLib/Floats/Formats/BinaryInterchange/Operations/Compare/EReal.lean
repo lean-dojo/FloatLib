@@ -172,30 +172,6 @@ theorem toEReal_maximum_eq_max
   exact map_maximum_eq_max toEReal hxNaN hyNaN
     (fun hxz _ sign => toEReal_zero_eq_of_isZero hxz sign) hlt heq hgt
 
-/--
-On non-NaN values, `minNum` has the extended-real semantics of mathematical minimum. The encoded
-result keeps its signed-zero tie breaking, which `toEReal` does not see because it identifies the
-two zeros.
--/
-theorem toEReal_minNum_eq_min
-    {fmt : FloatFormat} (x y : Model fmt)
-    (hxNaN : isNaN x = false) (hyNaN : isNaN y = false) :
-    toEReal (minNum x y) = min (toEReal x) (toEReal y) := by
-  rw [minNum_eq_minimum_of_not_isNaN x y hxNaN hyNaN]
-  exact toEReal_minimum_eq_min x y hxNaN hyNaN
-
-/--
-On non-NaN values, `maxNum` has the extended-real semantics of mathematical maximum. The encoded
-result keeps its signed-zero tie breaking, which `toEReal` does not see because it identifies the
-two zeros.
--/
-theorem toEReal_maxNum_eq_max
-    {fmt : FloatFormat} (x y : Model fmt)
-    (hxNaN : isNaN x = false) (hyNaN : isNaN y = false) :
-    toEReal (maxNum x y) = max (toEReal x) (toEReal y) := by
-  rw [maxNum_eq_maximum_of_not_isNaN x y hxNaN hyNaN]
-  exact toEReal_maximum_eq_max x y hxNaN hyNaN
-
 /-- On non-NaN values, `minimumNumber` has the extended-real semantics of mathematical minimum. -/
 theorem toEReal_minimumNumber_eq_min
     {fmt : FloatFormat} (x y : Model fmt)

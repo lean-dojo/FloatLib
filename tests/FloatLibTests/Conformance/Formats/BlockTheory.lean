@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import Lean.Util.CollectAxioms
+public meta import FloatLibTests.Support.Axioms
 public import FloatLib.Floats.Formats.Block
 public import FloatLib.Floats.Formats.OCP.MX
 public import FloatLib.Floats.Formats.P3109
@@ -484,9 +484,6 @@ run_cmd do
       ``OCP.MX.Standard.Tensor.decode_of_nan_scale, ``OCP.MX.Standard.Tensor.decode_finite,
       ``OCP.MX.Standard.Tensor.decode_infinity,
       ``P3109.Block.convertTo_lane, ``P3109.Block.decode_lane, ``P3109.Block.dotExact_eq] do
-    let axioms ← Lean.collectAxioms name
-    for dependency in axioms do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains dependency do
-        throwError "{name} depends on unexpected axiom {dependency}"
+    FloatLibTests.Support.checkAxioms name
 
 end FloatLibTests.Conformance.Formats.BlockTheory

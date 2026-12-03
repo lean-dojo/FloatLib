@@ -44,9 +44,9 @@ require floatlib from git
 
 Then run `lake update`, `lake exe cache get` and `lake build`. For further details, see the [project
 setup
-instructions](https://lean-dojo.github.io/FloatLib/#/chapter/using-the-library/how-to-set-up-a-project).
+instructions](https://lean-dojo.github.io/FloatLib/#/chapter/using-the-library/installation).
 
-## An Example
+## A first computation
 
 The `float_decide` tactic proves closed, decidable goals by computation. It rewrites supported
 floating-point operations using proved equations and evaluates the resulting expression with `decide
@@ -69,8 +69,6 @@ timings](benchmarks/results/kernel/README.md#three-theorems-about-loops-of-1000-
 arithmetic timings](benchmarks/results/exact/native.md).
 
 ## What you can work with
-
-The following is an overview of the main components. The [documentation](https://lean-dojo.github.io/FloatLib/) contains the full API coverage, mathematical background, and worked examples.
 
 - **Proof by computation.** `float_decide` proves closed, decidable statements by rewriting
   supported operations to equivalent computations on their encodings. For example, the kernel can
@@ -100,7 +98,7 @@ The following is an overview of the main components. The [documentation](https:/
   encodings, with arithmetic, conversions and rounding proofs. Operations use the terminology of
   IEEE 754-2019, including `roundToIntegralTiesToEven`, `compareQuietLess` or `augmentedAddition`,
   and [the operation
-  table](https://lean-dojo.github.io/FloatLib/#/chapter/ieee-binary-formats/where-is-each-operation-of-ieee-754-2019)
+  table](https://lean-dojo.github.io/FloatLib/#/chapter/ieee-binary-formats/ieee-754-2019-operation-coverage)
   maps the required operations of clause 5 and the recommended families of clause 9 to their binary
   and decimal implementations. It lists the available theorems and identifies gaps by format. The
   coverage includes augmented operations, extrema by magnitude, NaN payload operations, `sumAbs`,
@@ -123,7 +121,7 @@ The following is an overview of the main components. The [documentation](https:/
   and non-saturating conversion. MX dot products support exact intermediate computations or a
   specified finite accumulator, with an error bound for the latter. Fixed point follows Embedded C
   (ISO/IEC TR 18037), as one family over layout, rounding and overflow policy. The [P3109
-  chapter](https://lean-dojo.github.io/FloatLib/#/chapter/low-precision-formats-for-machine-learning/what-is-ieee-p3109),
+  chapter](https://lean-dojo.github.io/FloatLib/#/chapter/low-precision-formats-for-machine-learning/the-ieee-p3109-interim-report),
   describes the working group's format rules and the report underlying the implementation.
 - **Classical rounding results.** Correct rounding, half-ulp error bounds and Sterbenz's
   exact-subtraction lemma relate the real-valued theory to executable arithmetic. Mixed-precision
@@ -141,7 +139,7 @@ The following is an overview of the main components. The [documentation](https:/
   `Binary32` models. Subtractions proved exact using Sterbenz's lemma contribute no rounding error.
   `#roundoff_check` evaluates a generated bound at specified inputs and reports when the bound is
   insufficient to determine the sign of the result. See the [roundoff
-  guide](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/how-to-get-an-error-bound-for-floating-point-code).
+  guide](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/roundoff-error-in-a-floating-point-program).
 - **Stochastic rounding.** A single stochastic rounding step is proved unbiased, with variance
   bounded by one quarter of the squared spacing. The executable rounder, which compares `entropy %
   denominator` with a remainder, is proved to follow that law when the denominator divides the
@@ -166,7 +164,7 @@ The following is an overview of the main components. The [documentation](https:/
   float data. Lean's kernel checks sum-of-squares certificates using packed integer rows. Wiener
   algebra defect theorems also bound the errors of approximations to inverse and inverse square root
   functions. See [the coefficient
-  guide](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/how-to-bound-a-polynomial-on-the-whole-circle).
+  guide](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/polynomial-bounds-on-the-unit-circle).
 - **Repeatedly rounded sums.** A reduction tree fixes the order of the additions, and its error
   bounds account for rounding at every node, absolute-error terms near underflow included. The bound
   grows with the depth of the tree, `((1 + u) ^ depth - 1)` times the sum of the magnitudes, so a
@@ -179,6 +177,7 @@ The following is an overview of the main components. The [documentation](https:/
   most `(n - 1) u` times the sum of their magnitudes (Rump). For a dot product the factor is `n u`
   on the sum of the absolute exact products, provided each exact product is zero or in the normal
   range (Jeannerod and Rump).
+- **Special-function error bounds.** FloatLib proves enclosure and floating-point error bounds for Gaussian tails and quantiles, gamma and beta functions, Hurwitz zeta, Bessel functions and log-sum-exp. The [worked examples and domain table](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/bounds-for-special-and-transcendental-functions) show how to turn a requested precision into a certified error bound.
 - **Elementary functions and complex numbers.** Posit elementary functions are proved to return the
   correctly rounded real result. For IEEE binary formats, `ExecFloat.Binary.Certified.exp`, `log`,
   `pow`, `expm1` and `logp1` return a correctly rounded finite result when rational enclosure
@@ -211,7 +210,7 @@ The following is an overview of the main components. The [documentation](https:/
   C23 Annex G. For a finite nonzero base and a finite exponent in an IEEE format, `pow_eq` proves
   correct rounding when `powCertified` returns `true`. `powChecked` returns both the value and
   certification flag. See the [examples](FloatLib/Examples/Transcendentals.lean) and the [complex
-  section](https://lean-dojo.github.io/FloatLib/#/chapter/ieee-binary-formats/how-to-work-with-complex-numbers).
+  section](https://lean-dojo.github.io/FloatLib/#/chapter/ieee-binary-formats/complex-arithmetic).
 
 Our [theorem index](FloatLib/Floats/THEOREMS.md) collects the major theorems.
 [formalization.yaml](formalization.yaml) records the mathematical sources, scope, key results, and
@@ -223,7 +222,7 @@ backends.
 
 FloatLib implements the operations listed in the IEEE 754 working group's notes for binary and
 decimal formats. [The operation
-table](https://lean-dojo.github.io/FloatLib/#/chapter/ieee-binary-formats/where-is-each-operation-of-ieee-754-2019)
+table](https://lean-dojo.github.io/FloatLib/#/chapter/ieee-binary-formats/ieee-754-2019-operation-coverage)
 lists the corresponding theorems. Full IEEE 754-2019 conformance has not been proved: the predicate
 `is754version2019` remains `false`. The remaining limitations include:
 
@@ -289,7 +288,7 @@ rules. The campaigns cover binary16, binary32, binary64 and binary128, plus conv
 bfloat16. Separate comparisons cover MPFR, decimal arithmetic, small-format tables and posits. Our
 comparisons with MPFX found four bugs in that library, which we've reported upstream. SoftPosit
 disagrees with us on a small set of boundary cases, and [the
-analysis](https://lean-dojo.github.io/FloatLib/#/chapter/external-validation/why-did-softposit-disagree-with-floatlib)
+analysis](https://lean-dojo.github.io/FloatLib/#/chapter/external-validation/differences-with-softposit)
 documents the numerical calculations underlying these discrepancies.
 
 The [testing guide](tests/README.md) and [benchmark guide](benchmarks/docs/Comparison.md) provide
@@ -327,6 +326,18 @@ For a local check of the library and website:
 bash tests/verify.sh     # build the library and run its checks
 bash site/build.sh       # build the guide and check its examples
 ```
+
+## AI Usage
+
+We use AI coding assistants to help develop Lean proofs, debug implementations, and draft
+documentation. As in TorchLean, the maintainers are responsible for the definitions, theorem
+statements, and validation. Lean checks AI-assisted proofs under the same axiom policy as the
+rest of FloatLib. [TorchLean’s AI usage disclosure](https://github.com/lean-dojo/TorchLean/blob/main/docs/CONTRIBUTING.md#ai-usage-disclosure) · [FloatLib’s trust assumptions](TRUST.md)
+
+For floating-point arithmetic, checking the proof is only part of the work. We also compare our
+specifications with the standards and test our implementations against independent references.
+We talk with members of floating-point standards committees and with researchers working on
+different numerical formats about which operations, edge cases, and error bounds to tackle next.
 
 ## License and credits
 

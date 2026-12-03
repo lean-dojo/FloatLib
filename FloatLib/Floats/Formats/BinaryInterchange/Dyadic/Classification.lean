@@ -203,6 +203,27 @@ theorem chooseNaN2_eq_none_iff {fmt : FloatFormat} (x y : Model fmt) :
     have hySNaN := isSignaling_eq_false_of_isNaN_eq_false y hyNaN
     simp [chooseNaN2, hxSNaN, hySNaN, hxNaN, hyNaN]
 
+
+/--
+NaN selection does not depend on the order of its operands unless both are NaNs. With two NaNs
+the left one is selected among two of one kind.
+-/
+theorem chooseNaN2_comm {fmt : FloatFormat} (x y : Model fmt)
+    (h : ¬(isNaN x = true ∧ isNaN y = true)) : chooseNaN2 x y = chooseNaN2 y x := by
+  unfold chooseNaN2
+  cases hx : isNaN x <;> cases hy : isNaN y
+  · simp [isSignaling_eq_false_of_isNaN_eq_false x hx,
+      isSignaling_eq_false_of_isNaN_eq_false y hy]
+  · simp [isSignaling_eq_false_of_isNaN_eq_false x hx]
+  · simp [isSignaling_eq_false_of_isNaN_eq_false y hy]
+  · exact absurd ⟨hx, hy⟩ h
+
+/-- Binary NaN selection returns a NaN if and only if an operand is one. -/
+theorem chooseNaN2_isSome_iff {fmt : FloatFormat} (x y : Model fmt) :
+    (chooseNaN2 x y).isSome = true ↔ isNaN x = true ∨ isNaN y = true := by
+  rw [Option.isSome_iff_ne_none, Ne, chooseNaN2_eq_none_iff]
+  cases isNaN x <;> cases isNaN y <;> simp
+
 /-- Ternary NaN selection returns `none` if and only if none of its operands is a NaN. -/
 theorem chooseNaN3_eq_none_iff {fmt : FloatFormat} (x y z : Model fmt) :
     chooseNaN3 x y z = none ↔

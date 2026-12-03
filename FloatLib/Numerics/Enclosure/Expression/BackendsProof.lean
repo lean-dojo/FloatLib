@@ -19,10 +19,10 @@ import FloatLib.Numerics.Enclosure.Expression.ElementaryTableProof
 
 The elementary enclosures contain the function value at every real member of the input
 interval, and outward rounding keeps those bounds when they're stored in another endpoint format.
-`containsReal_elementaryBounds?` is the containment theorem of `Backend.elementaryWith` at its
-legacy settings. `ofRoundings_sound` asks for that contract from the table it is given and for
-three rounders that read endpoints alike, and `ofRounding_sound` and `rational_sound` are its
-instances. For its algebraic operations, the integer backend uses the binary-grid arithmetic
+`containsReal_elementaryBounds?` is the containment theorem of `Backend.elementaryWith` at the
+settings of a configuration. `ofRoundings_sound` asks for that contract from the table it is given
+and for three rounders that read endpoints alike, and `ofRounding_sound` and `rational_sound` are
+its instances. For its algebraic operations, the integer backend uses the binary-grid arithmetic
 theorems themselves.
 -/
 
@@ -33,14 +33,14 @@ namespace FloatLib.Numerics.Interval.Backend
 variable {α : Type*}
 
 /--
-Successful elementary enclosures contain the function value at every real input member: the table
-`elementaryWith` at its legacy settings (`containsReal_elementaryWith`, `elementaryWith_legacy`).
+Successful elementary enclosures contain the function value at every real input member:
+`elementaryBounds? config` is the table `elementaryWith` at the settings of `config`
+(`containsReal_elementaryWith`).
 -/
 theorem containsReal_elementaryBounds? (config : Config) {op : UnaryOp}
     {I J : Interval ℚ} (h : elementaryBounds? config op I = some J)
     {x : ℝ} (hx : I.ContainsReal some x) : J.ContainsReal some (op.eval x) :=
-  containsReal_elementaryWith (.legacy config)
-    ((congrFun (congrFun (elementaryWith_legacy config) op) I).trans h) hx
+  containsReal_elementaryWith _ h hx
 
 /-- The elementary step of `ofRoundings`: decode with `R`, enclose with `table` and round outward
 with `R`. When every enclosure of `table` contains the function value, so does the result. -/

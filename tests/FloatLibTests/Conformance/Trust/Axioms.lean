@@ -10,10 +10,12 @@ public meta import Lean.Compiler.CSimpAttr
 public meta import Lean.Compiler.ImplementedByAttr
 public meta import Lean.Elab.Command
 public meta import Lean.Meta.Basic
-public meta import Lean.Util.CollectAxioms
+public meta import FloatLibTests.Support.Axioms
 public import FloatLib
 public import FloatLib.Examples
+public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.LogAddExp
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.PowerProof
+public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Roundoff
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.ValueProof
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Roundoff
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded
@@ -21,6 +23,13 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Transcendenta
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.SquareRoot.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Schedule.KernelPath
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Schedule.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.BesselThrough
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.ErfThrough
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.GammaThrough
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.IncompleteBetaThrough
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.IncompleteGammaThrough
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.LogAddExpThrough
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Sigmoid
 public import FloatLib.Floats.Formats.Block.Roundoff
 public import FloatLib.Floats.Formats.DecimalInterchange.Reduction.Schedule.Proof
 public import FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Certified.Proof
@@ -121,9 +130,6 @@ The axiom traversal uses the pinned Lean implementation of `Lean.collectAxioms` 
 -/
 
 public meta section
-
-private def allowedKernelAxioms : Array Lean.Name :=
-  #[``propext, ``Quot.sound, ``Classical.choice]
 
 private def auditedTestDeclarations : Array Lean.Name :=
   #[
@@ -425,11 +431,6 @@ private def isProductionDeclaration (env : Lean.Environment) (declaration : Lean
   | some index => (`FloatLib).isPrefixOf env.header.moduleNames[index.toNat]!
   | none => false
 
-private def checkAxioms (declaration : Lean.Name) : Lean.Elab.Command.CommandElabM Unit := do
-  for axiomName in ← Lean.collectAxioms declaration do
-    unless allowedKernelAxioms.contains axiomName do
-      throwError "unapproved axiom {axiomName} occurs transitively in {declaration}"
-
 run_cmd
   let env := (← Lean.getEnv).setExporting false
   let logical := ``FloatLib.Floats.Formats.Posit.Model.toDyadic?
@@ -457,14 +458,14 @@ run_cmd
               Lean.privateToUserName replacement == replacementName &&
               env.getModuleIdxFor? replacement == env.getModuleIdxFor? logical do
             throwError "unapproved compiler replacement: {declaration} implemented by {replacement}"
-      checkAxioms declaration
+      FloatLibTests.Support.checkAxioms declaration
     else if let some index := env.getModuleIdxFor? declaration then
       if auditedStochasticTestModules.contains env.header.moduleNames[index.toNat]! then
         stochasticTestCount := stochasticTestCount + 1
-        checkAxioms declaration
+        FloatLibTests.Support.checkAxioms declaration
       else if auditedKernelTestModules.contains env.header.moduleNames[index.toNat]! then
         exactTestCount := exactTestCount + 1
-        checkAxioms declaration
+        FloatLibTests.Support.checkAxioms declaration
   if productionCount = 0 || csimpCount = 0 then
     throwError "the import closure must contain FloatLib declarations and @[csimp] proofs"
   unless replacementCount = 1 do
@@ -477,12 +478,12 @@ run_cmd
     | throwError "the posit decoder's replacement has no registered `@[replacement_proof]`"
   unless env.getModuleIdxFor? replacementProof == env.getModuleIdxFor? logical do
     throwError "the posit decoder's replacement proof is not in the decoder's module"
-  checkAxioms replacementProof
+  FloatLibTests.Support.checkAxioms replacementProof
   Lean.Elab.Command.liftTermElabM do
     Lean.withoutExporting do
       FloatLib.Numerics.Provenance.checkReplacementEquality logical replacement replacementProof
   for declaration in auditedTestDeclarations do
-    checkAxioms declaration
+    FloatLibTests.Support.checkAxioms declaration
   Lean.logInfo m!"Axiom audit passed: {productionCount} loaded production declarations \
     ({privateCount} private), {csimpCount} compiler equality proofs, \
     {auditedTestDeclarations.size} selected test declarations, \

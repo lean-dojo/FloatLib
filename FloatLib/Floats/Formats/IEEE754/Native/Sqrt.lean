@@ -9,6 +9,7 @@ module
 public import FloatLib.Kernels.Execution.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.NativeDispatch
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel.Compare
 public import FloatLib.Floats.Formats.IEEE754.Native.Representation
 
 import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Proof
@@ -30,48 +31,6 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model
 
 open Float.Model (Format UnpackedFloat)
 open Float.Model.UnpackedFloat
-
-private theorem unpackExponent_eq_ones {fmt : FloatFormat} (x : Model fmt)
-    (h : expField x = fmt.expAllOnesNat) :
-    unpackExponent (toModelBits x) = -1#_ := by
-  apply BitVec.toNat_inj.mp
-  rw [unpackExponent_toNat, h, toNat_neg_one_exponentBits]
-
-private theorem unpackMantissa_ne_zero {fmt : FloatFormat} (x : Model fmt)
-    (h : fracField x ≠ 0) : unpackMantissa (toModelBits x) ≠ 0#_ := by
-  intro heq
-  apply h
-  rw [← unpackMantissa_toNat, heq]
-  rfl
-
-private theorem toModel_of_isNaN {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
-    (x : Model fmt) (hx : isNaN x = true) : toModel x = .notANumber := by
-  have hencoding := ((FloatFormat.isIEEE_eq_true_iff fmt).mp hfmt).1
-  have hparts : expField x = fmt.expAllOnesNat ∧ fracField x ≠ 0 := by
-    simpa [isNaN, hencoding, IEEE.isNaN] using hx
-  simp [toModel, unpack, unpackExponent_eq_ones x hparts.1,
-    unpackMantissa_ne_zero x hparts.2]
-
-private theorem toModel_of_isInfinite {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
-    (x : Model fmt) (hx : isInfinite x = true) :
-    toModel x = .infinity (modelSign (signBit x)) := by
-  have hencoding := ((FloatFormat.isIEEE_eq_true_iff fmt).mp hfmt).1
-  have hparts : expField x = fmt.expAllOnesNat ∧ fracField x = 0 := by
-    simpa [isInfinite, hencoding, IEEE.isInfinite] using hx
-  have hm : unpackMantissa (toModelBits x) = 0#_ := by
-    apply BitVec.toNat_inj.mp
-    simpa only [unpackMantissa_toNat, BitVec.toNat_ofNat, Nat.zero_mod] using hparts.2
-  have hs : Sign.ofBitVec (unpackSign (toModelBits x)) = modelSign (signBit x) := by
-    have h := modelSignBit_ofBitVec_unpackSign x
-    cases hsign : Sign.ofBitVec (unpackSign (toModelBits x)) <;>
-      cases hbit : signBit x <;> simp_all [modelSignBit, modelSign]
-  simp [toModel, unpack, unpackExponent_eq_ones x hparts.1, hm, hs]
-
-private theorem toModel_of_isZero {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
-    (x : Model fmt) (hx : isZero x = true) :
-    toModel x = .zero (modelSign (signBit x)) := by
-  apply toModel_eq_zero_of_ieeeToDyadic?_eq_some x (signBit x) 0
-  simpa [toDyadic?, hfmt] using toDyadic?_eq_zero_of_isZero_eq_true x hx
 
 /--
 OR-ing any word into one with an all-ones exponent keeps that exponent, and the result is a NaN

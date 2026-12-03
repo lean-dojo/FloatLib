@@ -622,6 +622,37 @@ theorem isNaN_canonicalNaN {fmt : FloatFormat} (hencoding : fmt.encoding = .ieee
   change (expField (posInf fmt) == _ && fracField (posInf fmt) ||| _ != 0) = true
   simp [hexp, hfrac]
 
+/-- The canonical NaN word is Lean's packed NaN, at the field widths of every descriptor. -/
+theorem canonicalNaN_eq_ofModel_notANumber (fmt : FloatFormat) :
+    canonicalNaN fmt = ofModel fmt .notANumber := by
+  unfold canonicalNaN ofBits ofModel ofModelBits Float.Model.UnpackedFloat.pack packedNaN
+  congr 1
+  apply BitVec.toNat_inj.mp
+  have hf := fmt.fracWidth_pos
+  have hw : FloatFormat.bitWidth fmt = 1 + fmt.expWidth + fmt.fracWidth := rfl
+  have hexp : (2 ^ fmt.expWidth - 1) * 2 ^ fmt.fracWidth < 2 ^ FloatFormat.bitWidth fmt := by
+    rw [hw, pow_add, pow_add]
+    have := Nat.two_pow_pos fmt.expWidth
+    have : 2 ^ fmt.expWidth - 1 < 2 * 2 ^ fmt.expWidth := by omega
+    gcongr
+    assumption
+  have hquiet : 2 ^ (fmt.fracWidth - 1) < 2 ^ fmt.fracWidth :=
+    Nat.pow_lt_pow_right (by decide) (by omega)
+  have hquietw : 2 ^ (fmt.fracWidth - 1) < 2 ^ FloatFormat.bitWidth fmt :=
+    hquiet.trans (Nat.pow_lt_pow_right (by decide) (by unfold FloatFormat.bitWidth; omega))
+  unfold FloatFormat.expMask FloatFormat.quietBit FloatFormat.quietBitNat FloatFormat.expMaskNat
+    FloatFormat.expAllOnesNat FloatFormat.ofWordNat packComponents Sign.toBitVec
+    FloatFormat.toModel
+  rw [BitVec.toNat_or, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hexp,
+    Nat.mod_eq_of_lt hquietw]
+  change _ = ((0#1 ++ -1#fmt.expWidth) ++ (1#fmt.fracWidth <<< (fmt.fracWidth - 1))).toNat
+  rw [BitVec.toNat_append, BitVec.toNat_append]
+  have hone : 1 % 2 ^ fmt.expWidth = 1 :=
+    Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by have := fmt.expWidth_ge_two; omega))
+  have hones : (2 ^ fmt.expWidth - 1) % 2 ^ fmt.expWidth = 2 ^ fmt.expWidth - 1 :=
+    Nat.mod_eq_of_lt (by have := Nat.two_pow_pos fmt.expWidth; omega)
+  simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hquiet, hone, hones]
+
 /-- Under a conventional IEEE descriptor the invalid-operation result is not finite: it is the
 canonical NaN (`invalidResult_eq_canonicalNaN_of_isIEEE`). -/
 theorem isFinite_invalidResult {fmt : FloatFormat} (hfmt : fmt.isIEEE = true) :

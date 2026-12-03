@@ -11,6 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.Direc
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.RealSemantics
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
+import FloatLib.Numerics.Order.Comparison
 import Mathlib.Order.Compare
 
 /-!
@@ -49,18 +50,11 @@ open FloatLib.Floats
 
 variable {fmt : FloatFormat}
 
-/-- Negating the left side of a comparison exchanges and negates both sides. -/
-private theorem cmp_neg_left (a b : ℝ) : cmp (-a) b = cmp (-b) a := by
-  rcases lt_trichotomy (-a) b with h | h | h
-  · rw [(cmp_eq_lt_iff _ _).mpr h, (cmp_eq_lt_iff _ _).mpr (neg_lt.mp h)]
-  · rw [(cmp_eq_eq_iff _ _).mpr h, (cmp_eq_eq_iff _ _).mpr (by linarith)]
-  · rw [(cmp_eq_gt_iff _ _).mpr h, (cmp_eq_gt_iff _ _).mpr (by linarith)]
-
 /-- The comparator that `round` uses for a negative number orders its magnitude. -/
 theorem magnitude_compare {compare : ℚ → Ordering} {target : ℝ}
     (hcompare : ∀ candidate : ℚ, compare candidate = cmp target (candidate : ℝ))
     (candidate : ℚ) : (compare (-candidate)).swap = cmp (-target) (candidate : ℝ) := by
-  rw [hcompare, cmp_swap, Rat.cast_neg, cmp_neg_left]
+  rw [hcompare, cmp_swap, Rat.cast_neg, Numerics.cmp_neg_left]
 
 /--
 **Rounding by exact comparisons is nearest-even rounding.** For a conventional IEEE descriptor

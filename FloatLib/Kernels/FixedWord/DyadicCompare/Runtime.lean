@@ -18,11 +18,14 @@ convert that significand to `Nat` first. So the recognizer, which doesn't depend
 representation, has two branches:
 
 * it runs the comparison with `UInt64` shifts when the aligned operand provably fits,
-* and otherwise it calls the arbitrary-precision exact comparator.
+* and otherwise it calls the arbitrary-precision exact comparator
+  `Dyadic.compareNonnegativeFields`.
 
 That second branch is an ordinary, verified part of the algorithm and no exceptional path, which is
-why every format can reuse this primitive. Significand alignment and comparison use native words
-whenever the capacity guards hold, and the refinement theorem is in `DyadicCompare.Proof`.
+why every format can reuse this primitive. Its compiled code compares leading binary positions and
+shifts by at most a significand width, so no allocation grows with the exponent gap.
+Significand alignment and comparison use native words whenever the capacity guards hold, and the
+refinement theorem is in `DyadicCompare.Proof`.
 -/
 
 @[expose] public section
@@ -62,7 +65,11 @@ Compare two nonnegative exact dyadics whose significands are native words.
 
 Only the operand with the larger dyadic exponent needs alignment. If that shift stays within one
 word, significand alignment and comparison use native operations. Large exponent gaps and over-wide
-aligned values use the exact `Nat` implementation, and exponent arithmetic uses `Int`.
+aligned values go to `Dyadic.compareNonnegativeFields`, and exponent arithmetic uses `Int`.
+
+In the kernel that fallback shifts by the exponent gap. Compiled code runs
+`Dyadic.Internal.compareScalableNonnegativeFields` there, which compares leading binary positions
+first, so a compiled call never shifts by more than a significand width.
 -/
 @[inline] def compareNonnegative
     (leftSignificand : UInt64) (leftExponent : Int)

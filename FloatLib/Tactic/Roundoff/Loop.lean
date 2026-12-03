@@ -78,6 +78,8 @@ def absoluteFold (r : Recursor) (loop : Loop)
     let goals ← valid.mvarId!.apply (← mkAppM loop.allStepsOfMap
       #[augmented, condition, initialState, input, project, step, actualCondition])
     for goal in goals do
+      -- The step and the condition of the augmented loop project to the program's by definition.
+      if ← closeByDefinition goal then continue
       unless ← discharge (← read) goal do
         modify fun state => { state with pending := state.pending.push goal }
   else
@@ -283,6 +285,7 @@ def mixedFold (r : Recursor) (loop : Loop)
         -- The condition reads the step's containers as the tidied budgets do, so both name it
         -- once.
         for goal in goals do
+          if ← closeByDefinition goal then continue
           unless ← discharge (← read) goal do
             if let some condition ← (← read).tidy goal then
               modify fun state => { state with pending := state.pending.push condition }
@@ -314,7 +317,7 @@ def mixedFold (r : Recursor) (loop : Loop)
             let budget := (mkAppN function
               #[accumulator, reference, q((0 : ℝ)), q((0 : ℝ)), value]).headBeta
             let context ← Simp.mkContext { implicitDefEqProofs := false } #[(← read).budget]
-            let tidied ← (← read).tidyTerm budget context
+            let tidied ← (← read).tidyTerm budget context (free := (← read).budgetFree)
             unless tidied.expr.nat? == some 0 do return none
             return some (← mkLambdaFVars #[accumulator, reference, value]
               (← tidied.getProof' budget))

@@ -7,7 +7,6 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Elementary.BinaryGridProof
-public import FloatLib.Numerics.Enclosure.Expression.Backends
 public import FloatLib.Numerics.Enclosure.Expression.ElementaryTable
 public import FloatLib.Numerics.Enclosure.Expression.Real
 public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof
@@ -16,15 +15,13 @@ public import FloatLib.Numerics.Enclosure.Interval.SharpTrigProof
 public import FloatLib.Numerics.Enclosure.Interval.TotalProof
 
 /-!
-# The elementary table: the legacy settings and real containment
+# The elementary table: real containment
 
-At the legacy settings, `Backend.elementaryWith` is `Backend.elementaryBounds?`
-(`Backend.elementaryWith_legacy`) by definition. Every enclosure of
-`Backend.elementaryWith s` contains the value of its operation at every real member of the input
-interval, whatever the settings `s` (`Backend.containsReal_elementaryWith`). Each case is the
-containment theorem of the enclosure that the settings select. For the binary-grid exponential and
-logarithm, FloatLib's point kernels enclose the values at the two ends of the interval, and
-`Real.exp` and `Real.log` are monotone.
+Every enclosure of `Backend.elementaryWith s` contains the value of its operation at every real
+member of the input interval, whatever the settings `s` (`Backend.containsReal_elementaryWith`).
+Each case is the containment theorem of the enclosure that the settings select. For the
+binary-grid exponential and logarithm, FloatLib's point kernels enclose the values at the two ends
+of the interval, and `Real.exp` and `Real.log` are monotone.
 -/
 
 public section
@@ -59,11 +56,6 @@ theorem containsReal_gridLogBounds? {I K : Interval ℚ} {degree bits : Nat}
   · simp at h
 
 namespace Backend
-
-/-- At the legacy settings the table is `elementaryBounds? config`, for every operation and every
-interval. -/
-theorem elementaryWith_legacy (config : Config) :
-    elementaryWith (.legacy config) = elementaryBounds? config := rfl
 
 /-- Every enclosure of the table contains the value of its operation at every real member of the
 input interval, at every setting. -/

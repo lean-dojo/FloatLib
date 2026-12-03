@@ -16,14 +16,13 @@ exact dyadic denotations, which gives every `FloatFormat` one numerical order wi
 about storage width and no use of the host's floating-point comparison.
 
 NaNs are unordered. Minimum and maximum apply their NaN-selection and signed-zero rules around the
-same comparator. We provide both the deprecated IEEE 754-2008 `minNum`/`maxNum` and the IEEE
-754-2019 `minimumNumber`/`maximumNumber`, which differ only in how they treat a signaling NaN
-operand. With `status := true`, `minimum` and `maximum` also report the `invalid` signal that a
-signaling NaN operand owes, and `minimumNumber` and `maximumNumber` take the same option in
+same comparator: `minimum` and `maximum` return a quiet NaN when an operand is a NaN, and
+`minimumNumber` and `maximumNumber` return the other operand, or a quiet NaN when both are NaNs.
+With `status := true`, `minimum` and `maximum` also report the `invalid` signal that a signaling
+NaN operand owes, and `minimumNumber` and `maximumNumber` take the same option in
 `Operations.Runtime`.
 
-Reference: IEEE 754-2008 §5.3.1 and IEEE 754-2019 §9.6; ISO/IEC 9899:2024 (WG14 N3220),
-§§F.10.9.4–F.10.9.5.
+Reference: IEEE 754-2019 §9.6; ISO/IEC 9899:2024 (WG14 N3220), §§F.10.9.4–F.10.9.5.
 -/
 
 @[expose] public section
@@ -143,40 +142,6 @@ is a signaling NaN (§6.2).
   match status with
   | true => outcomeWithInvalid (Internal.Value.maximum x y) (isSignaling x || isSignaling y)
   | false => Internal.Value.maximum x y
-
-/--
-IEEE 754-2008 §5.3.1 `minNum`, deprecated by IEEE 754-2019 §9.6 in favor of `minimumNumber`.
-
-A signaling NaN takes priority and propagates as a quiet NaN. Otherwise, a lone quiet NaN is
-ignored, two quiet NaNs select the left operand after quieting, and two numbers use `minimum`,
-including its `minNum(-0, +0) = -0` rule.
--/
-def minNum {fmt : FloatFormat} (x y : Model fmt) : Model fmt :=
-  if isSignaling x then quietNaN x
-  else if isSignaling y then quietNaN y
-  else if isNaN x then
-    if isNaN y then quietNaN x else y
-  else if isNaN y then
-    x
-  else
-    minimum x y
-
-/--
-IEEE 754-2008 §5.3.1 `maxNum`, deprecated by IEEE 754-2019 §9.6 in favor of `maximumNumber`.
-
-A signaling NaN takes priority and propagates as a quiet NaN. Otherwise, a lone quiet NaN is
-ignored, two quiet NaNs select the left operand after quieting, and two numbers use `maximum`,
-including its `maxNum(-0, +0) = +0` rule.
--/
-def maxNum {fmt : FloatFormat} (x y : Model fmt) : Model fmt :=
-  if isSignaling x then quietNaN x
-  else if isSignaling y then quietNaN y
-  else if isNaN x then
-    if isNaN y then quietNaN x else y
-  else if isNaN y then
-    x
-  else
-    maximum x y
 
 /--
 Quiet NaN delivered when both operands of `minimumNumber` or `maximumNumber` are NaNs.

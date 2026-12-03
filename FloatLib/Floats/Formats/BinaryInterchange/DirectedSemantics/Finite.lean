@@ -40,6 +40,14 @@ theorem chooseNaN2_none_of_isFinite
     (isNaN_eq_false_of_isFinite_eq_true x hx)
     (isNaN_eq_false_of_isFinite_eq_true y hy)
 
+/-- Ternary NaN selection is inactive when all three operands are finite. -/
+theorem chooseNaN3_none_of_isFinite
+    {fmt : FloatFormat} (x y z : Model fmt) (hx : isFinite x = true)
+    (hy : isFinite y = true) (hz : isFinite z = true) : chooseNaN3 x y z = none :=
+  (chooseNaN3_eq_none_iff x y z).2
+    ⟨isNaN_eq_false_of_isFinite_eq_true x hx, isNaN_eq_false_of_isFinite_eq_true y hy,
+      isNaN_eq_false_of_isFinite_eq_true z hz⟩
+
 /-! ## Exact intermediates of finite operands -/
 
 /-- The exact dyadic sum of two finite values denotes their real sum. -/
@@ -83,8 +91,9 @@ theorem toReal_mulDyadic_of_toDyadic?_some
 
 /-! ## Directed operations on finite operands
 
-In modes other than nearest-even, finite addition and multiplication reduce to rounding an exact
-dyadic intermediate, and finite division by a nonzero divisor rounds an exact scaled rational.
+In modes other than nearest-even, finite addition, multiplication and fused multiply-add reduce to
+rounding an exact dyadic intermediate, and finite division by a nonzero divisor rounds an exact
+scaled rational.
 Exact cancellation has its own signed-zero rule. Square root works differently: a directed mode
 rounds the appropriate endpoint of a dyadic bracket around the exact root, and both nearest modes
 use the nearest-even `sqrt`. These characterisations are shared by the enclosure, non-NaN and
@@ -160,6 +169,34 @@ theorem div_eq_of_toDyadic?_some
   · cases mode <;> first
       | exact absurd rfl hmode
       | simp [div, Internal.Directed.div, hchoose, hxInf, hyInf, hy0, hdx, hdy, hdxMant]
+
+/--
+For finite operands, a directed fused multiply-add is the directed rounding of the exact dyadic
+`x * y + z`, or the rounding direction's signed zero when that exact value is zero. The product
+is not rounded.
+-/
+theorem fma_eq_of_toDyadic?_some
+    {fmt : FloatFormat} (mode : IEEERoundingMode) (hmode : mode ≠ .nearest)
+    {x y z : Model fmt} {dx dy dz : Numerics.Dyadic}
+    (hdx : toDyadic? x = some dx) (hdy : toDyadic? y = some dy) (hdz : toDyadic? z = some dz) :
+    fma x y z (mode := mode) =
+      if (addDyadic ⟨Bool.xor dx.negative dy.negative, dx.significand * dy.significand,
+          dx.exponent + dy.exponent⟩ dz).significand = 0 then
+        zeroForExactSum fmt mode (Bool.xor dx.negative dy.negative) dz.negative
+      else
+        Internal.Directed.roundDyadic fmt mode
+          (addDyadic ⟨Bool.xor dx.negative dy.negative, dx.significand * dy.significand,
+            dx.exponent + dy.exponent⟩ dz) := by
+  have hx := isFinite_eq_true_of_toDyadic?_some hdx
+  have hy := isFinite_eq_true_of_toDyadic?_some hdy
+  have hz := isFinite_eq_true_of_toDyadic?_some hdz
+  have hchoose := chooseNaN3_none_of_isFinite x y z hx hy hz
+  have hxInf := isInfinite_eq_false_of_isFinite_eq_true x hx
+  have hyInf := isInfinite_eq_false_of_isFinite_eq_true y hy
+  have hzInf := isInfinite_eq_false_of_isFinite_eq_true z hz
+  cases mode <;> first
+    | exact absurd rfl hmode
+    | simp [fma, Internal.Directed.fma, hchoose, hxInf, hyInf, hzInf, hdx, hdy, hdz]
 
 /--
 Square root fixes a finite zero of either sign in every rounding direction, for every descriptor.

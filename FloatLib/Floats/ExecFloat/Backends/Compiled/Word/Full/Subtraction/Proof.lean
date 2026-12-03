@@ -500,6 +500,11 @@ private theorem addComponents_same_large_left
       (Int.ofNat exponent - 1075) (by decide) hlt,
     roundDyadic_normalScale]
 
+/-- A zero difference packs as positive zero, at every exponent. -/
+private theorem packExactDifference_zero (sign : Bool) (exponent : UInt64) :
+    packExactDifference sign 0 exponent = ofUInt64 0 := by
+  simp [packExactDifference]
+
 private theorem addComponents_same_equal
     (mantissa exponent : Nat)
     (hexponent : exponent ≠ 0) (hmantissa : mantissa ≠ 0) :
@@ -519,6 +524,7 @@ private theorem addComponents_same_equal
       exact addDyadic_oppositeSign_sameExponent_eq_zero
         false true mantissa (Int.ofNat exponent - 1075)
         (by decide)]
+  rw [← roundDyadic_eq_internal, roundDyadic_significand_zero, packExactDifference_zero]
   rfl
 
 private theorem addComponents_same_large_right

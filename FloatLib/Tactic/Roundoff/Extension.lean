@@ -26,8 +26,11 @@ A library adds its containers through one `Extension`, which says
   through them,
 * which reductions are sums,
 * the laws that read an entry through the producer that computes it,
-* and the implementation equalities that identify its dictionary methods with FloatLib's correctly
-  rounded functions.
+* the implementation equalities that identify its dictionary methods with FloatLib's correctly
+  rounded functions,
+* the comparisons of its own carriers that index data may use, each with the law that says what
+  it compares,
+* and how `#roundoff_check` samples one of its containers.
 
 `@[roundoff_extension]` registers a meta definition of type `Extension`. FloatLib registers lists,
 arrays, vectors, functions on `Fin n` and matrices, and another library registers its own tensors
@@ -123,6 +126,15 @@ def coreConstant (name : Name) : CoreM Bool := do
   let some module := environment.header.moduleNames[index.toNat]? | return false
   unless [`Init, `Std, `Lean].contains module.getRoot do return false
   leanLibraryModule module
+
+/-- Whether the constant `name` of Lean's core library is an operation of a carrier: its declared
+result type is not one of its parameters. A structural function of the library, such as
+`Option.getD`, `Prod.fst` or `Fin.cases`, returns a value of a type parameter or of a motive, so
+its definition says nothing about a carrier and is opened like a user's. -/
+def coreOperation (name : Name) : MetaM Bool := do
+  unless ← coreConstant name do return false
+  let some info := (← getEnv).find? name | return false
+  forallTelescope info.type fun _ result => return !result.getAppFn.isFVar
 
 /-- Whether the dictionary `dictionary` is one through which `read` selects a stored entry
 (`Read.dictionaries`), directly or through `Read.forwarding`. -/
@@ -613,6 +625,63 @@ structure Import where
   target : Name
   deriving Inhabited
 
+/-- Whether `name` is a constant of Lean's library or of Mathlib. -/
+def libraryConstant (name : Name) : CoreM Bool := do
+  if ← coreConstant name then return true
+  let environment ← getEnv
+  let some index := environment.getModuleIdxFor? name | return false
+  return environment.header.moduleNames[index.toNat]?.any (·.getRoot == `Mathlib)
+
+/-- The instances that the dictionary `term` is built from, each applied to its arguments:
+`term` without the constructions of Lean's library and of Mathlib around them, such as the
+projection `Preorder.toLT` of a class parent, the lattice of a linear order or the `==` of a
+decidable equality. A dictionary that is not a constant applied to arguments, such as a local
+instance, has none. -/
+partial def orderRootTerms (term : Expr) : MetaM (Array Expr) := do
+  let term := term.consumeMData.headBeta
+  let .const name _ := term.getAppFn | return #[]
+  let dictionaries ← term.getAppArgs.filterM fun argument => do
+    return (← isClass? (← inferType argument)).isSome
+  if dictionaries.isEmpty || !(← libraryConstant name) then return #[term]
+  dictionaries.foldlM (init := #[]) fun roots dictionary =>
+    return roots ++ (← orderRootTerms dictionary)
+
+/-- The names of the instances that the dictionary `term` is built from (`orderRootTerms`). -/
+def orderRoots (term : Expr) : MetaM (Array Name) :=
+  return (← orderRootTerms term).filterMap (·.getAppFn.constName?)
+
+/-- The instance and the two operands of `term` when it applies the relation of an order class:
+`a < b`, `a ≤ b`, `a == b` or `compare a b`. -/
+def comparison? (term : Expr) : Option (Expr × Expr × Expr) :=
+  let term := term.consumeMData
+  if [``LT.lt, ``LE.le, ``BEq.beq, ``Ord.compare].any (term.isAppOfArity · 4) then
+    let arguments := term.getAppArgs
+    some (arguments[1]!, arguments[2]!, arguments[3]!)
+  else none
+
+/-- A comparison of the values of another carrier through which index data may read stored
+values (`Extension.orders`): an instance of `LT`, `LE`, `BEq` or `Ord`, or of a structure that
+extends them, such as `LinearOrder`, with the law that says what it compares, or a decision of
+such a relation, which needs no law.
+
+The law states, for all `a` and `b`, that the relation of the instance holds of `a` and `b`
+exactly when another comparison holds of `key a` and `key b`, as an equivalence or an equality
+of Booleans. The key reads one value and computes nothing: a registered import
+(`Extension.imports`), a field of a structure, or no function at all. The other comparison is
+one registered before, or one of FloatLib, of Lean's library or of Mathlib, such as FloatLib's
+comparison of configured values or the order of the reals. The law assumes nothing: besides `a`
+and `b` it takes only the parameters of the instance, each as a variable of its own that is no
+operand, so it holds wherever the instance compares, at every value of its parameters. So a
+registered comparison only compares, and a count of its tests on stored values is index data, as
+a count of FloatLib's own tests is. -/
+structure Order where
+  /-- The instance. -/
+  dictionary : Name
+  /-- The theorem that says what the instance compares, or `none` for the decision of a relation
+  registered before it or of an equality. -/
+  law : Option Name := none
+  deriving Inhabited
+
 /-- What a library adds to `roundoff`. Every field defaults to nothing. -/
 structure Extension where
   /-- Types whose values the program normalization keeps intact, such as tensors. -/
@@ -691,6 +760,13 @@ structure Extension where
   readRules : Array (Environment → Array Name) := #[]
   /-- Conversions that read a value of another carrier unchanged. -/
   imports : Array Import := #[]
+  /-- Functions that build an input the report of `#roundoff_check` cannot sample by itself, such
+  as a tensor, from arguments it can sample: an argument of their result type is sampled as the
+  function at sampled arguments. A premise the function takes is assumed, so a builder takes none
+  that its compiled code relies on. -/
+  samples : Array Name := #[]
+  /-- Comparisons of the values of other carriers that index data may use, each with its law. -/
+  orders : Array Order := #[]
 
 /-- The extension that adds nothing. -/
 instance : Inhabited Extension := ⟨{}⟩
@@ -727,6 +803,8 @@ def Extension.append (extension other : Extension) : Extension where
   skeleton := extension.skeleton ++ other.skeleton
   readRules := extension.readRules ++ other.readRules
   imports := extension.imports ++ other.imports
+  samples := extension.samples ++ other.samples
+  orders := extension.orders ++ other.orders
 
 /-- The extension that the meta definition `name`, of type `Extension`, defines. -/
 def evalExtension (name : Name) : ImportM Extension := do
@@ -740,6 +818,11 @@ structure Registered where
   names : Array Name := #[]
   /-- The registered extensions, combined in the order of `names` by `Extension.append`. -/
   extension : Extension := {}
+  /-- The names of `extension.storage`, as a set (`isStorage`). -/
+  storage : NameSet := {}
+  /-- The heads of a read that can still hide indexing work: `extension.observations`, function
+  coercions and Lean's getter (`hasObservation`). -/
+  observed : NameSet := (({} : NameSet).insert ``CoeFun.coe).insert ``GetElem.getElem
 
 /-- No registered extension. -/
 instance : Inhabited Registered := ⟨{}⟩
@@ -754,13 +837,129 @@ initialize extensions : ScopedEnvExtension Name (Name × Extension) Registered �
     addEntry := fun registered (name, extension) =>
       if registered.names.contains name then registered
       else { names := registered.names.push name
-             extension := registered.extension.append extension } }
+             extension := registered.extension.append extension
+             storage := extension.storage.foldl (·.insert ·) registered.storage
+             observed := extension.observations.foldl (·.insert ·) registered.observed } }
+
+/-- Whether `name` is one of `names` or a declaration under one: a name of `names` is a prefix of
+it. -/
+def isUnder (names : NameSet) : Name → Bool
+  | .anonymous => names.contains .anonymous
+  | name@(.str parent _) | name@(.num parent _) => names.contains name || isUnder names parent
+
+/-- The names of the registered storage (`Extension.storage`), as a set. -/
+def storageNames : CoreM NameSet :=
+  return (extensions.getState (← getEnv)).storage
+
+/-- Whether `name` is registered storage: a name of `Extension.storage` or a declaration under
+one. -/
+def isStorage (name : Name) : CoreM Bool :=
+  return isUnder (← storageNames) name
+
+/-- Whether `key` reads the variable `value` and nothing else: `value` itself, a field of it, or
+a registered import of it. -/
+def readsOnly (imports : Array Import) (key value : Expr) : MetaM Bool := do
+  let key := key.consumeMData
+  if key == value then return true
+  if let .proj _ _ record := key then return record == value
+  let some name := key.getAppFn.constName? | return false
+  let arguments := key.getAppArgs
+  if let some field ← getProjectionFnInfo? name then
+    return !field.fromClass && arguments.size == field.numParams + 1 &&
+      arguments[field.numParams]! == value
+  return imports.any fun entry =>
+    entry.head == name && arguments.size == entry.arity && arguments[entry.value]! == value &&
+      (arguments.eraseIdx! entry.value).all (!·.containsFVar value.fvarId!)
+
+/-- Check the registration `order` (`Order`), given the imports and the orders registered before
+it. A decision is checked by its type: it decides an equality, or the relation of an instance
+registered before. A relation is checked by its law: for two of its variables `a` and `b`, one
+side applies the relation of the instance to `a` and `b`, and the other side applies a
+comparison registered before, or one of FloatLib, of Lean's library or of Mathlib, to a key of
+`a` and the same key of `b` (`readsOnly`). The law is about the instance at every value of its
+parameters: each argument of the instance is a variable of the law of its own, which is no
+operand and whose type mentions none, so a law at `true` says nothing about the instance at
+`false`. Every other variable of the law would be a premise that the instance does not take, as
+`h : False` is, and would leave the law unproved where the instance is used. The result is the
+complaint, or `none`. -/
+def Order.check (order : Order) (imports : Array Import) (earlier : Array Order) :
+    MetaM (Option MessageData) := do
+  let registered (name : Name) : Bool := earlier.any (·.dictionary == name)
+  -- A comparison registered before, or one of Lean's library, of Mathlib or of FloatLib, such as
+  -- the order of the reals or FloatLib's comparison of configured values.
+  let known (name : Name) : MetaM Bool := do
+    if registered name || (← libraryConstant name) then return true
+    let environment ← getEnv
+    let some index := environment.getModuleIdxFor? name | return false
+    return environment.header.moduleNames[index.toNat]?.any (·.getRoot == `FloatLib)
+  let some law := order.law |
+    -- A decision: of an equality, or of the relation of an instance registered before.
+    return ← forallTelescopeReducing (← getConstInfo order.dictionary).type fun _ result => do
+      let result ← whnfR result
+      unless result.isAppOfArity ``Decidable 1 do
+        return some m!"`{.ofConstName order.dictionary}` has no law, and it is not a decision \
+          `Decidable (a < b)` of a registered relation"
+      let proposition := result.appArg!
+      if proposition.isAppOfArity ``Eq 3 then return none
+      let some (dictionary, _, _) := comparison? proposition |
+        return some m!"`{.ofConstName order.dictionary}` decides `{proposition}`, which is not a \
+          comparison"
+      let roots ← orderRoots dictionary
+      if !roots.isEmpty && roots.all registered then return none
+      return some m!"`{.ofConstName order.dictionary}` decides a relation that is not registered \
+        before it"
+  forallTelescopeReducing (← getConstInfo law).type fun binders statement => do
+    let sides? := statement.iff? <|> statement.eq?.map fun (_, left, right) => (left, right)
+    let some (left, right) := sides? |
+      return some m!"the law `{.ofConstName law}` is neither an equivalence nor an equality"
+    -- The side that applies the relation of the instance to two variables, and the other side:
+    -- the complaint about a law of this form, if any, or `none` when the law does not have this
+    -- form.
+    let stated (own other : Expr) : MetaM (Option (Option MessageData)) := do
+      let some (dictionary, a, b) := comparison? own | return none
+      let some (key, keyA, keyB) := comparison? other | return none
+      let #[applied] ← orderRootTerms dictionary | return none
+      unless applied.getAppFn.constName? == some order.dictionary do return none
+      unless a.isFVar && b.isFVar && a != b && binders.contains a && binders.contains b do
+        return none
+      let roots ← orderRoots key
+      unless !roots.isEmpty && (← roots.allM known) do return none
+      unless (← readsOnly imports keyA a) && (← readsOnly imports keyB b) do return none
+      unless keyA.replaceFVar a b == keyB do return none
+      -- The instance is applied to parameters of the law, each once, none of them an operand
+      -- or about one.
+      let parameters := applied.getAppArgs
+      for parameter in parameters, index in [:parameters.size] do
+        let generic ← do
+          if !parameter.isFVar || !binders.contains parameter || parameter == a ||
+              parameter == b || (parameters.extract 0 index).contains parameter then pure false
+          else
+            let type ← instantiateMVars (← inferType parameter)
+            pure (!type.containsFVar a.fvarId! && !type.containsFVar b.fvarId!)
+        unless generic do
+          return some (some m!"the law `{.ofConstName law}` applies \
+            `{.ofConstName order.dictionary}` to `{← ppExpr parameter}`, which is not a variable \
+            of the law that stands for that parameter alone, so the law says nothing about \
+            `{.ofConstName order.dictionary}` at another argument")
+      let assumed := binders.filter fun binder =>
+        binder != a && binder != b && !parameters.contains binder
+      let some premise := assumed[0]? | return some none
+      return some (some m!"the law `{.ofConstName law}` takes \
+        `{← premise.fvarId!.getUserName} : {← ppExpr (← inferType premise)}`, which is not a \
+        parameter of `{.ofConstName order.dictionary}`, so it does not hold wherever the instance \
+        compares")
+    if let some complaint? := (← stated left right) <|> (← stated right left) then
+      return complaint?
+    return some m!"the law `{.ofConstName law}` does not state that the relation of \
+      `{.ofConstName order.dictionary}` at `a` and `b` is a comparison of an earlier \
+      registration, of FloatLib, of Lean's library or of Mathlib at a key of `a` and the same \
+      key of `b`, where the key is a registered import, a field or nothing"
 
 /-- Check that `extension`, the value of `declaration`, names declared constants, apart from the
 coordinate laws, which may be missing, gives argument positions within the arities it states, reads
 a class method only at its dictionary through instances of Lean's own library, and gives each
-read's selection certificate the statement it needs (`Read.checkSelection`). The error names the
-field and the declaration. -/
+read's selection certificate the statement it needs (`Read.checkSelection`) and each comparison
+the law it needs (`Order.check`). The error names the field and the declaration. -/
 def Extension.validate (extension : Extension) (declaration : Name) : CoreM Unit := do
   let fail (field : String) (message : MessageData) : CoreM Unit :=
     throwError "roundoff_extension: `{field}` of `{.ofConstName declaration}`: {message}"
@@ -840,6 +1039,15 @@ def Extension.validate (extension : Extension) (declaration : Name) : CoreM Unit
     unless entry.value < entry.arity do
       fail "imports" m!"the value of `{entry.head}` is at position {entry.value}, past its \
         {entry.arity} arguments"
+  let registered := (extensions.getState (← getEnv)).extension
+  let mut orders := registered.orders
+  for order in extension.orders do
+    declared "orders" order.dictionary
+    for law in order.law.toArray do declared "orders" law
+    if let some message ← MetaM.run'
+        (order.check (registered.imports ++ extension.imports) orders) then
+      fail "orders" message
+    orders := orders.push order
   for (field, names) in [("containers", extension.containers),
       ("observations", extension.observations), ("surfaces", extension.surfaces),
       ("reductions", extension.reductions), ("loopHeads", extension.loopHeads),
@@ -848,7 +1056,7 @@ def Extension.validate (extension : Extension) (declaration : Name) : CoreM Unit
       ("foldUnfold", extension.foldUnfold), ("foldRewrites", extension.foldRewrites.map (·.1)),
       ("programRewrites", extension.programRewrites.map (·.1)),
       ("decodingRewrites", extension.decodingRewrites), ("decodeLemmas", extension.decodeLemmas),
-      ("readFallbacks", extension.readFallbacks),
+      ("readFallbacks", extension.readFallbacks), ("samples", extension.samples),
       ("bridges", extension.bridges.flatMap fun (primitive, law) => #[primitive, law]),
       ("roundings", extension.roundings.flatMap fun (head, law) => #[head, law]),
       ("exactOperations", extension.exactOperations.flatMap fun (rule, finite?) =>

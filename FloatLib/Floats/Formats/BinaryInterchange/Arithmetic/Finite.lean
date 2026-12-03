@@ -134,19 +134,6 @@ private theorem mulFiniteSpec_isSome
     ← Model.toDyadic?_isSome_eq_isFinite y]
   cases Model.toDyadic? x <;> cases Model.toDyadic? y <;> rfl
 
-private theorem roundDyadic_mant_zero
-    (fmt : FloatFormat) (sign : Bool) (exp : Int) :
-    Model.roundDyadic fmt { negative := sign, significand := 0, exponent := exp } =
-      Model.zero fmt sign := by
-  by_cases hfmt : fmt.isIEEE = true
-  · have hencoding : fmt.encoding = .ieee :=
-      ((FloatFormat.isIEEE_eq_true_iff fmt).mp hfmt).1
-    cases sign <;>
-      simp [Model.roundDyadic, hfmt, Model.ieeeRoundDyadic, Model.zero,
-        FloatFormat.supportsSignedZero, hencoding,
-        Model.posZero_eq_ofModel_zero, Model.negZero_eq_ofModel_zero]
-  · simp [Model.roundDyadic, hfmt, Model.roundDyadicGeneral]
-
 /--
 Every policy rounds an exact zero to the format's zero of the same sign. `Model.zero` gives
 positive zero instead in a format without a signed zero.
@@ -159,8 +146,9 @@ theorem Policy.roundDyadic_significand_zero (fmt : FloatFormat) (policy : Quanti
   cases Policy.policyIEEERoundingMode? policy with
   | some mode =>
       cases mode <;>
-        simp [Internal.Directed.roundDyadic, roundDyadic_mant_zero, roundDyadicNearestAway,
-          roundDyadicTowardZero, roundDyadicUp, roundDyadicDown, roundDyadicAway]
+        simp [Internal.Directed.roundDyadic, Model.roundDyadic_significand_zero,
+          roundDyadicNearestAway, roundDyadicTowardZero, roundDyadicUp, roundDyadicDown,
+          roundDyadicAway]
   | none =>
       have hzero : Model.isSubnormal (Model.zero fmt sign) = false := by
         unfold Model.zero
@@ -189,10 +177,12 @@ private theorem mulFiniteSpec_nearest_eq_mul_of_finite
   rw [hdx, hdy]
   by_cases hxzero : dx.significand = 0
   · simpa [hxzero, mulDyadic] using
-      roundDyadic_mant_zero fmt (Bool.xor dx.negative dy.negative) (dx.exponent + dy.exponent)
+      Model.roundDyadic_significand_zero fmt (Bool.xor dx.negative dy.negative)
+        (dx.exponent + dy.exponent)
   · by_cases hyzero : dy.significand = 0
     · simpa [hyzero, mulDyadic] using
-        roundDyadic_mant_zero fmt (Bool.xor dx.negative dy.negative) (dx.exponent + dy.exponent)
+        Model.roundDyadic_significand_zero fmt (Bool.xor dx.negative dy.negative)
+          (dx.exponent + dy.exponent)
     · simp [hxzero, hyzero, mulDyadic]
 
 /--

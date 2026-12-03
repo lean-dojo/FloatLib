@@ -6,6 +6,8 @@ Authors: FloatLib Team
 
 module
 
+public meta import FloatLib.Tactic.Roundoff
+public meta import Lean.Elab.Command
 public import FloatLib.Floats.Formats.IEEE754
 public import FloatLib.Tactic.Roundoff
 
@@ -15,10 +17,16 @@ public import FloatLib.Tactic.Roundoff
 A program on `Float32` or `Float` is observed through `ExecFloat.Binary.ofFloat32` or
 `ExecFloat.Binary.ofFloat`, which read the same value as a `Binary32` or `Binary64`. The analysis
 moves the import inward by the proved laws of the native operations (addition, subtraction,
-multiplication, division, square root, negation, natural-number literals and the two round
-trips), so the statements are those of the same program on `Binary32` or `Binary64`, about the
-imports of the inputs. These checks read the generated statements in the four modes, for a loop
-and for control flow, and the refusal for a host library function with its statement of trust.
+multiplication, division, square root, negation, absolute value, the four extrema, the fused
+multiply-add, scientific literals, conversions of naturals and integers and the two round
+trips), so the statements
+are those of the same program on `Binary32` or `Binary64`, about the imports of the inputs.
+These checks read the generated statements in the four modes, for a loop and for control flow,
+an option, a pair and a `match`, a count of comparisons of stored native values, which is index
+data, and the refusal for a host library function with its statement of trust. One check bounds
+the cost of the absolute theorem of a sum of sixteen products: its premises are the finiteness of
+the partial sums, and two of them are compared with the native arithmetic kept folded, as two
+additions at their operands.
 -/
 
 @[expose] public section
@@ -180,6 +188,245 @@ roundoff mixed theorem roundTrip_mixedError :=
 
 example (x y : Binary32) :=
   show _ → _ ∧ MixedError _ (x.toReal * y.toReal) u32 η32 from roundTrip_mixedError x y
+
+/-! ## Counts of comparisons
+
+Lean's `<`, `≤` and `==` on native values are the comparisons of the imports, so a count of
+their tests on stored values is index data, as it is for configured values, and its conversion
+to a float is C's `(float) n` of that count.
+-/
+
+/-- The number of entries equal to the largest one, which a selection finds. -/
+def tiesOfMax {n : Nat} (x : Fin (n + 1) → Float32) : Float32 :=
+  let m := Fin.foldl (n + 1) (fun m j => if m < x j then x j else m) (x 0)
+  Float32.ofNat ((List.finRange (n + 1)).countP fun j => x j == m)
+
+/-- The reference is the count itself, as a real. -/
+roundoff mixed theorem tiesOfMax_mixedError :=
+  fun (n : Nat) (x : Fin (n + 1) → Float32) => (single (tiesOfMax x)).toReal
+
+example (n : Nat) (x : Fin (n + 1) → Float32) :=
+  show _ → _ ∧ MixedError (single (tiesOfMax x)).toReal
+    (((List.finRange (n + 1)).countP fun j =>
+      x j == Fin.foldl (n + 1) (fun m j => if m < x j then x j else m) (x 0) : Nat) : ℝ) u32 0 from
+    tiesOfMax_mixedError n x
+
+/-- The number of binary64 entries at most `m`. -/
+def atMost {n : Nat} (x : Fin n → Float) (m : Float) : Float :=
+  Float.ofNat ((List.finRange n).countP fun j => decide (x j ≤ m))
+
+roundoff mixed theorem atMost_mixedError :=
+  fun (n : Nat) (x : Fin n → Float) (m : Float) => (double (atMost x m)).toReal
+
+/-- A count of tests of computed values would keep rounded products in the reference. -/
+def belowSquares {n : Nat} (x : Fin n → Float32) (m : Float32) : Float32 :=
+  Float32.ofNat ((List.finRange n).countP fun j => decide (x j * x j < m))
+
+/--
+error: roundoff: ↑(List.countP (fun j => decide (x j * x j < m)) (List.finRange n)) casts an
+integer computed from real or floating-point values, so the reference would keep them; compute it
+from index data
+-/
+#guard_msgs (whitespace := lax) in
+roundoff mixed theorem belowSquares_mixedError :=
+  fun (n : Nat) (x : Fin n → Float32) (m : Float32) => (single (belowSquares x m)).toReal
+
+/-! ## Absolute value, extrema and the fused multiply-add
+
+Lean defines these operations of the native types through its logical model, and each imports as
+the configured operation on the imports: the absolute value and the four extrema for every input,
+the fused multiply-add for inputs with finite imports. The statements are those of the same
+programs on `Binary32` and `Binary64`.
+-/
+
+/-- `|x y|`. -/
+def magnitude (x y : Float32) : Float32 := Float32.abs (x * y)
+
+roundoff mixed theorem magnitude_mixedError :=
+  fun (x y : Float32) => (single (magnitude x y)).toReal
+
+example (x y : Float32) (hx : (single x).isFinite = true) (hy : (single y).isFinite = true)
+    (hrange : |(single x).toReal * (single y).toReal| ≤ Ω32) :
+    (single (magnitude x y)).isFinite = true ∧
+      MixedError (single (magnitude x y)).toReal |(single x).toReal * (single y).toReal| u32 η32 :=
+  magnitude_mixedError x y ⟨hx, hy, hrange⟩
+
+/-- The larger of a product and its second factor. -/
+def larger (x y : Float32) : Float32 := Float32.maximum (x * y) y
+
+/-- A selection rounds nothing: the bound is the larger of the operands' bounds. -/
+roundoff mixed theorem larger_mixedError := fun (x y : Float32) => (single (larger x y)).toReal
+
+example (x y : Float32) (hx : (single x).isFinite = true) (hy : (single y).isFinite = true)
+    (hrange : |(single x).toReal * (single y).toReal| ≤ Ω32) :
+    (single (larger x y)).isFinite = true ∧
+      MixedError (single (larger x y)).toReal
+        (max ((single x).toReal * (single y).toReal) (single y).toReal) 0
+        (max (u32 * |(single x).toReal * (single y).toReal| + η32) 0) :=
+  larger_mixedError x y ⟨hx, hy, hrange⟩
+
+/-- `max` and `min` of the native types are `maximum` and `minimum`. -/
+def clamp (x lo hi : Float) : Float := min (max (x * x) lo) hi
+
+roundoff mixed theorem clamp_mixedError :=
+  fun (x lo hi : Float) => (double (clamp x lo hi)).toReal
+
+example (x lo hi : Float) :=
+  show _ → _ ∧ MixedError (double (clamp x lo hi)).toReal
+      (min (max ((double x).toReal * (double x).toReal) (double lo).toReal) (double hi).toReal)
+      _ _ from
+    clamp_mixedError x lo hi
+
+/-- The smaller of two values by the operation that ignores a NaN operand. -/
+def smallerNumber (x y : Float32) : Float32 := Float32.minimumNumber (x * y) y
+
+roundoff mixed theorem smallerNumber_mixedError :=
+  fun (x y : Float32) => (single (smallerNumber x y)).toReal
+
+example (x y : Float32) :=
+  show _ → _ ∧ MixedError (single (smallerNumber x y)).toReal
+      (min ((single x).toReal * (single y).toReal) (single y).toReal) 0 _ from
+    smallerNumber_mixedError x y
+
+/-- A native fused multiply-add. -/
+def fused (x y z : Float32) : Float32 := Float32.fma x y z
+
+/-- It rounds the exact `x y + z` once. -/
+roundoff mixed theorem fused_mixedError :=
+  fun (x y z : Float32) => (single (fused x y z)).toReal
+
+example (x y z : Float32) (hx : (single x).isFinite = true) (hy : (single y).isFinite = true)
+    (hz : (single z).isFinite = true)
+    (hrange : |(single x).toReal * (single y).toReal + (single z).toReal| ≤ Ω32) :
+    (single (fused x y z)).isFinite = true ∧
+      MixedError (single (fused x y z)).toReal
+        ((single x).toReal * (single y).toReal + (single z).toReal) u32 η32 :=
+  fused_mixedError x y z ⟨hx, hy, hz, hrange⟩
+
+/-- The rules behind these statements, as a caller may apply them: the import of the native
+operation has the real value of the configured one, for every input of an extremum and for
+finite imports of a fused multiply-add. -/
+example (x y z : Float32) (hx : (single x).isFinite = true) (hy : (single y).isFinite = true)
+    (hz : (single z).isFinite = true) :
+    (single (Float32.maximum x y)).toReal =
+        (ExecFloat.Binary.maximum (single x) (single y)).toReal ∧
+      (single (Float32.abs x)).toReal = (ExecFloat.Binary.abs (single x)).toReal ∧
+      (single (Float32.fma x y z)).toReal =
+        (ExecFloat.Binary.fma (single x) (single y) (single z)).toReal :=
+  ⟨ExecFloat.Binary.toReal_ofFloat32_maximum x y, ExecFloat.Binary.toReal_ofFloat32_abs x,
+    ExecFloat.Binary.toReal_ofFloat32_fma hx hy hz⟩
+
+/-! ## Options, pairs and integers
+
+A structural function of Lean's library, such as `Option.getD` or the projection of a pair, says
+nothing about a carrier, so it is opened under an import as it is for a configured type. An
+operation of the native carrier is not.
+-/
+
+/-- An optional value with a default. -/
+def defaulted (x : Float32) : Float32 := (some (x * x)).getD 0
+
+roundoff mixed theorem defaulted_mixedError :=
+  fun (x : Float32) => (single (defaulted x)).toReal
+
+example (x : Float32) (hx : (single x).isFinite = true)
+    (hrange : |(single x).toReal * (single x).toReal| ≤ Ω32) :
+    (single (defaulted x)).isFinite = true ∧
+      MixedError (single (defaulted x)).toReal ((single x).toReal * (single x).toReal) u32 η32 :=
+  defaulted_mixedError x ⟨hx, hrange⟩
+
+/-- A `match` on an optional native value: each arm is analyzed. -/
+def orElse (o : Option Float32) (y : Float32) : Float32 :=
+  match o with
+  | some v => v * y
+  | none => y
+
+roundoff mixed theorem orElse_mixedError :=
+  fun (o : Option Float32) (y : Float32) => (single (orElse o y)).toReal
+
+example (v y : Float32) (hv : (single v).isFinite = true) (hy : (single y).isFinite = true)
+    (hrange : |(single v).toReal * (single y).toReal| ≤ Ω32) :
+    (single (orElse (some v) y)).isFinite = true :=
+  (orElse_mixedError (some v) y ⟨hv, hy, hrange⟩).1
+
+/-- A definition that returns a pair. -/
+def squareAndDouble (x : Float32) : Float32 × Float32 := (x * x, x + x)
+
+/-- The product of its two fields. -/
+def fields (x : Float32) : Float32 := (squareAndDouble x).1 * (squareAndDouble x).2
+
+roundoff mixed theorem fields_mixedError := fun (x : Float32) => (single (fields x)).toReal
+
+/-- The fields are read as the computations they select, and their finiteness is derived from
+the range conditions: the premises are on the input alone. -/
+example (x : Float32) (hx : (single x).isFinite = true)
+    (hsquare : |(single x).toReal * (single x).toReal| ≤ Ω32)
+    (hdouble : |(single x).toReal + (single x).toReal| ≤ Ω32)
+    (hproduct : (1 + (u32 + u32 + u32 * u32)) *
+        |(single x).toReal * (single x).toReal * ((single x).toReal + (single x).toReal)| +
+          (1 + u32) * η32 * |(single x).toReal + (single x).toReal| ≤ Ω32) :
+    (single (fields x)).isFinite = true :=
+  (fields_mixedError x ⟨hx, hsquare, hdouble, hproduct⟩).1
+
+/-- A native conversion of an integer is C's `(float) n`. -/
+def scaled (n : Int) (x : Float32) : Float32 := Float32.ofInt n * x
+
+roundoff mixed theorem scaled_mixedError :=
+  fun (n : Int) (x : Float32) => (single (scaled n x)).toReal
+
+example (n : Int) (x : Float32) :=
+  show _ → _ ∧ MixedError (single (scaled n x)).toReal ((n : ℝ) * (single x).toReal) _ η32 from
+    scaled_mixedError n x
+
+/-! ## Scientific literals
+
+A scientific literal of a native type imports as the configured literal: the decimal rounded
+once to nearest even. So the reference keeps the decimal, the bound counts its rounding, and its
+finiteness is derived, as for a program on `Binary32` or `Binary64`.
+-/
+
+/-- Half of a value: `0.5` is a binary32 value, so the product has the one rounding. -/
+def halved (x : Float32) : Float32 := 0.5 * x
+
+roundoff mixed theorem halved_mixedError := fun (x : Float32) => (single (halved x)).toReal
+
+example (x : Float32) (hx : (single x).isFinite = true)
+    (hrange : |0.5 * (single x).toReal| ≤ Ω32) :
+    (single (halved x)).isFinite = true ∧
+      MixedError (single (halved x)).toReal (0.5 * (single x).toReal) u32 η32 :=
+  halved_mixedError x ⟨hx, hrange⟩
+
+/-- A tenth of a value on binary64: `0.1` is rounded, and the bound counts that rounding. -/
+def tenth (x : Float) : Float := 0.1 * x
+
+roundoff mixed theorem tenth_mixedError := fun (x : Float) => (double (tenth x)).toReal
+
+example (x : Float) :=
+  show _ → _ ∧ MixedError (double (tenth x)).toReal (0.1 * (double x).toReal)
+      ((1 + u64) * u64 + u64) _ from
+    tenth_mixedError x
+
+/-- The rule behind them: the import of the native literal is the configured literal. -/
+example : (single (0.1 : Float32)).toReal = ((0.1 : Binary32)).toReal :=
+  ExecFloat.Binary.toReal_ofFloat32_ofScientific 1 true 1
+
+/-! ## The cost of a sum of products -/
+
+/-- The sum of the products of sixteen pairs. -/
+def dot16 (x y : Fin 16 → Float32) : Float32 :=
+  x 0 * y 0 + x 1 * y 1 + x 2 * y 2 + x 3 * y 3 + x 4 * y 4 + x 5 * y 5 + x 6 * y 6 + x 7 * y 7 +
+    x 8 * y 8 + x 9 * y 9 + x 10 * y 10 + x 11 * y 11 + x 12 * y 12 + x 13 * y 13 +
+    x 14 * y 14 + x 15 * y 15
+
+open Lean Elab Command in
+-- The absolute analysis stays within a budget that unfolding the native arithmetic of two
+-- partial sums for each comparison exceeds twice.
+run_cmd do
+  let start ← IO.getNumHeartbeats
+  elabCommand (← `(command| roundoff theorem $(mkIdent `dot16_error) :=
+    fun (x y : Fin 16 → Float32) => (single (dot16 x y)).toReal))
+  let used := ((← IO.getNumHeartbeats) - start) / 1000
+  if used > 33000 then throwError "dot16_error used {used} heartbeats"
 
 /-! ## Refusals -/
 

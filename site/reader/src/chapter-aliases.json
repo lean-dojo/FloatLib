@@ -4,59 +4,59 @@
     "headings": {
       "a-narrowing-conversion-ariane-5-flight-501-1996": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-happens-when-a-number-doesnt-fit"
+        "heading": "range-restrictions-and-conversions"
       },
       "accumulated-truncation-vancouver-1982-to-1983": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "why-do-small-errors-add-up"
+        "heading": "accumulation-of-rounding-errors"
       },
       "before-ieee-754": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "a-short-history-of-floating-point"
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "inconsistent-time-conversions-patriot-dhahran-1991": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-happens-when-you-chop-instead-of-round"
+        "heading": "accumulated-error-in-time-conversion"
       },
       "kahan-the-8087-and-754-1985": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "a-short-history-of-floating-point"
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "low-precision-formats-for-machine-learning": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "a-short-history-of-floating-point"
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "missing-table-entries-the-pentium-fdiv-bug-1994": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "why-cant-you-test-every-input"
+        "heading": "correctness-and-exhaustive-testing"
       },
       "model-error-sleipner-a-1991": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-does-a-proof-not-cover"
+        "heading": "execution-semantics"
       },
       "p3109-formats": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "a-short-history-of-floating-point"
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "posits-and-the-quire": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "a-short-history-of-floating-point"
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "proofs-of-hardware-and-software-arithmetic": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "a-short-history-of-floating-point"
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "sources-and-definitions": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "a-short-history-of-floating-point"
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "the-2008-and-2019-revisions": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "a-short-history-of-floating-point"
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "what-imprecision-has-cost": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "why-is-floating-point-hard-to-get-right"
+        "heading": "what-numerical-verification-establishes"
       }
     }
   },
@@ -65,19 +65,19 @@
     "headings": {
       "available-kernels": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "changing-the-workload-without-changing-the-mathematics": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "choosing-a-backend": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "choosing-and-caching-an-implementation": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "choosing-the-limb-carrier": {
         "slug": "performance",
@@ -85,7 +85,7 @@
       },
       "estimating-computation-and-memory-costs": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "figure-ch09-backend-ladder": {
         "slug": "performance",
@@ -93,39 +93,39 @@
       },
       "following-a-public-arithmetic-call": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "how-the-planner-chooses": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "implementation-reference": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "inspecting-the-selected-backend": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "setting-the-expected-workload": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "using-the-host-fpu": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "what-can-we-choose": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "which-formats-a-kernel-supports": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "why-different-widths-use-different-kernels": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       }
     }
   },
@@ -134,39 +134,111 @@
     "headings": {
       "accumulating-exception-flags": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-keep-track-of-exception-flags"
+        "heading": "exception-flags-and-environments"
       },
       "adjacent-values-scaling-and-remainder": {
         "slug": "decimal-arithmetic",
-        "heading": "what-are-the-neighbours-of-a-value"
+        "heading": "adjacent-decimal-values"
       },
       "arithmetic-and-preferred-exponents": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-add-and-multiply-decimal-numbers"
+        "heading": "addition-and-multiplication"
+      },
+      "can-leans-kernel-check-a-decimal-computation": {
+        "slug": "decimal-arithmetic",
+        "heading": "kernel-checked-decimal-computations"
       },
       "comparing-values-and-representations": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-compare-decimal-numbers"
+        "heading": "numerical-comparison-and-total-order"
       },
       "conversions-between-numerical-formats": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-convert-to-other-formats"
+        "heading": "conversions-between-formats"
       },
       "decimal-text-round-trips": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-print-a-decimal-number"
+        "heading": "decimal-text-and-the-quantum"
       },
       "encoding-the-complete-datum": {
         "slug": "decimal-arithmetic",
-        "heading": "how-decimal-numbers-are-stored-in-bits"
+        "heading": "binary-encodings-of-decimal-values"
+      },
+      "how-decimal-numbers-are-stored-in-bits": {
+        "slug": "decimal-arithmetic",
+        "heading": "binary-encodings-of-decimal-values"
+      },
+      "how-to-add-and-multiply-decimal-numbers": {
+        "slug": "decimal-arithmetic",
+        "heading": "addition-and-multiplication"
+      },
+      "how-to-choose-the-exponent-yourself": {
+        "slug": "decimal-arithmetic",
+        "heading": "choice-of-quantum"
+      },
+      "how-to-compare-decimal-numbers": {
+        "slug": "decimal-arithmetic",
+        "heading": "numerical-comparison-and-total-order"
+      },
+      "how-to-convert-to-other-formats": {
+        "slug": "decimal-arithmetic",
+        "heading": "conversions-between-formats"
+      },
+      "how-to-keep-track-of-exception-flags": {
+        "slug": "decimal-arithmetic",
+        "heading": "exception-flags-and-environments"
+      },
+      "how-to-print-a-decimal-number": {
+        "slug": "decimal-arithmetic",
+        "heading": "decimal-text-and-the-quantum"
+      },
+      "how-to-round-to-a-whole-number": {
+        "slug": "decimal-arithmetic",
+        "heading": "rounding-to-integral-values"
+      },
+      "how-to-scale-and-take-a-remainder": {
+        "slug": "decimal-arithmetic",
+        "heading": "scaling-and-remainders"
+      },
+      "how-to-take-powers-and-roots": {
+        "slug": "decimal-arithmetic",
+        "heading": "powers-and-roots"
       },
       "powers-and-roots-retain-a-quantum": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-take-powers-and-roots"
+        "heading": "powers-and-roots"
       },
       "quantization-and-integral-rounding": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-choose-the-exponent-yourself"
+        "heading": "choice-of-quantum"
+      },
+      "what-are-decimal32-decimal64-and-decimal128": {
+        "slug": "decimal-arithmetic",
+        "heading": "decimal-interchange-formats"
+      },
+      "what-are-the-neighbours-of-a-value": {
+        "slug": "decimal-arithmetic",
+        "heading": "adjacent-decimal-values"
+      },
+      "what-does-floatlib-prove-about-the-results": {
+        "slug": "decimal-arithmetic",
+        "heading": "arithmetic-correctness-theorems"
+      },
+      "what-happens-when-the-digits-dont-fit": {
+        "slug": "decimal-arithmetic",
+        "heading": "rounding-to-the-available-precision"
+      },
+      "what-happens-with-zeros-nans-and-tiny-results": {
+        "slug": "decimal-arithmetic",
+        "heading": "zeros-nans-and-underflow"
+      },
+      "what-is-a-decimal-number": {
+        "slug": "decimal-arithmetic",
+        "heading": "coefficients-exponents-and-cohorts"
+      },
+      "why-use-decimal-numbers": {
+        "slug": "decimal-arithmetic",
+        "heading": "decimal-representation-and-exactness"
       }
     }
   },
@@ -175,27 +247,95 @@
     "headings": {
       "calling-the-approximation-kernels": {
         "slug": "elementary-functions",
-        "heading": "how-to-compute-exp-log-and-sine"
+        "heading": "approximations-to-transcendental-functions"
       },
       "certified-decimal-functions": {
         "slug": "elementary-functions",
-        "heading": "how-to-use-these-functions-with-decimal-numbers"
+        "heading": "elementary-functions-in-decimal-arithmetic"
       },
       "certified-exponential-and-logarithm": {
         "slug": "elementary-functions",
-        "heading": "how-to-get-an-exp-or-log-with-a-proof"
+        "heading": "certifying-exponentials-and-logarithms"
       },
       "correctly-rounded-functions-for-every-input": {
         "slug": "elementary-functions",
-        "heading": "how-to-get-a-correctly-rounded-answer-every-time"
+        "heading": "total-correctly-rounded-functions"
+      },
+      "how-do-sine-and-cosine-handle-huge-arguments": {
+        "slug": "elementary-functions",
+        "heading": "argument-reduction-for-trigonometric-functions"
+      },
+      "how-do-we-test-the-approximations": {
+        "slug": "elementary-functions",
+        "heading": "validation-of-the-approximations"
+      },
+      "how-to-compute-exp-log-and-sine": {
+        "slug": "elementary-functions",
+        "heading": "approximations-to-transcendental-functions"
+      },
+      "how-to-get-a-correctly-rounded-answer-every-time": {
+        "slug": "elementary-functions",
+        "heading": "total-correctly-rounded-functions"
+      },
+      "how-to-get-an-exp-or-log-with-a-proof": {
+        "slug": "elementary-functions",
+        "heading": "certifying-exponentials-and-logarithms"
+      },
+      "how-to-keep-tiny-differences-near-zero": {
+        "slug": "elementary-functions",
+        "heading": "accuracy-near-zero"
+      },
+      "how-to-raise-a-number-to-a-power": {
+        "slug": "elementary-functions",
+        "heading": "exponentiation"
+      },
+      "how-to-square-take-roots-and-compute-hypot": {
+        "slug": "elementary-functions",
+        "heading": "squares-roots-and-the-hypotenuse"
+      },
+      "how-to-use-these-functions-with-decimal-numbers": {
+        "slug": "elementary-functions",
+        "heading": "elementary-functions-in-decimal-arithmetic"
       },
       "keeping-small-differences": {
         "slug": "elementary-functions",
-        "heading": "how-to-keep-tiny-differences-near-zero"
+        "heading": "accuracy-near-zero"
       },
       "powers-and-roots-with-one-rounding": {
         "slug": "elementary-functions",
-        "heading": "how-to-square-take-roots-and-compute-hypot"
+        "heading": "squares-roots-and-the-hypotenuse"
+      },
+      "what-are-the-three-kinds-of-function": {
+        "slug": "elementary-functions",
+        "heading": "levels-of-accuracy-for-elementary-functions"
+      },
+      "what-can-we-prove-about-the-error-function": {
+        "slug": "elementary-functions",
+        "heading": "enclosures-for-the-error-function"
+      },
+      "what-does-the-budget-count": {
+        "slug": "elementary-functions",
+        "heading": "the-search-budget"
+      },
+      "what-does-the-theorem-promise": {
+        "slug": "elementary-functions",
+        "heading": "the-correct-rounding-theorem"
+      },
+      "what-happens-with-nan-and-infinity": {
+        "slug": "elementary-functions",
+        "heading": "exceptional-inputs"
+      },
+      "what-is-proved-about-these-operations": {
+        "slug": "elementary-functions",
+        "heading": "arithmetic-specifications"
+      },
+      "why-did-a-certified-call-fail": {
+        "slug": "elementary-functions",
+        "heading": "unsuccessful-certification"
+      },
+      "why-does-the-search-always-stop": {
+        "slug": "elementary-functions",
+        "heading": "termination-of-the-search"
       }
     }
   },
@@ -204,19 +344,23 @@
     "headings": {
       "binary-arithmetic-with-flocq-and-mpfr": {
         "slug": "external-validation",
-        "heading": "how-floatlib-compares-with-flocq-and-mpfr"
+        "heading": "comparison-with-flocq-and-mpfr"
+      },
+      "can-you-test-every-input": {
+        "slug": "external-validation",
+        "heading": "exhaustive-validation"
       },
       "decimal-values-cohorts-and-flags": {
         "slug": "decimal-arithmetic",
-        "heading": "how-decimal-numbers-are-stored-in-bits"
+        "heading": "binary-encodings-of-decimal-values"
       },
       "elementary-functions-against-mpfr": {
         "slug": "external-validation",
-        "heading": "how-do-we-test-the-elementary-functions"
+        "heading": "elementary-function-comparisons"
       },
       "encoding-tables-and-mpfr": {
         "slug": "external-validation",
-        "heading": "what-can-a-value-table-check"
+        "heading": "validation-against-value-tables"
       },
       "error-bounds-for-a-complete-expression": {
         "slug": "external-validation",
@@ -224,119 +368,187 @@
       },
       "exact-trigonometric-comparisons": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-sines-cosines-and-tangents"
+        "heading": "trigonometric-functions"
       },
       "figure-ch11-conformance-evidence": {
         "slug": "external-validation",
-        "heading": "what-did-we-compare-floatlib-against"
+        "heading": "independent-reference-implementations"
       },
       "figure-ch11-conformance-widths": {
         "slug": "external-validation",
-        "heading": "why-did-softposit-disagree-with-floatlib"
+        "heading": "differences-with-softposit"
       },
       "figure-ch11-universal-preflight": {
         "slug": "posits-and-the-quire",
-        "heading": "how-we-compare-posits-with-universal-and-softposit"
+        "heading": "independent-comparisons"
       },
       "floatspec-and-flocq-style-arithmetic": {
         "slug": "external-validation",
-        "heading": "how-floatlib-compares-with-floatspec"
+        "heading": "comparison-with-floatspec"
       },
       "flops-and-p3109": {
         "slug": "external-validation",
-        "heading": "how-floatlib-compares-with-flops"
+        "heading": "comparison-with-flops"
+      },
+      "how-do-we-test-block-scaled-formats": {
+        "slug": "external-validation",
+        "heading": "validation-of-block-scaled-formats"
+      },
+      "how-do-we-test-the-elementary-functions": {
+        "slug": "external-validation",
+        "heading": "elementary-function-comparisons"
+      },
+      "how-do-we-test-the-standards-operations": {
+        "slug": "external-validation",
+        "heading": "operation-coverage"
+      },
+      "how-do-we-test-the-wider-ieee-formats": {
+        "slug": "external-validation",
+        "heading": "testing-the-wider-ieee-formats"
+      },
+      "how-does-floatlib-relate-to-other-verified-libraries": {
+        "slug": "external-validation",
+        "heading": "comparison-with-verified-libraries"
+      },
+      "how-floatlib-compares-with-floatspec": {
+        "slug": "external-validation",
+        "heading": "comparison-with-floatspec"
+      },
+      "how-floatlib-compares-with-flocq-and-mpfr": {
+        "slug": "external-validation",
+        "heading": "comparison-with-flocq-and-mpfr"
+      },
+      "how-floatlib-compares-with-flops": {
+        "slug": "external-validation",
+        "heading": "comparison-with-flops"
+      },
+      "how-floatlib-compares-with-tensorlib": {
+        "slug": "external-validation",
+        "heading": "comparison-with-tensorlib"
+      },
+      "how-to-run-the-comparisons-yourself": {
+        "slug": "external-validation",
+        "heading": "reproducing-the-comparisons"
+      },
+      "how-to-settle-a-difference-by-hand": {
+        "slug": "external-validation",
+        "heading": "resolving-a-discrepancy-by-exact-calculation"
       },
       "ieee-arithmetic-and-flags": {
         "slug": "external-validation",
-        "heading": "how-do-we-test-the-wider-ieee-formats"
+        "heading": "testing-the-wider-ieee-formats"
       },
       "natural-posit-exponentials-and-logarithms": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-exponentials-and-logarithms"
+        "heading": "exponentials-and-logarithms"
       },
       "ordinary-posit-trigonometric-results": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-sines-cosines-and-tangents"
+        "heading": "trigonometric-functions"
       },
       "other-verified-numerical-libraries": {
         "slug": "external-validation",
-        "heading": "how-does-floatlib-relate-to-other-verified-libraries"
+        "heading": "comparison-with-verified-libraries"
       },
       "p3109-arithmetic-with-flops": {
         "slug": "external-validation",
-        "heading": "how-floatlib-compares-with-flops"
+        "heading": "comparison-with-flops"
       },
       "pi-scaled-posit-trigonometric-functions": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-measure-angles-in-half-turns"
+        "heading": "angles-in-half-turns"
       },
       "pi-scaled-posit-trigonometric-results": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-measure-angles-in-half-turns"
+        "heading": "angles-in-half-turns"
       },
       "posit-atan2": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-sines-cosines-and-tangents"
+        "heading": "trigonometric-functions"
       },
       "posit-decimal-text": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-print-and-parse-decimal-text"
+        "heading": "decimal-text"
       },
       "posit-exponentials-and-logarithms": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-exponentials-and-logarithms"
+        "heading": "exponentials-and-logarithms"
       },
       "posit-hyperbolic-functions": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-hyperbolic-functions"
+        "heading": "hyperbolic-functions"
       },
       "posit-integer-conversion": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-convert-a-posit-to-an-integer"
+        "heading": "conversion-to-integers"
       },
       "posit-trigonometric-functions": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-sines-cosines-and-tangents"
+        "heading": "trigonometric-functions"
       },
       "rounded-arithmetic-with-floatspec": {
         "slug": "external-validation",
-        "heading": "how-floatlib-compares-with-floatspec"
+        "heading": "comparison-with-floatspec"
       },
       "running-the-comparisons": {
         "slug": "external-validation",
-        "heading": "how-to-run-the-comparisons-yourself"
+        "heading": "reproducing-the-comparisons"
       },
       "scalar-conversions-with-tensorlib": {
         "slug": "external-validation",
-        "heading": "how-floatlib-compares-with-tensorlib"
+        "heading": "comparison-with-tensorlib"
       },
       "symbolic-arithmetic-and-tensors": {
         "slug": "external-validation",
-        "heading": "how-floatlib-compares-with-tensorlib"
+        "heading": "comparison-with-tensorlib"
       },
       "the-mpfx-differences": {
         "slug": "external-validation",
-        "heading": "what-bugs-did-we-find-in-mpfx"
+        "heading": "discrepancies-found-in-mpfx"
       },
       "the-softposit-differences": {
         "slug": "external-validation",
-        "heading": "why-did-softposit-disagree-with-floatlib"
+        "heading": "differences-with-softposit"
       },
       "two-coordinate-posit-angles": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-sines-cosines-and-tangents"
+        "heading": "trigonometric-functions"
+      },
+      "what-bugs-did-we-find-in-mpfx": {
+        "slug": "external-validation",
+        "heading": "discrepancies-found-in-mpfx"
+      },
+      "what-can-a-value-table-check": {
+        "slug": "external-validation",
+        "heading": "validation-against-value-tables"
+      },
+      "what-did-we-compare-floatlib-against": {
+        "slug": "external-validation",
+        "heading": "independent-reference-implementations"
       },
       "what-the-comparisons-check": {
         "slug": "external-validation",
         "heading": "why-does-a-proved-library-need-testing"
       },
+      "where-softposit-disagrees-with-itself": {
+        "slug": "external-validation",
+        "heading": "internal-inconsistencies-in-softposit"
+      },
+      "why-are-logarithms-near-1-hard": {
+        "slug": "external-validation",
+        "heading": "logarithms-near-one"
+      },
       "why-are-some-posit-timings-missing": {
         "slug": "posits-and-the-quire",
-        "heading": "how-we-compare-posits-with-universal-and-softposit"
+        "heading": "independent-comparisons"
+      },
+      "why-did-softposit-disagree-with-floatlib": {
+        "slug": "external-validation",
+        "heading": "differences-with-softposit"
       },
       "why-logarithms-near-1-are-difficult": {
         "slug": "external-validation",
-        "heading": "why-are-logarithms-near-1-hard"
+        "heading": "logarithms-near-one"
       },
       "why-some-performance-markers-are-missing": {
         "slug": "performance",
@@ -347,49 +559,129 @@
   "fixed-point-logarithmic-codebook-and-block-scaled": {
     "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
     "headings": {
-      "affine-quantization": {
-        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "what-is-affine-quantization"
-      },
       "bounded-fixed-point-and-overflow": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "what-happens-when-a-fixed-point-number-overflows"
+        "heading": "overflow-in-a-bounded-representation"
+      },
+      "can-the-scale-be-irrational": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "real-valued-scales"
       },
       "codebooks-assigning-a-value-to-each-word": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "what-is-a-codebook"
+        "heading": "codebooks"
       },
       "exact-fixed-point-scaled-integers": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "what-is-a-fixed-point-number"
+        "heading": "fixed-point-representations"
       },
       "finding-these-representations-in-the-source": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "where-to-find-the-proofs"
+        "heading": "proof-rules"
       },
       "fixed-point-operators-and-literals": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "how-to-write-sums-and-decimal-literals"
+        "heading": "sums-and-decimal-literals"
+      },
+      "how-big-is-the-quantization-error": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "quantization-error"
+      },
+      "how-does-this-follow-embedded-c": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "fixed-point-in-embedded-c"
+      },
+      "how-exact-is-nvfp4s-scale": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "the-scale-in-nvfp4"
       },
       "how-mx-formats-bound-the-scale-and-the-elements": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-is-a-block-with-a-shared-scale"
+        "heading": "blocks-with-a-shared-scale"
+      },
+      "how-to-add-and-multiply-fixed-point-numbers": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "addition-and-multiplication-on-coefficients"
+      },
+      "how-to-choose-an-overflow-policy": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "explicit-overflow-policies"
+      },
+      "how-to-find-the-nearest-code": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "nearest-code-quantization"
+      },
+      "how-to-prove-facts-about-fixed-point-results": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "decoding-equations"
+      },
+      "how-to-write-sums-and-decimal-literals": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "sums-and-decimal-literals"
       },
       "logarithmic-numbers-multiplication-becomes-addition": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "what-is-a-logarithmic-number"
+        "heading": "logarithmic-representations"
       },
       "one-exponent-for-a-block-of-values": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "what-is-a-block-scaled-format"
+        "heading": "block-scaled-representations"
       },
       "stating-the-arithmetic-guarantees": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "what-do-all-these-contracts-have-in-common"
+        "heading": "common-arithmetic-specifications"
       },
       "using-the-proofs-and-inspecting-operations": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "where-to-find-the-proofs"
+        "heading": "proof-rules"
+      },
+      "what-do-all-these-contracts-have-in-common": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "common-arithmetic-specifications"
+      },
+      "what-does-a-second-scale-add": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "two-levels-of-scaling"
+      },
+      "what-does-each-overflow-policy-promise": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "specifications-of-the-overflow-policies"
+      },
+      "what-happens-when-a-fixed-point-number-overflows": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "overflow-in-a-bounded-representation"
+      },
+      "what-is-a-block-scaled-format": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "block-scaled-representations"
+      },
+      "what-is-a-codebook": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "codebooks"
+      },
+      "what-is-a-fixed-point-number": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "fixed-point-representations"
+      },
+      "what-is-a-logarithmic-number": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "logarithmic-representations"
+      },
+      "what-is-affine-quantization": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "affine-quantization"
+      },
+      "what-is-proved-about-a-block": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "correctness-of-block-decoding"
+      },
+      "where-to-find-the-proofs": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "proof-rules"
+      },
+      "why-cant-logarithmic-numbers-add": {
+        "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
+        "heading": "addition-in-a-logarithmic-number-system"
       }
     }
   },
@@ -398,39 +690,115 @@
     "headings": {
       "a-fixed-word-stores-finitely-many-values": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-is-a-floating-point-number"
+        "heading": "representing-real-numbers"
+      },
+      "a-short-history-of-floating-point": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "a-brief-history-of-floating-point-arithmetic"
       },
       "binary-fractions-and-dyadic-rationals": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "why-cant-01-be-stored-exactly"
+        "heading": "dyadic-rationals"
       },
       "correct-rounding": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "how-does-rounding-work"
+        "heading": "rounding"
       },
       "exact-intermediates-and-real-valued-rounding": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "where-is-the-exact-result-kept"
+        "heading": "exact-arithmetic-and-executable-implementations"
       },
       "fixed-point-or-floating-point": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-is-a-floating-point-number"
+        "heading": "representing-real-numbers"
+      },
+      "how-big-can-a-rounding-error-be": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "absolute-and-relative-rounding-errors"
+      },
+      "how-do-nans-and-infinities-behave": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "arithmetic-with-exceptional-values"
+      },
+      "how-does-a-word-store-a-number": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "binary-floating-point-representations"
+      },
+      "how-does-rounding-work": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "rounding"
       },
       "subnormals-signed-zeros-infinities-nan": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-are-subnormals-signed-zeros-infinities-and-nan"
+        "heading": "subnormal-numbers-and-exceptional-values"
       },
       "the-sign-exponent-and-fraction-fields": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "how-does-a-word-store-a-number"
+        "heading": "binary-floating-point-representations"
       },
       "the-unit-in-the-last-place": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "how-big-can-a-rounding-error-be"
+        "heading": "absolute-and-relative-rounding-errors"
       },
       "what-a-real-number-is": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-is-a-floating-point-number"
+        "heading": "representing-real-numbers"
+      },
+      "what-are-subnormals-signed-zeros-infinities-and-nan": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "subnormal-numbers-and-exceptional-values"
+      },
+      "what-does-a-proof-not-cover": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "execution-semantics"
+      },
+      "what-happens-when-a-number-doesnt-fit": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "range-restrictions-and-conversions"
+      },
+      "what-happens-when-you-chop-instead-of-round": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "accumulated-error-in-time-conversion"
+      },
+      "what-happens-when-you-round-twice": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "double-rounding"
+      },
+      "what-is-a-floating-point-number": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "representing-real-numbers"
+      },
+      "where-is-the-exact-result-kept": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "exact-arithmetic-and-executable-implementations"
+      },
+      "why-cant-01-be-stored-exactly": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "dyadic-rationals"
+      },
+      "why-cant-you-test-every-input": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "correctness-and-exhaustive-testing"
+      },
+      "why-do-small-errors-add-up": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "accumulation-of-rounding-errors"
+      },
+      "why-does-moving-parentheses-change-the-answer": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "the-algebra-of-floating-point-arithmetic"
+      },
+      "why-is-01-02-not-03": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "the-computation-of-01-02"
+      },
+      "why-is-floating-point-hard-to-get-right": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "what-numerical-verification-establishes"
+      },
+      "why-isnt-an-error-bound-enough": {
+        "slug": "from-reals-to-machine-numbers",
+        "heading": "error-bounds-and-correct-rounding"
       }
     }
   },
@@ -439,47 +807,47 @@
     "headings": {
       "choosing-a-different-endpoint-format": {
         "slug": "proving-numerical-bounds",
-        "heading": "how-to-choose-a-different-endpoint-format"
+        "heading": "choice-of-endpoint-format"
       },
       "choosing-imports": {
         "slug": "using-the-library",
-        "heading": "which-import-do-you-need"
+        "heading": "imports"
       },
       "complex-arithmetic": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-work-with-complex-numbers"
+        "heading": "complex-arithmetic"
       },
       "directed-cancellation-and-the-sign-of-zero": {
         "slug": "ieee-binary-formats",
-        "heading": "which-zero-do-you-get-when-terms-cancel"
+        "heading": "the-sign-of-zero-after-cancellation"
       },
       "evaluating-an-expression-with-one-final-rounding": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-round-a-whole-expression-once"
+        "heading": "expressions-with-a-single-final-rounding"
       },
       "examples-and-extension-guides": {
         "slug": "the-numerical-models",
-        "heading": "how-to-add-your-own-format-or-backend"
+        "heading": "extending-the-library"
       },
       "extending-the-library": {
         "slug": "the-numerical-models",
-        "heading": "how-to-add-your-own-format-or-backend"
+        "heading": "extending-the-library"
       },
       "mixing-formats": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-mix-formats"
+        "heading": "mixed-format-arithmetic"
       },
       "rounding-directions-and-status-flags": {
         "slug": "using-the-library",
-        "heading": "how-to-choose-a-rounding-direction"
+        "heading": "rounding-modes"
       },
       "sums-and-dot-products-with-one-rounding": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-to-add-a-list-with-one-rounding"
+        "heading": "exact-accumulation-with-one-final-rounding"
       },
       "the-result-as-a-real-number": {
         "slug": "the-numerical-models",
-        "heading": "how-to-use-these-theorems-on-binary32-values"
+        "heading": "applying-the-specification-to-binary32"
       }
     }
   },
@@ -488,135 +856,251 @@
     "headings": {
       "accumulating-exception-flags": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-keep-track-of-exception-flags"
+        "heading": "exception-flags-and-environments"
       },
       "adjacent-values-scaling-and-remainder": {
         "slug": "decimal-arithmetic",
-        "heading": "what-are-the-neighbours-of-a-value"
+        "heading": "adjacent-decimal-values"
       },
       "applying-a-real-valued-arithmetic-theorem": {
         "slug": "ieee-binary-formats",
-        "heading": "what-the-theorems-give-you"
+        "heading": "from-word-level-refinement-to-real-valued-bounds"
       },
       "arithmetic-and-preferred-exponents": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-add-and-multiply-decimal-numbers"
+        "heading": "addition-and-multiplication"
       },
       "arithmetic-keeps-track-of-the-cohort": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-add-and-multiply-decimal-numbers"
+        "heading": "addition-and-multiplication"
+      },
+      "can-rounding-to-an-integer-overflow": {
+        "slug": "ieee-binary-formats",
+        "heading": "overflow-in-integral-rounding"
+      },
+      "can-the-kernel-check-these-operations": {
+        "slug": "ieee-binary-formats",
+        "heading": "kernel-evaluation"
       },
       "casting-between-widths": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-cast-between-widths"
+        "heading": "conversion-between-precisions"
       },
       "certified-exponential-and-logarithm": {
         "slug": "elementary-functions",
-        "heading": "how-to-get-an-exp-or-log-with-a-proof"
+        "heading": "certifying-exponentials-and-logarithms"
       },
       "choosing-a-decimal-grid": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-choose-the-exponent-yourself"
+        "heading": "choice-of-quantum"
       },
       "comparing-values-and-representations": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-compare-decimal-numbers"
+        "heading": "numerical-comparison-and-total-order"
       },
       "comparisons-and-neighbouring-values": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-compare-two-floats"
+        "heading": "numerical-comparison-and-total-order"
       },
       "conversions-between-numerical-formats": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-convert-to-other-formats"
+        "heading": "conversions-between-formats"
       },
       "crossing-into-another-format": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-convert-to-other-formats"
+        "heading": "conversions-between-formats"
       },
       "custom-widths": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-make-your-own-width"
+        "heading": "custom-exponent-and-fraction-widths"
       },
       "decimal-interchange": {
         "slug": "decimal-arithmetic",
-        "heading": "how-decimal-numbers-are-stored-in-bits"
+        "heading": "binary-encodings-of-decimal-values"
       },
       "decimal-text-round-trips": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-print-a-decimal-number"
+        "heading": "decimal-text-and-the-quantum"
       },
       "directed-rounding": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-choose-a-rounding-direction"
+        "heading": "rounding-directions"
       },
       "formats-encodings-and-their-meaning": {
         "slug": "ieee-binary-formats",
-        "heading": "what-the-theorems-give-you"
+        "heading": "from-word-level-refinement-to-real-valued-bounds"
       },
       "from-executable-arithmetic-to-real-rounding": {
         "slug": "ieee-binary-formats",
-        "heading": "what-the-theorems-give-you"
+        "heading": "from-word-level-refinement-to-real-valued-bounds"
+      },
+      "how-nans-and-signed-zeros-behave": {
+        "slug": "ieee-binary-formats",
+        "heading": "nans-and-signed-zeros"
+      },
+      "how-to-cast-between-widths": {
+        "slug": "ieee-binary-formats",
+        "heading": "conversion-between-precisions"
+      },
+      "how-to-choose-a-rounding-direction": {
+        "slug": "ieee-binary-formats",
+        "heading": "rounding-directions"
+      },
+      "how-to-compare-two-floats": {
+        "slug": "ieee-binary-formats",
+        "heading": "numerical-comparison-and-total-order"
+      },
+      "how-to-convert-to-integers-and-text": {
+        "slug": "ieee-binary-formats",
+        "heading": "integer-and-text-conversions"
+      },
+      "how-to-describe-a-format": {
+        "slug": "ieee-binary-formats",
+        "heading": "the-format-descriptor"
+      },
+      "how-to-evaluate-a-complex-elementary-function": {
+        "slug": "ieee-binary-formats",
+        "heading": "complex-elementary-functions"
+      },
+      "how-to-make-your-own-width": {
+        "slug": "ieee-binary-formats",
+        "heading": "custom-exponent-and-fraction-widths"
+      },
+      "how-to-mix-formats": {
+        "slug": "ieee-binary-formats",
+        "heading": "mixed-format-arithmetic"
+      },
+      "how-to-parse-and-print-numbers": {
+        "slug": "ieee-binary-formats",
+        "heading": "decimal-parsing-and-printing"
+      },
+      "how-to-read-a-word": {
+        "slug": "ieee-binary-formats",
+        "heading": "decoding-a-stored-word"
+      },
+      "how-to-read-the-status-flags": {
+        "slug": "ieee-binary-formats",
+        "heading": "exception-flags"
+      },
+      "how-to-round-a-whole-expression-once": {
+        "slug": "ieee-binary-formats",
+        "heading": "expressions-with-a-single-final-rounding"
+      },
+      "how-to-run-one-addition-in-every-width": {
+        "slug": "ieee-binary-formats",
+        "heading": "addition-at-different-precisions"
+      },
+      "how-to-widen-without-rounding": {
+        "slug": "ieee-binary-formats",
+        "heading": "exact-widening"
+      },
+      "how-to-work-with-complex-numbers": {
+        "slug": "ieee-binary-formats",
+        "heading": "complex-arithmetic"
       },
       "integers-and-text": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-convert-to-integers-and-text"
+        "heading": "integer-and-text-conversions"
       },
       "moving-through-the-decimal-values": {
         "slug": "decimal-arithmetic",
-        "heading": "what-are-the-neighbours-of-a-value"
+        "heading": "adjacent-decimal-values"
       },
       "nan-propagation-and-signed-zero": {
         "slug": "ieee-binary-formats",
-        "heading": "how-nans-and-signed-zeros-behave"
+        "heading": "nans-and-signed-zeros"
       },
       "one-descriptor-many-widths": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-describe-a-format"
+        "heading": "the-format-descriptor"
       },
       "parsing-and-printing": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-parse-and-print-numbers"
+        "heading": "decimal-parsing-and-printing"
       },
       "powers-and-roots-with-one-rounding": {
         "slug": "elementary-functions",
-        "heading": "how-to-square-take-roots-and-compute-hypot"
+        "heading": "squares-roots-and-the-hypotenuse"
       },
       "quantization-and-integral-rounding": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-choose-the-exponent-yourself"
+        "heading": "choice-of-quantum"
       },
       "reading-a-word": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-read-a-word"
+        "heading": "decoding-a-stored-word"
       },
       "remembering-exceptions-across-a-calculation": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-keep-track-of-exception-flags"
+        "heading": "exception-flags-and-environments"
       },
       "stable-decimal-exponential-and-logarithm": {
         "slug": "elementary-functions",
-        "heading": "how-to-use-these-functions-with-decimal-numbers"
+        "heading": "elementary-functions-in-decimal-arithmetic"
       },
       "status-flags": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-read-the-status-flags"
+        "heading": "exception-flags"
       },
       "the-same-value-in-five-layouts": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-run-one-addition-in-every-width"
+        "heading": "addition-at-different-precisions"
       },
       "transcendental-functions": {
         "slug": "elementary-functions",
-        "heading": "how-to-compute-exp-log-and-sine"
+        "heading": "approximations-to-transcendental-functions"
+      },
+      "what-do-the-augmented-operations-return": {
+        "slug": "ieee-binary-formats",
+        "heading": "augmented-arithmetic"
+      },
+      "what-happens-at-the-bottom-of-the-range": {
+        "slug": "ieee-binary-formats",
+        "heading": "gradual-underflow"
+      },
+      "what-is-a-binary-float": {
+        "slug": "ieee-binary-formats",
+        "heading": "binary-interchange-formats"
       },
       "what-is-proved-for-each-operation": {
         "slug": "ieee-binary-formats",
-        "heading": "what-the-theorems-give-you"
+        "heading": "from-word-level-refinement-to-real-valued-bounds"
+      },
+      "what-the-cast-theorems-say": {
+        "slug": "ieee-binary-formats",
+        "heading": "conversion-theorems"
+      },
+      "what-the-theorems-give-you": {
+        "slug": "ieee-binary-formats",
+        "heading": "from-word-level-refinement-to-real-valued-bounds"
+      },
+      "where-is-each-operation-of-ieee-754-2019": {
+        "slug": "ieee-binary-formats",
+        "heading": "ieee-754-2019-operation-coverage"
+      },
+      "which-mathematical-functions-are-correctly-rounded": {
+        "slug": "ieee-binary-formats",
+        "heading": "correctly-rounded-mathematical-functions"
+      },
+      "which-names-differ": {
+        "slug": "ieee-binary-formats",
+        "heading": "names-used-in-floatlib"
+      },
+      "which-sum-does-sum-compute": {
+        "slug": "ieee-binary-formats",
+        "heading": "semantics-of-sum"
+      },
+      "which-zero-do-you-get-when-terms-cancel": {
+        "slug": "ieee-binary-formats",
+        "heading": "the-sign-of-zero-after-cancellation"
+      },
+      "why-isnt-an-operation-in-another-format-a-cast-afterwards": {
+        "slug": "ieee-binary-formats",
+        "heading": "rounding-directly-to-the-destination"
       },
       "writing-a-value-without-losing-its-representation": {
         "slug": "decimal-arithmetic",
-        "heading": "how-to-print-a-decimal-number"
+        "heading": "decimal-text-and-the-quantum"
       }
     }
   },
@@ -641,7 +1125,7 @@
       },
       "compiler-replacements-with-csimp": {
         "slug": "proof-by-computation",
-        "heading": "what-about-compiled-code"
+        "heading": "compiled-execution"
       },
       "division-and-square-root-from-limb-storage": {
         "slug": "performance",
@@ -657,7 +1141,7 @@
       },
       "finding-the-kernel-implementations": {
         "slug": "proof-by-computation",
-        "heading": "what-about-compiled-code"
+        "heading": "compiled-execution"
       },
       "guard-bits-and-sticky-bits": {
         "slug": "performance",
@@ -681,7 +1165,7 @@
       },
       "reading-a-compiler-certificate": {
         "slug": "proof-by-computation",
-        "heading": "what-about-compiled-code"
+        "heading": "compiled-execution"
       },
       "restoring-division": {
         "slug": "performance",
@@ -706,35 +1190,91 @@
     "headings": {
       "arithmetic-through-the-same-model": {
         "slug": "lean-native-floats",
-        "heading": "what-is-proved-about-leans-arithmetic"
+        "heading": "arithmetic-refinement-theorems"
       },
       "both-implementations-lose-associativity": {
         "slug": "lean-native-floats",
-        "heading": "do-lean-and-floatlib-give-the-same-answers"
+        "heading": "agreement-on-finite-computations"
       },
       "converting-to-native-floats-changes-nan-payloads": {
         "slug": "lean-native-floats",
-        "heading": "why-do-nans-come-out-different"
+        "heading": "nan-encodings-and-payloads"
       },
-      "formats-rounding-directions-and-status": {
+      "do-lean-and-floatlib-give-the-same-answers": {
         "slug": "lean-native-floats",
-        "heading": "what-does-floatlib-add-to-float-and-float32"
+        "heading": "agreement-on-finite-computations"
       },
-      "integer-conversions": {
+      "how-to-choose-a-rounding-direction": {
         "slug": "lean-native-floats",
-        "heading": "how-to-convert-integers-to-floats-and-back"
+        "heading": "choice-of-rounding-direction"
+      },
+      "how-to-convert-between-leans-floats-and-floatlib": {
+        "slug": "lean-native-floats",
+        "heading": "conversions-between-native-and-software-formats"
+      },
+      "how-to-convert-integers-to-floats-and-back": {
+        "slug": "lean-native-floats",
+        "heading": "integer-conversions"
+      },
+      "how-to-see-the-exception-flags": {
+        "slug": "lean-native-floats",
+        "heading": "observing-exception-flags"
+      },
+      "how-to-use-other-formats": {
+        "slug": "lean-native-floats",
+        "heading": "additional-formats"
+      },
+      "how-to-use-the-processors-own-arithmetic": {
+        "slug": "lean-native-floats",
+        "heading": "arithmetic-on-the-host-processor"
       },
       "leans-model-and-its-compiled-operations": {
         "slug": "lean-native-floats",
-        "heading": "what-are-float-and-float32"
+        "heading": "leans-native-floating-point-types"
       },
       "opting-into-guarded-host-operations": {
         "slug": "lean-native-floats",
-        "heading": "how-to-use-the-processors-own-arithmetic"
+        "heading": "arithmetic-on-the-host-processor"
       },
       "proofs-relating-floatlib-to-leans-float-model": {
         "slug": "lean-native-floats",
-        "heading": "how-to-convert-between-leans-floats-and-floatlib"
+        "heading": "conversions-between-native-and-software-formats"
+      },
+      "what-about-multiplication-and-division": {
+        "slug": "lean-native-floats",
+        "heading": "multiplication-and-division"
+      },
+      "what-about-square-root": {
+        "slug": "lean-native-floats",
+        "heading": "square-root"
+      },
+      "what-are-float-and-float32": {
+        "slug": "lean-native-floats",
+        "heading": "leans-native-floating-point-types"
+      },
+      "what-does-floatlib-add-to-float-and-float32": {
+        "slug": "lean-native-floats",
+        "heading": "formats-rounding-directions-and-status"
+      },
+      "what-is-proved-about-leans-arithmetic": {
+        "slug": "lean-native-floats",
+        "heading": "arithmetic-refinement-theorems"
+      },
+      "what-the-guard-doesnt-check": {
+        "slug": "lean-native-floats",
+        "heading": "scope-of-the-runtime-guard"
+      },
+      "what-the-refinement-theorem-gives-you": {
+        "slug": "lean-native-floats",
+        "heading": "the-refinement-theorem"
+      },
+      "which-should-you-use": {
+        "slug": "lean-native-floats",
+        "heading": "choosing-an-execution-model"
+      },
+      "why-do-nans-come-out-different": {
+        "slug": "lean-native-floats",
+        "heading": "nan-encodings-and-payloads"
       }
     }
   },
@@ -743,73 +1283,205 @@
     "headings": {
       "affine-integer-quantization": {
         "slug": "fixed-point-logarithmic-codebook-and-block-scaled",
-        "heading": "what-is-affine-quantization"
+        "heading": "affine-quantization"
       },
       "bfloat16-range-and-fraction-width": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-is-bfloat16"
+        "heading": "bfloat16"
       },
       "choosing-a-scale-for-32-elements": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-is-a-blocks-scale-chosen"
+        "heading": "selection-of-a-block-scale"
       },
       "conditions-on-the-error-bounds": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "which-error-bounds-hold-for-which-formats"
+        "heading": "scope-of-the-error-bounds"
       },
       "e8m0-and-microscaling-blocks": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-is-a-block-with-a-shared-scale"
+        "heading": "blocks-with-a-shared-scale"
       },
       "executable-types-and-lookup-tables": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-to-compute-with-the-one-byte-types"
+        "heading": "arithmetic-on-one-byte-types"
       },
       "fnuz-one-zero-one-nan-and-a-shifted-bias": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-are-the-fnuz-formats"
+        "heading": "fnuz-encodings"
       },
       "fp6-and-fp4-fully-finite-encodings": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-are-fp6-and-fp4"
+        "heading": "six-bit-and-four-bit-formats"
       },
       "fp8-reserving-fewer-exceptional-codes": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-are-the-fp8-formats"
+        "heading": "e4m3-and-e5m2"
+      },
+      "how-do-mx-dot-products-round": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "rounding-in-mx-dot-products"
+      },
+      "how-do-scaled-operations-work": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "scaled-operations"
+      },
+      "how-do-square-roots-round": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "rounding-a-square-root"
+      },
+      "how-does-a-value-convert-to-e4m3": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "conversion-to-e4m3"
+      },
+      "how-does-p3109-arithmetic-round": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "rounding-in-p3109-arithmetic"
+      },
+      "how-is-a-blocks-scale-chosen": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "selection-of-a-block-scale"
+      },
+      "how-is-p3109-different-from-the-ocp-formats": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "comparison-with-ocp-formats"
+      },
+      "how-to-choose-a-rounding-and-saturation-policy": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "rounding-and-saturation-policies"
+      },
+      "how-to-compare-values-and-find-the-next-one": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "comparisons-and-adjacent-values"
+      },
+      "how-to-compute-with-the-one-byte-types": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "arithmetic-on-one-byte-types"
+      },
+      "how-to-convert-a-number-into-a-p3109-format": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "quantization-to-a-p3109-format"
+      },
+      "how-to-create-p3109-values-in-a-program": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "executable-p3109-values"
+      },
+      "how-to-decode-a-block": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "decoding-a-block"
+      },
+      "how-to-describe-a-p3109-format": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "p3109-format-descriptors"
+      },
+      "how-to-inspect-a-p3109-type": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "inspecting-a-p3109-format"
+      },
+      "how-to-mix-p3109-formats-with-other-formats": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "mixed-format-p3109-arithmetic"
+      },
+      "how-to-take-the-dot-product-of-two-blocks": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "the-dot-product-of-two-blocks"
       },
       "mx-dot-products-with-one-final-rounding": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-do-mx-dot-products-round"
+        "heading": "rounding-in-mx-dot-products"
       },
       "rounding-and-overflow-policies": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-happens-when-a-result-doesnt-fit"
+        "heading": "conversion-at-the-limits-of-a-format"
       },
       "tf32-multiplication-and-binary32-accumulation": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-is-tf32"
+        "heading": "tensorfloat-32"
+      },
+      "what-are-fp6-and-fp4": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "six-bit-and-four-bit-formats"
+      },
+      "what-are-the-fnuz-formats": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "fnuz-encodings"
+      },
+      "what-are-the-fp8-formats": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "e4m3-and-e5m2"
+      },
+      "what-do-the-status-flags-mean": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "interpretation-of-status-flags"
+      },
+      "what-does-fp8-mean": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "eight-bit-floating-point-encodings"
+      },
+      "what-happens-when-a-result-doesnt-fit": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "conversion-at-the-limits-of-a-format"
+      },
+      "what-happens-when-a-value-is-too-big": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "overflow-in-p3109-conversions"
+      },
+      "what-is-a-block-with-a-shared-scale": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "blocks-with-a-shared-scale"
+      },
+      "what-is-a-format-family": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "parameters-of-a-format-family"
+      },
+      "what-is-bfloat16": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "bfloat16"
+      },
+      "what-is-ieee-p3109": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "the-ieee-p3109-interim-report"
+      },
+      "what-is-proved-about-p3109-conversions": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "conversion-specifications"
+      },
+      "what-is-tf32": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "tensorfloat-32"
+      },
+      "where-do-zero-nan-and-infinity-go": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "encoding-exceptional-values"
+      },
+      "where-is-each-operation-of-the-p3109-report": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "p3109-operation-coverage"
+      },
+      "which-error-bounds-hold-for-which-formats": {
+        "slug": "low-precision-formats-for-machine-learning",
+        "heading": "scope-of-the-error-bounds"
       }
     }
   },
   "p3109": {
     "slug": "low-precision-formats-for-machine-learning",
-    "heading": "what-is-ieee-p3109",
+    "heading": "the-ieee-p3109-interim-report",
     "headings": {
       "arithmetic-rounds-the-whole-expression": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-does-p3109-arithmetic-round"
+        "heading": "rounding-in-p3109-arithmetic"
       },
       "comparisons-extrema-and-neighboring-values": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-to-compare-values-and-find-the-next-one"
+        "heading": "comparisons-and-adjacent-values"
       },
       "constructing-and-converting-p3109-values": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-to-create-p3109-values-in-a-program"
+        "heading": "executable-p3109-values"
       },
       "encoding-and-rounding-theorems": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-is-proved-about-p3109-conversions"
+        "heading": "conversion-specifications"
       },
       "figure-ch15-code-space": {
         "slug": "low-precision-formats-for-machine-learning",
@@ -817,31 +1489,31 @@
       },
       "how-p3109-differs-from-the-ocp-formats": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-is-p3109-different-from-the-ocp-formats"
+        "heading": "comparison-with-ocp-formats"
       },
       "inspecting-a-p3109-type": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-to-inspect-a-p3109-type"
+        "heading": "inspecting-a-p3109-format"
       },
       "mixed-formats-and-external-destinations": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-to-mix-p3109-formats-with-other-formats"
+        "heading": "mixed-format-p3109-arithmetic"
       },
       "projection-round-then-saturate-then-encode": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-to-convert-a-number-into-a-p3109-format"
+        "heading": "quantization-to-a-p3109-format"
       },
       "saturation-and-overflow": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "what-happens-when-a-value-is-too-big"
+        "heading": "overflow-in-p3109-conversions"
       },
       "scaling-before-arithmetic": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-do-scaled-operations-work"
+        "heading": "scaled-operations"
       },
       "square-root-rounding-by-exact-comparisons": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-do-square-roots-round"
+        "heading": "rounding-a-square-root"
       },
       "using-the-p3109-apis": {
         "slug": "low-precision-formats-for-machine-learning",
@@ -849,11 +1521,11 @@
       },
       "width-precision-signedness-and-domain": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "how-to-describe-a-p3109-format"
+        "heading": "p3109-format-descriptors"
       },
       "zero-nan-and-infinity-codes": {
         "slug": "low-precision-formats-for-machine-learning",
-        "heading": "where-do-zero-nan-and-infinity-go"
+        "heading": "encoding-exceptional-values"
       }
     }
   },
@@ -862,7 +1534,7 @@
     "headings": {
       "arithmetic-through-the-same-model": {
         "slug": "lean-native-floats",
-        "heading": "what-is-proved-about-leans-arithmetic"
+        "heading": "arithmetic-refinement-theorems"
       },
       "binary32": {
         "slug": "performance",
@@ -874,7 +1546,7 @@
       },
       "both-implementations-lose-associativity": {
         "slug": "lean-native-floats",
-        "heading": "do-lean-and-floatlib-give-the-same-answers"
+        "heading": "agreement-on-finite-computations"
       },
       "comparing-relative-times": {
         "slug": "performance",
@@ -890,7 +1562,7 @@
       },
       "converting-to-native-floats-changes-nan-payloads": {
         "slug": "lean-native-floats",
-        "heading": "why-do-nans-come-out-different"
+        "heading": "nan-encodings-and-payloads"
       },
       "correctness-comparisons-without-timings": {
         "slug": "performance",
@@ -938,11 +1610,11 @@
       },
       "figure-kernel-exact-library": {
         "slug": "proof-by-computation",
-        "heading": "which-type-should-a-checker-use"
+        "heading": "numerical-types-for-a-checker"
       },
       "figure-kernel-exact-native": {
         "slug": "proof-by-computation",
-        "heading": "which-type-should-a-checker-use"
+        "heading": "numerical-types-for-a-checker"
       },
       "figure-kernel-exact-operations": {
         "slug": "proof-by-computation",
@@ -974,7 +1646,7 @@
       },
       "formats-rounding-directions-and-status": {
         "slug": "lean-native-floats",
-        "heading": "what-does-floatlib-add-to-float-and-float32"
+        "heading": "formats-rounding-directions-and-status"
       },
       "host-arithmetic-and-software": {
         "slug": "performance",
@@ -982,7 +1654,15 @@
       },
       "how-an-ordinary-addition-reaches-its-kernel": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
+      },
+      "how-does-floatlib-compare-with-flocq": {
+        "slug": "performance",
+        "heading": "comparison-with-flocq"
+      },
+      "how-does-floatlib-compare-with-flops": {
+        "slug": "performance",
+        "heading": "comparison-with-flops"
       },
       "how-does-floatlib-compare-with-other-proved-libraries": {
         "slug": "performance",
@@ -994,11 +1674,15 @@
       },
       "how-does-floatlib-pick-the-code-that-runs": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "how-does-the-planner-choose": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
+      },
+      "how-fast-are-conversions-between-formats": {
+        "slug": "performance",
+        "heading": "conversion-timings"
       },
       "how-fast-are-the-calls-you-write-yourself": {
         "slug": "performance",
@@ -1014,11 +1698,15 @@
       },
       "how-slow-definitions-get-swapped-for-fast-ones": {
         "slug": "proof-by-computation",
-        "heading": "what-about-compiled-code"
+        "heading": "compiled-execution"
+      },
+      "how-the-planner-selects-a-kernel": {
+        "slug": "performance",
+        "heading": "selection-of-arithmetic-kernels"
       },
       "how-to-change-the-expected-workload": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "how-to-check-a-division-answer-instead-of-trusting-it": {
         "slug": "performance",
@@ -1026,7 +1714,7 @@
       },
       "how-to-check-the-planners-work": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "how-to-divide-one-bit-at-a-time": {
         "slug": "performance",
@@ -1050,11 +1738,11 @@
       },
       "how-to-see-which-kernel-runs": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "how-to-steer-the-planner": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "how-to-store-wide-numbers-as-limbs": {
         "slug": "performance",
@@ -1074,7 +1762,7 @@
       },
       "integer-conversions-in-lean-434": {
         "slug": "lean-native-floats",
-        "heading": "how-to-convert-integers-to-floats-and-back"
+        "heading": "integer-conversions"
       },
       "is-the-timed-code-the-proved-code": {
         "slug": "performance",
@@ -1082,11 +1770,11 @@
       },
       "leans-model-and-its-compiled-operations": {
         "slug": "lean-native-floats",
-        "heading": "what-are-float-and-float32"
+        "heading": "leans-native-floating-point-types"
       },
       "matched-binary-arithmetic-with-flocq-and-mpfr": {
         "slug": "performance",
-        "heading": "how-does-floatlib-compare-with-flocq"
+        "heading": "comparison-with-flocq"
       },
       "method-for-the-nine-trial-comparison": {
         "slug": "performance",
@@ -1106,15 +1794,15 @@
       },
       "nan-payloads-change-at-the-native-conversion-boundary": {
         "slug": "lean-native-floats",
-        "heading": "why-do-nans-come-out-different"
+        "heading": "nan-encodings-and-payloads"
       },
       "opting-into-guarded-host-operations": {
         "slug": "lean-native-floats",
-        "heading": "how-to-use-the-processors-own-arithmetic"
+        "heading": "arithmetic-on-the-host-processor"
       },
       "other-measured-workloads": {
         "slug": "performance",
-        "heading": "how-does-floatlib-compare-with-flops"
+        "heading": "comparison-with-flops"
       },
       "overview-across-encoded-widths": {
         "slug": "performance",
@@ -1122,7 +1810,7 @@
       },
       "p3109-arithmetic-with-flops": {
         "slug": "performance",
-        "heading": "how-does-floatlib-compare-with-flops"
+        "heading": "comparison-with-flops"
       },
       "posits": {
         "slug": "performance",
@@ -1130,15 +1818,11 @@
       },
       "proofs-relating-floatlib-to-leans-float-model": {
         "slug": "lean-native-floats",
-        "heading": "how-to-convert-between-leans-floats-and-floatlib"
+        "heading": "conversions-between-native-and-software-formats"
       },
       "public-binary-arithmetic": {
         "slug": "performance",
         "heading": "public-binary-operations"
-      },
-      "reproducing-the-measurements": {
-        "slug": "performance",
-        "heading": "reproducing-the-measurements"
       },
       "running-the-code-we-proved": {
         "slug": "performance",
@@ -1146,7 +1830,7 @@
       },
       "scalar-conversions-with-tensorlib": {
         "slug": "performance",
-        "heading": "how-fast-are-conversions-between-formats"
+        "heading": "conversion-timings"
       },
       "softfloat-native-c-and-python": {
         "slug": "performance",
@@ -1158,7 +1842,7 @@
       },
       "the-flocq-program-we-timed": {
         "slug": "performance",
-        "heading": "how-does-floatlib-compare-with-flocq"
+        "heading": "comparison-with-flocq"
       },
       "the-nine-trial-software-comparison": {
         "slug": "performance",
@@ -1166,11 +1850,11 @@
       },
       "the-proved-conversion-and-arithmetic-bridges": {
         "slug": "lean-native-floats",
-        "heading": "how-to-convert-between-leans-floats-and-floatlib"
+        "heading": "conversions-between-native-and-software-formats"
       },
       "the-same-finite-bits-including-rounding-effects": {
         "slug": "lean-native-floats",
-        "heading": "do-lean-and-floatlib-give-the-same-answers"
+        "heading": "agreement-on-finite-computations"
       },
       "timing-results": {
         "slug": "performance",
@@ -1182,7 +1866,7 @@
       },
       "what-about-compiled-code": {
         "slug": "proof-by-computation",
-        "heading": "what-about-compiled-code"
+        "heading": "compiled-execution"
       },
       "what-are-the-capacity-bounds": {
         "slug": "performance",
@@ -1190,7 +1874,7 @@
       },
       "what-can-the-planner-choose-from": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "what-is-inside-a-kernel": {
         "slug": "performance",
@@ -1210,11 +1894,11 @@
       },
       "which-flocq-program-did-we-time": {
         "slug": "performance",
-        "heading": "how-does-floatlib-compare-with-flocq"
+        "heading": "comparison-with-flocq"
       },
       "which-kernels-can-your-format-use": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "which-libraries-did-we-time": {
         "slug": "performance",
@@ -1226,7 +1910,7 @@
       },
       "why-can-a-bad-estimate-only-cost-speed": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       },
       "why-can-a-wider-format-be-faster": {
         "slug": "performance",
@@ -1234,7 +1918,7 @@
       },
       "why-isnt-the-host-fpu-a-candidate": {
         "slug": "performance",
-        "heading": "how-the-planner-selects-a-kernel"
+        "heading": "selection-of-arithmetic-kernels"
       }
     }
   },
@@ -1243,91 +1927,244 @@
     "headings": {
       "angles-in-units-of-pi": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-measure-angles-in-half-turns"
+        "heading": "angles-in-half-turns"
       },
       "arithmetic-correctness": {
         "slug": "posits-and-the-quire",
-        "heading": "how-do-you-know-the-arithmetic-is-right"
+        "heading": "refinement-of-posit-arithmetic"
       },
       "comparing-with-universal-and-softposit": {
         "slug": "posits-and-the-quire",
-        "heading": "how-we-compare-posits-with-universal-and-softposit"
+        "heading": "independent-comparisons"
       },
       "converting-to-integers": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-convert-a-posit-to-an-integer"
+        "heading": "conversion-to-integers"
       },
       "cross-checks-against-universal-and-softposit": {
         "slug": "posits-and-the-quire",
-        "heading": "how-we-compare-posits-with-universal-and-softposit"
+        "heading": "independent-comparisons"
       },
       "error-bounds-and-quire-limits": {
         "slug": "posits-and-the-quire",
-        "heading": "how-does-a-posit-round"
+        "heading": "posit-rounding"
       },
       "exact-accumulation-with-a-quire": {
         "slug": "posits-and-the-quire",
-        "heading": "what-is-a-quire"
+        "heading": "exact-accumulation-in-the-quire"
       },
       "exact-decimal-text": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-print-and-parse-decimal-text"
-      },
-      "exponentials-and-logarithms": {
-        "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-exponentials-and-logarithms"
+        "heading": "decimal-text"
       },
       "finding-the-posit-implementation": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-read-the-bits-of-a-posit"
+        "heading": "decoding-the-regime-exponent-and-fraction"
+      },
+      "how-do-you-know-the-arithmetic-is-right": {
+        "slug": "posits-and-the-quire",
+        "heading": "refinement-of-posit-arithmetic"
+      },
+      "how-does-a-posit-round": {
+        "slug": "posits-and-the-quire",
+        "heading": "posit-rounding"
+      },
+      "how-many-products-fit-in-a-quire": {
+        "slug": "posits-and-the-quire",
+        "heading": "capacity-of-the-quire"
+      },
+      "how-much-precision-does-a-posit-have": {
+        "slug": "posits-and-the-quire",
+        "heading": "tapered-precision"
       },
       "how-precision-changes-with-magnitude": {
         "slug": "posits-and-the-quire",
-        "heading": "how-much-precision-does-a-posit-have"
+        "heading": "tapered-precision"
       },
-      "hyperbolic-functions": {
+      "how-to-add-products-in-a-quire": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-hyperbolic-functions"
+        "heading": "accumulating-products"
+      },
+      "how-to-compare-and-step-through-posits": {
+        "slug": "posits-and-the-quire",
+        "heading": "ordering-and-adjacent-posits"
+      },
+      "how-to-compute-exponentials-and-logarithms": {
+        "slug": "posits-and-the-quire",
+        "heading": "exponentials-and-logarithms"
+      },
+      "how-to-compute-hyperbolic-functions": {
+        "slug": "posits-and-the-quire",
+        "heading": "hyperbolic-functions"
+      },
+      "how-to-compute-roots-and-powers": {
+        "slug": "posits-and-the-quire",
+        "heading": "roots-and-powers"
+      },
+      "how-to-compute-sines-cosines-and-tangents": {
+        "slug": "posits-and-the-quire",
+        "heading": "trigonometric-functions"
+      },
+      "how-to-convert-a-posit-to-an-integer": {
+        "slug": "posits-and-the-quire",
+        "heading": "conversion-to-integers"
+      },
+      "how-to-create-a-posit": {
+        "slug": "posits-and-the-quire",
+        "heading": "the-posit-number-system"
+      },
+      "how-to-measure-angles-in-half-turns": {
+        "slug": "posits-and-the-quire",
+        "heading": "angles-in-half-turns"
+      },
+      "how-to-move-to-a-wider-posit": {
+        "slug": "posits-and-the-quire",
+        "heading": "exact-widening"
+      },
+      "how-to-print-and-parse-decimal-text": {
+        "slug": "posits-and-the-quire",
+        "heading": "decimal-text"
+      },
+      "how-to-print-widen-and-convert-a-posit": {
+        "slug": "posits-and-the-quire",
+        "heading": "text-widening-and-conversion"
+      },
+      "how-to-read-the-bits-of-a-posit": {
+        "slug": "posits-and-the-quire",
+        "heading": "decoding-the-regime-exponent-and-fraction"
+      },
+      "how-to-round-a-number-you-cant-write-down": {
+        "slug": "posits-and-the-quire",
+        "heading": "rounding-a-value-specified-by-enclosures"
+      },
+      "how-we-compare-posits-with-universal-and-softposit": {
+        "slug": "posits-and-the-quire",
+        "heading": "independent-comparisons"
       },
       "ordinary-trigonometric-functions": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-sines-cosines-and-tangents"
+        "heading": "trigonometric-functions"
       },
       "printing-and-parsing-decimal-text": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-print-and-parse-decimal-text"
+        "heading": "decimal-text"
       },
       "reading-a-posit-word": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-read-the-bits-of-a-posit"
+        "heading": "decoding-the-regime-exponent-and-fraction"
       },
       "roots-powers-and-fused-products": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-roots-and-powers"
+        "heading": "roots-and-powers"
       },
       "rounding-thresholds-and-exceptional-values": {
         "slug": "posits-and-the-quire",
-        "heading": "how-does-a-posit-round"
+        "heading": "posit-rounding"
       },
       "trigonometric-functions-in-radians": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-compute-sines-cosines-and-tangents"
+        "heading": "trigonometric-functions"
+      },
+      "what-does-the-posit-decoder-trust-about-the-compiler": {
+        "slug": "posits-and-the-quire",
+        "heading": "execution-assumptions-of-the-decoder"
+      },
+      "what-does-the-width-decide": {
+        "slug": "posits-and-the-quire",
+        "heading": "width-and-dynamic-range"
+      },
+      "what-happens-to-huge-and-tiny-results": {
+        "slug": "posits-and-the-quire",
+        "heading": "the-extremes-of-the-posit-range"
+      },
+      "what-is-a-quire": {
+        "slug": "posits-and-the-quire",
+        "heading": "exact-accumulation-in-the-quire"
+      },
+      "what-is-nar": {
+        "slug": "posits-and-the-quire",
+        "heading": "not-a-real-nar"
+      },
+      "what-is-proved-about-the-quire": {
+        "slug": "posits-and-the-quire",
+        "heading": "correctness-of-quire-accumulation"
       },
       "what-the-decoder-proof-assumes-about-the-compiler": {
         "slug": "posits-and-the-quire",
-        "heading": "what-does-the-posit-decoder-trust-about-the-compiler"
+        "heading": "execution-assumptions-of-the-decoder"
+      },
+      "where-is-each-operation-of-the-posit-standard": {
+        "slug": "posits-and-the-quire",
+        "heading": "posit-standard-operation-coverage"
       },
       "where-the-posit-work-stops": {
         "slug": "posits-and-the-quire",
-        "heading": "how-does-a-posit-round"
+        "heading": "posit-rounding"
+      },
+      "why-does-a-quire-give-a-better-answer": {
+        "slug": "posits-and-the-quire",
+        "heading": "a-dot-product-with-cancellation"
       },
       "widening-without-rounding": {
         "slug": "posits-and-the-quire",
-        "heading": "how-to-move-to-a-wider-posit"
+        "heading": "exact-widening"
       },
       "width-fixes-the-standard-posit-format": {
         "slug": "posits-and-the-quire",
-        "heading": "what-does-the-width-decide"
+        "heading": "width-and-dynamic-range"
+      }
+    }
+  },
+  "proof-by-computation": {
+    "slug": "proof-by-computation",
+    "headings": {
+      "how-does-an-implementation-get-onto-the-kernel-path": {
+        "slug": "proof-by-computation",
+        "heading": "registering-an-implementation-for-kernel-reduction"
+      },
+      "how-to-prove-a-statement-about-every-pair-of-values": {
+        "slug": "proof-by-computation",
+        "heading": "proving-a-property-for-every-pair-of-inputs"
+      },
+      "how-to-see-what-is-registered": {
+        "slug": "proof-by-computation",
+        "heading": "inspecting-the-registry"
+      },
+      "how-to-speed-up-a-program-you-do-not-own": {
+        "slug": "proof-by-computation",
+        "heading": "applying-rewrites-to-an-existing-program"
+      },
+      "how-to-write-a-kernel-operation-of-your-own": {
+        "slug": "proof-by-computation",
+        "heading": "defining-a-kernel-operation"
+      },
+      "what-about-compiled-code": {
+        "slug": "proof-by-computation",
+        "heading": "compiled-execution"
+      },
+      "what-can-float-decide-compute": {
+        "slug": "proof-by-computation",
+        "heading": "supported-computations"
+      },
+      "what-do-the-tags-refuse": {
+        "slug": "proof-by-computation",
+        "heading": "conditions-for-registration"
+      },
+      "when-should-you-use-it": {
+        "slug": "proof-by-computation",
+        "heading": "choosing-a-proof-by-computation"
+      },
+      "which-proof-checkers-accept-these-proofs": {
+        "slug": "proof-by-computation",
+        "heading": "independent-proof-checkers"
+      },
+      "which-type-should-a-checker-use": {
+        "slug": "proof-by-computation",
+        "heading": "numerical-types-for-a-checker"
+      },
+      "who-else-uses-the-rules": {
+        "slug": "proof-by-computation",
+        "heading": "reusing-the-rewrite-rules"
       }
     }
   },
@@ -1336,31 +2173,243 @@
     "headings": {
       "error-bounds-from-floating-point-code": {
         "slug": "proving-numerical-bounds",
-        "heading": "how-to-get-an-error-bound-for-floating-point-code"
+        "heading": "roundoff-error-in-a-floating-point-program"
+      },
+      "how-does-interval-prove-infinitely-many-cases-at-once": {
+        "slug": "proving-numerical-bounds",
+        "heading": "from-interval-enclosures-to-a-universal-proof"
+      },
+      "how-does-roundoff-keep-a-bound-tight": {
+        "slug": "proving-numerical-bounds",
+        "heading": "sources-of-overestimation"
+      },
+      "how-does-roundoff-read-a-match-a-branch-or-a-native-float": {
+        "slug": "proving-numerical-bounds",
+        "heading": "branches-pattern-matching-and-native-arithmetic"
+      },
+      "how-does-the-kernel-check-a-certificate-so-fast": {
+        "slug": "proving-numerical-bounds",
+        "heading": "checking-a-certificate-in-the-kernel"
+      },
+      "how-does-this-compare-with-earlier-work": {
+        "slug": "proving-numerical-bounds",
+        "heading": "relation-to-earlier-analyses"
+      },
+      "how-many-goals-did-interval-close": {
+        "slug": "proving-numerical-bounds",
+        "heading": "counting-discharged-goals"
+      },
+      "how-to-bound-a-polynomial-on-the-whole-circle": {
+        "slug": "proving-numerical-bounds",
+        "heading": "polynomial-bounds-on-the-unit-circle"
+      },
+      "how-to-bound-sums-and-matrices": {
+        "slug": "proving-numerical-bounds",
+        "heading": "finite-sums-and-matrices"
+      },
+      "how-to-check-that-a-bound-is-useful": {
+        "slug": "proving-numerical-bounds",
+        "heading": "assessing-a-bound"
+      },
+      "how-to-choose-a-different-endpoint-format": {
+        "slug": "proving-numerical-bounds",
+        "heading": "choice-of-endpoint-format"
+      },
+      "how-to-choose-the-perturbed-inputs": {
+        "slug": "proving-numerical-bounds",
+        "heading": "choice-of-perturbed-inputs"
+      },
+      "how-to-compute-exp-x-1-x": {
+        "slug": "proving-numerical-bounds",
+        "heading": "evaluating-the-exponential-remainder"
+      },
+      "how-to-evaluate-a-whole-expression-in-another-format": {
+        "slug": "proving-numerical-bounds",
+        "heading": "evaluating-an-expression-in-another-format"
+      },
+      "how-to-evaluate-and-real-powers": {
+        "slug": "proving-numerical-bounds",
+        "heading": "constants-and-real-powers"
+      },
+      "how-to-get-an-absolute-bound-or-one-inside-a-proof": {
+        "slug": "proving-numerical-bounds",
+        "heading": "absolute-bounds-and-local-proofs"
+      },
+      "how-to-get-an-error-bound-for-floating-point-code": {
+        "slug": "proving-numerical-bounds",
+        "heading": "roundoff-error-in-a-floating-point-program"
+      },
+      "how-to-get-the-bound-of-a-whole-loop": {
+        "slug": "proving-numerical-bounds",
+        "heading": "error-bounds-for-a-loop"
+      },
+      "how-to-get-the-forward-bound-in-closed-form": {
+        "slug": "proving-numerical-bounds",
+        "heading": "a-closed-form-forward-bound"
+      },
+      "how-to-keep-track-of-a-variable-that-occurs-twice": {
+        "slug": "proving-numerical-bounds",
+        "heading": "repeated-variables-and-dependency"
+      },
+      "how-to-prove-an-inequality-with-interval": {
+        "slug": "proving-numerical-bounds",
+        "heading": "an-interval-proof-of-an-inequality"
+      },
+      "how-to-prove-that-constraints-have-no-common-point": {
+        "slug": "proving-numerical-bounds",
+        "heading": "infeasible-constraints"
+      },
+      "how-to-read-the-backward-error-theorem": {
+        "slug": "proving-numerical-bounds",
+        "heading": "interpreting-a-backward-error-statement"
+      },
+      "how-to-read-the-generated-theorem": {
+        "slug": "proving-numerical-bounds",
+        "heading": "reading-a-generated-theorem"
+      },
+      "how-to-round-each-kind-of-operation-differently": {
+        "slug": "proving-numerical-bounds",
+        "heading": "per-operation-rounding-policies"
+      },
+      "how-to-run-the-evaluator-yourself": {
+        "slug": "proving-numerical-bounds",
+        "heading": "executable-interval-evaluation"
+      },
+      "how-to-teach-interval-a-new-constant-or-function": {
+        "slug": "proving-numerical-bounds",
+        "heading": "extending-interval-evaluation"
+      },
+      "how-to-tighten-an-enclosure": {
+        "slug": "proving-numerical-bounds",
+        "heading": "tightening-an-enclosure"
+      },
+      "how-to-turn-the-bound-into-a-number": {
+        "slug": "proving-numerical-bounds",
+        "heading": "evaluating-a-symbolic-bound"
+      },
+      "how-to-use-coefficients-that-are-floating-point-numbers": {
+        "slug": "proving-numerical-bounds",
+        "heading": "floating-point-coefficients"
       },
       "precision-approximation-and-domains": {
         "slug": "proving-numerical-bounds",
-        "heading": "how-to-tighten-an-enclosure"
+        "heading": "tightening-an-enclosure"
       },
       "sums-and-matrices": {
         "slug": "proving-numerical-bounds",
-        "heading": "how-to-bound-sums-and-matrices"
+        "heading": "finite-sums-and-matrices"
       },
       "the-computation-behind-the-proof": {
         "slug": "proving-numerical-bounds",
-        "heading": "how-does-interval-prove-infinitely-many-cases-at-once"
+        "heading": "from-interval-enclosures-to-a-universal-proof"
       },
       "user-defined-constants-and-functions": {
         "slug": "proving-numerical-bounds",
-        "heading": "how-to-teach-interval-a-new-constant-or-function"
+        "heading": "extending-interval-evaluation"
       },
       "using-the-evaluator-in-a-program": {
         "slug": "proving-numerical-bounds",
-        "heading": "how-to-run-the-evaluator-yourself"
+        "heading": "executable-interval-evaluation"
+      },
+      "what-about-a-goal-that-says-something-exists": {
+        "slug": "proving-numerical-bounds",
+        "heading": "existential-goals"
+      },
+      "what-about-and": {
+        "slug": "proving-numerical-bounds",
+        "heading": "reciprocal-and-inverse-square-root"
+      },
+      "what-about-functions-that-go-up-and-down": {
+        "slug": "proving-numerical-bounds",
+        "heading": "nonmonotone-functions"
+      },
+      "what-about-intervals-and-the-unit-circle-of": {
+        "slug": "proving-numerical-bounds",
+        "heading": "intervals-on-the-complex-unit-circle"
+      },
+      "what-can-a-goal-contain": {
+        "slug": "proving-numerical-bounds",
+        "heading": "supported-expressions"
+      },
+      "what-can-go-wrong-with-a-real-random-word": {
+        "slug": "proving-numerical-bounds",
+        "heading": "assumptions-on-random-words"
+      },
+      "what-changes-when-storage-is-narrower-than-arithmetic": {
+        "slug": "proving-numerical-bounds",
+        "heading": "storage-and-arithmetic-at-different-precisions"
+      },
+      "what-does-roundoff-ask-you-to-prove": {
+        "slug": "proving-numerical-bounds",
+        "heading": "hypotheses-of-a-roundoff-theorem"
+      },
+      "what-does-the-tactic-do-with-a-set-of-constraints": {
+        "slug": "proving-numerical-bounds",
+        "heading": "working-with-a-system-of-constraints"
+      },
+      "what-else-can-roundoff-read": {
+        "slug": "proving-numerical-bounds",
+        "heading": "expressions-covered-by-the-roundoff-analysis"
+      },
+      "what-exactly-is-proved": {
+        "slug": "proving-numerical-bounds",
+        "heading": "scope-of-the-polynomial-bound"
+      },
+      "what-have-you-proved-when-roundoff-succeeds": {
+        "slug": "proving-numerical-bounds",
+        "heading": "interpreting-a-roundoff-theorem"
+      },
+      "what-if-a-constraint-holds-with-no-margin": {
+        "slug": "proving-numerical-bounds",
+        "heading": "constraints-with-zero-margin"
+      },
+      "what-if-the-constraints-give-no-box": {
+        "slug": "proving-numerical-bounds",
+        "heading": "constraints-without-a-bounding-box"
+      },
+      "what-if-the-two-sides-are-equal-at-an-end-of-the-range": {
+        "slug": "proving-numerical-bounds",
+        "heading": "equality-at-an-endpoint"
+      },
+      "where-do-certificates-come-from": {
+        "slug": "proving-numerical-bounds",
+        "heading": "construction-of-certificates"
+      },
+      "which-elementary-enclosures-can-you-choose": {
+        "slug": "proving-numerical-bounds",
+        "heading": "choice-of-elementary-enclosures"
+      },
+      "which-hints-can-you-give": {
+        "slug": "proving-numerical-bounds",
+        "heading": "hints-for-the-solver"
+      },
+      "which-inputs-does-each-operation-accept": {
+        "slug": "proving-numerical-bounds",
+        "heading": "domains-of-interval-operations"
+      },
+      "which-reference-does-the-bound-use": {
+        "slug": "proving-numerical-bounds",
+        "heading": "choice-of-reference-computation"
+      },
+      "which-theorems-and-inputs-can-it-read": {
+        "slug": "proving-numerical-bounds",
+        "heading": "supported-theorems-and-inputs"
+      },
+      "why-did-an-evaluation-fail": {
+        "slug": "proving-numerical-bounds",
+        "heading": "diagnosing-an-unsuccessful-evaluation"
+      },
+      "why-does-interval-cut-the-range-into-pieces": {
+        "slug": "proving-numerical-bounds",
+        "heading": "subdivision-of-the-input-interval"
+      },
+      "why-does-the-error-of-a-long-sum-stay-small": {
+        "slug": "proving-numerical-bounds",
+        "heading": "error-growth-in-a-long-sum"
       },
       "why-subdivide": {
         "slug": "proving-numerical-bounds",
-        "heading": "why-does-interval-cut-the-range-into-pieces"
+        "heading": "subdivision-of-the-input-interval"
       }
     }
   },
@@ -1369,51 +2418,119 @@
     "headings": {
       "a-grid-described-by-an-exponent-function": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-does-a-grid-know-its-spacing"
+        "heading": "spacing-and-exponent-functions"
       },
       "absolute-and-relative-error-bounds": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-far-can-rounding-move-a-number"
+        "heading": "absolute-and-relative-error"
       },
       "connecting-the-grid-to-packed-formats": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-the-grid-connects-to-packed-formats"
-      },
-      "double-rounding": {
-        "slug": "the-mathematics-of-rounding",
-        "heading": "why-rounding-twice-can-go-wrong"
-      },
-      "exact-subtraction": {
-        "slug": "the-mathematics-of-rounding",
-        "heading": "when-is-subtraction-exact"
+        "heading": "from-grids-to-packed-formats"
       },
       "how-a-kernel-decides-to-round": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-running-code-decides-which-way-to-round"
+        "heading": "rounding-from-an-integer-remainder"
+      },
+      "how-do-you-know-which-way-a-result-was-rounded": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "the-direction-of-rounding-error"
+      },
+      "how-does-a-grid-know-its-spacing": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "spacing-and-exponent-functions"
+      },
+      "how-far-can-rounding-move-a-number": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "absolute-and-relative-error"
+      },
+      "how-floatlib-rounds-only-once": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "operations-with-a-single-rounding"
+      },
+      "how-running-code-decides-which-way-to-round": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "rounding-from-an-integer-remainder"
+      },
+      "how-the-grid-connects-to-packed-formats": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "from-grids-to-packed-formats"
       },
       "how-the-library-rounds-once": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-floatlib-rounds-only-once"
+        "heading": "operations-with-a-single-rounding"
+      },
+      "how-this-relates-to-flocq": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "connections-with-flocq"
+      },
+      "how-to-add-a-list-with-one-rounding": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "exact-accumulation-with-one-final-rounding"
+      },
+      "how-to-choose-a-rounding-direction": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "rounding-directions"
+      },
+      "how-to-drop-the-normal-range-hypothesis": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "an-absolute-term-near-underflow"
+      },
+      "how-to-round-a-number-to-a-grid": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "rounding-on-a-grid"
+      },
+      "how-to-round-twice-safely": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "conditions-for-safe-double-rounding"
+      },
+      "is-the-error-of-an-addition-on-the-grid": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "representability-of-an-addition-error"
       },
       "relationship-to-flocq": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-this-relates-to-flocq"
+        "heading": "connections-with-flocq"
       },
       "rounding-as-a-function-on-the-reals": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-to-round-a-number-to-a-grid"
+        "heading": "rounding-on-a-grid"
       },
       "rounding-directions-and-the-ternary-value": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-to-choose-a-rounding-direction"
+        "heading": "rounding-directions"
       },
-      "the-unit-in-the-last-place": {
+      "what-does-rounding-always-guarantee": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "what-is-a-ulp"
+        "heading": "basic-properties-of-rounding"
+      },
+      "what-if-every-addition-rounds": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "sequential-summation"
+      },
+      "what-is-a-ulp": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "the-unit-in-the-last-place"
+      },
+      "what-is-rounding": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "rounding-to-a-representable-value"
       },
       "when-every-addition-rounds": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "what-if-every-addition-rounds"
+        "heading": "sequential-summation"
+      },
+      "when-is-subtraction-exact": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "exact-subtraction"
+      },
+      "why-does-the-relative-bound-need-a-normal-input": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "the-normal-range-hypothesis"
+      },
+      "why-rounding-twice-can-go-wrong": {
+        "slug": "the-mathematics-of-rounding",
+        "heading": "double-rounding"
       }
     }
   },
@@ -1422,19 +2539,83 @@
     "headings": {
       "a-common-interface-for-numerical-formats": {
         "slug": "the-numerical-models",
-        "heading": "what-about-formats-that-arent-binary-floats"
+        "heading": "numerical-interpretations-in-other-formats"
       },
       "extended-reals-for-directed-rounding": {
         "slug": "the-numerical-models",
-        "heading": "how-to-round-down-or-up-for-a-guaranteed-bound"
+        "heading": "directed-rounding-and-interval-bounds"
       },
       "from-one-operation-to-a-calculation": {
         "slug": "the-numerical-models",
-        "heading": "how-to-bound-a-calculation-with-several-roundings"
+        "heading": "composing-bounds-for-several-roundings"
+      },
+      "how-are-the-reference-operations-defined": {
+        "slug": "the-numerical-models",
+        "heading": "reference-operations"
+      },
+      "how-do-we-know-the-fast-code-is-right": {
+        "slug": "the-numerical-models",
+        "heading": "refinement-of-executable-arithmetic"
+      },
+      "how-does-the-compiler-swap-in-faster-code": {
+        "slug": "the-numerical-models",
+        "heading": "compiler-substitutions"
+      },
+      "how-is-a-backend-chosen": {
+        "slug": "the-numerical-models",
+        "heading": "selection-of-an-arithmetic-backend"
+      },
+      "how-is-this-different-from-code-extraction": {
+        "slug": "the-numerical-models",
+        "heading": "comparison-with-code-extraction"
+      },
+      "how-to-add-your-own-format-or-backend": {
+        "slug": "the-numerical-models",
+        "heading": "extending-the-library"
+      },
+      "how-to-apply-the-theorem-in-lean": {
+        "slug": "the-numerical-models",
+        "heading": "applying-the-refinement-theorem"
+      },
+      "how-to-bound-a-calculation-with-several-roundings": {
+        "slug": "the-numerical-models",
+        "heading": "composing-bounds-for-several-roundings"
+      },
+      "how-to-get-an-error-bound-for-one-addition": {
+        "slug": "the-numerical-models",
+        "heading": "an-error-bound-for-one-addition"
+      },
+      "how-to-look-at-the-stored-bits": {
+        "slug": "the-numerical-models",
+        "heading": "stored-bits"
+      },
+      "how-to-prove-a-result-is-finite": {
+        "slug": "the-numerical-models",
+        "heading": "finiteness-of-the-computed-result"
+      },
+      "how-to-read-a-word-as-a-real-number": {
+        "slug": "the-numerical-models",
+        "heading": "real-valued-interpretation"
+      },
+      "how-to-round-down-or-up-for-a-guaranteed-bound": {
+        "slug": "the-numerical-models",
+        "heading": "directed-rounding-and-interval-bounds"
+      },
+      "how-to-see-the-exact-value": {
+        "slug": "the-numerical-models",
+        "heading": "exact-numerical-values"
+      },
+      "how-to-see-which-flags-an-operation-raised": {
+        "slug": "the-numerical-models",
+        "heading": "exception-flags"
+      },
+      "how-to-use-these-theorems-on-binary32-values": {
+        "slug": "the-numerical-models",
+        "heading": "applying-the-specification-to-binary32"
       },
       "numerics-exact-values-and-contracts": {
         "slug": "the-numerical-models",
-        "heading": "what-about-formats-that-arent-binary-floats"
+        "heading": "numerical-interpretations-in-other-formats"
       },
       "one-word-three-readings": {
         "slug": "the-numerical-models",
@@ -1442,23 +2623,51 @@
       },
       "proving-inputs-and-results-are-finite": {
         "slug": "the-numerical-models",
-        "heading": "how-to-prove-a-result-is-finite"
+        "heading": "finiteness-of-the-computed-result"
       },
       "status-flags-as-data": {
         "slug": "the-numerical-models",
-        "heading": "how-to-see-which-flags-an-operation-raised"
+        "heading": "exception-flags"
       },
       "the-reference-operations-decode-compute-exactly-round-once": {
         "slug": "the-numerical-models",
-        "heading": "how-are-the-reference-operations-defined"
+        "heading": "reference-operations"
       },
       "the-rounding-contract-as-a-statement-about-reals": {
         "slug": "the-numerical-models",
-        "heading": "what-does-the-addition-theorem-say-about-real-numbers"
+        "heading": "a-real-valued-specification-of-addition"
+      },
+      "what-about-formats-that-arent-binary-floats": {
+        "slug": "the-numerical-models",
+        "heading": "numerical-interpretations-in-other-formats"
+      },
+      "what-do-the-proofs-assume": {
+        "slug": "the-numerical-models",
+        "heading": "axioms-and-execution-assumptions"
+      },
+      "what-does-the-addition-theorem-say-about-real-numbers": {
+        "slug": "the-numerical-models",
+        "heading": "a-real-valued-specification-of-addition"
+      },
+      "what-happens-when-you-add-two-numbers": {
+        "slug": "the-numerical-models",
+        "heading": "the-path-of-a-binary-addition"
+      },
+      "what-if-a-fast-kernel-cant-handle-an-input": {
+        "slug": "the-numerical-models",
+        "heading": "the-domain-of-a-word-kernel"
       },
       "what-rounding-discards": {
         "slug": "the-numerical-models",
-        "heading": "why-does-adding-a-tiny-number-to-one-give-back-one"
+        "heading": "adding-a-small-increment-to-one"
+      },
+      "where-do-the-code-and-its-proofs-live": {
+        "slug": "the-numerical-models",
+        "heading": "executable-definitions-and-their-proofs"
+      },
+      "why-does-adding-a-tiny-number-to-one-give-back-one": {
+        "slug": "the-numerical-models",
+        "heading": "adding-a-small-increment-to-one"
       }
     }
   },
@@ -1467,79 +2676,139 @@
     "headings": {
       "an-interval-from-two-directed-roundings": {
         "slug": "using-the-library",
-        "heading": "how-to-trap-a-number-between-two-roundings"
+        "heading": "interval-arithmetic"
       },
       "arithmetic-and-exact-stored-values": {
         "slug": "using-the-library",
-        "heading": "how-to-see-the-exact-value"
+        "heading": "floating-point-values-and-their-exact-representations"
       },
       "choosing-a-different-endpoint-format": {
         "slug": "proving-numerical-bounds",
-        "heading": "how-to-choose-a-different-endpoint-format"
+        "heading": "choice-of-endpoint-format"
       },
       "choosing-a-format": {
         "slug": "using-the-library",
-        "heading": "which-formats-can-you-use"
+        "heading": "numerical-formats"
       },
       "choosing-imports": {
         "slug": "using-the-library",
-        "heading": "which-import-do-you-need"
+        "heading": "imports"
       },
       "complex-arithmetic": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-work-with-complex-numbers"
+        "heading": "complex-arithmetic"
       },
       "examples-and-extension-guides": {
         "slug": "the-numerical-models",
-        "heading": "how-to-add-your-own-format-or-backend"
+        "heading": "extending-the-library"
       },
       "extending-the-library": {
         "slug": "the-numerical-models",
-        "heading": "how-to-add-your-own-format-or-backend"
+        "heading": "extending-the-library"
       },
-      "further-examples": {
+      "how-to-add-two-intervals": {
         "slug": "using-the-library",
-        "heading": "where-to-go-next"
+        "heading": "proving-the-enclosure"
+      },
+      "how-to-choose-a-rounding-direction": {
+        "slug": "using-the-library",
+        "heading": "rounding-modes"
+      },
+      "how-to-look-up-a-formats-properties": {
+        "slug": "using-the-library",
+        "heading": "inspecting-numerical-formats"
+      },
+      "how-to-pick-a-format": {
+        "slug": "using-the-library",
+        "heading": "a-first-computation"
+      },
+      "how-to-prove-your-first-theorem": {
+        "slug": "using-the-library",
+        "heading": "from-computation-to-proof"
+      },
+      "how-to-read-the-example-code": {
+        "slug": "using-the-library",
+        "heading": "a-first-computation"
+      },
+      "how-to-read-the-status-flags": {
+        "slug": "using-the-library",
+        "heading": "exception-flags"
+      },
+      "how-to-see-the-exact-value": {
+        "slug": "using-the-library",
+        "heading": "floating-point-values-and-their-exact-representations"
+      },
+      "how-to-set-up-a-project": {
+        "slug": "using-the-library",
+        "heading": "installation"
+      },
+      "how-to-trap-a-number-between-two-roundings": {
+        "slug": "using-the-library",
+        "heading": "interval-arithmetic"
       },
       "inspecting-a-format": {
         "slug": "using-the-library",
-        "heading": "how-to-look-up-a-formats-properties"
+        "heading": "inspecting-numerical-formats"
       },
       "library-structure": {
         "slug": "using-the-library",
-        "heading": "where-do-the-theorems-come-from"
+        "heading": "organization-of-the-library"
       },
       "mixing-formats": {
         "slug": "ieee-binary-formats",
-        "heading": "how-to-mix-formats"
+        "heading": "mixed-format-arithmetic"
       },
       "proving-arithmetic-agrees-with-its-specification": {
         "slug": "using-the-library",
-        "heading": "how-to-prove-your-first-theorem"
+        "heading": "from-computation-to-proof"
       },
       "reductions-that-round-once": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-to-add-a-list-with-one-rounding"
+        "heading": "exact-accumulation-with-one-final-rounding"
       },
       "rounding-directions-and-status-flags": {
         "slug": "using-the-library",
-        "heading": "how-to-choose-a-rounding-direction"
+        "heading": "rounding-modes"
       },
       "setting-up-a-project": {
         "slug": "using-the-library",
-        "heading": "how-to-set-up-a-project"
+        "heading": "installation"
       },
       "sums-and-dot-products-with-one-rounding": {
         "slug": "the-mathematics-of-rounding",
-        "heading": "how-to-add-a-list-with-one-rounding"
+        "heading": "exact-accumulation-with-one-final-rounding"
       },
       "the-result-as-a-real-number": {
         "slug": "the-numerical-models",
-        "heading": "how-to-use-these-theorems-on-binary32-values"
+        "heading": "applying-the-specification-to-binary32"
       },
       "what-the-theorems-give-you": {
         "slug": "using-the-library",
-        "heading": "how-to-prove-your-first-theorem"
+        "heading": "from-computation-to-proof"
+      },
+      "what-the-theorems-prove": {
+        "slug": "using-the-library",
+        "heading": "proving-the-enclosure"
+      },
+      "where-do-the-theorems-come-from": {
+        "slug": "using-the-library",
+        "heading": "organization-of-the-library"
+      },
+      "where-to-go-next": {
+        "slug": "using-the-library",
+        "heading": "further-examples"
+      },
+      "which-formats-can-you-use": {
+        "slug": "using-the-library",
+        "heading": "numerical-formats"
+      },
+      "which-import-do-you-need": {
+        "slug": "using-the-library",
+        "heading": "imports"
+      },
+      "why-does-the-sum-print-as-03": {
+        "slug": "using-the-library",
+        "heading": "printing-floating-point-values"
       }
     }
   },
@@ -1548,11 +2817,11 @@
     "headings": {
       "certifying-an-implementation": {
         "slug": "the-numerical-models",
-        "heading": "how-do-we-know-the-fast-code-is-right"
+        "heading": "refinement-of-executable-arithmetic"
       },
       "compiler-replacements-with-csimp": {
         "slug": "the-numerical-models",
-        "heading": "how-does-the-compiler-swap-in-faster-code"
+        "heading": "compiler-substitutions"
       },
       "figure-ch05-runtime-proof-split": {
         "slug": "the-numerical-models",
@@ -1560,23 +2829,23 @@
       },
       "following-a-theorems-assumptions": {
         "slug": "the-numerical-models",
-        "heading": "what-do-the-proofs-assume"
+        "heading": "axioms-and-execution-assumptions"
       },
       "from-addition-to-its-reference-operation": {
         "slug": "the-numerical-models",
-        "heading": "what-happens-when-you-add-two-numbers"
+        "heading": "the-path-of-a-binary-addition"
       },
       "lean-compilation-and-code-extraction": {
         "slug": "the-numerical-models",
-        "heading": "how-is-this-different-from-code-extraction"
+        "heading": "comparison-with-code-extraction"
       },
       "public-and-private-imports": {
         "slug": "the-numerical-models",
-        "heading": "where-do-the-code-and-its-proofs-live"
+        "heading": "executable-definitions-and-their-proofs"
       },
       "runtimelean-and-prooflean": {
         "slug": "the-numerical-models",
-        "heading": "where-do-the-code-and-its-proofs-live"
+        "heading": "executable-definitions-and-their-proofs"
       },
       "using-numerical-theorems-with-executable-arithmetic": {
         "slug": "the-numerical-models",
@@ -1584,7 +2853,7 @@
       },
       "when-an-executable-definition-needs-a-proof": {
         "slug": "the-numerical-models",
-        "heading": "where-do-the-code-and-its-proofs-live"
+        "heading": "executable-definitions-and-their-proofs"
       }
     }
   },
@@ -1593,39 +2862,39 @@
     "headings": {
       "compilers-and-hardware": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-does-a-proof-not-cover"
+        "heading": "execution-semantics"
       },
       "connecting-an-implementation-to-its-specification": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "where-is-the-exact-result-kept"
+        "heading": "exact-arithmetic-and-executable-implementations"
       },
       "error-bounds-and-exact-output-words": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "why-isnt-an-error-bound-enough"
+        "heading": "error-bounds-and-correct-rounding"
       },
       "exceptional-values-and-signed-zeros": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "how-do-nans-and-infinities-behave"
+        "heading": "arithmetic-with-exceptional-values"
       },
       "limits-of-exhaustive-testing": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "why-cant-you-test-every-input"
+        "heading": "correctness-and-exhaustive-testing"
       },
       "overflow-policy-and-the-sign-of-zero": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-happens-when-a-number-doesnt-fit"
+        "heading": "range-restrictions-and-conversions"
       },
       "rounding-changes-algebraic-identities": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "why-does-moving-parentheses-change-the-answer"
+        "heading": "the-algebra-of-floating-point-arithmetic"
       },
       "rounding-twice": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-happens-when-you-round-twice"
+        "heading": "double-rounding"
       },
       "what-a-proof-does-not-cover": {
         "slug": "from-reals-to-machine-numbers",
-        "heading": "what-does-a-proof-not-cover"
+        "heading": "execution-semantics"
       }
     }
   }

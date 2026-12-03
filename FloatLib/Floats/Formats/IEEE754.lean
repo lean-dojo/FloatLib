@@ -10,6 +10,7 @@ public meta import FloatLib.Tactic.FloatInfo.IEEE754.Native
 public import FloatLib.Floats.Formats.IEEE754.Environment
 public import FloatLib.Floats.Formats.IEEE754.Native
 public import FloatLib.Floats.Formats.IEEE754.Native.AddSub
+public import FloatLib.Floats.Formats.IEEE754.Native.Compare
 public import FloatLib.Floats.Formats.IEEE754.Native.Half
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer
 public import FloatLib.Floats.Formats.IEEE754.Native.MulDiv

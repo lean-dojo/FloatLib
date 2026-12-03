@@ -413,6 +413,15 @@ for spec in "${executable_specs[@]}"; do
   IFS=$'\t' read -r src_dir module <<< "$spec"
   maintained_roots+=("$module")
 done
+# The exhaustive checks of the 8-bit formats take minutes each in Lean's kernel, so the default
+# test target leaves them out. `tests/verify.sh` builds this root when FLOATLIB_RUN_EXHAUSTIVE=1.
+opt_in_test_roots=(
+  FloatLibTests.Exhaustive
+)
+for module in "${opt_in_test_roots[@]}"; do
+  [[ -f "$(floatlib_module_source "$module")" ]] || fail "missing optional test root $module"
+  maintained_roots+=("$module")
+done
 
 unreachable_modules="$(
   comm -23 \

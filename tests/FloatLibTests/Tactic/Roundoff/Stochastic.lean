@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import Lean.Util.CollectAxioms
+public meta import FloatLibTests.Support.Axioms
 
 import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
 import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.StochasticSupport
@@ -278,9 +278,7 @@ run_cmd do
           ``mean_independent_rounded_product,
       ``MGFBound.mono, ``MGFBound.independent_sub, ``MGFBound.exact_of_zero,
       ``weighted_relu, ``relu_fresh, ``classification_confidence, ``Network.gap_mgf] do
-    for dependency in ← Lean.collectAxioms name do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains dependency do
-        throwError "{name} depends on unexpected axiom {dependency}"
+    FloatLibTests.Support.checkAxioms name
     Lean.logInfo m!"{name}: only the three permitted axioms"
 
 end StochasticRoundoffTests

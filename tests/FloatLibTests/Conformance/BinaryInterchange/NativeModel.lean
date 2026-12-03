@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel.MulDiv
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured
 public import FloatLib.Floats.Formats.IEEE754.Native.AddSub
+public import FloatLib.Floats.Formats.IEEE754.Native.Compare
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer.Constructors
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer.FromInt
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer.ToInt
@@ -297,5 +298,89 @@ theorem native32_sqrt_rewrite (value : Binary32) :
     (ExecFloat.Binary.toFloat32 (ExecFloat.sqrt value)).toBits =
       (ExecFloat.Binary.toFloat32 value).sqrt.toBits := by
   rw [ExecFloat.Binary.toFloat32_sqrt]
+
+/-! ## Comparisons and tests
+
+Lean's comparison of two native values is FloatLib's comparison of their imports on every pair
+of words: a NaN is unordered, the two zeros are equal, and the infinities are ordered by sign.
+The kernel checks the three boundary cases on Lean's model itself.
+-/
+
+/-- Lean's unpacked comparison is `Model.compare` on every pair of binary32 words, and of every
+other IEEE descriptor. -/
+example (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) (x y : Model fmt) :
+    (Model.toModel x).compare (Model.toModel y) = Model.compare x y :=
+  Model.compare_toModel hfmt x y
+
+/-- A NaN is below nothing, not even itself, in Lean's model. -/
+example : (Float32.ofBits 0x7fc00000 < Float32.ofBits 0x7fc00000) = False := by
+  rw [← ExecFloat.Binary.ofFloat32_lt_iff]
+  decide +kernel
+
+/-- The two zeros are equal under `==`. -/
+example : (Float32.ofBits 0x80000000 == Float32.ofBits 0x00000000) = true := by
+  rw [← ExecFloat.Binary.ofFloat32_beq]
+  decide +kernel
+
+/-- Negative infinity is below the least subnormal. -/
+example : Float32.ofBits 0xff800000 < Float32.ofBits 0x00000001 := by
+  rw [← ExecFloat.Binary.ofFloat32_lt_iff]
+  decide +kernel
+
+/-- The same order facts for binary64: `-0 ≤ +0`, and `1 < 2`. -/
+example : Float.ofBits 0x8000000000000000 ≤ Float.ofBits 0 ∧
+    Float.ofBits 0x3ff0000000000000 < Float.ofBits 0x4000000000000000 := by
+  rw [← ExecFloat.Binary.ofFloat_le_iff, ← ExecFloat.Binary.ofFloat_lt_iff]
+  decide +kernel
+
+/-- `==` on binary64 is `==` on the imports. -/
+example (x y : Float) :
+    (x == y) = ((ExecFloat.Binary.ofFloat x : Binary64) == ExecFloat.Binary.ofFloat y) :=
+  (ExecFloat.Binary.ofFloat_beq x y).symm
+
+/-- Of finite native values, `x < y` is the order of the real values of the imports. -/
+example {x y : Float32}
+    (hx : ExecFloat.Binary.isFinite (ExecFloat.Binary.ofFloat32 x : Binary32) = true)
+    (hy : ExecFloat.Binary.isFinite (ExecFloat.Binary.ofFloat32 y : Binary32) = true) :
+    x < y ↔ ExecFloat.Binary.toReal (ExecFloat.Binary.ofFloat32 x : Binary32) <
+      ExecFloat.Binary.toReal (ExecFloat.Binary.ofFloat32 y : Binary32) :=
+  (ExecFloat.Binary.ofFloat32_lt_iff x y).symm.trans (ExecFloat.Binary.lt_iff_toReal_lt hx hy)
+
+/-- And `x ≤ y` the weak order of the real values. -/
+example {x y : Float32}
+    (hx : ExecFloat.Binary.isFinite (ExecFloat.Binary.ofFloat32 x : Binary32) = true)
+    (hy : ExecFloat.Binary.isFinite (ExecFloat.Binary.ofFloat32 y : Binary32) = true) :
+    x ≤ y ↔ ExecFloat.Binary.toReal (ExecFloat.Binary.ofFloat32 x : Binary32) ≤
+      ExecFloat.Binary.toReal (ExecFloat.Binary.ofFloat32 y : Binary32) :=
+  (ExecFloat.Binary.ofFloat32_le_iff x y).symm.trans (ExecFloat.Binary.le_iff_toReal_le hx hy)
+
+/-- Lean's NaN and infinity tests are the tests of the import, for both native types. -/
+example (x : Float32) (y : Float) :
+    x.isNaN = ExecFloat.Binary.isNaN (ExecFloat.Binary.ofFloat32 x : Binary32) ∧
+      x.isInf = ExecFloat.Binary.isInfinite (ExecFloat.Binary.ofFloat32 x : Binary32) ∧
+      y.isNaN = ExecFloat.Binary.isNaN (ExecFloat.Binary.ofFloat y : Binary64) ∧
+      y.isInf = ExecFloat.Binary.isInfinite (ExecFloat.Binary.ofFloat y : Binary64) :=
+  ⟨(ExecFloat.Binary.isNaN_ofFloat32 x).symm, (ExecFloat.Binary.isInfinite_ofFloat32 x).symm,
+    (ExecFloat.Binary.isNaN_ofFloat y).symm, (ExecFloat.Binary.isInfinite_ofFloat y).symm⟩
+
+/-- The unpacked value of the largest subnormal of binary32 is in canonical form at the least
+exponent, with a significand below `2 ^ 23`. -/
+example {sign : Float.Model.UnpackedFloat.Sign} {mantissa : Nat} {exponent : Int}
+    {h : 0 < mantissa}
+    (hx : Model.toModel (Model.ofNatBits (fmt := .binary32) 0x007fffff) =
+      .finite sign mantissa exponent h) :
+    mantissa < 2 ^ 24 ∧ (-149 : Int) ≤ exponent :=
+  ⟨(Model.toModel_finite_bounds hx).1, (Model.toModel_finite_bounds hx).2.1⟩
+
+/-- A NaN, an infinity and a zero unpack to Lean's NaN, infinity and zero. -/
+example :
+    Model.toModel (Model.ofNatBits (fmt := .binary32) 0x7fc00000) = .notANumber ∧
+      Model.toModel (Model.ofNatBits (fmt := .binary32) 0xff800000) = .infinity .negative ∧
+      Model.toModel (Model.ofNatBits (fmt := .binary32) 0x80000000) = .zero .negative := by
+  refine ⟨Model.toModel_of_isNaN rfl _ (by decide +kernel), ?_, ?_⟩
+  · rw [Model.toModel_of_isInfinite rfl _ (by decide +kernel)]
+    exact congrArg Float.Model.UnpackedFloat.infinity (by decide +kernel)
+  · rw [Model.toModel_of_isZero rfl _ (by decide +kernel)]
+    exact congrArg Float.Model.UnpackedFloat.zero (by decide +kernel)
 
 end FloatLibTests.Conformance.BinaryInterchange.NativeModel

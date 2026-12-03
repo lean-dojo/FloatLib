@@ -137,6 +137,7 @@ noncomputable def checkedDiv (a b : NF β fexp rnd) : Option (NF β fexp rnd) :=
 noncomputable instance : LinearOrder (NF β fexp rnd) :=
   LinearOrder.lift' val fun ⟨_⟩ ⟨_⟩ h => congrArg NF.mk h
 
+
 /-- Natural exponentiation evaluated in `ℝ` and rounded once onto the target grid. -/
 noncomputable def powNat (a : NF β fexp rnd) (n : Nat) : NF β fexp rnd :=
   ofReal (β := β) (fexp := fexp) (rnd := rnd) (a.val ^ n)
@@ -247,5 +248,17 @@ noncomputable def checkedLog (x : NF β fexp rnd) : Option (NF β fexp rnd) :=
   simp [checkedLog]
 
 end NF
+
+/-! ## The order -/
+
+/-- The order of `NF` is the order of the real values. -/
+theorem NF.le_iff_val_le {β : Numerics.Radix} {fexp : ℤ → ℤ} {rnd : ℝ → ℤ}
+    (a b : NF β fexp rnd) : a ≤ b ↔ a.val ≤ b.val :=
+  Iff.rfl
+
+/-- The strict order of `NF` is the strict order of the real values. -/
+theorem NF.lt_iff_val_lt {β : Numerics.Radix} {fexp : ℤ → ℤ} {rnd : ℝ → ℤ}
+    (a b : NF β fexp rnd) : a < b ↔ a.val < b.val :=
+  Iff.rfl
 
 end FloatLib.Floats.Formats.Flocq

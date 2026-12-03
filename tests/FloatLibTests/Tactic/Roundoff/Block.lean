@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import Lean.Util.CollectAxioms
+public meta import FloatLibTests.Support.Axioms
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Rounding
 public import FloatLib.Floats.Formats.Block.Roundoff
 public import FloatLib.Floats.Formats.Block.Stored
@@ -316,9 +316,6 @@ run_cmd do
       ``mx_block_dot, ``nvfp4_block_dot, ``Format.quantize_mixedError,
       ``OCP.MX.Standard.Profile.encode_mixedError,
       ``OCP.MX.Standard.Profile.toReal_ofNatBits] do
-    let axioms ← Lean.collectAxioms name
-    for dependency in axioms do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains dependency do
-        throwError "{name} depends on unexpected axiom {dependency}"
+    FloatLibTests.Support.checkAxioms name
 
 end FloatLibTests.Conformance.BinaryInterchange.RoundoffBlock

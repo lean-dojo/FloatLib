@@ -9,11 +9,15 @@ module
 public meta import FloatLib.Tactic.Roundoff.Extension
 public import Batteries.Data.Fin.Fold
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Attribute
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.CopySign
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Codec.Observation
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Expm1x
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedError.Adjacent
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedError.Rounding
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedPrecision
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Symmetry
+public import FloatLib.Floats.Formats.Flocq.Theory.Scalar.NF
 public import FloatLib.Numerics.Capabilities.Elementary
 public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof
 public import FloatLib.Numerics.ErrorBound.Containers
@@ -31,6 +35,16 @@ and the finiteness and order facts that range conditions and signs need. With th
 analysis reads a configured value through the model operation that computes it, and a split of an
 optional value keeps its payload as computed. An `int8_t` cast's range is a condition on the bound
 of the integer it casts, so it reads as a bound on the real reference.
+
+Two kinds of operation do not round. `copySign` is exact: its value is the magnitude of its first
+operand under the sign bit of its second, a choice the reference keeps as the program makes it.
+`nextUp` and `nextDown` move a value to its neighbour, a step of at most one ulp: relative error
+`2 u` and absolute error `2 η` against the operand, whose own error is then propagated as through
+any other operation. The neighbour is finite when the operand is strictly inside the finite
+range on that side.
+
+The order of the rounded reals `Flocq.NF` is registered as a comparison that index data may
+use (`Extension.orders`), with the law that it is the order of their real values.
 
 FloatLib's containers are registered here too. An entry of a list, an array or a vector is read by
 `GetElem.getElem`, and an entry of a function on `Fin n` or of a matrix by application. An entry
@@ -84,8 +98,15 @@ attribute [roundoff_rule]
   Model.toReal_pi_eq_roundAt
   Model.toReal_neg
   Model.toReal_abs_of_isFinite
+  Model.toReal_copySign ExecFloat.Binary.toReal_copySign
+  Model.abs_toReal_nextUp_sub_le Model.abs_toReal_nextDown_sub_le
+  ExecFloat.Binary.abs_toReal_nextUp_sub_le ExecFloat.Binary.abs_toReal_nextDown_sub_le
   Model.toReal_minimum_eq_min_of_isFinite
   Model.toReal_maximum_eq_max_of_isFinite
+  Model.toReal_minimumNumber_eq_min_of_isFinite
+  Model.toReal_maximumNumber_eq_max_of_isFinite
+  ExecFloat.Binary.toReal_minimum ExecFloat.Binary.toReal_maximum
+  ExecFloat.Binary.toReal_minimumNumber ExecFloat.Binary.toReal_maximumNumber
   Model.toReal_ofRat_of_toRat?
   Model.abs_toReal_ofRat_sub_le
   Model.toReal_ofRat_eq_roundAt
@@ -142,7 +163,15 @@ attribute [roundoff_rule]
   ExecFloat.Binary.isFinite_mul_of_mixedError ExecFloat.Binary.isFinite_div_of_mixedError
   ExecFloat.Binary.isFinite_add_of_mixedError_mode ExecFloat.Binary.isFinite_sub_of_mixedError_mode
   ExecFloat.Binary.isFinite_mul_of_mixedError_mode ExecFloat.Binary.isFinite_fma_of_mixedError_mode
-  ExecFloat.Binary.isFinite_max ExecFloat.Binary.isFinite_abs_of_isFinite
+  Model.nextUp_rounding Model.nextDown_rounding
+  ExecFloat.Binary.nextUp_rounding ExecFloat.Binary.nextDown_rounding
+  Model.isFinite_nextUp_of_lt Model.isFinite_nextDown_of_lt
+  ExecFloat.Binary.isFinite_nextUp_of_lt ExecFloat.Binary.isFinite_nextDown_of_lt
+  ExecFloat.Binary.isFinite_max ExecFloat.Binary.isFinite_min
+  ExecFloat.Binary.isFinite_minimum ExecFloat.Binary.isFinite_maximum
+  ExecFloat.Binary.isFinite_minimumNumber ExecFloat.Binary.isFinite_maximumNumber
+  ExecFloat.Binary.isFinite_abs_of_isFinite
+  ExecFloat.Binary.isFinite_copySign_of_isFinite
   ExecFloat.Binary.isFinite_roundToIntegral ExecFloat.Binary.isFinite_ofRat
   ExecFloat.Binary.isFinite_sqrt
   ExecFloat.Binary.isFinite_execFloat_sqrt
@@ -199,5 +228,14 @@ def containers : Extension where
     { head := ``List.sum, laws := #[(``List.sum_eq_foldl, false)], exact := true }]
 
 attribute [roundoff_extension] containers
+
+/-- The rounded reals `Flocq.NF`: their order is the order of their real values
+(`Flocq.NF.le_iff_val_le`), so index data may compare stored rounded reals with `<`, `≤`, `==`
+and the decisions of their linear order. -/
+def roundedReals : Extension where
+  orders := #[
+    { dictionary := ``Flocq.NF.instLinearOrder, law := some ``Flocq.NF.le_iff_val_le }]
+
+attribute [roundoff_extension] roundedReals
 
 end FloatLib.Floats.Formats.BinaryInterchange.Roundoff

@@ -56,13 +56,13 @@ containment theorem and one adaptive subdivision checker. `Backend.ofRoundings` 
 rounding for the algebraic operations, one for quotients and one for the elementary functions,
 and a table of elementary enclosures. `Backend.elementaryWith` is that table, with settings: a
 degree for each family of functions, sharper sine and cosine (`Interval.SharpTrig`), and
-Mathlib's total square root, arcsine, arccosine and logarithm (`Interval.Total`). At its legacy
-setting it is the table of the `interval` tactic, which `Backend.ofRounding` and
-`Backend.rational` use with one rounding for every operation and `Backend.binaryGrid` uses on an
-integer grid. `Backend.Standard.extensions` adds `π`, the real power and `e` as calls, and
-`Expr.diagnose` reports why an evaluation has no enclosure. `Affine` encloses the polynomial part
-of the language with affine arithmetic, which keeps track of a variable that occurs more than once
-(`Affine.Expr.affineRange?`).
+Mathlib's total square root, arcsine, arccosine and logarithm (`Interval.Total`). With those
+switches off and the degree and the precision of a configuration it is the table of the `interval`
+tactic, which `Backend.ofRounding` and `Backend.rational` use with one rounding for every
+operation and `Backend.binaryGrid` uses on an integer grid. `Backend.Standard.extensions` adds
+`π`, the real power and `e` as calls, and `Expr.diagnose` reports why an evaluation has no
+enclosure. `Affine` encloses the polynomial part of the language with affine arithmetic, which
+keeps track of a variable that occurs more than once (`Affine.Expr.affineRange?`).
 -/
 
 @[expose] public section

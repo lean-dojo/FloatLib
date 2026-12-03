@@ -113,22 +113,6 @@ argument orders and equal signs.
   rw [maximum_of_isZero (isZero_zero fmt s) (isZero_zero fmt t), signBit_zero, signBit_zero]
   cases s <;> cases t <;> cases hsigned : fmt.supportsSignedZero <;> simp [zero, hsigned]
 
-/-- On two zeros, `minNum` is `minimum`: the sign of the result is the disjunction of the signs. -/
-theorem minNum_of_isZero {fmt : FloatFormat} {x y : Model fmt}
-    (hx : isZero x = true) (hy : isZero y = true) :
-    minNum x y = zero fmt (signBit x || signBit y) := by
-  rw [minNum_eq_minimum_of_not_isNaN x y
-    (isNaN_eq_false_of_isZero hx) (isNaN_eq_false_of_isZero hy),
-    minimum_of_isZero hx hy]
-
-/-- On two zeros, `maxNum` is `maximum`: the sign of the result is the conjunction of the signs. -/
-theorem maxNum_of_isZero {fmt : FloatFormat} {x y : Model fmt}
-    (hx : isZero x = true) (hy : isZero y = true) :
-    maxNum x y = zero fmt (signBit x && signBit y) := by
-  rw [maxNum_eq_maximum_of_not_isNaN x y
-    (isNaN_eq_false_of_isZero hx) (isNaN_eq_false_of_isZero hy),
-    maximum_of_isZero hx hy]
-
 /--
 On two zeros, `minimumNumber` is `minimum`: the sign of the result is the disjunction of the
 signs.
@@ -170,24 +154,6 @@ For every encoding with signed zero, `maximum (+0, -0)` returns the positive zer
   rw [← show zero fmt false = posZero fmt by simp [zero],
     ← show zero fmt true = negZero fmt by simp [zero, hfmt],
     maximum_zero_false_true]
-
-/--
-For every encoding with signed zero, `minNum (+0, -0)` returns the negative zero encoding.
--/
-@[simp] theorem minNum_posZero_negZero_of_supportsSignedZero
-    (fmt : FloatFormat) (hfmt : fmt.supportsSignedZero = true) :
-    minNum (posZero fmt) (negZero fmt) = negZero fmt := by
-  rw [minNum_eq_minimum_of_not_isNaN _ _ (isNaN_posZero fmt) (isNaN_negZero fmt hfmt),
-    minimum_posZero_negZero_of_supportsSignedZero fmt hfmt]
-
-/--
-For every encoding with signed zero, `maxNum (+0, -0)` returns the positive zero encoding.
--/
-@[simp] theorem maxNum_posZero_negZero_of_supportsSignedZero
-    (fmt : FloatFormat) (hfmt : fmt.supportsSignedZero = true) :
-    maxNum (posZero fmt) (negZero fmt) = posZero fmt := by
-  rw [maxNum_eq_maximum_of_not_isNaN _ _ (isNaN_posZero fmt) (isNaN_negZero fmt hfmt),
-    maximum_posZero_negZero_of_supportsSignedZero fmt hfmt]
 
 /--
 For every encoding with signed zero, `minimumNumber (+0, -0)` returns the negative zero encoding.

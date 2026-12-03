@@ -18,11 +18,19 @@ subtraction and multiplication without building quotient intervals.
 Comparing `x - c` with a boundary is comparing `x` with the boundary plus `c`. Functions named
 `Minus1` use this to compare an unrounded value with shifted boundaries, so the subtraction is never
 rounded on its own.
+
+Comparing `-a` with a boundary is comparing the negated boundary with `a`, in every ordered additive
+group. A rounding of a negative number by comparisons uses it to order the magnitude.
 -/
 
 public section
 
 namespace FloatLib.Numerics
+
+/-- Negating the compared value negates the boundary and exchanges the two sides. -/
+theorem cmp_neg_left {α : Type*} [AddCommGroup α] [LinearOrder α] [IsOrderedAddMonoid α]
+    (a b : α) : cmp (-a) b = cmp (-b) a := by
+  simp only [cmp, cmpUsing, neg_lt, lt_neg]
 
 variable {α : Type*} [Field α] [LinearOrder α] [IsStrictOrderedRing α]
 

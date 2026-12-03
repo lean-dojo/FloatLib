@@ -296,7 +296,7 @@ theorem natCast_mul_bpow_lt_bpow {m k : Nat} {e E : Int} (hm : m < 2 ^ k)
     _ ≤ bpow E := bpow_le_bpow_of_le hE
 
 /-- The largest finite value is at least the power of two at the largest normal exponent. -/
-private theorem bpow_maxNormalExponent_le_toReal_posMaxFinite (fmt : FloatFormat) :
+theorem bpow_maxNormalExponent_le_toReal_posMaxFinite (fmt : FloatFormat) :
     bpow fmt.maxNormalExponent ≤ toReal (posMaxFinite fmt) := by
   have h := abs_signed_mul_bpow_le_toReal_posMaxFinite fmt false (pow2 fmt.fracWidth)
     (fmt.maxNormalExponent - Int.ofNat fmt.fracWidth) (Nat.le_add_right _ _) le_rfl

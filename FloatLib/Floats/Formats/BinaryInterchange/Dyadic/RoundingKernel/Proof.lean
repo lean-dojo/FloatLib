@@ -720,6 +720,21 @@ theorem roundDyadicGeneral_eq_roundDyadic
       ieeeRoundDyadic_eq_internal]
   · simp [roundDyadic, Internal.roundDyadic, hieee]
 
+/--
+A dyadic with significand zero rounds to the format's zero of its sign, in every format and at
+every exponent. In a format without a signed zero, `zero fmt sign` is positive zero.
+-/
+theorem roundDyadic_significand_zero (fmt : FloatFormat) (sign : Bool) (exponent : Int) :
+    roundDyadic fmt { negative := sign, significand := 0, exponent } = zero fmt sign := by
+  by_cases hfmt : fmt.isIEEE = true
+  · have hencoding : fmt.encoding = .ieee :=
+      ((FloatFormat.isIEEE_eq_true_iff fmt).mp hfmt).1
+    cases sign <;>
+      simp [roundDyadic, hfmt, ieeeRoundDyadic, zero,
+        FloatFormat.supportsSignedZero, hencoding,
+        posZero_eq_ofModel_zero, negZero_eq_ofModel_zero]
+  · simp [roundDyadic, hfmt, roundDyadicGeneral]
+
 /-! ## Sticky folding of low bits -/
 
 /--

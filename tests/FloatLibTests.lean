@@ -10,6 +10,7 @@ import FloatLibTests.Conformance
 import FloatLibTests.Numerics.Affine
 import FloatLibTests.Numerics.AffineExpr
 import FloatLibTests.Numerics.Diagnose
+import FloatLibTests.Numerics.DyadicComparison
 import FloatLibTests.Numerics.ElementaryTable
 import FloatLibTests.Numerics.Exact
 import FloatLibTests.Numerics.Rounding
@@ -39,7 +40,7 @@ import FloatLibTests.Regression.RationalPower
 
 Build the test modules with `lake -d tests build FloatLibTests`. The native test driver in
 `Check.lean` imports this root so `lake -d tests test` also checks the conformance proofs. The
-modules under `Numerics` test code below the tactics: stochastic rounding, and the enclosures,
-roundings and backends of the interval evaluator. `Tactic.KernelCheck` tests the kernel check
-that `float_decide` and `interval` share.
+modules under `Numerics` test code below the tactics: stochastic rounding, exact dyadic comparison
+in compiled code, and the enclosures, roundings and backends of the interval evaluator.
+`Tactic.KernelCheck` tests the kernel check that `float_decide` and `interval` share.
 -/

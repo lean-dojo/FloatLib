@@ -9,10 +9,14 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.DirectedProof
 
 /-!
-# The rounding of a real outside the range of the format
+# The rounding of a real within and outside the range of the format
 
 For every format descriptor and every rounding direction:
 
+* `roundReal_finite_roundAt`: a real of magnitude at most the largest finite number rounds to a
+  finite value that denotes its grid rounding `roundAt fmt x mode`;
+* `roundReal_roundsTo_positiveZero`: with a positive zero for an exact zero, `roundReal` meets
+  the contract `RoundsTo` at every real;
 * `roundReal_of_upperExponent_le`: a real of magnitude at least `2 ^ upperExponent fmt`, the
   first power of two beyond the largest finite number, rounds to the overflow result of its
   sign;
@@ -20,9 +24,13 @@ For every format descriptor and every rounding direction:
   half the least positive number, rounds to what every such real of its sign rounds to, a zero
   or the least positive number.
 
-Each asks for a bound on one side only. The rounding of a real from an enclosure
+The last two ask for a bound on one side only. The rounding of a real from an enclosure
 (`roundReal_eq_of_mem_Icc`) needs two rational ends, which a value like `exp (2 ^ 100)` does not
 have at a usable size.
+
+To nearest, in a format whose overflow result is not finite, a finite result denotes the grid
+rounding with no premise on the real (`toReal_roundReal_of_isFinite`). A directed rounding can
+deliver the largest finite number for a real beyond the range, so there the range is a premise.
 -/
 
 @[expose] public section
@@ -32,6 +40,70 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model
 open FloatLib.Floats.Formats.Flocq FloatLib.Numerics AlgebraicRounding
 
 variable {fmt : FloatFormat}
+
+/-- Rounding in any direction keeps a real within the largest finite magnitude there: that
+magnitude is a point of the grid. -/
+theorem abs_roundAt_le_posMaxFinite {x : ℝ} (hx : |x| ≤ toReal (posMaxFinite fmt))
+    (mode : IEEERoundingMode) : |roundAt fmt x mode| ≤ toReal (posMaxFinite fmt) := by
+  have hgrid := toReal_genericFormat_of_isFinite (posMaxFinite fmt) (isFinite_posMaxFinite fmt)
+  obtain ⟨hlo, hhi⟩ := abs_le.mp hx
+  rw [roundAt_eq_round]
+  exact abs_le.mpr ⟨generic_le_round _ (genericRepresentable_neg _ hgrid) hlo,
+    round_le_generic _ hgrid hhi⟩
+
+/--
+A real of magnitude at most the largest finite number rounds to a finite value that denotes its
+grid rounding, in every direction and for every format descriptor.
+-/
+theorem roundReal_finite_roundAt (mode : IEEERoundingMode) {x : ℝ}
+    (hx : |x| ≤ toReal (posMaxFinite fmt)) (zeroSign : Bool := false) :
+    isFinite (roundReal fmt mode x zeroSign) = true ∧
+      toReal (roundReal fmt mode x zeroSign) = roundAt fmt x mode := by
+  by_cases hzero : x = 0
+  · subst hzero
+    rw [roundReal_zero, roundAt_zero fmt mode, toReal_zero]
+    exact ⟨isFinite_eq_true_of_isZero_eq_true _ (isZero_zero fmt zeroSign), rfl⟩
+  · exact (roundReal_roundsTo mode hzero zeroSign).finite (abs_roundAt_le_posMaxFinite hx mode)
+
+/--
+With a positive zero for an exact zero, `roundReal` meets the contract of one rounding at every
+real, zero included: the sign of the contract is that of a negative real, and clear otherwise.
+-/
+theorem roundReal_roundsTo_positiveZero (mode : IEEERoundingMode) (x : ℝ) :
+    RoundsTo fmt mode x (decide (x < 0)) (roundReal fmt mode x false) := by
+  by_cases hzero : x = 0
+  · subst hzero
+    have hfinite : isFinite (zero fmt false) = true :=
+      isFinite_eq_true_of_isZero_eq_true _ (isZero_zero fmt false)
+    rw [roundReal_zero, decide_eq_false (lt_irrefl 0)]
+    refine ⟨fun _ => ⟨hfinite, by rw [toReal_zero, roundAt_zero fmt mode]⟩, fun hbeyond => ?_,
+      fun _ => signBit_zero fmt false⟩
+    rw [roundAt_zero fmt mode, abs_zero] at hbeyond
+    exact absurd ((abs_nonneg _).trans (abs_toReal_le_posMaxFinite_of_isFinite _ hfinite))
+      (not_le.mpr hbeyond)
+  · exact roundReal_roundsTo mode hzero false
+
+/--
+To nearest, in a format whose overflow result is not finite, a finite rounding of a real denotes
+its grid rounding: beyond the range the result is an infinity or a NaN.
+-/
+theorem toReal_roundReal_of_isFinite (hfmt : fmt.encoding ≠ .finite) {mode : IEEERoundingMode}
+    (hmode : mode = .nearest ∨ mode = .nearestAway) {x : ℝ} {zeroSign : Bool}
+    (hfinite : isFinite (roundReal fmt mode x zeroSign) = true) :
+    toReal (roundReal fmt mode x zeroSign) = roundAt fmt x mode := by
+  by_cases hzero : x = 0
+  · subst hzero
+    rw [roundReal_zero, roundAt_zero fmt mode, toReal_zero]
+  · have hcontract := roundReal_roundsTo (fmt := fmt) mode hzero zeroSign
+    by_cases hrange : |roundAt fmt x mode| ≤ toReal (posMaxFinite fmt)
+    · exact (hcontract.finite hrange).2
+    · have hresult := hcontract.overflow (not_le.mp hrange)
+      have hup : mode.overflowRoundsMagnitudeUp (decide (x < 0)) = true := by
+        rcases hmode with rfl | rfl <;> rfl
+      rw [hup] at hresult
+      simp only [directedOverflow, ite_true] at hresult
+      rw [hresult, isFinite_nativeOverflow_eq, decide_eq_true_eq] at hfinite
+      exact absurd hfinite hfmt
 
 /-- A nonzero real rounds as its magnitude does with its sign. -/
 theorem roundReal_signed (mode : IEEERoundingMode) (sign : Bool) {t : ℝ} (ht : 0 < t)

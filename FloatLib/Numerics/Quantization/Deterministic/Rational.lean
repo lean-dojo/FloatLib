@@ -8,9 +8,8 @@ module
 
 public import FloatLib.Numerics.Quantization.Deterministic.Quotient
 public import Mathlib.Algebra.Order.Field.Rat
+public import Mathlib.Data.Rat.Floor
 public import Mathlib.Data.Rat.Lemmas
-
-import Mathlib.Data.Rat.Floor
 
 /-!
 # Deterministic nearest-even rational rounding
@@ -22,6 +21,11 @@ decided.
 Our proofs cover both signs, the half-unit error bound, fixed points, and exact half steps, and we
 keep those facts beside the executable definition so that fixed-point and mixed-precision code share
 one rounding primitive with a stable contract.
+
+The last section is the order of the rounding: it lies between the floor and the ceiling
+(`floor_le_roundRatEven`, `roundRatEven_le_ceil`), it is monotone (`roundRatEven_mono`), an even
+integer within half a unit is the result (`roundRatEven_eq_of_error_le_half`), and it moves two
+inputs apart by at most one more than their distance (`roundRatEven_sub_le`).
 -/
 
 @[expose] public section
@@ -345,5 +349,69 @@ theorem roundRatEven_natCast_div (n : Nat) {d : Nat} (hd : d ≠ 0) :
   · exact roundRatEven_eq_of_error_lt_half _ _ (by
       have h := roundQuotientEven_error_lt_half n d hd ht
       exact_mod_cast h)
+
+/-! ## Order and magnitude -/
+
+/-- Nearest-even rounding fixes zero. -/
+theorem roundRatEven_zero : roundRatEven 0 = 0 := by
+  simpa using roundRatEven_intCast 0
+
+/-- The rounded integer is at least the floor of the input. -/
+theorem floor_le_roundRatEven (x : ℚ) : ⌊x⌋ ≤ roundRatEven x := by
+  have h := (abs_le.mp (roundRatEven_error_le_half x)).1
+  have hfloor := Int.floor_le x
+  have hlt : ((⌊x⌋ - 1 : ℤ) : ℚ) < (roundRatEven x : ℚ) := by push_cast; linarith
+  have := Int.cast_lt.mp hlt
+  omega
+
+/-- The rounded integer is at most the ceiling of the input. -/
+theorem roundRatEven_le_ceil (x : ℚ) : roundRatEven x ≤ ⌈x⌉ := by
+  have h := (abs_le.mp (roundRatEven_error_le_half x)).2
+  have hceil := Int.le_ceil x
+  have hlt : (roundRatEven x : ℚ) < ((⌈x⌉ + 1 : ℤ) : ℚ) := by push_cast; linarith
+  have := Int.cast_lt.mp hlt
+  omega
+
+/-- Nearest-even rounding is monotone. -/
+theorem roundRatEven_mono : Monotone roundRatEven := by
+  intro x y hxy
+  by_contra hlt
+  rw [not_le] at hlt
+  have hx := (abs_le.mp (roundRatEven_error_le_half x)).2
+  have hy := (abs_le.mp (roundRatEven_error_le_half y)).1
+  have hstep : (roundRatEven y : ℚ) + 1 ≤ roundRatEven x := by exact_mod_cast hlt
+  obtain rfl : x = y := by linarith
+  exact lt_irrefl _ hlt
+
+/--
+An even candidate within half a unit is the rounded integer. Strictly inside half a unit it is
+the only candidate, and at exactly half a unit the tie goes to it because it is even.
+-/
+theorem roundRatEven_eq_of_error_le_half (x : ℚ) (n : ℤ) (h : |(n : ℚ) - x| ≤ 1 / 2)
+    (heven : n % 2 = 0) : roundRatEven x = n := by
+  rcases lt_or_eq_of_le h with hlt | heq
+  · exact roundRatEven_eq_of_error_lt_half x n hlt
+  · rcases (abs_eq (by norm_num : (0 : ℚ) ≤ 1 / 2)).mp heq with hx | hx
+    · have hx' : x = ((n - 1 : ℤ) : ℚ) + 1 / 2 := by push_cast; linarith
+      rw [hx', roundRatEven_half_step, ite_eq_right (by omega)]
+      omega
+    · have hx' : x = (n : ℚ) + 1 / 2 := by linarith
+      rw [hx', roundRatEven_half_step, ite_eq_left heven]
+
+/--
+Rounding moves two inputs apart by at most one more than their distance, in either order of the
+two inputs.
+-/
+theorem roundRatEven_sub_le (x y : ℚ) :
+    (roundRatEven y : ℚ) - roundRatEven x ≤ y - x + 1 := by
+  have hx := (abs_le.mp (roundRatEven_error_le_half x)).1
+  have hy := (abs_le.mp (roundRatEven_error_le_half y)).2
+  linarith
+
+/-- The magnitude of the rounded integer exceeds the magnitude of the input by at most one half. -/
+theorem abs_roundRatEven_le (x : ℚ) : |(roundRatEven x : ℚ)| ≤ |x| + 1 / 2 := by
+  have h := abs_le.mp (roundRatEven_error_le_half x)
+  rw [abs_le]
+  constructor <;> cases abs_cases x <;> linarith
 
 end FloatLib.Numerics

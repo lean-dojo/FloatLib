@@ -331,7 +331,7 @@ def exactly (estimate : Estimate) (actual : Q(ℝ)) : AnalyzeM (Option Estimate)
   let context ← Simp.mkContext { implicitDefEqProofs := false } #[session.budget]
   let zero (budget : Lean.Expr) : MetaM (Option Lean.Expr) := do
     if budget.nat? == some 0 then return some (← mkEqRefl budget)
-    let tidied ← session.tidyTerm budget context
+    let tidied ← session.tidyTerm budget context (free := session.budgetFree)
     unless tidied.expr.nat? == some 0 do return none
     return some (← tidied.getProof' budget)
   let statement := estimate.bound.statement actual estimate.reference
@@ -1060,6 +1060,7 @@ def tupleAttempt (r : Recursor) (setting : Setting) (facts : Array Facts)
       #[validType.getArg! 2, validType.getArg! 3, validType.getArg! 4, setting.input, first,
         setting.step, actualCondition])
     for goal in goals do
+      if ← closeByDefinition goal then continue
       unless ← discharge (← read) goal do
         if let some condition ← (← read).tidy goal then
           modify fun state => { state with pending := state.pending.push condition }

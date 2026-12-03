@@ -11,8 +11,9 @@ public import FloatLib.Numerics.Enclosure.Rational.Runtime
 /-!
 # Products and prefixed sequences of rational intervals
 
-`RationalInterval.mul` is the four-corner product of two intervals, and `divPositive` the
-quotient by an interval of positive numbers. `RationalInterval.prefixed` replaces the first terms
+`RationalInterval.mul` is the four-corner product of two intervals, `divPositive` the quotient
+by an interval of positive numbers, and `clamp` the part of an interval between two rationals
+that are known to bound the enclosed real. `RationalInterval.prefixed` replaces the first terms
 of a sequence of enclosures by others: a slow sequence whose convergence is proved can start with
 fast enclosures that are only proved sound, and it still converges (`Converges.prefixed`).
 -/
@@ -33,6 +34,10 @@ The quotient by an interval of positive numbers: the product with the interval o
 -/
 def divPositive (numerator denominator : RationalInterval) : RationalInterval :=
   numerator.mul ⟨1 / denominator.hi, 1 / denominator.lo⟩
+
+/-- The part of an interval between two rationals: `[max lo lower, min hi upper]`. -/
+def clamp (lower upper : ℚ) (interval : RationalInterval) : RationalInterval :=
+  ⟨max interval.lo lower, min interval.hi upper⟩
 
 /-- The sequence `first` below `count`, and `rest` from there on. -/
 def prefixed (first : Nat → RationalInterval) (count : Nat) (rest : Nat → RationalInterval)

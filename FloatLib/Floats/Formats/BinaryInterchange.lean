@@ -12,6 +12,7 @@ public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Profile
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.Homogeneous
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.SquareRoot.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Contraction
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Automation
@@ -26,6 +27,9 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Configured.KernelPath
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Text.KernelPath
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Saturating
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Through
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.ThroughFunction
 public import FloatLib.Floats.Formats.BinaryInterchange.DType.Cast
 public import FloatLib.Floats.Formats.BinaryInterchange.DType.KernelPath
 public import FloatLib.Floats.Formats.BinaryInterchange.DType.Semantics
@@ -124,6 +128,12 @@ the reductions of §9.4, the augmented operations of §9.5, the payload operatio
 conversions to and from character sequences, and `DType.KernelPath` and
 `Reduction.Schedule.KernelPath` for the integer conversions and the reductions of the
 descriptor model.
+
+`Conversion.Cast.Through` says when widening two operands, adding or multiplying them in the
+wider format and narrowing the result is the narrow operation, bit for bit.
+`Conversion.Cast.Saturating` is the conversion that stays in the finite range
+(`Model.saturatingCast`, CUDA's `__NV_SATFINITE`), with its algebra. `Analysis.Contraction` says
+when a fused multiply-add is the product followed by the sum.
 
 Import `FloatLib.Floats.ExecFloat` for the universal capability API, or this module for
 descriptor-model execution. Import `FloatLib.Floats.Formats.BinaryInterchange.Semantics` for the

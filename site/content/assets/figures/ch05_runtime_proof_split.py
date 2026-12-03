@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
-"""Draw an executable addition, its specification, and their checked equality.
+"""Draw public binary addition, its selected kernel, and the two refinement steps.
 
-Source: FloatLib/Kernels/Selection/Certified.lean, whose Certified
-structure contains run and run_eq_spec : run = spec. The chapter on executable arithmetic explains the Runtime.lean
-and Proof.lean organization, proof erasure, compilation, and the trust boundary.
-
-The equation is equality of encoded results for every input, including exceptional words.
-Connectors denote that equality, not an instruction to evaluate the reference after run.
-The diagram makes no assertion about the correctness of the compiler or host FPU.
-
-Run from anywhere: python3 ch05_runtime_proof_split.py [--out PNG]
-The mobile companion is written beside the desktop image as <stem>-mobile.png.
+The call is executable. The word equality follows from the backend certificate;
+the real equation also needs conventional IEEE encoding and a finite result.
+See Backend.Certified and Model.toReal_add_eq_roundAt.
 """
 from __future__ import annotations
 
@@ -18,7 +11,7 @@ import argparse
 from pathlib import Path
 
 import figstyle as fs
-from matplotlib.patches import Rectangle
+from matplotlib.patches import FancyArrowPatch
 
 OUT_NAME = "ch05-runtime-proof-split.png"
 
@@ -31,30 +24,38 @@ def operation(ax, x, y, width, name, role):
             color=fs.MUTED)
 
 
+def connector(ax, start, end, *, proof=False):
+    ax.add_patch(FancyArrowPatch(
+        start, end, arrowstyle="-|>", mutation_scale=11, shrinkA=2, shrinkB=2,
+        linewidth=fs.LW_REF, linestyle="--" if proof else "-", color=fs.INK,
+    ))
+
+
 def build_figure(mobile: bool = False):
     fs.setup()
-    width, height = (fs.MOBILE_WIDTH, 4.2) if mobile else (fs.WIDTH, 2.2)
+    width, height = (fs.MOBILE_WIDTH, 6.4) if mobile else (fs.WIDTH, 3.3)
     fig = fs.plt.figure(figsize=(width, height))
     ax = fs.diagram_axes(fig, (0, width), (0, height))
+    labels = [
+        ("x + y", "public binary addition"),
+        ("run x y", "selected word kernel"),
+        ("spec x y", "same encoded result"),
+        ("roundAt (a + b)", "real value for a finite IEEE sum"),
+    ]
     if mobile:
-        operation(ax, 0.22, 2.95, 3.36, "run x y", "word and limb arithmetic")
-        operation(ax, 0.22, 0.25, 3.36, "spec x y", "reference addition")
-        ax.plot([1.90, 1.90], [1.25, 2.95], color=fs.LINE, lw=fs.LW_REF, zorder=0)
-        # The equality sign and theorem interrupt the line: this is not an execution stage.
-        ax.add_patch(Rectangle((0.22, 1.72), 3.36, 0.80,
-                               facecolor="white", edgecolor="none", zorder=1))
-        ax.text(1.90, 2.30, "=", ha="center", va="center", fontsize=fs.SIZE_LABEL, zorder=2)
-        ax.text(1.90, 1.94, "run_eq_spec : run = spec", ha="center", va="center",
-                fontsize=fs.SIZE_TICK, family=fs.MONO, zorder=2)
+        positions = [(0.2, y) for y in (5.25, 3.55, 1.85, 0.15)]
+        box_width = width - 0.4
+        for i in range(3):
+            connector(ax, (width / 2, positions[i][1]),
+                      (width / 2, positions[i + 1][1] + 1), proof=i > 0)
     else:
-        operation(ax, 0.30, 0.95, 3.20, "run x y", "word and limb arithmetic")
-        operation(ax, 5.50, 0.95, 3.20, "spec x y", "reference addition")
-        ax.plot([3.50, 4.25], [1.45, 1.45], color=fs.LINE, lw=fs.LW_REF)
-        ax.plot([4.75, 5.50], [1.45, 1.45], color=fs.LINE, lw=fs.LW_REF)
-        ax.text(4.50, 1.45, "=", ha="center", va="center", fontsize=fs.SIZE_LABEL)
-        ax.plot([4.50, 4.50], [0.55, 1.22], color=fs.LINE, lw=fs.LW_REF)
-        ax.text(4.50, 0.38, "run_eq_spec : run = spec", ha="center", va="center",
-                fontsize=fs.SIZE_TICK, family=fs.MONO)
+        box_width = 3.45
+        positions = [(0.25, 2.12), (5.30, 2.12), (5.30, 0.16), (0.25, 0.16)]
+        connector(ax, (3.70, 2.62), (5.30, 2.62))
+        connector(ax, (7.025, 2.12), (7.025, 1.16), proof=True)
+        connector(ax, (5.30, 0.66), (3.70, 0.66), proof=True)
+    for (x, y), (name, role) in zip(positions, labels):
+        operation(ax, x, y, box_width, name, role)
     return fig
 
 

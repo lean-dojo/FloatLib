@@ -2,15 +2,17 @@
 number: "14"
 slug: lean-native-floats
 title: "Lean's native floats"
-summary: "How Lean's own Float and Float32 relate to FloatLib, how to convert between them, and what is proved and what is trusted about them and the processor."
+summary: "Native and software floating-point representations in Lean, with conversion theorems and the execution assumptions behind host arithmetic."
 phases: [trust]
 ---
 
-If your program takes a native `Float32`, you can convert it to FloatLib's `Binary32`, compute with it and convert back. A finite value keeps its bits. With a NaN, the choice of type matters even before we do any arithmetic. Reading the word `0x7f812345` into Lean's `Float32` and writing it back gives `0x7fc00000`. FloatLib's software format can keep the original payload. To explain the difference, we'll follow the conversion through Lean's logical model and then look at what the compiled program asks the processor to do.
+We can convert a native `Float32` to FloatLib's `Binary32` and back while preserving the bits of every finite value. A NaN gives us a different experiment. Reading `0x7f812345` into Lean's `Float32` and writing it back gives `0x7fc00000`.
 
-## What are Float and Float32?
+The change happens as soon as we construct the native value: Lean's logical model maps the NaN to a canonical word. FloatLib's software representation can retain the original payload. Keeping the two representations in view helps us say precisely which bits a conversion preserves and what a compiled program asks the processor to do.
 
-Lean distinguishes the logical definition of native floating-point arithmetic from its runtime implementation. Kernel-checked proofs use the logical model. Compiled programs use native operations. The logical models were introduced in Lean 4.33, and Lean 4.34 connects signed integer conversions to them [@lean434Release]. In the model, a `Float32` contains a `Float32.Model`: a `UInt32` word together with a validity proof. The type `Float` has the corresponding structure over `UInt64`. Logical arithmetic decodes the operands, computes the result, rounds to nearest even and encodes the result again.
+## Lean's native floating-point types
+
+To explain the word we read back, we begin with the logical definition of `Float32`. This is the model Lean uses when it checks a proof. We will come back to the native operations when we run compiled code. The logical models were introduced in Lean 4.33, and Lean 4.34 connects signed integer conversions to them [@lean434Release]. In the model, a `Float32` contains a `Float32.Model`: a `UInt32` word together with a validity proof. The type `Float` has the corresponding structure over `UInt64`. Logical arithmetic decodes the operands, computes the result, rounds to nearest even and encodes the result again.
 
 Lean uses `@[extern]` to connect these definitions to runtime implementations. Compiled `Float32.add` uses C floating-point addition, and `Float32.sqrt` calls `sqrtf`. The logical definitions support kernel proofs. Comparing their results with compiled calls also exercises the runtime and the processor.
 
@@ -39,9 +41,9 @@ example (bits : UInt32) :
 -- "0x7fc00000"
 ```
 
-## Do Lean and FloatLib give the same answers?
+## Agreement on finite computations
 
-Let's give both the same sum, one where the parentheses matter. Binary32 addition isn't associative: $(x + y) + z$ and $x + (y + z)$ can differ, because each step rounds. Take $x = 2^{25}$, $y = -2^{25}$ and $z = 1$. Binary32 values just toward zero from $-2^{25}$ are 2 apart, so $y + z = -33554431$ ties between $-33554432$ and $-33554430$, and nearest-even rounds it back to $y$. So $x + (y + z)$ is 0 while $(x + y) + z$ is 1. If you run both orders on both sides,
+We can compare the implementations on a sum whose value depends on the placement of parentheses. In binary32, $(x + y) + z$ and $x + (y + z)$ can differ, because each step rounds. We can make the two orders disagree by choosing $x = 2^{25}$, $y = -2^{25}$ and $z = 1$. Binary32 values just toward zero from $-2^{25}$ are 2 apart, so $y + z = -33554431$ ties between $-33554432$ and $-33554430$, and nearest-even rounds it back to $y$. So $x + (y + z)$ is 0 while $(x + y) + z$ is 1. If we run both orders on both sides,
 
 ```lean
 def big : Float32 := Float32.ofBits 0x4c000000
@@ -67,11 +69,11 @@ def sOne : Binary32 := ExecFloat.Binary.ofBits32 0x3f800000
 -- true
 ```
 
-you get the same 1 and 0 from both. The printouts differ, so the last two lines compare encoded words, and both are `true`.
+we get the same 1 and 0 from both. The printouts differ, so the last two lines compare encoded words, and both are `true`.
 
 That's one sum. Our native comparisons cover the corners: ties, cancellation, signed zeros, subnormals (tiny numbers below the normal range), normal boundaries, overflow, infinities and NaNs. They check ordinary FloatLib operations against their software kernels (the integer routines behind each operation), the guarded host calls at the end of this chapter against software, and bit conversions through Lean's native types, and all passed with zero mismatches. But they're tests, and they exercise the compiler, runtime, processor and process settings at once, so passing on one machine doesn't show agreement for every operand and environment. The [validation chapter](#/chapter/external-validation) explains their scope.
 
-## Why do NaNs come out different?
+## NaN encodings and payloads
 
 Two implementations can return NaNs with different stored words. A binary32 NaN's fraction field, the low bits of its word, carries payload bits and the quiet/signaling distinction (a quiet NaN passes through arithmetic, a signaling one flags an invalid operation when used), and `Float32.ofBits` canonicalizes it, so two implementations can return different NaN encodings while satisfying their respective specifications. `rawDisagreements32` runs a raw host operation and a software operation on fourteen input pairs, two of them with NaN operands, and returns the pairs whose output words differ:
 
@@ -111,9 +113,9 @@ def rawDisagreements32 (host : Float32 → Float32 → Float32)
 
 All four operations differ on the two NaN pairs and agree on the other twelve, subnormal sums, overflow and signed zeros included. Think about the quiet-NaN addition. On the host branch `Float32.ofBits` turns `0x7fc12345` into `0x7fc00000` before anything else happens, while the software branch takes it unchanged, so each propagates a NaN with a different payload.
 
-## How to convert between Lean's floats and FloatLib
+## Conversions between native and software formats
 
-Tests only answer for the inputs they tried, so now let's prove things relating FloatLib to Lean's logical model, not the compiled code, starting with the functions that carry a value across the border. For `Binary32`, [[FloatLib.Floats.ExecFloat.Binary.ofFloat32]] imports a native value as its `toBits` word and [[FloatLib.Floats.ExecFloat.Binary.toFloat32]] exports through `Float32.ofBits`. For `Binary64`, `ofFloat` and `toFloat` do the same. All four take FloatLib's other configured binary formats too, casting with `Model.cast` and, when the destination can't hold the value, rounding once in their `mode` option. The type Lean expects at each spot picks the format. Start with one tenth in `BFloat16`, a small machine-learning format, and you get
+We first relate the conversion functions to Lean's logical model. The resulting theorems specify how a native value is represented on either side of a conversion. For `Binary32`, [[FloatLib.Floats.ExecFloat.Binary.ofFloat32]] imports a native value as its `toBits` word and [[FloatLib.Floats.ExecFloat.Binary.toFloat32]] exports through `Float32.ofBits`. For `Binary64`, `ofFloat` and `toFloat` do the same. All four take FloatLib's other configured binary formats too, casting with `Model.cast` and, when the destination can't hold the value, rounding once in their `mode` option. The type Lean expects at each spot picks the format. Start with one tenth in `BFloat16`, a small machine-learning format, and we get
 
 ```lean
 #eval ExecFloat.Binary.toFloat (0.1 : BFloat16)
@@ -157,9 +159,9 @@ example (v : Binary32) :
 
 From the native side, nothing is lost: [[FloatLib.Floats.ExecFloat.Binary.toFloat32_ofFloat32]] covers every value, signed zeros, infinities and Lean's canonical NaN included. From a FloatLib word, though, a NaN loses its payload at the border. The last theorem keeps every bit through `ofBits32` and `toBits32`, but exporting the signaling word `0x7f812345` through `toFloat32` gives the canonical quiet NaN `0x7fc00000`, as [[FloatLib.Floats.ExecFloat.Binary.ofFloat32_toFloat32]] specifies, while the finite `0x3fc00000` comes out as 1.5.
 
-## How to convert integers to floats and back
+## Integer conversions
 
-Integers cross the border too, in both directions. The theorems here are stated for descriptors, FloatLib's records of a format's layout, and a conventional IEEE descriptor has the standard's encoding and exponent bias. Going into a float, Lean's integer constructors round once to nearest-even, and they share one model operation, so that's what we connect to FloatLib's conversion specification, for every conventional IEEE descriptor, result word and rounding status included. The native `Int8`, `Int16`, `Int32`, `Int64` and `ISize` casts specialize it to the two host widths. The unbounded constructors, `Float.ofNat`, `Float.ofInt`, their binary32 counterparts, `Int.toFloat` and `Int.toFloat32`, get the same treatment, with bridge proofs for small literals and general rounding.
+When can we convert an integer to a float and recover it exactly? We need to check the precision on the way into the float and the range on the way back. The theorems here are stated for descriptors, FloatLib's records of a format's layout, and a conventional IEEE descriptor has the standard's encoding and exponent bias. Going into a float, Lean's integer constructors round once to nearest-even, and they share one model operation, so that's what we connect to FloatLib's conversion specification, for every conventional IEEE descriptor, result word and rounding status included. The native `Int8`, `Int16`, `Int32`, `Int64` and `ISize` casts specialize it to the two host widths. The unbounded constructors, `Float.ofNat`, `Float.ofInt`, their binary32 counterparts, `Int.toFloat` and `Int.toFloat32`, get the same treatment, with bridge proofs for small literals and general rounding.
 
 That's the nice part: even an input bigger than a machine word keeps its full magnitude until the final rounding. Here are three of the theorems. An `Int64` may need rounding into binary32, as in the first, and the next two take any `Int` and Lean's NaN:
 
@@ -193,9 +195,9 @@ example : Float32.inf.toInt8 = (127 : Int8) := by decide
 
 FloatLib's `ExecDType.convertToIntegerExactSaturating` follows that policy, and its agreement theorems tie it to the checked `ExecDType.convertToIntegerExact`, which returns the same integer whenever the truncated value fits and an error on overflow, infinity or NaN.
 
-## What is proved about Lean's arithmetic?
+## Arithmetic refinement theorems
 
-Now for arithmetic, where each side computes its own answer. Lean's `UnpackedFloat` algorithms, named for floats unpacked into their pieces, take a format argument, so the arithmetic bridge reaches past the two host widths to every descriptor that satisfies FloatLib's IEEE format conditions. Underneath, [[FloatLib.Floats.Formats.BinaryInterchange.Model.ieeeToDyadic?_eq_unpackedToDyadic?_toModel]] shows the two models read the same exact dyadic value, a number of the form $m \cdot 2^e$ with integers $m$ and $e$, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_eq_unpackedToReal_toModel]] lifts that to real values. Addition and subtraction agree on the complete result word whenever both operands are finite, even when the result is zero, subnormal or infinite, and the addition theorem applies to ordinary Lean expressions:
+For arithmetic operations, each implementation computes its own result. Lean's `UnpackedFloat` algorithms, named for floats unpacked into their pieces, take a format argument, so the arithmetic bridge reaches past the two host widths to every descriptor that satisfies FloatLib's IEEE format conditions. Underneath, [[FloatLib.Floats.Formats.BinaryInterchange.Model.ieeeToDyadic?_eq_unpackedToDyadic?_toModel]] shows the two models read the same exact dyadic value, a number of the form $m \cdot 2^e$ with integers $m$ and $e$, and [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_eq_unpackedToReal_toModel]] lifts that to real values. Addition and subtraction agree on the complete result word whenever both operands are finite, even when the result is zero, subnormal or infinite, and the addition theorem applies to ordinary Lean expressions:
 
 ```lean
 example (x y : Float32) (hx : x.isFinite = true) (hy : y.isFinite = true) :
@@ -206,7 +208,7 @@ example (x y : Float32) (hx : x.isFinite = true) (hy : y.isFinite = true) :
 
 On the left is the native expression, on the right FloatLib's software addition, and [[FloatLib.Floats.ExecFloat.Binary.ofFloat32_add_of_isFinite]] says they're equal as words, so it tells positive and negative zero apart. The subtraction and binary64 theorems have the same finite-input conditions, and so do the word-level product and quotient bridges `ExecFloat.Binary.ofFloat32_mul_of_isFinite` and `ExecFloat.Binary.ofFloat32_div_of_isFinite`, the second covering division by zero and `0 / 0` too. In real values, [[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_ofModel_add_finite_eq_roundAt]] says that for finite nonzero inputs and a finite result, Lean's rounded sum has value $\operatorname{roundAt}_{\mathrm{fmt}}(\operatorname{value}(x)+\operatorname{value}(y))$, the exact sum rounded once in the format.
 
-### What about square root?
+### Square root
 
 Square root agrees for **every input**, negative zero, negative arguments, infinities and NaNs included. Taking FloatLib's certified square root before exporting, or Lean's logical one after, gives the same value:
 
@@ -219,7 +221,7 @@ example (x : Binary32) :
 
 We get [[FloatLib.Floats.ExecFloat.Binary.toFloat32_sqrt]] and its binary64 counterpart from one theorem for every conventional IEEE descriptor. NaNs get canonicalized at the native boundary, and every other result bit agrees, sign of zero included. The compiler can also evaluate Lean's model square root through FloatLib's proved integer kernel, thanks to [[FloatLib.Floats.Formats.BinaryInterchange.Model.NativeModelSqrt.unpackedSqrt_eq_sqrt]].
 
-### What about multiplication and division?
+### Multiplication and division
 
 For [multiplication and division](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Arithmetic/LeanModel.lean) the real-valued conclusions are fussier. They need a provisional exponent, from the result Lean computes before rounding, that meets Lean's `roundWithAccuracy` precondition and, for division, a nonzero provisional quotient from `divCore`. Operands unpacked from format words always meet the first, and division doesn't need the second. So for a conventional IEEE descriptor the [format-word theorems](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Arithmetic/LeanModel/MulDiv.lean) need only a finite result, plus a finite divisor for division, and conclude $\operatorname{roundAt}_{\mathrm{fmt}}(\operatorname{value}(x)\cdot\operatorname{value}(y))$ and $\operatorname{roundAt}_{\mathrm{fmt}}(\operatorname{value}(x)/\operatorname{value}(y))$. The smallest positive binary64 number, a subnormal, divided by `1.5` rounds back to itself, even though its provisional quotient is zero:
 
@@ -236,13 +238,13 @@ example :
 
 **Note:** All of these proofs are about Lean's logical definitions, not the external runtime functions and hardware instructions that compiled native calls reach.
 
-## What does FloatLib add to Float and Float32?
+## Formats, rounding directions and status
 
-What else does FloatLib give you that `Float` and `Float32` don't? More formats, a choice of rounding direction, exception flags and a refinement theorem. Let's take them one at a time.
+The preceding examples used the native widths and default rounding. FloatLib also exposes the choice of format, the rounding direction and the status returned by the operation. Each choice affects what the refinement theorem states.
 
-### How to use other formats
+### Additional formats
 
-Lean's native types give you binary32 and binary64, and FloatLib's descriptor also covers smaller, wider and custom layouts. If you divide one by three in a few of them,
+Lean's native types give us binary32 and binary64, and FloatLib's descriptor also covers smaller, wider and custom layouts. If we divide one by three in a few of them,
 
 ```lean
 #eval (1 : Float32) / 3
@@ -257,11 +259,11 @@ Lean's native types give you binary32 and binary64, and FloatLib's descriptor al
 -- true
 ```
 
-you can see the precision of each. The host prints six decimals, which doesn't say which value it stored, while FloatLib prints the shortest decimal that reads back as the stored quotient. To see the exact value, try `((1 : Binary16) / 3).format (style := .exact)` yourself, which prints $0.333251953125$. In the last line the host and FloatLib binary64 quotients are the same word.
+we can see the precision of each. The host prints six decimals, which doesn't say which value it stored, while FloatLib prints the shortest decimal that reads back as the stored quotient. We can ask for the exact value with `((1 : Binary16) / 3).format (style := .exact)`, which prints $0.333251953125$. In the last line the host and FloatLib binary64 quotients are the same word.
 
-### How to choose a rounding direction
+### Choice of rounding direction
 
-FloatLib also takes the rounding direction as an argument, right there in the call. Its named operations [[FloatLib.Floats.ExecFloat.Binary.add]], `sub`, `mul`, [[FloatLib.Floats.ExecFloat.Binary.div]], `fma` (fused multiply-add, $x \cdot y + z$ as one step with one rounding) and `sqrt` accept a `mode` of type [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEERoundingMode]], while ordinary operators use nearest-even. With `.up` you round toward $+\infty$ and with `.down` toward $-\infty$. For one third the two directed binary32 results are neighbouring words:
+FloatLib also takes the rounding direction as an argument, right there in the call. Its named operations [[FloatLib.Floats.ExecFloat.Binary.add]], `sub`, `mul`, [[FloatLib.Floats.ExecFloat.Binary.div]], `fma` (fused multiply-add, $x \cdot y + z$ as one step with one rounding) and `sqrt` accept a `mode` of type [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEERoundingMode]], while ordinary operators use nearest-even. With `.up` we round toward $+\infty$ and with `.down` toward $-\infty$. For one third the two directed binary32 results are neighbouring words:
 
 ```lean
 #eval hex32 (ExecFloat.Binary.toBits32
@@ -274,7 +276,7 @@ FloatLib also takes the rounding direction as an argument, right there in the ca
 -- "0x3eaaaaab"
 ```
 
-The host gives you the upper word, `0x3eaaaaab`, and directed rounding also hands you the lower `0x3eaaaaaa` without touching process state, the floating-point settings your program shares, so the two words can bound the exact quotient for interval arithmetic. Written exactly, the lower word is $11184810\cdot2^{-25}$ and the upper is $11184811\cdot2^{-25}$, and their distances from one third are
+The host returns the upper word, `0x3eaaaaab`. With directed rounding we can also obtain its lower neighbour, `0x3eaaaaaa`, without changing the process's floating-point settings. Together the words enclose the exact quotient. Written exactly, the lower word is $11184810\cdot2^{-25}$ and the upper is $11184811\cdot2^{-25}$, and their distances from one third are
 
 $$
 \begin{aligned}
@@ -285,7 +287,7 @@ $$
 
 The upper neighbour is half as far away, so nearest-even picks it without needing its tie rule.
 
-### How to see the exception flags
+### Observing exception flags
 
 With `(status := true)`, an operation returns an [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEEOutcome]] containing the result, an [[FloatLib.Numerics.IEEEStatus]] with five exception flags, and a ternary value. The ternary value records whether the result was rounded upward, downward or was exact, as described in the [rounding chapter](#/chapter/the-mathematics-of-rounding):
 
@@ -306,7 +308,7 @@ With `(status := true)`, an operation returns an [[FloatLib.Floats.Formats.Binar
 
 The status fields distinguish division by zero from an invalid operation: $1/0$ raises `divideByZero`, while $0/0$ raises `invalid`. Doubling the largest finite value raises overflow and inexactness. Halving the smallest positive subnormal is an exact midpoint case; nearest-even returns zero and raises `underflow` and `inexact`. A subnormal result alone does not imply underflow. FloatLib detects tininess after rounding and also requires inexactness. It computes the flags from the operands, exact arithmetic and returned value, without reading the host's status register. See the [IEEE binary formats chapter](#/chapter/ieee-binary-formats) for the status and rounding contracts.
 
-### What the refinement theorem gives you
+### The refinement theorem
 
 The refinement theorem for ordinary binary32 addition applies to every pair of operands, including signed zeros, infinities and NaNs.
 
@@ -328,9 +330,9 @@ example (x y : Binary32) :
 
 Here [[FloatLib.Floats.Formats.BinaryInterchange.Configured.Backend.wordAdd_eq_spec]] is used at binary32, and the same certificate covers other configured formats and carriers, the runtime representations a value can be stored in. It certifies the software word kernel and says nothing about the processor's floating-point addition. `#float_info Float32` lists the native conversion and logical-model theorems with their input conditions next to the configured software certificates, and records which operations depend on the compiler and host runtime.
 
-## How to use the processor's own arithmetic
+## Arithmetic on the host processor
 
-All of FloatLib's arithmetic in this chapter has run in software. Want the processor's own arithmetic on FloatLib values instead? You have to ask for it, because `import FloatLib` doesn't reach the [unchecked host module](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Configured/NativeFPU/Unchecked.lean). Its ten functions, [[FloatLib.Floats.Formats.BinaryInterchange.Configured.NativeFPU.Unchecked.add32]], `sub32`, `mul32`, `div32` and `sqrt32` and the matching `64` ones, take and return configured binary32 or binary64 values without a refinement certificate, which is what unchecked means here. A guard, a check on the operands, decides whether each call uses a host operation or the proved software fallback:
+To use processor arithmetic on FloatLib values, import the [unchecked host module](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/BinaryInterchange/Configured/NativeFPU/Unchecked.lean). Its ten functions, [[FloatLib.Floats.Formats.BinaryInterchange.Configured.NativeFPU.Unchecked.add32]], `sub32`, `mul32`, `div32` and `sqrt32` and the matching `64` ones, take and return configured binary32 or binary64 values without a refinement certificate, which is what unchecked means here. A guard, a check on the operands, decides whether each call uses a host operation or the proved software fallback:
 
 | Operation | Inputs that use the host operation |
 | --- | --- |
@@ -362,12 +364,12 @@ def guardedHostAdd32 (left right : Binary32) : Binary32 :=
 
 Not one output word disagrees with FloatLib addition, where the raw comparison gave two, and the difference is one check. The guard inspects the exponent in the FloatLib word before it calls `Float32.ofBits`, so the NaN word `0x7fc12345` reaches the fallback with its payload, while the pair 1 and 2 takes the host branch.
 
-### What the guard doesn't check
+### Scope of the runtime guard
 
 The zero counts mismatches on these fourteen input pairs under nearest-even rounding on this machine. Compiled host calls require **round-to-nearest, ties-to-even and gradual underflow**, which keeps subnormal results. Change the rounding register, or enable flush-to-zero or denormals-are-zero (denormal is an older name for subnormal), processor modes that replace subnormal results or inputs with zero, and a host call can disagree with the software specification, because the guard checks operands and doesn't certify the process's floating-point environment.
 
-You only get these functions by calling them. They aren't `@[implemented_by]` substitutions hiding host code behind the certified operations, and the planner, which picks the implementation each operation runs, can't select them. The fixed-format candidates and [[FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.selectCertified_binary32AddCandidates]] make sure certified binary32 selection picks proved software.
+We use these host functions by calling them explicitly. They aren't `@[implemented_by]` substitutions hiding host code behind the certified operations, and the planner, which picks the implementation each operation runs, can't select them. The fixed-format candidates and [[FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.selectCertified_binary32AddCandidates]] make sure certified binary32 selection picks proved software.
 
-## Which should you use?
+## Choosing an execution model
 
-Reach for `Float` or `Float32` when their formats and runtime assumptions fit, and for `ExecFloat.Binary` when you want a refinement theorem, a chosen rounding direction, returned status, payload-preserving words or another layout. The unchecked module opts you into host calls on FloatLib values if you accept the remaining runtime assumptions, but measure them in your application, because the [native C measurements](#/chapter/performance/host-arithmetic-as-a-reference) use a different calling interface.
+Reach for `Float` or `Float32` when their formats and runtime assumptions fit, and for `ExecFloat.Binary` when we need a refinement theorem, a chosen rounding direction, returned status, payload-preserving words or another layout. If we accept the remaining runtime assumptions, the unchecked module lets us call host operations on FloatLib values. To estimate their cost we need timings from our own application, since the [native C measurements](#/chapter/performance/host-arithmetic-as-a-reference) use a different calling interface.

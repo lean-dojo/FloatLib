@@ -6,17 +6,20 @@ Authors: FloatLib Team
 
 module
 
+public import FloatLib.Numerics.Enclosure.Expression.Backends
 public import FloatLib.Numerics.Enclosure.Expression.ElementaryTableProof
 
 /-!
 # Settings of the elementary table
 
-At the legacy settings, `Backend.elementaryWith` gives the enclosures of `elementaryBounds?`, the
-table of the `interval` tactic. The kernel compares the two on the inputs of the tactic's
-examples, and `Backend.elementaryWith_legacy` proves that they agree on every input. The other
-settings sharpen sine on a monotone panel, accept the logarithm, the square root and the inverse
-sine and cosine where Mathlib's functions are total and `elementaryBounds?` refuses, and run the
-exponential and the logarithm on the binary grid. The kernel decides every check on literals.
+`Backend.elementaryBounds? config`, the table of the `interval` tactic, is `Backend.elementaryWith`
+with the three switches off, every degree `config.degree` and the precision `config.precision`,
+and at the default configuration those are the default settings `{}`. On the inputs of the
+tactic's examples the kernel compares it with the enclosure of each function at that degree and
+precision. The other settings sharpen sine on a monotone panel, accept the logarithm, the square
+root and the inverse sine and cosine where Mathlib's functions are total and `elementaryBounds?`
+refuses, and run the exponential and the logarithm on the binary grid. The kernel decides every
+check on literals.
 -/
 
 @[expose] public section
@@ -25,8 +28,17 @@ namespace FloatLibTests.Numerics.ElementaryTable
 
 open FloatLib.Numerics FloatLib.Numerics.Interval
 
--- The default settings are the legacy settings of the default configuration.
-example : ElementarySettings.legacy {} = {} := rfl
+-- At the default configuration the table of the tactic is the table at the default settings.
+example : Backend.elementaryBounds? {} = Backend.elementaryWith {} := rfl
+
+-- At every configuration it is the table with the three switches off, every degree that of the
+-- configuration and the precision its precision.
+example (config : Backend.Config) :
+    Backend.elementaryBounds? config =
+      Backend.elementaryWith
+        { expDegree := config.degree, logDegree := config.degree, trigDegree := config.degree,
+          atanDegree := config.degree, inverseTrigDegree := config.degree,
+          hyperbolicDegree := config.degree, precision := config.precision } := rfl
 
 /-- The configurations, operations and argument intervals of the `interval` tactic's elementary
 examples, with the domains it rejects. -/
@@ -39,20 +51,29 @@ def tacticInputs : List (Backend.Config × UnaryOp × Interval ℚ) :=
     ({ precision := 0, degree := 0 }, .asin, ⟨1 / 2, 1 / 2⟩),
     ({ precision := 2, degree := 0 }, .asin, ⟨1 / 2, 1 / 2⟩)]
 
--- The legacy equation, evaluated by the kernel on those inputs.
+-- On those inputs the table of the tactic is the enclosure of each function at the degree and the
+-- precision of the configuration, evaluated by the kernel.
 example : tacticInputs.all (fun (config, op, I) =>
-    Backend.elementaryWith (.legacy config) op I == Backend.elementaryBounds? config op I) := by
+    Backend.elementaryBounds? config op I ==
+      match op with
+      | .exp => some (expBounds I config.degree)
+      | .cos => some (cosBounds I config.degree)
+      | .log => logBounds? I config.degree
+      | .sqrt => sqrtBounds? I config.precision
+      | .asin => asinBounds? I config.degree config.precision
+      | _ => none) := by
   decide +kernel
 
--- The same equation for every configuration, operation and interval.
-example (config : Backend.Config) (op : UnaryOp) (I : Interval ℚ) :
-    Backend.elementaryWith (.legacy config) op I = Backend.elementaryBounds? config op I := by
-  rw [Backend.elementaryWith_legacy]
+-- The precision of the configuration reaches the table: the inverse sine of `1 / 2` has no
+-- enclosure at precision 0 and has one at the default precision.
+example : Backend.elementaryBounds? { precision := 0, degree := 0 } .asin ⟨1 / 2, 1 / 2⟩ = none ∧
+    (Backend.elementaryBounds? {} .asin ⟨1 / 2, 1 / 2⟩).isSome = true := by
+  decide +kernel
 
--- As the tactic's examples expect, the legacy table refuses the logarithm and the square root of
--- an interval that leaves their domain.
-example : Backend.elementaryWith (.legacy {}) .log ⟨-1, 1⟩ = none ∧
-    Backend.elementaryWith (.legacy {}) .sqrt ⟨-1, 1⟩ = none := by
+-- As the tactic's examples expect, the default settings refuse the logarithm and the square root
+-- of an interval that leaves their domain.
+example : Backend.elementaryWith {} .log ⟨-1, 1⟩ = none ∧
+    Backend.elementaryWith {} .sqrt ⟨-1, 1⟩ = none := by
   decide +kernel
 
 /-- The width of an enclosure, and `-1` when the table refuses. -/
@@ -77,24 +98,24 @@ example : Backend.elementaryWith { sharpTrig := some 0 } .sin (point 1) = some �
   decide +kernel
 
 -- With `total`, the logarithm of `[-3, -1]` encloses `log |x|`, that is `[0, log 3]`, which the
--- legacy table refuses.
-example : Backend.elementaryWith (.legacy {}) .log ⟨-3, -1⟩ = none ∧
+-- default settings refuse.
+example : Backend.elementaryWith {} .log ⟨-3, -1⟩ = none ∧
     (Backend.elementaryWith { total := true } .log ⟨-3, -1⟩).map
       (fun J => decide (-1 / 10 ^ 6 ≤ J.lo ∧ J.lo ≤ 0 ∧ 1098 / 1000 ≤ J.hi ∧
         J.hi ≤ 1099 / 1000)) = some true := by
   decide +kernel
 
 -- With `total`, the square root of `[-1, 4]` is exactly `[0, 2]`, since `√x = 0` for `x ≤ 0`.
-example : Backend.elementaryWith (.legacy {}) .sqrt ⟨-1, 4⟩ = none ∧
+example : Backend.elementaryWith {} .sqrt ⟨-1, 4⟩ = none ∧
     Backend.elementaryWith { total := true } .sqrt ⟨-1, 4⟩ = some ⟨0, 2⟩ := by
   decide +kernel
 
 -- With `total`, the inverse sine of `[2, 3]` is close to `π / 2`, Mathlib's value beyond `1`, and
--- the inverse cosine of `[-3, -2]` is close to `π`. The legacy table refuses both.
-example : Backend.elementaryWith (.legacy {}) .asin ⟨2, 3⟩ = none ∧
+-- the inverse cosine of `[-3, -2]` is close to `π`. The default settings refuse both.
+example : Backend.elementaryWith {} .asin ⟨2, 3⟩ = none ∧
     (Backend.elementaryWith { total := true } .asin ⟨2, 3⟩).map
       (fun J => decide (15707 / 10000 ≤ J.lo ∧ J.hi ≤ 15708 / 10000)) = some true ∧
-    Backend.elementaryWith (.legacy {}) .acos ⟨-3, -2⟩ = none ∧
+    Backend.elementaryWith {} .acos ⟨-3, -2⟩ = none ∧
     (Backend.elementaryWith { total := true } .acos ⟨-3, -2⟩).map
       (fun J => decide (31415 / 10000 ≤ J.lo ∧ J.hi ≤ 31416 / 10000)) = some true := by
   decide +kernel

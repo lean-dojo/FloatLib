@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import Lean.Util.CollectAxioms
+public meta import FloatLibTests.Support.Axioms
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Rounding
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured
 public import FloatLib.Tactic.Roundoff
@@ -324,9 +324,6 @@ run_cmd do
       ``fp8_cast, ``product, ``symbolic_add, ``wide_fma, ``directed_affine_closed,
       ``directed_affine_backward, ``directed_fma,
       ``loss_scale, ``loss_scale_mul, ``wide_dot, ``configured_product] do
-    let axioms ← Lean.collectAxioms name
-    for dependency in axioms do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains dependency do
-        throwError "{name} depends on unexpected axiom {dependency}"
+    FloatLibTests.Support.checkAxioms name
 
 end FloatLibTests.Conformance.BinaryInterchange.RoundoffMixedPrecision

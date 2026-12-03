@@ -15,9 +15,8 @@ public import Mathlib.Data.List.Induction
 
 The reduction starts at positive zero and follows the list order. Associativity allows block
 totals to be flattened without changing any finite, infinite, or exceptional result. Completed
-sums use canonical NaN; no identity law for arbitrary exceptional tags is assumed.
-
-The public `Block.Extended` namespace is retained for existing clients.
+sums use canonical NaN; no identity law for arbitrary exceptional tags is assumed. The names are
+in the `Block.Extended` namespace.
 -/
 
 @[expose] public section

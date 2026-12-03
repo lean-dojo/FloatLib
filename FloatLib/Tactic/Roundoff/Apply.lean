@@ -338,14 +338,21 @@ at its head and in its numerical operands (`exposeHead`): the explicit arguments
 carrier or a type parameter (`carrierHead`) or a constant that holds numerical values, such as
 the alias `Binary32` (`carries`). Types, proofs, instances and implicit arguments stay as
 written, and so do index data and containers, which hide no operation of a rule: unfolding them
-would evaluate shape arithmetic. -/
+would evaluate shape arithmetic. With `operands?`, an operand without metavariables is exposed
+once and read there afterwards, also as a part of another key. -/
 partial def exposeOperands (carriers : CarrierCache) (expression : Lean.Expr)
-    (root : Bool := true) : MetaM Lean.Expr := do
+    (root : Bool := true)
+    (operands? : Option (IO.Ref (Std.HashMap Lean.Expr Lean.Expr)) := none) :
+    MetaM Lean.Expr := do
+  let memo? := if root || expression.hasMVar then none else operands?
+  if let some memo := memo? then
+    if let some known := (← memo.get).get? expression then return known
+  let written := expression
   let expression ← DiscrTree.reduceDT (← exposeHead expression) root
   let mut function := expression.getAppFn
   if let .proj name index source := function then
     unless isClass (← getEnv) name do
-      function := .proj name index (← exposeOperands carriers source false)
+      function := .proj name index (← exposeOperands carriers source false operands?)
   let arguments := expression.getAppArgs
   let info ← getFunInfoNArgs function arguments.size
   let mut exposed := #[]
@@ -361,8 +368,10 @@ partial def exposeOperands (carriers : CarrierCache) (expression : Lean.Expr)
             | some name => carries carriers false name
             | none => pure false)
     exposed := exposed.push
-      (← if numerical then exposeOperands carriers argument false else pure argument)
-  return mkAppN function exposed
+      (← if numerical then exposeOperands carriers argument false operands? else pure argument)
+  let result := mkAppN function exposed
+  if let some memo := memo? then memo.modify (·.insert written result)
+  return result
 
 /-- The lookup key `key` of `actual` with the operations shown that definitions of the program
 compute in its numerical operands (`exposeOperands`), so that a rule stated on those operations
@@ -374,7 +383,7 @@ Literals, class methods, FloatLib's arithmetic, registered storage and every con
 rule reads (`Session.ruled`) stay as written. A value that a definition of the program computes,
 when no rule reads that definition, has no rule of its own: the analysis opens it, keeping its
 finiteness, and exposes the operation it computes then. Each key is exposed once in a session
-(`Session.exposed`). -/
+(`Session.exposed`), and so is each operand (`Session.operands`). -/
 def Session.exposedKey (session : Session) (actual key : Lean.Expr) :
     TacticM (Option Lean.Expr) := do
   let source := (actual.getAppArgs.back?.getD actual).consumeMData
@@ -394,7 +403,7 @@ def Session.exposedKey (session : Session) (actual key : Lean.Expr) :
       if (← getProjectionFnInfo? info.name).any (·.fromClass) then return false
       if literalHeads.contains info.name || session.ruled.contains info.name then return false
       programCanUnfold session.boundaries false config info)
-      (withDefault (exposeOperands session.carriers key))
+      (withDefault (exposeOperands session.carriers key (operands? := session.operands)))
   -- The exposure depends on the key alone.
   unless key.hasMVar do session.exposed.modify (·.insert key exposed?)
   return exposed?
@@ -755,15 +764,249 @@ def givenBound? (actual : Q(ℝ)) (deriveInput : Q(ℝ) → AnalyzeM Estimate)
       return some (bound, propagatesInputs || !generated)
   return none
 
+/-- The floating-point carriers among the `carrierTypes`: all but the reals, the rationals and
+the dyadics, whose arithmetic is exact. -/
+def floatCarriers : NameSet :=
+  carrierTypes.foldl (init := {}) fun carriers carrier =>
+    if #[``Real, ``Rat, ``Numerics.Dyadic].contains carrier then carriers
+    else carriers.insert carrier
+
+/-- Whether a function of type `type` takes a value of one of the `floatCarriers` that `holds`. -/
+def takesFloat (holds : Name → Bool) : Lean.Expr → Bool
+  | .forallE _ domain body _ =>
+      (match domain.getAppFn with
+        | .const carrier _ => floatCarriers.contains carrier && holds carrier
+        | _ => false) || takesFloat holds body
+  | _ => false
+
+/-- Whether a function of type `type` is an operation of a floating-point carrier: it takes a
+value of one of the `floatCarriers` and returns a value of the same carrier, alone or as a field
+of a structure, as an operation that also reports its status flags does. -/
+def floatOperation (environment : Environment) (type : Lean.Expr) : Bool :=
+  match type.getForallBody.getAppFn with
+  | .const result _ =>
+      if floatCarriers.contains result then takesFloat (· == result) type
+      else isStructure environment result &&
+        takesFloat (fun carrier => takesFloat (· == carrier) type)
+          (getStructureCtor environment result).type
+  | _ => false
+
+/-- Whether `info` is arithmetic of FloatLib or of Lean's core library: a definition, neither
+reducible nor an instance, that is an operation of a floating-point carrier (`floatOperation`)
+and whose value is not itself an application of one, as a subtraction defined as the addition of
+the negation is. Its value rounds, so two applications of it to different operands unfold to two
+large terms that differ in the same places. -/
+def isArithmetic (info : ConstantInfo) : CoreM Bool := do
+  let .defnInfo definition := info | return false
+  let environment ← getEnv
+  unless floatOperation environment info.type do return false
+  unless (`FloatLib).isPrefixOf info.name || (← coreConstant info.name) do return false
+  if (← getReducibilityStatus info.name) matches .reducible then return false
+  if Meta.isInstanceCore environment info.name then return false
+  let rec body : Lean.Expr → Lean.Expr
+    | .lam _ _ inner _ => body inner
+    | .mdata _ inner => body inner
+    | term => term
+  let some head := (body definition.value).getAppFn.constName? | return true
+  let some other := environment.find? head | return true
+  return !floatOperation environment other.type
+
+/-- What the comparison of two terms with different heads unfolds at default transparency: what
+a `module` can unfold (`canUnfoldExported`), except arithmetic (`isArithmetic`). A definition
+that stands for an operation still opens, so two spellings of one operation are found equal, and
+the rounding of two different computations is not expanded. -/
+def comparisonCanUnfold (config : Meta.Config) (info : ConstantInfo) : CoreM Bool := do
+  if ← isArithmetic info then return false
+  canUnfoldExported config info
+
+/-- What the comparison of two applications of one function to values of a native float unfolds
+at default transparency: what `programCanUnfold` does, with the operations of the program kept
+folded, and no arithmetic (`isArithmetic`), so that the arithmetic of Lean's native floats stays
+folded as FloatLib's does. -/
+def applicationCanUnfold (config : Meta.Config) (info : ConstantInfo) : CoreM Bool := do
+  unless ← programCanUnfold {} true config info do return false
+  return !(← isArithmetic info)
+
+/-- How premise sharing compares two applications of one function to arguments that differ. -/
+inductive Comparison where
+  /-- No unfolding changes the function, so the two differ: a constructor, a type former, an
+  axiom, an opaque or irreducible constant, a variable without a value. -/
+  | apart
+  /-- An operation of the program, a definition that `programCanUnfold` keeps folded: FloatLib's
+  arithmetic and registered storage, and the arithmetic of Lean's native floats (`isArithmetic`).
+  The two differ unless the operation reads none of those arguments (`readsNone`); its kernel is
+  never expanded on two different operands. -/
+  | operation
+  /-- Any other function, which is unfolded with the operations of the program kept folded. -/
+  | unfolded
+
+/-- How the definitional equality of two applications of `head` to arguments that differ is
+decided (`Comparison`). A field of a structure, a reducible definition and an instance are no
+operations of the program. -/
+def Comparison.of (head : Lean.Expr) : MetaM Comparison := do
+  match head with
+  | .fvar id => return if (← id.getDecl).value?.isNone then .apart else .unfolded
+  | .const name _ =>
+      match (← getEnv).find? name with
+      | some (.ctorInfo _) | some (.inductInfo _) | some (.axiomInfo _) | some (.opaqueInfo _) =>
+          return .apart
+      | some info@(.defnInfo _) =>
+          match ← getReducibilityStatus name with
+          | .irreducible => return .apart
+          | .reducible => return .unfolded
+          | _ =>
+            if (← isInstance name) || (← getProjectionFnInfo? name).isSome then return .unfolded
+            let unfolds ← withDefault do programCanUnfold {} true (← getConfig) info
+            unless unfolds do return .operation
+            return if ← isArithmetic info then .operation else .unfolded
+      | _ => return .unfolded
+  | _ => return .unfolded
+
+/-- Whether the function `head` applied to `arguments` reads none of its arguments at the
+positions `differing`: its weak head normal form at default transparency, in a small budget, with
+variables in their places mentions no such variable. The application then has one value whatever
+those arguments are, as the finiteness of a word of a format without infinities is `true` for
+every word. The answer for an application without metavariables is kept in `comparisons`, under
+the application abstracted over those arguments, paired with itself. -/
+def readsNone (comparisons : IO.Ref (Std.HashMap (Lean.Expr × Lean.Expr) Bool))
+    (head : Lean.Expr) (arguments : Array Lean.Expr) (differing : Array Nat) : TacticM Bool := do
+  let types ← differing.mapM fun index => inferType arguments[index]!
+  withLocalDeclsDND (types.map fun type => (`operand, type)) fun operands => do
+    let mut opened := arguments
+    for index in differing, operand in operands do
+      opened := opened.set! index operand
+    let generic ← mkLambdaFVars operands (mkAppN head opened)
+    let memo := if generic.hasMVar then none else some comparisons
+    if let some known ← memo.bindM fun memo => return (← memo.get).get? (generic, generic) then
+      return known
+    let depths ← depthsCaught
+    let value? ← attempt? 100 do return some (← whnfD (mkAppN head opened))
+    let unread := value?.any fun value =>
+      !mentions value fun id => operands.any (·.fvarId! == id)
+    if let some memo := memo then
+      if unread || (← depthsCaught) == depths then
+        memo.modify (·.insert (generic, generic) unread)
+    return unread
+
+/-- Two applications of one method of a class as two applications of the function that their
+instances give for it, where that function is an operation of the program or one that no
+unfolding changes (`Comparison`): the method is read at its instance in both, and again while
+the result is a method, at most `fuel` times. The sum of two values of a carrier of FloatLib is
+then the addition `ExecFloat.add` of that carrier, and the sum of two native floats is their
+`Float32.add`. `none` where a method is read at no instance, and where an instance defines it by
+a term of another form, such as a structure with the operands in its fields. -/
+partial def methodOperations? (left right : Lean.Expr) (fuel : Nat := 8) :
+    MetaM (Option (Lean.Expr × Lean.Expr)) := do
+  if fuel == 0 then return none
+  let some first ← unfoldProjInst? left | return none
+  let some second ← unfoldProjInst? right | return none
+  let function := first.getAppFn
+  if function == second.getAppFn then
+    let constructor := function.constName?.any (← getEnv).isConstructor
+    match ← Comparison.of function with
+    | .operation => return some (first, second)
+    | .apart => if !constructor then return some (first, second)
+    | .unfolded => pure ()
+  methodOperations? first second (fuel - 1)
+
+/-- Whether the terms `left` and `right` are definitionally equal, as premise sharing decides it.
+Two applications of one function are equal when their arguments are, pair by pair. With arguments
+that differ (`Comparison.of`), two applications of an operation of the program are equal only
+when the operation reads none of them (`readsNone`), and two applications of any other
+definition are compared at reducible transparency and then, in a small budget, at the default
+one with the operations of the program kept folded (`programCanUnfold`), and for values of a
+native float its arithmetic too (`applicationCanUnfold`). Two applications of a
+method of a class that do not differ within a small budget at reducible transparency are
+compared as the functions their instances give for it (`methodOperations?`). Two terms that apply
+different functions, and two proofs, are compared at reducible transparency and then, in a small
+budget, at the default one with arithmetic kept folded (`comparisonCanUnfold`). So the
+comparison of two different computations ends at their first different operands or operations
+instead of expanding the rounding of both. The outcomes for terms without metavariables are kept
+in `comparisons`. -/
+partial def sameTerm (comparisons : IO.Ref (Std.HashMap (Lean.Expr × Lean.Expr) Bool))
+    (left right : Lean.Expr) : TacticM Bool := do
+  if left == right then return true
+  let memo := if left.hasMVar || right.hasMVar then none else some comparisons
+  if let some known ← memo.bindM fun memo => return (← memo.get).get? (left, right) then
+    return known
+  let depths ← depthsCaught
+  let holds (budget : Nat) (comparison : MetaM Bool) : TacticM Bool :=
+    return (← attempt? budget do return if ← comparison then some () else none).isSome
+  -- Equal terms agree at reducible transparency or after a few unfoldings; a comparison of
+  -- different ones would expand their computations, so the full one gets a small budget.
+  -- The first comes with whether it ended within its budget.
+  let reducible (budget : Nat) : TacticM (Bool × Bool) := do
+    let start ← IO.getNumHeartbeats
+    let same ← holds budget (withReducibleAndInstances (isDefEq left right))
+    return (same, same || (← IO.getNumHeartbeats) - start < budget * 1000)
+  let full (folded : Bool) : TacticM Bool := do
+    -- Two values of a native float differ in their arithmetic, which stays folded for them.
+    let native ← if folded then pure ((← whnfR (← inferType left)).getAppFn.constName?.any
+        fun carrier => floatCarriers.contains carrier && !(`FloatLib).isPrefixOf carrier)
+      else pure false
+    holds 100 (withCanUnfoldPred
+      (if native then applicationCanUnfold else if folded then programCanUnfold {} true
+        else comparisonCanUnfold) (isDefEq left right))
+  let unfolding (folded : Bool) : TacticM Bool :=
+    (return (← reducible 1000).1) <||> full folded
+  let head := left.getAppFn
+  let arguments := left.getAppArgs
+  let others := right.getAppArgs
+  let matched ← do
+    if !left.isApp || head != right.getAppFn || arguments.size != others.size ||
+        (← isProof left) then unfolding false
+    else
+      -- An assignment made for one pair of arguments stays only when every pair agrees.
+      let congruent? ← transaction? do
+        -- Two applications of one function are compared at their operands, so they come first.
+        let (alike, unlike) := (arguments.zip others).partition fun (first, second) =>
+          first.isApp && first.getAppFn == second.getAppFn &&
+            first.getAppNumArgs == second.getAppNumArgs
+        return if ← (alike ++ unlike).allM fun (first, second) =>
+            sameTerm comparisons first second then some () else none
+      if congruent?.isSome then pure true
+      else match ← Comparison.of head with
+        | .apart => pure false
+        | .operation =>
+            let unread? ← transaction? do
+              let differing ← (Array.range arguments.size).filterM fun index =>
+                return !(← sameTerm comparisons arguments[index]! others[index]!)
+              return if ← readsNone comparisons head arguments differing then some () else none
+            pure unread?.isSome
+        | .unfolded =>
+            let method ← match head.constName? with
+              | some name => pure ((← getProjectionFnInfo? name).any (·.fromClass))
+              | none => pure false
+            if !method then unfolding true else
+            -- Two applications of a method of a class mostly differ within a small budget at
+            -- reducible transparency. Where they do not, their operands are compared again at
+            -- every unfolding of the method, and those of a sum of sums at every level: there
+            -- the two sums are two additions of their carrier (`methodOperations?`), which are
+            -- compared at their operands.
+            match ← reducible 20 with
+            | (true, _) => pure true
+            | (false, true) => full true
+            | (false, false) =>
+                match ← methodOperations? left right with
+                | some (first, second) => sameTerm comparisons first second
+                | none => unfolding true
+  if let some memo := memo then
+    if matched || (← depthsCaught) == depths then memo.modify (·.insert (left, right) matched)
+  return matched
+
 /-- Share repeated premises and bind the remaining ones as a stated condition.
-Branches, loop invariants and generated statements use the same condition handling. The outcomes
-of comparisons without metavariables are kept in `comparisons` for later calls. -/
+Branches, loop invariants and generated statements use the same condition handling. Two premises
+are compared by the terms their definitional equality rests on (`differences?`), each pair by
+`sameTerm`. The outcomes of comparisons without metavariables are kept in `comparisons` for later
+calls. -/
 def withConditions {α : Type} (candidates : Array MVarId)
     (comparisons : IO.Ref (Std.HashMap (Lean.Expr × Lean.Expr) Bool))
     (action : Q(Prop) → Lean.Expr → TacticM α) : TacticM α := do
   let mut goals := #[]
   let mut known : Lean.ExprMap MVarId := {}
   let mut indexed : Array ((Name × Name) × Lean.Expr × MVarId) := #[]
+  -- The parts of two premises that were compared, for the other pairs of premises with them.
+  let parts ← IO.mkRef {}
   for goal in candidates do
     if ← goal.isAssigned then continue
     let type ← instantiateMVars (← goal.getType)
@@ -785,15 +1028,10 @@ def withConditions {α : Type} (candidates : Array MVarId)
         let matched ← match ← memo.bindM fun memo => return (← memo.get).get? pair with
           | some matched => pure matched
           | none => do
-            -- Equal premises agree at reducible transparency or after a few unfoldings; a
-            -- comparison of different ones would expand their computations, so the full one
-            -- gets a small budget.
             let depths ← depthsCaught
-            let reducible := (← attempt? 1000 do
-              return if ← withReducibleAndInstances (isDefEq type earlierType) then some ()
-                else none).isSome
-            let matched := reducible || (← attempt? 100 do
-              return if ← isDefEq type earlierType then some () else none).isSome
+            let matched ← match ← differences? type earlierType (memo? := some parts) with
+              | none => pure false
+              | some pairs => pairs.allM fun (left, right) => sameTerm comparisons left right
             if let some memo := memo then
               if matched || (← depthsCaught) == depths then memo.modify (·.insert pair matched)
             pure matched
@@ -1097,7 +1335,7 @@ rollback, could change the meaning of another term. -/
 def Session.simplify (session : Session) (estimate : Estimate) : MetaM Estimate := do
   let .mixed relative absolute := estimate.bound | return estimate
   let context ← Simp.mkContext { implicitDefEqProofs := false } #[session.budget]
-  let tidy (term : Lean.Expr) := session.tidyTerm term context
+  let tidy (term : Lean.Expr) := session.tidyTerm term context (free := session.budgetFree)
   let reference' ← tidy estimate.reference
   let estimate ← if reference'.expr == estimate.reference then pure estimate
     else rewriteReference estimate (← reference'.getProof' estimate.reference)
@@ -1122,7 +1360,7 @@ cases, such as a backward slice read inside or outside its range, exact. -/
 def Session.zeroBudget (session : Session) (estimate : Estimate) : MetaM Estimate := do
   let .absolute error := estimate.bound | return estimate
   let context ← Simp.mkContext { implicitDefEqProofs := false } #[session.budget]
-  let tidied ← session.tidyTerm error context
+  let tidied ← session.tidyTerm error context (free := session.budgetFree)
   unless tidied.expr.nat? == some 0 && tidied.expr != error do return estimate
   let statement ← instantiateMVars (← inferType estimate.proof)
   return { estimate with

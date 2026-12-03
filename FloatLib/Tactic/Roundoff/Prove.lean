@@ -283,6 +283,32 @@ def proveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := g
     finite := state.finite.insert type ((state.finite.getD type #[]).push (goal, used)) }
   return true
 
+/-- `value` with the field it selects written as a projection, when `value`, or the value it
+imports, is a field of a record: a projection out of a structure that is no class, or the
+projection function of such a structure applied to its record. The program normal form opens the
+record under a projection, as the analysis does. The result is `value` up to the unfolding of
+the projection function. -/
+def fieldForm? (value : Lean.Expr) : MetaM (Option Lean.Expr) := do
+  let entry? ← import? value
+  let payload := match entry? with
+    | some entry => stripHeadMetadata (value.getArg! entry.value)
+    | none => value
+  let field? ← do
+    if let .proj structureName _ _ := payload.getAppFn then
+      -- A method that a dictionary selects is no field of a record.
+      if isClass (← getEnv) structureName then return none
+      pure (some payload)
+    else
+      let some name := payload.getAppFn.constName? | return none
+      let some projection ← getProjectionFnInfo? name | return none
+      if projection.fromClass || payload.getAppNumArgs != projection.numParams + 1 then
+        return none
+      unfoldDefinition? payload
+  let some field := field? | return none
+  return some <| match entry? with
+    | some entry => mkAppN value.getAppFn (value.getAppArgs.set! entry.value field)
+    | none => field
+
 /-- Finiteness from the context, from an analyzed node, or from a registered finiteness
 theorem. Its enclosure premises come from the analysis. A range condition it cannot prove stays
 an obligation on the inputs, and so does the finiteness of an input. -/
@@ -373,8 +399,12 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
       unless ← estimate.closeFinite goal do
         throwError "roundoff: a case of the match is not finite"
     if proved?.isSome then return true
-  -- A container read is finite when the scalar computation it observes is.
-  if (← readPosition? value (strict := false)).isSome then
+  -- A container read is finite when the scalar computation it observes is. So is a field of a
+  -- record that a definition returns, also under an import: the analysis opens the definition
+  -- under the projection, and the finiteness follows it.
+  let field? ← fieldForm? value
+  if field?.isSome || (← readPosition? value (strict := false)).isSome then
+    let value := field?.getD value
     let (context, procedures) ← coordinateSimpContext session
     let normalized ← session.normalize `coordinate value context procedures
     if normalized.expr != value then
@@ -543,8 +573,14 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
       else if inner.isFVar then inner.fvarId!.getValue?
       else
         let head := inner.getAppFn.constName?.getD .anonymous
-        if (`FloatLib).isPrefixOf head || (← coreConstant head) then pure none
-        else unfoldDefinition? inner
+        if (`FloatLib).isPrefixOf head || (← coreOperation head) then pure none
+        else
+          -- A method of a dictionary is the implementation that the dictionary selects, as in
+          -- the analysis: a literal of the imported carrier is that carrier's constructor.
+          let selected? ← if (← getProjectionFnInfo? head).any (·.fromClass) then
+              unfoldProjInst? inner
+            else pure none
+          if selected?.isSome then pure selected? else unfoldDefinition? inner
     if let some exposed := exposed? then
       let converted := mkAppN value.getAppFn (value.getAppArgs.set! entry.value exposed.headBeta)
       let next ← mkFreshExprMVar (← mkEq (mkAppN observed.getAppFn
@@ -561,7 +597,7 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
   -- branches have their own rules, and a container read is not unfolded into its storage.
   let kept := [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``Neg.neg, ``ite, ``dite]
   let head := value.getAppFn.constName?.getD .anonymous
-  unless kept.contains head || (← extension).storage.any (·.isPrefixOf head) do
+  unless kept.contains head || (← isStorage head) do
     if let some unfolded ← unfoldDefinition? value then
       let next ← mkFreshExprMVar (← mkEq (mkAppN observed.getAppFn
         (observed.getAppArgs.pop.push unfolded.headBeta)) (mkConst ``Bool.true))
@@ -601,14 +637,17 @@ partial def orderFacts (proof type : Lean.Expr) : MetaM (Array Lean.Expr) := do
 arithmetic: interval facts about inputs, such as `1 ≤ toReal x` and `toReal x ≤ 2`, or the two
 bounds `toReal y / 2 ≤ toReal x` and `toReal x ≤ 2 * toReal y` of an exact subtraction. The goal
 may be a linear order, the sign of a product of two terms of one known sign, or an order
-between multiples of two magnitudes of known sign. It is tried only when a hypothesis shares a
-variable with the goal, and once for an order under the facts of its scope
-(`Session.scopeFacts`). The forms that rewrite a magnitude are tried only on a goal that has
-one. -/
+between multiples of two magnitudes of known sign. It is tried only when a hypothesis mentions a
+variable whose value the goal reads (`dataVariables`), and once for an order under the facts of
+its scope (`Session.scopeFacts`). The forms that rewrite a magnitude are tried only on a goal
+that has one. -/
 def orderByHypotheses (session : Session) (goal : MVarId) : TacticM Bool := goal.withContext do
   let type ← instantiateMVars (← goal.getType)
   if type.hasMVar || !type.hasFVar then return false
-  let wanted := (collectFVars {} type).fvarSet
+  -- No hypothesis is about an input that takes both signs, so none gives the sign.
+  if ← session.unsignedGoal type then return false
+  -- The values the goal compares, not the format or the dictionaries they are stated in.
+  let wanted ← dataVariables type
   -- The facts inside conjunctions and interval memberships; an order hypothesis is in the
   -- context of the arithmetic already.
   let mut facts := #[]

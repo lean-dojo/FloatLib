@@ -639,10 +639,6 @@
           "title": "minimum (754-2019)"
         },
         {
-          "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.minNum",
-          "title": "minNum (754-2008)"
-        },
-        {
           "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.Interval",
           "title": "Executable intervals"
         },
@@ -701,10 +697,6 @@
         {
           "name": "FloatLib.Numerics.Interval.Backend.containsReal_elementaryWith",
           "title": "Every setting of the elementary table is sound"
-        },
-        {
-          "name": "FloatLib.Numerics.Interval.Backend.elementaryWith_legacy",
-          "title": "The legacy setting is the table of interval"
         },
         {
           "name": "FloatLib.Numerics.Interval.Backend.Standard.extensions_sound",

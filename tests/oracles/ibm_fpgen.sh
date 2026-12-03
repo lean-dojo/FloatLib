@@ -34,9 +34,9 @@ Options:
   -h, --help        show this help
 
 The default run checks the binary32 semantic overlap: arithmetic, fused
-multiply-add, square root, 2008 min/max operations, sign operations,
-classifications, and f32-to-f64/f128 casts in the four IEEE rounding
-directions supported by FloatLib's checker. Nearest-away rows, NaN rows whose
+multiply-add, square root, sign operations, classifications, and
+f32-to-f64/f128 casts in the four IEEE rounding directions supported by
+FloatLib's checker. Nearest-away rows, NaN rows whose
 sign was discarded, IBM's legacy quiet-NaN-first exception cases, and
 non-after-rounding underflow conventions are counted explicitly as unsupported.
 EOF

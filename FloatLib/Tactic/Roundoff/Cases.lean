@@ -117,16 +117,19 @@ def withArm {n : Type → Type} [Monad n] [MonadControlT MetaM n] [MonadLiftT Me
     under #[]
 
 /-- Check that the pattern variables of the alternatives of `app` are inputs: every discriminant
-is a proof, a stored input (`isStoredInput`) or index data (`indexClosed`), and one whose type is
-a numerical carrier is matched by a variable in every alternative, so that no pattern looks into
-a number. A `match` whose alternatives bind no variable only chooses, as a branch does, and
-passes. The error says which discriminant the `match` may not take apart. -/
+is a proof, a stored input (`isStoredInput`), a stored function read at index data, such as a
+row of a matrix (`isAppliedInput`), or index data (`indexClosed`), and one whose type is a
+numerical carrier is matched by a variable in every alternative, so that no pattern looks into a
+number. A `match` whose alternatives bind no variable only chooses, as a branch does, and passes.
+The error says which discriminant the `match` may not take apart. -/
 def checkDiscriminants (app : MatcherApp) (patterns : Array Lean.Expr) : AnalyzeM Unit := do
   let cache := (← read).carriers
   if app.altInfos.all (·.numFields == 0) then return
   for discriminant in app.discrs, position in [0:app.discrs.size] do
     if ← isProof discriminant then continue
     let stored ← isStoredInput discriminant <||> indexClosed discriminant (cache? := some cache)
+      <||> (isAppliedInput discriminant <&&>
+        discriminant.getAppArgs.allM (indexClosed · (cache? := some cache)))
     unless stored do
       throwError "roundoff: no numerical rule for the `match` on `{discriminant}`: it binds \
         parts of a value computed from numerical values, so the reference would keep them; \
@@ -180,8 +183,13 @@ def shared? (app : MatcherApp) (alternatives : Array Lean.Expr) : MetaM (Option 
   return found?
 
 /-- Fill the argument `argument`, a metavariable of the proof of one case, from the context of
-`goal`: a unit, a hypothesis or variable of its type, the most recent first, or reflexivity. -/
-def fill (goal : MVarId) (argument : Lean.Expr) (arms : Array Name) : MetaM Bool :=
+`goal`: a unit, a hypothesis or variable of its type, the most recent first, reflexivity, or a
+discriminant of that type. The hypotheses named `discriminants` state `d = d` for the
+discriminants `d` of the `match` that are no variables, as the case restates them
+(`proveBySplit`): the splitter replaces the pattern variable of such a discriminant by the
+discriminant, so no variable of the case stands for it. -/
+def fill (goal : MVarId) (argument : Lean.Expr) (arms : Array Name)
+    (discriminants : Array Name := #[]) : MetaM Bool :=
   goal.withContext do
     let argument ← instantiateMVars argument
     unless argument.isMVar do return true
@@ -201,6 +209,11 @@ def fill (goal : MVarId) (argument : Lean.Expr) (arms : Array Name) : MetaM Bool
     if let some (_, left, _, right) := type.heq? then
       if ← isDefEq left right then
         if ← isDefEq argument (← mkHEqRefl left) then return true
+    for declaration in declarations.reverse do
+      unless discriminants.contains declaration.userName do continue
+      let some (kind, discriminant, _) := (← instantiateMVars declaration.type).eq? | continue
+      if ← isDefEq kind type then
+        if ← isDefEq argument discriminant then return true
     return false
 
 /-- Prove `statement`, which contains the `match` application `split`, from the proofs `arms` of
@@ -210,7 +223,9 @@ case, the statement with every application of that matcher to those discriminant
 its alternative `i`. With `conditional` the statement is an implication from the `match` of the
 conditions. The matcher's splitter makes the case distinction, each case is closed by the arm
 whose conclusion it is (the arm at the position of the case first), and the arguments of that arm
-are found in the context of the case. -/
+are found in the context of the case. A discriminant that is no variable, such as a row read
+from a table, is kept there in a hypothesis `d = d`, from which the arm takes the pattern variable
+that its conclusion does not mention (`fill`). -/
 def proveBySplit (statement split : Lean.Expr) (arms : Array Lean.Expr) (conditional : Bool)
     (parameters hypotheses : Array Nat) : MetaM Lean.Expr := do
   let statement ← instantiateMVars statement
@@ -223,6 +238,16 @@ def proveBySplit (statement split : Lean.Expr) (arms : Array Lean.Expr) (conditi
     mkForallFVars binders statement
   let goal ← mkFreshExprSyntheticOpaqueMVar goalType
   let (_, main) ← goal.mvarId!.introNP arms.size
+  -- Each case restates this hypothesis for its own patterns, as it does the rest of the context.
+  let mut main := main
+  let mut discriminants := #[]
+  if let some app ← matchMatcherApp? split then
+    for discriminant in app.discrs do
+      if discriminant.isFVar || (← isProof discriminant) then continue
+      let name ← mkFreshUserName `discriminant
+      let stated ← main.assert name (← mkEq discriminant discriminant) (← mkEqRefl discriminant)
+      main := (← stated.intro1P).2
+      discriminants := discriminants.push name
   let cases ← try main.withContext (Split.splitMatch main split) catch error =>
     throwError "roundoff: could not distinguish the cases of `{split}`: {error.toMessageData}"
   for (case, position) in cases.zipIdx do
@@ -246,7 +271,8 @@ def proveBySplit (statement split : Lean.Expr) (arms : Array Lean.Expr) (conditi
         let ordered := facts ++ arguments.filter (!facts.contains ·)
         let unifies ← if index == position then isDefEq conclusion target
           else withReducible (isDefEq conclusion target)
-        if arguments.size == arity && unifies && (← ordered.allM (fill case · names)) then
+        if arguments.size == arity && unifies &&
+            (← ordered.allM (fill case · names discriminants)) then
           case.assign (mkAppN declaration.toExpr arguments)
           closed := true
         else saved.restore

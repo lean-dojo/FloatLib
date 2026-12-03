@@ -2,36 +2,79 @@
 number: "01"
 slug: using-the-library
 title: "Getting started"
-summary: "Set up FloatLib, do arithmetic in a floating-point format, see the exact value of each result, choose a rounding direction, read the status flags and prove a first theorem."
+summary: "We use binary32 arithmetic to study representation, rounding, exception flags and a first proof in Lean."
 phases: [planner-and-configured, ieee-formats, binary-arithmetic]
 ---
 
-Welcome to FloatLib. We'll use one Lean file to calculate with binary32 values and prove what the calculation returns. Along the way we'll inspect the exact values behind the printed decimals and see which operations raise an exception flag.
+FloatLib is a Lean library for verified floating-point arithmetic. It provides executable implementations of numerical formats, together with formal specifications and proofs of their correctness.
+
+In this chapter, we use a few examples in binary32 arithmetic to see how floating-point numbers are represented, how arithmetic operations are rounded, and how we can reason about the results directly in Lean.
 
 ## What is a floating-point number?
 
-A fixed-width format has only finitely many bit patterns, so it can represent only finitely many real numbers. A finite binary floating-point number is an integer with a limited number of binary digits times a power of two, like scientific notation in base two. The power of two moves, or floats, the binary point, hence the name. A format fixes how many bits each part gets. Two common formats are binary32 and binary64, the 32-bit and 64-bit binary formats of the IEEE 754 standard. Most real numbers, $0.1$ among them, don't fit a format exactly, so the format stores a nearby number that does. That step is called rounding.
+A floating-point format can represent only finitely many real numbers. In a binary format, every finite value can be written in the form
 
-The expression `0.1 + 0.2 == 0.3` evaluates to `true` in binary32 and `false` in binary64. These comparisons use the stored values of the literals and the rounded sum. The examples below show how to inspect those values and explain the difference.
+$$
+x = (-1)^s m 2^e,
+$$
 
-## How to set up a project
+where $s$ is a sign bit, $m$ is a nonnegative integer significand, and $e$ is an integer exponent. The format determines the precision of the significand and the range of exponents.
 
-To follow along, you need a project built with Lake, Lean's build tool, that depends on FloatLib. You also need Mathlib, Lean's mathematics library. Use the Lean and Mathlib versions that FloatLib's [toolchain](https://github.com/lean-dojo/FloatLib/blob/main/lean-toolchain) and [Lake configuration](https://github.com/lean-dojo/FloatLib/blob/main/lakefile.lean) specify, then add FloatLib with `require`:
+Two widely used formats are binary32 and binary64, the 32-bit and 64-bit binary formats of the IEEE 754 standard [@ieee754_2019]. Most real numbers cannot be represented exactly in either format. When a number falls between two representable values, rounding determines which one we use.
+
+Consider a familiar example:
+
+```lean standalone
+import FloatLib
+
+open FloatLib.Floats
+
+#eval ((0.1 : Binary32) + 0.2) == 0.3
+-- true
+#eval ((0.1 : Binary64) + 0.2) == 0.3
+-- false
+```
+
+Why does the comparison change when we change the format? We will return to this example once we can inspect the value stored for the sum.
+
+## Installation
+
+To use FloatLib in an existing Lean project, add the following dependency to your `lakefile.lean`:
 
 ```text
 require floatlib from git
   "https://github.com/lean-dojo/FloatLib.git" @ "main"
 ```
 
-Run `lake update`, then `lake exe cache get` to download Mathlib already compiled, then `lake build`. Put `import FloatLib` at the top of `Main.lean` and run the file with `lake env lean Main.lean`. That one import brings in every format family, the inspection commands and the proof automation we'll use on this page. If you'd rather start from working code, the [basic-operation examples](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Examples/BasicOperations.lean) are complete programs, and `lake build FloatLib.Examples` compiles them in the FloatLib checkout. For smaller imports, see [Which import do you need?](#/chapter/using-the-library/which-import-do-you-need)
+Use the Lean and Mathlib versions specified in FloatLib's [toolchain](https://github.com/lean-dojo/FloatLib/blob/main/lean-toolchain) and [Lake configuration](https://github.com/lean-dojo/FloatLib/blob/main/lakefile.lean). Then run:
 
-## How to read the example code
+```bash
+lake update
+lake exe cache get
+lake build
+```
 
-Here is the Lean syntax the examples use. `def` names a value, `theorem` states a fact with its proof, `example` is a theorem without a name, and `by` starts a proof built by tactics, commands that each do one proof step. `#eval` prints a computed value and `#check` prints a type [@leanReference], and the `-- ` line under each `#eval` shows what Lean prints. The examples assume that import, and `open FloatLib.Floats` lets you write names such as `ExecFloat` without the prefix of their namespace, a folder-like group of names. A few examples are complete files and carry their own `import` line.
+You can now import the library in a Lean file:
 
-## How to pick a format
+```lean standalone
+import FloatLib
 
-In FloatLib a format is a Lean type, so you pick it the way you'd pick any type, with a type annotation. Below, `: Binary32` picks the format for `x` and `y`, and with it how their literals, the numbers written in the code, are rounded. If you start with these two numbers, you can add them, take a square root and divide with:
+open FloatLib.Floats
+```
+
+This import provides the numerical formats, arithmetic operations, inspection commands and proof automation used in this chapter. To run the examples in a file named `Main.lean`, use `lake env lean Main.lean`.
+
+In the FloatLib checkout, the [standalone examples](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Examples/BasicOperations.lean) can be built with:
+
+```bash
+lake build FloatLib.Examples
+```
+
+For projects that require only certain parts of the library, we describe the [individual imports](#/chapter/using-the-library/imports) at the end of this chapter.
+
+## A first computation
+
+In FloatLib, each numerical format is a Lean type, so we can select binary32 arithmetic simply by giving `x` and `y` the type `Binary32`.
 
 ```lean
 open FloatLib.Floats
@@ -49,21 +92,31 @@ def y : Binary32 := 2.25
 -- { value := 0.5, status := {}, ternary := Ordering.eq }
 ```
 
-With those annotations, `x + y` is binary32 addition, and the `3` in `x / 3` is a binary32 value too. So switching formats is a two-word edit: change `Binary32` to `Binary64` in the two annotations, and the same program runs in binary64.
+All of these computations take place in binary32 arithmetic, including the conversion of numerical literals. To perform the same computations in binary64, we only need to change the types of `x` and `y`.
 
-A call without options, like `x / 3`, rounds to nearest, ties to even, and returns just the value. That means it takes the representable number (one the format holds exactly) closest to the exact answer, and on an exact tie the one whose last binary digit is zero. An answer too big for the format becomes infinity instead, as we'll see in the flags below. Literals are read as exact rationals and rounded once to the format, also to nearest-even.
+By default, arithmetic operations use round-to-nearest, ties-to-even. When an exact result lies halfway between two adjacent representable values, this rule selects the one whose significand has an even least significant digit.
 
-The last line adds options. Each operation has one name, and options pick the variant: `(mode := .up)` rounds toward $+\infty$, and `(status := true)` returns the exception flags and the ternary value [described below](#/chapter/using-the-library/how-to-read-the-status-flags) with the result. `1.5` and `2.25` are dyadic, fractions whose denominator is a power of two, and every answer here is representable, so binary32 holds it exactly and the status is empty, `{}`. A status prints only the flags that were raised, so `{ inexact := true }` would mean rounding changed the value.
+In the last example we specify the rounding direction with `mode := .up` (toward positive infinity) and request the exception flags and rounding information with `status := true`. The operands and results in this example are exactly representable in binary32, so none of the operations raises an exception flag.
 
-## Which formats can you use?
+For readers new to Lean, `def` introduces a definition, `#eval` evaluates an expression, and `#check` displays its type [@leanReference].
 
-For binary formats the named types are `Binary16`, `BFloat16`, `Binary32`, `Binary64`, `Binary128` and `Binary256`, and for posits, a different family of formats, they run from `Posit8` to `Posit64`.
+## Numerical formats
 
-You can also make your own. `Binary32` is just a name for [[FloatLib.Floats.ExecFloat.Binary]] `(exponentBits := 8) (fractionBits := 23)`: 8 exponent bits, 23 stored fraction bits and a sign bit, $1 + 8 + 23 = 32$ bits in all. It has 24 bits of precision (significant binary digits) for normal values, the ordinary kind, because their leading one is implicit, known without being stored. Any other layout is the same constructor with other widths, and there's nothing to register: the operations, the backend selection and the theorems all work for every such type.
+FloatLib provides the binary formats `Binary16`, `BFloat16`, `Binary32`, `Binary64`, `Binary128` and `Binary256`. The library also supports other families of numerical representations, including decimal arithmetic, posits, fixed-point and logarithmic formats.
 
-## How to see the exact value
+The binary formats are parameterized by their exponent and fraction widths. For example, we can check the definition of `Binary32` directly:
 
-The values `1.5` and `2.25` have exact finite binary representations. The decimals `0.1` and `0.2` do not, so reading them as binary32 values requires rounding. The following commands evaluate their sum, compare it with the binary32 literal `0.3`, and display its exact rational value:
+```lean
+example : Binary32 = ExecFloat.Binary (exponentBits := 8) (fractionBits := 23) := rfl
+```
+
+Together with the sign bit, this gives a 32-bit representation. Normal binary32 values have 24 bits of significand precision, since their leading bit is implicit.
+
+We can define a binary format with different exponent and fraction widths using the same [[FloatLib.Floats.ExecFloat.Binary]] constructor. Because the arithmetic implementations, backend selection and associated theorems apply across these configurations, we can vary the precision of an algorithm while using the same arithmetic interface.
+
+## Floating-point values and their exact representations
+
+The values $1.5$ and $2.25$ used earlier have finite binary expansions, whereas the expansions of $0.1$ and $0.2$ repeat indefinitely. When we write either decimal literal as a binary32 value, its exact rational value is rounded to the format.
 
 ```lean
 #eval (0.1 : Binary32) + 0.2
@@ -74,17 +127,34 @@ The values `1.5` and `2.25` have exact finite binary representations. The decima
 -- some (5033165 / 16777216)
 ```
 
-Neither $0.1$ nor $0.2$ is a finite binary fraction, so each literal is rounded when it's read, and the sum is rounded once more. Three roundings later, what's stored is $5033165 \cdot 2^{-24}$, and the binary32 literal `0.3` lands on that same number. That's why the comparison says `true`. [[FloatLib.Floats.ExecFloat.Binary.toRat?]] returns that exact rational, or, as the `?` in its name warns, `none` for NaN ("not a number") and infinity. [The next chapter](#/chapter/from-reals-to-machine-numbers) works out the stored values and explains why the equality breaks at binary64 precision.
+The exact value represented by the computed sum is
 
-**Note:** The result `true` compares two stored binary32 values. Neither is the exact rational $3/10$. The operator `==` uses IEEE numerical equality: positive and negative zero compare equal, and a NaN compares unequal to every value, including itself. In proofs, `=` between two format values means equality of their stored bit patterns. It distinguishes the signed zeros, and every bit pattern, including a NaN encoding, equals itself.
+$$
+\frac{5033165}{16777216} = 0.300000011920928955078125.
+$$
 
-## Why does the sum print as 0.3?
+This value is slightly larger than $3/10$, yet it is also the nearest binary32 value to $3/10$. The comparison returns `true` because the literal `0.3` rounds to the same value as the computed sum.
 
-The formatter normally prints the shortest decimal that rounds back to the stored value. The exact decimal expansion of the sum is $0.300000011920928955078125$, but the shorter decimal `0.3` rounds to the same binary32 value. An exactly representable value such as $3.75$ has a short decimal expansion. Formatting works directly from the stored value without conversion through the host's floating-point type. String interpolation uses the same formatter: `s!"sum = {x + y}"` gives `sum = 3.75`.
+The function [[FloatLib.Floats.ExecFloat.Binary.toRat?]] exposes the exact rational represented by a finite floating-point value. For infinities and NaNs, it returns `none`.
 
-## How to choose a rounding direction
+There are two notions of equality in these examples:
 
-When the exact answer falls between two numbers of the format, the rounding direction decides which neighbour you get. Ordinary arithmetic, `x.sqrt` and `x.fma y z` (fused multiply-add, $x \cdot y + z$ rounded once) round to nearest even. Each of the six arithmetic operations, such as [[FloatLib.Floats.ExecFloat.Binary.add]] or [[FloatLib.Floats.ExecFloat.Binary.div]], also takes a direction from [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEERoundingMode]] as `(mode := ...)`. Let's look at one divided by three in four directions, nearest, up toward $+\infty$, down toward $-\infty$ and toward zero:
+- `==` implements IEEE numerical equality. Positive and negative zero compare equal, while NaN compares unequal to every value, including itself.
+- `=` denotes equality of the underlying representations. It distinguishes positive and negative zero, and every representation is equal to itself.
+
+The second notion is useful when proving properties of floating-point implementations, where we want to reason about the precise representation of a computed result.
+
+### Printing floating-point values
+
+Why does Lean print `0.3` for the sum? By default, FloatLib prints the shortest decimal representation that rounds back to the stored value. The longer expansion above and the shorter decimal `0.3` both round to the same binary32 number.
+
+The formatter works directly from the stored representation without converting through the host machine's floating-point type. [Chapter 02](#/chapter/from-reals-to-machine-numbers) develops the mathematical representation in more detail and explains why the corresponding binary64 comparison returns `false`.
+
+## Rounding modes
+
+When the exact result of an operation is not representable, a rounding mode determines which floating-point value is returned. Ordinary arithmetic uses round-to-nearest, ties-to-even by default, and we can choose a different rounding direction with the `mode` argument.
+
+Consider the computation of $1/3$ in binary32:
 
 ```lean standalone
 import FloatLib
@@ -101,15 +171,29 @@ open FloatLib.Floats
 -- 0.3333333
 ```
 
-Those are the two binary32 neighbours of one third, $11184810 \cdot 2^{-25}$, about $0.33333331$, and $11184811 \cdot 2^{-25}$. Nearest agrees with up because one third is closer to the upper neighbour, and down agrees with toward zero because the value is positive.
+The two adjacent binary32 values surrounding $1/3$ are
 
-**Note:** Conversions between formats, such as `cast` in [mixing formats](#/chapter/ieee-binary-formats/how-to-mix-formats), take their direction from a different type, `Numerics.RoundingMode`. Writing `(mode := .down)` works for both, because the leading dot looks the name up in whatever type the call expects.
+$$
+\frac{5592405}{2^{24}} < \frac{1}{3} < \frac{11184811}{2^{25}}.
+$$
 
-## How to read the status flags
+Round-to-nearest selects the upper value, since it is closer to the exact quotient. Rounding downward and rounding toward zero select the lower value, since the quotient is positive.
 
-A direction decides which neighbour you get, and the flags tell you what happened in that one operation. IEEE 754 defines five exception conditions. They are invalid operation, division by zero, overflow, underflow and inexact. The standard calls them exceptions, though nothing is thrown.
+Rounding the quotient in both directions gives us rigorous lower and upper bounds on $1/3$. Later in the chapter we will use these bounds in an interval computation.
 
-With `(status := true)`, the operation returns three fields. `value` is the rounded result, `status` is an [[FloatLib.Numerics.IEEEStatus]] containing the five exception flags, and `ternary` records whether the result is below, equal to or above the exact value. This is the same three-way comparison used by MPFR. [[FloatLib.Floats.Formats.BinaryInterchange.Model.value_add]] states that requesting status does not change the value returned by addition. The following examples show downward rounding and operations that raise exception flags:
+Binary arithmetic operations such as [[FloatLib.Floats.ExecFloat.Binary.div]] take their rounding direction from [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEERoundingMode]], while [conversions between formats](#/chapter/ieee-binary-formats/mixed-format-arithmetic) use `Numerics.RoundingMode`. The usual Lean notation, such as `mode := .down`, works with both interfaces.
+
+## Exception flags
+
+IEEE 754 defines five floating-point exception conditions: invalid operation, division by zero, overflow, underflow and inexact. These conditions provide information about a computation and need not cause execution to stop.
+
+In FloatLib, requesting `status := true` returns three fields:
+
+- `value` is the computed floating-point value.
+- `status` contains the [[FloatLib.Numerics.IEEEStatus]] flags raised by the operation.
+- `ternary` records the relation between the rounded result and the exact result, where applicable.
+
+The ternary convention follows that of MPFR. Requesting this additional information leaves the computed value unchanged, as [[FloatLib.Floats.Formats.BinaryInterchange.Model.value_add]] states for addition.
 
 ```lean standalone
 import FloatLib
@@ -124,7 +208,13 @@ open FloatLib.Floats
 -- { value := inf, status := { overflow := true, inexact := true }, ternary := Ordering.gt }
 #eval ExecFloat.Binary.mul (1e-30 : Binary32) 1e-30 (status := true)
 -- { value := 0, status := { underflow := true, inexact := true }, ternary := Ordering.lt }
+```
 
+The first computation raises the inexact flag because $1/3$ cannot be represented exactly. The second returns positive infinity and raises the division-by-zero flag. In the third computation the exact product exceeds the largest finite binary32 value. In the fourth it is positive but smaller than half the smallest positive subnormal, so nearest-even rounding gives zero.
+
+Because FloatLib returns the flags as ordinary data, we can combine the statuses of the two divisions using [[FloatLib.Numerics.IEEEStatus.union]]:
+
+```lean
 def thirdDown := ExecFloat.Binary.div (1 : Binary32) 3 (mode := .down) (status := true)
 def oneOverZero := ExecFloat.Binary.div (1 : Binary32) 0 (status := true)
 
@@ -132,40 +222,52 @@ def oneOverZero := ExecFloat.Binary.div (1 : Binary32) 0 (status := true)
 -- { divideByZero := true, inexact := true }
 ```
 
-Rounding changed the first value, so only `inexact` is set. $1/0$ with a positive zero denominator returns $\infty$ and sets divide-by-zero, as IEEE specifies. $10^{30} \cdot 10^{30}$ overflows, too large for binary32, and overflow always comes with inexact. $10^{-30} \cdot 10^{-30}$ lies far below the least binary32 subnormal, the smallest positive binary32 number, so it becomes zero with underflow and inexact.
+Each status describes the operation on its stored operands. It does not account for earlier rounding errors, including those introduced when constructing the operands from numerical literals. The formal properties of these flags are developed in [Chapter 05](#/chapter/ieee-binary-formats).
 
-Statuses are ordinary returned data, with no global sticky register (one where a raised flag stays raised) collecting flags behind your back. `thirdDown.status.inexact` reads one flag without throwing the value away. For a whole computation, carry the statuses alongside its values and combine them with [[FloatLib.Numerics.IEEEStatus.union]], as the last line does. [Chapter 05](#/chapter/ieee-binary-formats) has the theorems that say when each flag is set.
+## From computation to proof
 
-**Note:** Each status describes one operation on its stored operands. It knows nothing about earlier rounding, such as the rounding that created a decimal literal or an input.
-
-## How to prove your first theorem
-
-We used `#eval` to display the sum of `x` and `y`. To prove its value, state the equality and ask FloatLib's `float_decide` tactic to check it in Lean's kernel:
+So far, we have used `#eval` to inspect the results of floating-point computations. Returning to our first example, we can establish that the sum of `x` and `y` is exactly the binary32 representation of `3.75`:
 
 ```lean
 example : x + y = 3.75 := by float_decide
 ```
 
-This proof uses the particular values assigned to `x` and `y`. For arbitrary operands, [[FloatLib.Floats.ExecFloat.Proof.add_eq_spec]] says that addition returns the same word as the reference operation [[FloatLib.Floats.ExecFloat.Spec.add]]. The planner can choose among several certified implementations of addition. The same theorem applies to each one.
+The `float_decide` tactic establishes this equality through computation in Lean's kernel.
+
+Why does addition give the specified result for *any* pair of inputs? To answer that question, we use a refinement theorem relating executable addition to its formal specification.
 
 ```lean
 example (a b : Binary32) : a + b = ExecFloat.Spec.add a b :=
   ExecFloat.Proof.add_eq_spec a b
 ```
 
-Say you want to rewrite `a + b` inside a larger goal. For that there's `ExecFloat.Proof.add_notation_eq_spec`, the same equation stated for the notation. It pins down the whole result word, exceptional results included, and needs no hypotheses at all, so there's nothing to prove first. Hypotheses show up when you read a finite result as a rounded real sum, and [the numerical-model chapter](#/chapter/the-numerical-models/what-does-the-addition-theorem-say-about-real-numbers) explains the finiteness assumptions that reading needs. [A worked example](#/chapter/the-numerical-models/how-to-use-these-theorems-on-binary32-values) carries out that proof on the configured type, the one you compute with.
+The theorem [[FloatLib.Floats.ExecFloat.Proof.add_eq_spec]] establishes equality between the executable result and the [[FloatLib.Floats.ExecFloat.Spec.add]] reference specification for every pair of binary32 inputs, including exceptional values. The library can select a certified implementation according to the format and execution policy while retaining a common specification.
 
-## Where do the theorems come from?
+For rewriting expressions involving the usual arithmetic notation, we also provide `ExecFloat.Proof.add_notation_eq_spec`. These theorems concern the floating-point representation itself. When interpreting the result as a real number, we may need additional assumptions, for example to exclude infinities and NaNs. [Chapter 03](#/chapter/the-numerical-models/a-real-valued-specification-of-addition) develops this real-valued specification.
 
-FloatLib's source has three parts, and that one proof uses all of them, as [Figure 1.1](#/chapter/using-the-library/figure-ch19-layers) shows for a binary32 addition. [Floats](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats) gives words their format and calls the integer algorithms in [Kernels](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Kernels). Those come with refinement proofs built on [Numerics](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Numerics), where exact values and contracts, the promises an operation makes about its result, are defined. [Chapter 03](#/chapter/the-numerical-models) takes that addition apart, and the [theorem guide](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/THEOREMS.md) lists the public arithmetic theorems with their imports and hypotheses.
+## Organization of the library
 
-![Three stacked boxes: Floats (formats and stored values) with the expression x + y : Binary 8 23, Kernels (integer algorithms) with align, add, round, and Numerics (exact values and contracts) with dyadics and rounding laws. A solid arrow labelled calls runs from Floats to Kernels, and a dotted arrow labelled proved using runs from Kernels to Numerics](assets/ch19-layers.png "The three parts of the source behind one binary32 addition. Floats calls an integer algorithm in Kernels, and that algorithm is proved correct with the exact values and rounding laws of Numerics. The solid arrow is a call at run time, and the dotted arrow is a dependency of the proof.")
+The source is organized into three main layers:
 
-## How to trap a number between two roundings
+- [**Numerics**](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Numerics) contains exact numerical representations, rounding theory, mathematical specifications and error bounds.
+- [**Kernels**](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Kernels) contains executable arithmetic algorithms and their refinement proofs.
+- [**Floats**](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats) provides numerical formats, stored representations and the public arithmetic interface.
 
-An interval contains every real value between its lower and upper endpoints. To enclose one third, use the [rounding directions](#/chapter/using-the-library/how-to-choose-a-rounding-direction) to round the division downward for a lower bound and upward for an upper bound. The exact quotient lies between these binary32 endpoints even though neither endpoint equals it.
+[Figure 1.1](#/chapter/using-the-library/figure-ch19-layers) traces a binary32 addition from the public interface to the integer arithmetic kernel that computes the sum. The proof of the kernel's correctness uses the definitions and rounding properties developed in `Numerics`.
 
-`oneThird` and `twoThirds` below pass the direction through `mode`, and our `enclose` builds an interval from the pair with `Interval.ofBounds`, which falls back to the whole range if the pair is out of order or a NaN. [[FloatLib.Floats.ExecFloat.Binary.Interval]] keeps both endpoints in the configured scalar type, here `Binary32`, and `Interval.add` adds the lower endpoints downward and the upper endpoints upward.
+![Three stacked boxes: Floats (formats and stored values) with the expression x + y : Binary 8 23, Kernels (integer algorithms) with align, add, round, and Numerics (exact values and contracts) with dyadics and rounding laws. A solid arrow labelled calls runs from Floats to Kernels, and a dotted arrow labelled proved using runs from Kernels to Numerics](assets/ch19-layers.png "The relationship between numerical formats, executable arithmetic kernels and their mathematical specifications. The solid arrow denotes an execution dependency, and the dotted arrow denotes a proof dependency.")
+
+This separation allows us to develop new numerical formats and arithmetic implementations while reusing the underlying mathematical theory. [Chapter 03](#/chapter/the-numerical-models) examines these layers through the implementation and verification of floating-point addition.
+
+## Interval arithmetic
+
+One application of directed rounding is the construction of rigorous numerical enclosures. Although $1/3$ is not representable in binary32, rounding the division downward and upward gives an interval containing it:
+
+$$
+\operatorname{rnd}_{\downarrow}(1/3) \leq \frac{1}{3} \leq \operatorname{rnd}_{\uparrow}(1/3).
+$$
+
+To see how the bounds propagate through addition, we enclose $1/3$ and $2/3$ separately and add the two intervals.
 
 ```lean
 open ExecFloat.Binary (Interval)
@@ -185,11 +287,31 @@ def total := Interval.add oneThird twoThirds
 -- (0.6666666, 0.6666667)
 #eval (total.lo, total.hi)
 -- (0.99999994, 1.0000001)
+```
 
+The endpoints are themselves binary32 values. Interval addition computes the lower endpoint using downward rounding and the upper endpoint using upward rounding. If the supplied bounds are out of order or contain a NaN, `Interval.ofBounds` returns the whole range.
+
+The resulting interval contains the exact sum, even though neither input rational is representable in binary32. The lower endpoints add exactly to $1-2^{-24}$. The upper endpoints sum to $1+2^{-25}$, which rounds upward to $1+2^{-23}$. The final enclosure is therefore
+
+$$
+\left[1-2^{-24},\,1+2^{-23}\right].
+$$
+
+The enclosure is asymmetric because the spacing between consecutive binary32 values changes at $1$.
+
+### Proving the enclosure
+
+To prove that the intervals contain the intended values, we first check that their endpoints are finite and correctly ordered.
+
+```lean
 theorem oneThird_valid : Interval.Valid oneThird := by decide +kernel
 theorem twoThirds_valid : Interval.Valid twoThirds := by decide +kernel
 theorem total_valid : Interval.Valid total := by decide +kernel
+```
 
+Validity is decidable, so these proofs can be established by evaluating the corresponding conditions in Lean's kernel. Next, we relate the floating-point endpoints to their exact rational representations:
+
+```lean
 theorem oneThird_mem : Interval.RealMem oneThird (1 / 3) := by
   rw [Interval.realMem_iff,
     ExecFloat.Binary.toReal_of_toRat?_eq_some (q := 5592405 / 2 ^ 24) (by decide +kernel),
@@ -201,7 +323,13 @@ theorem twoThirds_mem : Interval.RealMem twoThirds (2 / 3) := by
     ExecFloat.Binary.toReal_of_toRat?_eq_some (q := 5592405 / 2 ^ 23) (by decide +kernel),
     ExecFloat.Binary.toReal_of_toRat?_eq_some (q := 11184811 / 2 ^ 24) (by decide +kernel)]
   norm_num
+```
 
+These proofs reduce interval membership to inequalities between exact rational numbers, which Mathlib's `norm_num` tactic can establish.
+
+Finally, we can prove that `total` contains $1$ directly from the soundness theorem for interval addition:
+
+```lean
 theorem total_mem : Interval.RealMem total 1 := by
   have h := Interval.add_sound oneThird twoThirds oneThird_valid twoThirds_valid oneThird_mem
     twoThirds_mem
@@ -209,68 +337,99 @@ theorem total_mem : Interval.RealMem total 1 := by
   exact (Interval.eRealMem_coe_iff_of_valid total_valid 1).mp h
 ```
 
-Let's check the enclosure of one by hand. The lower endpoints add exactly, $5592405 \cdot 2^{-24} + 5592405 \cdot 2^{-23} = 16777215 \cdot 2^{-24} = 1 - 2^{-24}$. The upper endpoints sum to $1 + 2^{-25}$, which binary32 can't hold, so rounding upward lands on $1 + 2^{-23}$. The enclosure $[1 - 2^{-24}, 1 + 2^{-23}]$ contains $1 = \tfrac13 + \tfrac23$, and its upper side is twice as wide as its lower side because the binary32 grid doubles its spacing at one.
+The theorem [[FloatLib.Floats.ExecFloat.Binary.Interval.add_sound]] guarantees that if two valid intervals contain real numbers $x$ and $y$, their interval sum contains $x+y$. Its conclusion is expressed over the extended reals to accommodate possible overflow. Since we have also proved that `total` is valid, we can recover the corresponding statement over the real numbers.
 
-### What the theorems prove
+In a longer computation we can use the same argument at each addition, provided we check the validity of the intervals we pass to the next operation. This condition matters when a soundness theorem allows an infinite endpoint and the next operation requires finite inputs. [Chapter 11](#/chapter/proving-numerical-bounds) develops interval arithmetic and roundoff error analysis in greater detail.
 
-The theorems prove two things, validity and membership. An interval is valid when its endpoints are finite and in order, which is decidable, meaning a program can check it, so `decide +kernel` settles it by evaluating the endpoints in Lean's kernel, the small core of Lean that checks every proof. For membership, `Interval.realMem_iff` turns `RealMem oneThird (1 / 3)` into $\operatorname{lo} \le 1/3 \le \operatorname{hi}$, `toReal_of_toRat?_eq_some` swaps each endpoint's real value for the exact rational the kernel computes from the stored word, and `norm_num`, Mathlib's tactic for numerical facts, compares those rationals with $1/3$.
+## Inspecting numerical formats
 
-### How to add two intervals
-
-`total_mem` never computes the sum's endpoints. It applies [[FloatLib.Floats.ExecFloat.Binary.Interval.add_sound]] instead, a soundness theorem: whenever both intervals are valid and enclose reals $x$ and $y$, the sum interval encloses $x + y$. Its conclusion lives in the extended reals, the reals with $\pm\infty$ added, so an upper endpoint may overflow to $+\infty$, and `eRealMem_coe_iff_of_valid` brings a valid result back to the reals. The theorem also needs the format to be IEEE encoded, a default argument that `decide` supplies for binary32.
-
-Chaining operations is where finiteness comes back. Feed the result into another addition, subtraction, multiplication or division, and its soundness theorem needs finite `Valid` bounds again, so an infinite endpoint that is fine in one conclusion fails the next operation's finite-input premise. The number inside is a different story. `RealMem oneThird x` says the decoded endpoints bracket `x`, which doesn't have to be representable. The [endpoint-adapter interface](#/chapter/proving-numerical-bounds/how-to-choose-a-different-endpoint-format) uses the same enclosure idea for decimal and posit bounds.
-
-## How to look up a format's properties
-
-You can also ask the library about a format itself. `#float_info` shows a type's numerical properties, its selected implementation and the theorems about it:
+FloatLib provides inspection commands for understanding the numerical properties and implementation of a format.
 
 ```lean
 #float_info Binary32
 #float_info [errors] Binary32
 ```
 
-For `Binary32`, the report includes these entries:
+For binary32, the report includes:
 
-| Report entry | What it tells us |
+| Property | Description |
 | --- | --- |
-| Storage and precision | A `UInt32`, with 23 stored fraction bits and 24 significant bits for normal values. |
-| Execution | Under the balanced planning policy, the planner selects a fixed-format word kernel for the six arithmetic operations. |
-| Theorems | First the theorems about `Binary32` values, such as `ExecFloat.Proof.add_notation_eq_spec` for `x + y` and `ExecFloat.Binary.toReal_add_eq_roundAt` for its single rounding, then those about the proof model, which `ExecFloat.Binary.toModel` reaches. |
-| Error bounds | Nearest-even rounding has a half-ulp absolute-error bound. When the exact value is in the nonzero normal range, the relative bound is $2^{-24}$. |
+| Storage | `UInt32` |
+| Fraction width | 23 bits |
+| Significand precision | 24 bits for normal values |
+| Arithmetic implementation | Fixed-format word kernels under the balanced execution policy |
+| Absolute error | A half-ulp bound for round-to-nearest, under the relevant assumptions |
+| Relative error | A bound of $2^{-24}$ in the nonzero normal range |
 
-The report also lists the format's constants. For binary32 the largest finite value is $(2 - 2^{-23}) \cdot 2^{127} \approx 3.40282 \cdot 10^{38}$, machine epsilon, the gap between one and the next binary32 number, is $2^{-23}$, and the least normal and subnormal values are there too. All four are also values of the type, `ExecFloat.Binary.maxFinite`, `minNormal`, `minSubnormal` and `epsilon`, and `ExecFloat.Binary.ulp x` gives the spacing around `x`, the ulp (unit in the last place, the value of a one in the last stored digit) that the error-bound entry is measured in.
+The report also includes the numerical constants associated with the format:
 
-`#float_info! Binary32` adds the planner's cost estimates, and `#float_info! [errors] Binary32` lists every theorem behind each bound with a summary of its scope. Hover over a theorem name in your editor to see its exact statement. These are contracts for the whole type, so applying one to a particular expression needs the relevant finiteness, domain and range proofs for it. `#float_help` lists the command options.
-
-## Which import do you need?
-
-`import FloatLib` gives you the format families and their arithmetic, and a few things need one more import. Take the transcendental functions, binary `exp`, `log` and `sin`. For those you add `FloatLib.Floats.Formats.BinaryInterchange.Configured.Transcendentals`. It makes `MathFunctions`, the class (Lean's word for an interface) that generic code calls for `exp`, `log` and the rest, work on FloatLib's values, both the ones you compute with and the model values the proofs reason about, and it adds powers with a floating-point exponent on model values. Without it, FloatLib's binary values have no `MathFunctions` instance, though Lean's own `Float` and the reals do, and FloatLib's values have integer powers through `pown` but no power with a floating-point exponent.
-
-That import also brings two ways to ask for a correctly rounded answer, the exact result rounded once. The certified searches `ExecFloat.Binary.Certified.exp`, `log`, `pow`, `expm1` and `logp1` return one or tell you why they couldn't certify one. In `FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded`, which comes with it, `ExecFloat.Binary.CorrectlyRounded.exp`, `log`, `expm1`, `logp1` and weighted `exp x * w` always return one on IEEE formats. With the transcendental import in place, opening the scope `FloatLib.Floats.Formats.BinaryInterchange.CorrectlyRoundedMath` makes generic `MathFunctions` code use them for `exp` and `log`.
-
-And watch out for the `roundoff` tactic of [chapter 11](#/chapter/proving-numerical-bounds/how-to-get-an-error-bound-for-floating-point-code), which proves error bounds. It needs `FloatLib.Tactic.Roundoff`, which `import FloatLib` doesn't reach.
-
-For fewer dependencies, import only the layer you need:
-
-| Import | What it gives you |
+| Constant | Binary32 value |
 | --- | --- |
-| `FloatLib.Floats.ExecFloat` | The carrier type `ExecFloat`, arithmetic, conversion and the `run = spec` equations. |
-| `FloatLib.Floats.Formats.BinaryInterchange.Configured` | Adds `ExecFloat.Binary`, literals and the configured operations. |
-| `FloatLib.Floats.Formats.BinaryInterchange.Semantics` | Adds the real-valued theorems. |
-| `FloatLib.Floats.Formats.Posit` | The posit family. |
-| `FloatLib.Numerics` | The representation-independent layer. |
-| `FloatLib.Floats.ExecFloat.Runtime` | For a program that only computes: the same certified arithmetic and conversion without the proof automation and inspection commands. |
+| Largest finite value | $(2-2^{-23})2^{127}$ |
+| Machine epsilon | $2^{-23}$ |
+| Smallest positive normal | $2^{-126}$ |
+| Smallest positive subnormal | $2^{-149}$ |
 
-None of these imports, `import FloatLib` and the transcendental one included, brings in the [Arb adapter](https://github.com/lean-dojo/FloatLib/blob/main/tests/FloatLibTests/Arb/ModelTranscendentals.lean), which lives in the separate test workspace and calls the Arb library through python-flint, so its results depend on that external library.
+These constants are available directly through `ExecFloat.Binary.maxFinite`, `epsilon`, `minNormal` and `minSubnormal`. The function `ExecFloat.Binary.ulp` gives the unit in the last place associated with a floating-point value.
 
-## Where to go next
+For more detailed information, use:
 
-These examples build on the operations and proofs on this page:
+```lean
+#float_info! Binary32
+#float_info! [errors] Binary32
+#float_help
+```
 
-- [Decimal or posit interval endpoints](#/chapter/proving-numerical-bounds/how-to-choose-a-different-endpoint-format), which report a failure when finite bounds can't enclose the result.
-- [Sums and dot products](#/chapter/the-mathematics-of-rounding/how-to-add-a-list-with-one-rounding) that keep exact intermediates until a single final rounding.
-- [Real-valued proofs](#/chapter/the-numerical-models/how-to-use-these-theorems-on-binary32-values) for configured arithmetic.
-- [Mixed formats and round-once expressions](#/chapter/ieee-binary-formats/how-to-mix-formats), with declared destinations and conversion status.
-- [Complex arithmetic](#/chapter/ieee-binary-formats/how-to-work-with-complex-numbers), keeping the scalar rounding steps in the specification.
-- [Adding a backend or format](#/chapter/the-numerical-models/how-to-add-your-own-format-or-backend), for when the one you want isn't in FloatLib.
+The extended reports include backend cost estimates and the theorem statements associated with the reported error bounds. These commands are also useful for custom formats, where the precision, range and selected arithmetic implementations may not be immediately apparent.
+
+## Imports
+
+Most of the functionality introduced in this chapter is available through:
+
+```lean standalone
+import FloatLib
+```
+
+Elementary and transcendental functions for configured binary formats require an additional import:
+
+```lean standalone
+import FloatLib.Floats.Formats.BinaryInterchange.Configured.Transcendentals
+```
+
+This provides the `MathFunctions` instances for the executable and mathematical model types, together with floating-point exponentiation on model values.
+
+The library also provides two interfaces for correctly rounded transcendental functions. The functions in `ExecFloat.Binary.Certified` perform certified searches and return either a correctly rounded result or information about why certification was unsuccessful. The functions in `ExecFloat.Binary.CorrectlyRounded` provide correctly rounded implementations of `exp`, `log`, `expm1`, `logp1` and weighted exponentials on IEEE formats.
+
+Opening the `FloatLib.Floats.Formats.BinaryInterchange.CorrectlyRoundedMath` scope selects the correctly rounded implementations of `exp` and `log` in generic `MathFunctions` code.
+
+For the `roundoff` tactic introduced in [Chapter 11](#/chapter/proving-numerical-bounds/roundoff-error-in-a-floating-point-program), use:
+
+```lean standalone
+import FloatLib.Tactic.Roundoff
+```
+
+Depending on the application, it may be preferable to import only the relevant part of the library.
+
+| Import | Functionality |
+| --- | --- |
+| `FloatLib.Floats.ExecFloat` | Executable arithmetic, conversions and refinement theorems |
+| `FloatLib.Floats.Formats.BinaryInterchange.Configured` | Configured binary formats and arithmetic |
+| `FloatLib.Floats.Formats.BinaryInterchange.Semantics` | Real-valued specifications and theorems |
+| `FloatLib.Floats.Formats.Posit` | Posit arithmetic |
+| `FloatLib.Numerics` | Representation-independent numerical theory |
+| `FloatLib.Floats.ExecFloat.Runtime` | Certified executable arithmetic without proof automation and inspection commands |
+
+The test workspace contains a separate [Arb adapter](https://github.com/lean-dojo/FloatLib/blob/main/tests/FloatLibTests/Arb/ModelTranscendentals.lean) that calls Arb through `python-flint`.
+
+## Further examples
+
+The examples in the repository extend the material introduced in this chapter to several other settings:
+
+- [Interval arithmetic with decimal and posit endpoints](#/chapter/proving-numerical-bounds/choice-of-endpoint-format).
+- [Exact accumulation of sums and dot products followed by a single rounding](#/chapter/the-mathematics-of-rounding/exact-accumulation-with-one-final-rounding).
+- [Real-valued correctness proofs for floating-point arithmetic](#/chapter/the-numerical-models/applying-the-specification-to-binary32).
+- [Mixed-precision computations and conversions between formats](#/chapter/ieee-binary-formats/mixed-format-arithmetic).
+- [Complex arithmetic and its rounding semantics](#/chapter/ieee-binary-formats/complex-arithmetic).
+- [The development of new numerical formats and arithmetic backends](#/chapter/the-numerical-models/extending-the-library).
+
+In [Chapter 02, *How floating-point numbers work*](#/chapter/from-reals-to-machine-numbers), we develop the mathematical foundations of floating-point arithmetic, beginning with the representation of finite values and the relationship between precision and rounding error.

@@ -38,20 +38,6 @@ theorem roundMagnitude_eq
   exact FiniteProductRound.round_eq_roundDyadic
     fmt hfmt sign mantissa (scale + roundOffset)
 
-private theorem roundDyadic_zero
-    (fmt : FloatFormat) (hfmt : fmt.isIEEE = true)
-    (sign : Bool) (exp : Int) :
-    roundDyadic fmt {
-      negative := sign
-      significand := 0
-      exponent := exp } = zero fmt sign := by
-  have hencoding : fmt.encoding = .ieee :=
-    ((FloatFormat.isIEEE_eq_true_iff fmt).mp hfmt).1
-  cases sign <;>
-    simp [roundDyadic, hfmt, ieeeRoundDyadic, zero,
-      FloatFormat.supportsSignedZero, hencoding,
-      posZero_eq_ofModel_zero, negZero_eq_ofModel_zero]
-
 private theorem exponent_le_iff
     (fmt : FloatFormat) (roundOffset leftScale rightScale : Nat) :
     exponent fmt leftScale roundOffset ≤ exponent fmt rightScale roundOffset ↔
@@ -84,7 +70,7 @@ theorem roundMagnitudes_eq
   by_cases hsign : leftSign = rightSign
   · simp [hsign, roundMagnitude_eq fmt hfmt]
   · by_cases heq : left = right
-    · simp [hsign, heq, roundDyadic_zero fmt hfmt]
+    · simp [hsign, heq, roundDyadic_significand_zero fmt]
     · by_cases hlt : left < right
       · simp [hsign, heq, hlt, roundMagnitude_eq fmt hfmt]
       · simp [hsign, heq, hlt, roundMagnitude_eq fmt hfmt]
@@ -199,7 +185,7 @@ theorem roundSum_eq
   unfold roundSum Internal.addDyadic
   by_cases hleft : leftMantissa = 0
   · by_cases hright : rightMantissa = 0
-    · simp [hleft, hright, roundDyadic_zero fmt hfmt]
+    · simp [hleft, hright, roundDyadic_significand_zero fmt]
     · simp [hleft, hright, roundMagnitude_eq fmt hfmt]
   · by_cases hright : rightMantissa = 0
     · simp [hleft, hright, roundMagnitude_eq fmt hfmt]

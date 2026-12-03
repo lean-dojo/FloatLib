@@ -80,8 +80,10 @@ def transformTerms (estimates : Array Estimate) (transform : Lean.Expr → MetaM
 
 namespace Analyze
 
-/-- The least cost, in heartbeats, of an analysis whose estimate `keep` keeps for other scopes. -/
-def keptCost : Nat := 2000000
+/-- The least cost, in heartbeats, of an analysis whose estimate `keep` keeps for other scopes.
+Keeping an estimate costs little, and deriving it again in each scope that needs it costs the
+analysis, so only the smallest analyses are left out. -/
+def keptCost : Nat := 200000
 
 /-- Keep the estimate of `actual`, which needs `fuel`, for other scopes (`Session.derivations`),
 with the estimates its analysis cached since `added` and the obligations it left since `pending`.
@@ -720,10 +722,16 @@ def build (r : Recursor) (actual : Q(ℝ)) (fuel : Nat) : AnalyzeM Estimate := d
       if let some error ← failedAnalysis? (mkApp observe operand).headBeta 0 then throw error
     throwError "roundoff: no proved arithmetic rule matches the selected implementation in \
       `{sourceName}`"
+  -- So does a real maximum, minimum or absolute value: its rules need the bounds of its operands,
+  -- and its definition through the order of the reals has no numerical rule.
+  if !observed && [``Max.max, ``Min.min, ``abs].contains sourceName then
+    for operand in source.getAppArgs do
+      if let some error ← failedAnalysis? operand 0 then throw error
   -- An operation of another carrier that no law reads through its import is not opened: its
-  -- definition in Lean's library is the model of a host operation.
+  -- definition in Lean's library is the model of a host operation. A structural function of
+  -- the library, which returns a value of a type parameter, is opened below like a user's.
   if imported then
-    if ← coreConstant sourceName then
+    if ← coreOperation sourceName then
       unless (← getProjectionFnInfo? sourceName).any (·.fromClass) do
         throwError "roundoff: no numerical rule for the native operation `{sourceName}` in \
           `{source}`: no proved law reads it through its import. The arithmetic of the native \

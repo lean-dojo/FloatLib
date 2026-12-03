@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import LeanBlock from './LeanBlock';
 import Search from './Search';
 import DependencyGraph from './DependencyGraph';
@@ -148,6 +148,7 @@ function Landing({ index }: { index: SiteIndex }) {
   const { data } = index;
   const body = useRef<HTMLDivElement>(null);
   const html = data.landing.html;
+  const markup = useMemo(() => ({ __html: html }), [html]);
   useCopyButtons(body, html);
   useOverflowMarks(body, html);
   // "Name (Affiliation)" from the front matter of landing.md; a name without parentheses is shown alone.
@@ -166,7 +167,7 @@ function Landing({ index }: { index: SiteIndex }) {
         </li>)}
       </ul>}
     </header>
-    <div ref={body} className="prose landing-body" dangerouslySetInnerHTML={{ __html: html }} />
+    <div ref={body} className="prose landing-body" dangerouslySetInnerHTML={markup} />
     <nav className="landing-section" aria-labelledby="chapter-index-heading">
       <h2 id="chapter-index-heading">Chapters</h2>
       {data.chapters.length ? <ol className="chapter-index">
@@ -227,6 +228,8 @@ function ChapterPage({ index, chapter, heading }: { index: SiteIndex; chapter: C
   const body = useRef<HTMLDivElement>(null);
   useCopyButtons(body, chapter.html);
   useFigureViews(body, chapter.html);
+  // Section navigation keeps the measured math, scroll listeners and selected figure views.
+  const markup = useMemo(() => ({ __html: chapter.html }), [chapter.html]);
   useOverflowMarks(body, chapter.slug);
   useEffect(() => {
     if (!heading) return;
@@ -250,7 +253,7 @@ function ChapterPage({ index, chapter, heading }: { index: SiteIndex; chapter: C
         </li>)}</ol>
       </nav>
     </details>}
-    <div ref={body} className="prose chapter-body" dangerouslySetInnerHTML={{ __html: chapter.html }} />
+    <div ref={body} className="prose chapter-body" dangerouslySetInnerHTML={markup} />
     <nav className="chapter-pager" aria-label="Neighbouring chapters">
       {previous ? <a className="pager-previous" href={href(chapterPath(previous.slug))}>
         <small>Previous</small><span>{previous.number}. {previous.title}</span></a> : <span />}
@@ -261,7 +264,6 @@ function ChapterPage({ index, chapter, heading }: { index: SiteIndex; chapter: C
 }
 
 function NodeList({ index, ids }: { index: SiteIndex; ids: string[] }) {
-  if (!ids.length) return <p className="muted">None among the declarations included in this guide.</p>;
   return <ul className="node-list">
     {ids.map(id => {
       const node = index.nodeById.get(id);
@@ -309,28 +311,29 @@ function NodePage({ index, node }: { index: SiteIndex; node: SiteNode }) {
       <LeanBlock lines={node.sourceLines} copyText={node.leanSource} startLine={node.line}
         label={node.module} url={node.url.includes('#') ? node.url : undefined} collapsedLines={40} />
     </section>
-    <section>
+    {(node.kind === 'theorem' || node.axioms.length > 0) && <section>
       <h2>Axioms</h2>
       {node.axioms.length === 0
-        ? <p className="muted">{node.kind === 'theorem' ? 'No axioms recorded.' : 'Axiom dependencies are listed for theorems.'}</p>
+        ? <p className="muted">No axioms recorded.</p>
         : <p className="axioms">
           {node.axioms.map(axiom => <code key={axiom} className={STANDARD_AXIOMS.has(axiom) ? '' : 'is-unusual'}>{axiom}</code>)}
           {extraAxioms.length === 0
             ? <span className="muted"> Only standard Lean axioms are used here.</span>
             : <span className="warning"> This declaration relies on an axiom beyond the standard three.</span>}
         </p>}
-    </section>
+    </section>}
     <div className="two-columns">
-      <section><h2>Depends on</h2><NodeList index={index} ids={node.dependencies} /></section>
-      <section><h2>Used by</h2><NodeList index={index} ids={node.dependents} /></section>
+      {node.dependencies.length > 0 &&
+        <section><h2>Depends on</h2><NodeList index={index} ids={node.dependencies} /></section>}
+      {node.dependents.length > 0 &&
+        <section><h2>Used by</h2><NodeList index={index} ids={node.dependents} /></section>}
     </div>
-    <p><a href={href(graphPath('declarations', node.id))}>Explore these dependencies in the graph</a></p>
-    <section>
+    <p><a href={href(graphPath('declarations', node.id))}>View in dependency graph</a></p>
+    {chapters.length > 0 && <section>
       <h2>Mentioned in</h2>
-      {chapters.length ? <ul className="plain-list">{chapters.map(chapter => <li key={chapter.slug}>
+      <ul className="plain-list">{chapters.map(chapter => <li key={chapter.slug}>
         <a href={href(chapterPath(chapter.slug))}>{chapter.number}. {chapter.title}</a></li>)}</ul>
-        : <p className="muted">No chapter links to this declaration yet.</p>}
-    </section>
+    </section>}
   </article>;
 }
 

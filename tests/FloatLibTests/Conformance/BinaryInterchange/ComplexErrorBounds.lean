@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import Lean.Util.CollectAxioms
+public meta import FloatLibTests.Support.Axioms
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.ErrorBounds
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Roundoff
 public import FloatLib.Tactic.Roundoff
@@ -257,9 +257,6 @@ run_cmd do
       ``Model.one_add_mul_abs_roundAt_sub_le, ``product_finite, ``divNormal_example,
       ``magnitudeNormal_example, ``product_re, ``fused_im, ``horner_im, ``quotient_re,
       ``quotient_im, ``magnitude_abs, ``conj_neg_sub] do
-    let axioms ← Lean.collectAxioms name
-    for dependency in axioms do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains dependency do
-        throwError "{name} depends on unexpected axiom {dependency}"
+    FloatLibTests.Support.checkAxioms name
 
 end FloatLibTests.Conformance.BinaryInterchange.ComplexErrorBounds

@@ -8,6 +8,8 @@ module
 
 public meta import Lean.Elab.Command
 public meta import Lean.Meta.Eval
+public meta import FloatLib.Numerics.Enclosure.Expression.ElementaryTable
+public import FloatLib.Floats.Formats.Flocq.Theory.Special.FTZ
 public import FloatLib.Tactic.Roundoff.Backward
 
 /-!
@@ -24,10 +26,14 @@ sampled ones for the arguments it is not given. It runs the program on them, eva
 reference and the budgets of the statement, and reports the error, the bound and their ratio. It
 warns where the bound is at least the magnitude of the reference.
 
-The evaluation is exact in the rationals as long as the statement uses field operations, and
-uses rational enclosures for square roots, exponentials and logarithms. It is a report: the
-values are computed by this module's own arithmetic and by running the program, the command
-proves nothing, and no generated theorem depends on it.
+Real values are enclosed by rational intervals, with the library's interval arithmetic
+(`FloatLib.Numerics.Interval`). A value stays exact through field operations until its
+denominator is long and its enclosure is rounded outward, and square roots, exponentials and
+logarithms are enclosed. The half-ulp budgets of an absolute bound are read through the spacing
+of the format's grid, and a branch on real values by their enclosures, with both branches
+enclosed where these do not settle it. It is a report: the values come from interval arithmetic
+and from running the program, the command proves nothing, and no generated theorem depends on
+it.
 -/
 
 public meta section
@@ -39,18 +45,25 @@ open FloatLib.Floats FloatLib.Floats.Formats.BinaryInterchange FloatLib.Numerics
 
 namespace Check
 
-/-! ## Rational enclosures -/
+/-! ## Rational enclosures
 
-/-- The fractional bits that an endpoint keeps once it is rounded. -/
+A `Range` is an interval with rational endpoints, under the names the report uses. Its
+arithmetic is the library's interval arithmetic: each operation below is the operation of
+`Interval.Exact`, of `Interval.Total` or of the binary-grid enclosures of the exponential and the
+logarithm on the same endpoints, and the rounding of a long endpoint is `Interval.dyadicDown` or
+`Interval.dyadicUp`. -/
+
+/-- The fractional bits that an endpoint keeps once it is rounded, which is also the grid of the
+enclosures of the exponential, the logarithm and the square root. -/
 def gridBits : Nat := 320
 
-/-- The largest multiple of `2 ^ -bits` that is at most `q`. -/
+/-- The largest multiple of `2 ^ -bits` that is at most `q` (`Interval.dyadicDown`). -/
 def floorTo (q : ℚ) (bits : Nat := gridBits) : ℚ :=
-  mkRat (Int.fdiv (q.num * (2 : Int) ^ bits) q.den) (2 ^ bits)
+  Interval.dyadicDown bits q
 
-/-- The least multiple of `2 ^ -bits` that is at least `q`. -/
+/-- The least multiple of `2 ^ -bits` that is at least `q` (`Interval.dyadicUp`). -/
 def ceilTo (q : ℚ) (bits : Nat := gridBits) : ℚ :=
-  -floorTo (-q) bits
+  Interval.dyadicUp bits q
 
 /-- A rational enclosure `[lower, upper]` of a real number. -/
 structure Range where
@@ -61,6 +74,12 @@ structure Range where
   deriving Inhabited
 
 namespace Range
+
+/-- The enclosure as an interval of the library's interval arithmetic. -/
+def toInterval (range : Range) : Interval ℚ := ⟨range.lower, range.upper⟩
+
+/-- The interval `I` as an enclosure. -/
+def ofInterval (I : Interval ℚ) : Range := ⟨I.lo, I.hi⟩
 
 /-- The enclosure of a rational number by itself. -/
 def point (q : ℚ) : Range := ⟨q, q⟩
@@ -74,109 +93,66 @@ def trim (range : Range) : Range :=
   if range.lower.den.log2 ≤ 2 * gridBits && range.upper.den.log2 ≤ 2 * gridBits then range
   else ⟨floorTo range.lower, ceilTo range.upper⟩
 
-/-- The sum of two enclosures. -/
-def add (a b : Range) : Range := trim ⟨a.lower + b.lower, a.upper + b.upper⟩
+/-- The sum of two enclosures (`Interval.Exact.add`). -/
+def add (a b : Range) : Range :=
+  trim (ofInterval (Interval.Exact.add a.toInterval b.toInterval))
 
-/-- The negation of an enclosure. -/
-def neg (a : Range) : Range := ⟨-a.upper, -a.lower⟩
+/-- The negation of an enclosure (`Interval.Exact.neg`). -/
+def neg (a : Range) : Range := ofInterval (Interval.Exact.neg a.toInterval)
 
 /-- The difference of two enclosures. -/
 def sub (a b : Range) : Range := a.add b.neg
 
-/-- The product of two enclosures. -/
+/-- The product of two enclosures (`Interval.Exact.mul`). -/
 def mul (a b : Range) : Range :=
-  let products := [a.lower * b.upper, a.upper * b.lower, a.upper * b.upper]
-  let first := a.lower * b.lower
-  trim ⟨products.foldl min first, products.foldl max first⟩
+  trim (ofInterval (Interval.Exact.mul a.toInterval b.toInterval))
 
-/-- The reciprocal of an enclosure that excludes zero. -/
+/-- The reciprocal of an enclosure that excludes zero (`Interval.inv?`). -/
 def inv? (a : Range) : Option Range :=
-  if 0 < a.lower || a.upper < 0 then some (trim ⟨a.upper⁻¹, a.lower⁻¹⟩) else none
+  (Interval.inv? Interval.Internal.rationalOutwardRounding a.toInterval).map fun I =>
+    trim (ofInterval I)
 
-/-- The magnitude of an enclosure. -/
-def abs (a : Range) : Range :=
-  if 0 ≤ a.lower then a else if a.upper ≤ 0 then a.neg else ⟨0, max (-a.lower) a.upper⟩
+/-- The magnitude of an enclosure (`Interval.Exact.abs`). -/
+def abs (a : Range) : Range := ofInterval (Interval.Exact.abs a.toInterval)
 
 /-- The larger of two enclosures. -/
 def max (a b : Range) : Range := ⟨Max.max a.lower b.lower, Max.max a.upper b.upper⟩
 
+/-- The enclosure of a value that lies in one of two enclosures (`Interval.Exact.hull`). -/
+def hull (a b : Range) : Range := ofInterval (Interval.Exact.hull a.toInterval b.toInterval)
+
 /-- The smaller of two enclosures. -/
 def min (a b : Range) : Range := ⟨Min.min a.lower b.lower, Min.min a.upper b.upper⟩
 
-/-- A natural power of an enclosure. -/
-def pow (a : Range) : Nat → Range
-  | 0 => point 1
-  | n + 1 => (pow a n).mul a
+/-- A natural power of an enclosure (`Interval.Exact.powNat`). -/
+def pow (a : Range) (n : Nat) : Range :=
+  trim (ofInterval (Interval.Exact.powNat a.toInterval n))
 
-/-- The integer square root: the largest `r` with `r * r ≤ n`. -/
-def natSqrt (n : Nat) : Nat := Id.run do
-  if n < 2 then return n
-  -- Newton's iteration from above the root.
-  let mut r := 2 ^ ((n.log2 + 2) / 2)
-  for _ in [0:n.log2 + 8] do
-    let next := (r + n / r) / 2
-    if next ≥ r then break
-    r := next
-  return r
-
-/-- An enclosure of the square root, which is zero below zero as `Real.sqrt` is. -/
+/-- An enclosure of the square root, which is zero below zero as `Real.sqrt` is
+(`Interval.Total.sqrt`). -/
 def sqrt (a : Range) : Range :=
-  let root (q : ℚ) (up : Bool) : ℚ :=
-    if q ≤ 0 then 0 else
-      let scaled := Int.toNat (Int.fdiv (q.num * (4 : Int) ^ gridBits) q.den)
-      let r := natSqrt scaled
-      -- An exact root of an exact square stays exact.
-      if r * r == scaled && mkRat (r * r) (4 ^ gridBits) == q then mkRat r (2 ^ gridBits)
-      else mkRat (if up then r + 1 else r) (2 ^ gridBits)
-  ⟨root a.lower false, root a.upper true⟩
+  trim (ofInterval (Interval.Total.sqrt a.toInterval gridBits))
 
-/-- An enclosure of `exp q` for `|q| ≤ 1 / 2`: the Taylor polynomial of degree 40 and its
-remainder, at most `2 * |q| ^ 41 / 41!`. -/
-def expSmall (q : ℚ) : Range := Id.run do
-  let mut term : ℚ := 1
-  let mut sum : ℚ := 1
-  for index in [1:41] do
-    term := term * q / index
-    sum := sum + term
-  let remainder := 2 * (if term < 0 then -term else term) * (if q < 0 then -q else q) / 41
-  return ⟨floorTo (sum - remainder), ceilTo (sum + remainder)⟩
+/-- An enclosure of `exp q` on the grid of `gridBits` fractional bits, with Taylor degree 60
+(`Interval.gridExpBounds`). -/
+def expSmall (q : ℚ) : Range :=
+  ofInterval (Interval.gridExpBounds (.point q) 60 gridBits)
 
-/-- An enclosure of `exp q`: `exp (q / 2 ^ m)` squared `m` times. -/
-def expPoint (q : ℚ) : Range := Id.run do
-  let magnitude := if q < 0 then -q else q
-  let halvings := if magnitude ≤ 1 / 2 then 0 else (magnitude.num.toNat / magnitude.den).log2 + 2
-  let mut range := expSmall (q / (2 : ℚ) ^ halvings)
-  for _ in [0:halvings] do
-    range := ⟨floorTo (range.lower * range.lower), ceilTo (range.upper * range.upper)⟩
-  return range
+/-- An enclosure of `exp q`. -/
+def expPoint (q : ℚ) : Range := expSmall q
 
 /-- An enclosure of the exponential of an enclosure. -/
 def exp (a : Range) : Range := ⟨(expPoint a.lower).lower, (expPoint a.upper).upper⟩
 
-/-- An enclosure of `2 * artanh z` for `|z| ≤ 1 / 3`: sixty terms of its series and the
-remainder, at most `|z| ^ 123`. -/
-def twoArtanh (z : ℚ) : Range := Id.run do
-  let square := z * z
-  let mut power := z
-  let mut sum : ℚ := 0
-  for index in [0:61] do
-    sum := sum + power / (2 * index + 1)
-    power := floorTo (power * square) (2 * gridBits)
-  let remainder := (if z < 0 then -z else z) ^ 123 + mkRat 1 (2 ^ gridBits)
-  return ⟨floorTo (2 * (sum - remainder)), ceilTo (2 * (sum + remainder))⟩
+/-- An enclosure of `2 * artanh z` for `|z| < 1`: the logarithm of `(1 + z) / (1 - z)` on the
+grid of `gridBits` fractional bits, with series degree 160 (`Interval.gridLogBounds?`). -/
+def twoArtanh (z : ℚ) : Range :=
+  match Interval.gridLogBounds? (.point ((1 + z) / (1 - z))) 160 gridBits with
+  | some I => ofInterval I
+  | none => point 0
 
-/-- An enclosure of `log q` for `0 < q`: with `q = t * 2 ^ e` and `t` in `[2/3, 4/3]`,
-`log q = e * log 2 + 2 * artanh ((t - 1) / (t + 1))`, and `log 2 = 2 * artanh (1 / 3)`. -/
-def logPoint (q : ℚ) : Range := Id.run do
-  let mut exponent : Int := (q.num.toNat.log2 : Int) - (q.den.log2 : Int)
-  let scaled (e : Int) : ℚ := if e ≥ 0 then q / (2 : ℚ) ^ e.toNat else q * (2 : ℚ) ^ (-e).toNat
-  if scaled exponent > 4 / 3 then exponent := exponent + 1
-  if scaled exponent < 2 / 3 then exponent := exponent - 1
-  let t := scaled exponent
-  let two := twoArtanh (1 / 3)
-  let part := twoArtanh ((t - 1) / (t + 1))
-  let shift : Range := (Range.point exponent).mul two
-  return shift.add part
+/-- An enclosure of `log q` for `0 < q`, which is `2 * artanh ((q - 1) / (q + 1))`. -/
+def logPoint (q : ℚ) : Range := twoArtanh ((q - 1) / (q + 1))
 
 /-- An enclosure of the logarithm of an enclosure above zero. -/
 def log? (a : Range) : Option Range :=
@@ -362,6 +338,48 @@ partial def entries (list : Lean.Expr) (found : Array Lean.Expr := #[]) :
   if list.isAppOfArity ``List.nil 1 then return found
   throwError "roundoff_check: `{list}` is not a list of known entries"
 
+/-- `base ^ exponent` as a rational, for an exponent of either sign. -/
+def power (base : Nat) (exponent : Int) : ℚ :=
+  if exponent ≥ 0 then (base : ℚ) ^ exponent.toNat else 1 / (base : ℚ) ^ (-exponent).toNat
+
+/-- Flocq's magnitude of a positive rational `q` in a base of at least two: the exponent `e` with
+`base ^ (e - 1) ≤ q < base ^ e`. -/
+def magnitude (base : Nat) (q : ℚ) : Int := Id.run do
+  -- The digit counts of the numerator and the denominator give the exponent or the one below.
+  let mut exponent : Int := (Nat.log base q.num.toNat : Int) - (Nat.log base q.den : Int)
+  for _ in [0:2] do
+    if power base exponent ≤ q then exponent := exponent + 1
+  for _ in [0:2] do
+    if q < power base (exponent - 1) then exponent := exponent - 1
+  return exponent
+
+/-- The exponent of the spacing at zero of the grid of the exponent function `fexp`, read off its
+family: `some (some e)` when `Flocq.ulp β fexp 0 = β ^ e`, and `some none` when
+`Flocq.ulp β fexp 0 = 0`.
+
+* `Flocq.fixExp emin` and `Flocq.fltExp emin prec` give their least exponent `emin`
+  (`Flocq.ulp_zero_fix`, `Flocq.ulp_zero_flt`).
+* `Flocq.ftzExp emin prec` gives `Flocq.ftzThreshold emin prec`, written out as
+  `emin + prec - 1` (`Flocq.ulp_zero_ftz`).
+* `Flocq.flxExp prec` has no least exponent and gives `some none` (`Flocq.ulp_zero_flx`).
+
+A definition that stands for one of these, as `Model.fexpOf` does, is unfolded. Any other
+function gives `none`: no finite number of its values shows whether it has a least exponent. -/
+partial def ulpZeroExponent? (fexp : Lean.Expr) (fuel : Nat := 8) :
+    MetaM (Option (Option Lean.Expr)) := do
+  let fexp := fexp.consumeMData.eta
+  if fexp.isAppOfArity ``FloatLib.Floats.Formats.Flocq.fixExp 1 then
+    return some (some fexp.appArg!)
+  if fexp.isAppOfArity ``FloatLib.Floats.Formats.Flocq.fltExp 2 then
+    return some (some (fexp.getArg! 0))
+  if fexp.isAppOfArity ``FloatLib.Floats.Formats.Flocq.ftzExp 2 then
+    let sum ← mkAppM ``HAdd.hAdd fexp.getAppArgs
+    return some (some (← mkAppM ``HSub.hSub #[sum, toExpr (1 : Int)]))
+  if fexp.isAppOfArity ``FloatLib.Floats.Formats.Flocq.flxExp 1 then return some none
+  if fuel == 0 then return none
+  let some unfolded ← unfoldDefinition? fexp | return none
+  ulpZeroExponent? unfolded.headBeta (fuel - 1)
+
 mutual
 
 /-- `term`, a pair, as an explicit pair: a component of a pair, the state of a loop after its
@@ -398,9 +416,103 @@ partial def fold (term : Lean.Expr) : EvalM Lean.Expr := do
     state ← freeze (mkApp2 step state entry).headBeta
   return state
 
-/-- An enclosure of the closed real term `term`: field operations exactly, square roots,
-exponentials and logarithms by enclosures, a decoded floating-point value by running the program
-that computes it, a loop step by step, and any other term through its definition. -/
+/-- Which branch the condition `condition` of an `if` selects, with its decision `decidable`:
+a condition on real values by their enclosures (`premise`), `none` when they do not settle it,
+and any other condition by running its decision. -/
+partial def branch (condition decidable : Lean.Expr) : EvalM (Option Bool) := do
+  if (condition.find? fun term => term.isConstOf ``Real).isSome then premise condition
+  else some <$> decide condition decidable
+
+/-- The integer value of the closed term `term`. An exponent of Flocq's grid, which is defined
+through a real logarithm, is computed from the enclosure of its real argument, and any other term
+is run. -/
+partial def integer (term : Lean.Expr) : EvalM Int := do
+  let term := (← instantiateMVars term).consumeMData.headBeta
+  let arguments := term.getAppArgs
+  match term.getAppFn.constName?, arguments.size with
+  | some ``FloatLib.Floats.Formats.Flocq.magnitude, 2 =>
+      let range := (← real arguments[1]!).abs
+      if range.isPoint && range.lower == 0 then return 0
+      let base ← integer (← mkAppM ``Int.ofNat #[← mkAppM ``Radix.base #[arguments[0]!]])
+      let lower := magnitude base.toNat range.lower
+      unless 0 < range.lower && lower == magnitude base.toNat range.upper do
+        throwError "roundoff_check: the enclosure of `{arguments[1]!}` does not determine its \
+          exponent"
+      return lower
+  | some ``FloatLib.Floats.Formats.Flocq.cexp, 4 =>
+      let exponent ← integer
+        (mkApp2 (mkConst ``FloatLib.Floats.Formats.Flocq.magnitude) arguments[0]! arguments[3]!)
+      integer (mkApp arguments[1]! (toExpr exponent))
+  | _, _ =>
+      let some (value, _) ← run (← mkAppM ``some #[← mkAppM ``Prod.mk #[term, q((1 : Nat))]]) |
+        throwError "roundoff_check: no value for `{term}` at these inputs"
+      return value
+
+/-- Whether the proposition `premise` holds at the inputs: `some` when the evaluation settles it.
+A comparison or an equality of real values is settled by their enclosures, when these are
+separated or are one point. A conjunction, a disjunction, a negation and an implication are
+settled through their parts, and a decidable proposition about data by running its decision. A
+condition on every step of a loop is not settled. -/
+partial def premise (premise : Lean.Expr) : EvalM (Option Bool) := do
+  let premise ← whnfCore (← instantiateMVars premise)
+  if premise.isConstOf ``True then return some true
+  if premise.isConstOf ``False then return some false
+  if let some (left, right) := premise.and? then
+    return match ← Check.premise left, ← Check.premise right with
+      | some false, _ | _, some false => some false
+      | some true, some true => some true
+      | _, _ => none
+  if premise.isAppOfArity ``Or 2 then
+    return match ← Check.premise (premise.getArg! 0), ← Check.premise (premise.getArg! 1) with
+      | some true, _ | _, some true => some true
+      | some false, some false => some false
+      | _, _ => none
+  if premise.isAppOfArity ``Not 1 then return (← Check.premise premise.appArg!).map (!·)
+  if let .forallE _ domain body _ := premise then
+    -- An implication between two propositions: its conclusion counts where its premise holds.
+    if body.hasLooseBVars || !(← isProp domain) then return none
+    match ← Check.premise domain with
+    | some false => return some true
+    | some true => return ← Check.premise body
+    | none => return none
+  -- A comparison of real values: `(strict, swapped)` for an order, and an equality.
+  let order? : Option (Bool × Bool) :=
+    if premise.isAppOfArity ``LT.lt 4 then some (true, false)
+    else if premise.isAppOfArity ``LE.le 4 then some (false, false)
+    else if premise.isAppOfArity ``GT.gt 4 then some (true, true)
+    else if premise.isAppOfArity ``GE.ge 4 then some (false, true)
+    else none
+  if let some (strict, swapped) := order? then
+    if (← whnfR (premise.getArg! 0)).isConstOf ``Real then
+      try
+        let first ← real (premise.getArg! 2)
+        let second ← real (premise.getArg! 3)
+        let (left, right) := if swapped then (second, first) else (first, second)
+        if left.upper < right.lower || (!strict && left.upper ≤ right.lower) then
+          return some true
+        if left.lower > right.upper || (strict && left.lower ≥ right.upper) then
+          return some false
+        return none
+      catch _ => return none
+  let negated := premise.isAppOfArity ``Ne 3
+  if negated || premise.isAppOfArity ``Eq 3 then
+    if (← whnfR (premise.getArg! 0)).isConstOf ``Real then
+      try
+        let left ← real (premise.getArg! 1)
+        let right ← real (premise.getArg! 2)
+        if left.isPoint && right.isPoint && left.lower == right.lower then return some !negated
+        if left.upper < right.lower || right.upper < left.lower then return some negated
+        return none
+      catch _ => return none
+  if (premise.find? fun term => term.isConstOf ``Real).isSome then return none
+  let some decidable ← synthInstance? (← mkAppM ``Decidable #[premise]) | return none
+  try return some (← decide premise decidable) catch _ => return none
+
+/-- An enclosure of the closed real term `term`: field operations by rational interval
+arithmetic whose ends are trimmed outward to dyadic numbers, square roots, exponentials and
+logarithms by enclosures, a decoded floating-point value by running the program that computes it,
+the spacing of a floating-point grid from the exponent of its argument, a branch by its
+condition, a loop step by step, and any other term through its definition. -/
 partial def real (term : Lean.Expr) : EvalM Range := do
   let term ← instantiateMVars term
   if let some known ← named? term then return known
@@ -447,10 +559,7 @@ partial def real (term : Lean.Expr) : EvalM Range := do
           let some (n, _) ← run (← mkAppM ``some
             #[← mkAppM ``Prod.mk #[← mkAppM ``Int.ofNat #[arguments[5]!], q((1 : Nat))]]) | fail
           pure n
-        else if exponentType.isConstOf ``Int then do
-          let some (n, _) ← run (← mkAppM ``some
-            #[← mkAppM ``Prod.mk #[arguments[5]!, q((1 : Nat))]]) | fail
-          pure n
+        else if exponentType.isConstOf ``Int then integer arguments[5]!
         else do
           let value ← real arguments[5]!
           unless value.isPoint && value.lower.den == 1 do fail
@@ -475,11 +584,39 @@ partial def real (term : Lean.Expr) : EvalM Range := do
       closed term (← mkAppM ``ExecFloat.Binary.toRat? #[arguments.back!])
   | some ``Model.toReal, _ => closed term (← mkAppM ``Model.toRat? #[arguments.back!])
   | some ``ite, 5 =>
-      return ← real arguments[if ← decide arguments[1]! arguments[2]! then 3 else 4]!
+      match ← branch arguments[1]! arguments[2]! with
+      | some true => return ← real arguments[3]!
+      | some false => return ← real arguments[4]!
+      | none => return (← real arguments[3]!).hull (← real arguments[4]!)
   | some ``dite, 5 =>
-      if ← decide arguments[1]! arguments[2]! then
-        return ← real (mkApp arguments[3]! (assumed arguments[1]!))
-      return ← real (mkApp arguments[4]! (assumed (mkNot arguments[1]!)))
+      let first := mkApp arguments[3]! (assumed arguments[1]!)
+      let second := mkApp arguments[4]! (assumed (mkNot arguments[1]!))
+      match ← branch arguments[1]! arguments[2]! with
+      | some true => return ← real first
+      | some false => return ← real second
+      | none => return (← real first).hull (← real second)
+  | some ``FloatLib.Floats.Formats.Flocq.ulp, 4 =>
+      -- The spacing of the grid at the argument, which Flocq defines through a real logarithm.
+      let range := (← real arguments[3]!).abs
+      let base := (← integer
+        (← mkAppM ``Int.ofNat #[← mkAppM ``Radix.base #[arguments[0]!]])).toNat
+      let spacing (q : ℚ) : EvalM ℚ := do
+        if q == 0 then
+          -- The spacing at zero is that of the least exponent, which the family states.
+          match ← ulpZeroExponent? arguments[1]! with
+          | some (some exponent) =>
+              let least ← integer exponent
+              if least < -(2 : Int) ^ 24 then
+                throwError "roundoff_check: the spacing at zero of the grid of \
+                  `{arguments[1]!}` is `{base} ^ {least}`, which is too small to write out"
+              return power base least
+          | some none => return 0
+          | none =>
+              throwError "roundoff_check: no spacing at zero for the grid of \
+                `{arguments[1]!}`: its exponent function is none of `Flocq.fixExp`, \
+                `Flocq.flxExp`, `Flocq.fltExp` and `Flocq.ftzExp`"
+        return power base (← integer (mkApp arguments[1]! (toExpr (magnitude base q))))
+      return ⟨← spacing range.lower, ← spacing range.upper⟩
   | some ``Finset.sum, 5 =>
       -- A sum over every index of `Fin n`, or over `Finset.range n`.
       let domain ← whnfR arguments[0]!
@@ -511,31 +648,6 @@ partial def real (term : Lean.Expr) : EvalM Range := do
       real unfolded
 
 end
-
-/-- Whether the premise `premise` holds at the inputs: `some` when the evaluation settles it. A
-finiteness, a comparison of real values with separated enclosures, a conjunction of these or a
-decidable proposition about data is settled. A condition on every step of a loop is not. -/
-partial def premise (premise : Lean.Expr) : EvalM (Option Bool) := do
-  let premise ← whnfCore (← instantiateMVars premise)
-  if premise.isConstOf ``True then return some true
-  if let some (left, right) := premise.and? then
-    return match ← Check.premise left, ← Check.premise right with
-      | some false, _ | _, some false => some false
-      | some true, some true => some true
-      | _, _ => none
-  let strict := premise.isAppOfArity ``LT.lt 4
-  if (strict || premise.isAppOfArity ``LE.le 4) &&
-      (← whnfR (premise.getArg! 0)).isConstOf ``Real then
-    try
-      let left ← real (premise.getArg! 2)
-      let right ← real (premise.getArg! 3)
-      if left.upper < right.lower || (!strict && left.upper ≤ right.lower) then return some true
-      if left.lower > right.upper || (strict && left.lower ≥ right.upper) then return some false
-      return none
-    catch _ => return none
-  if (premise.find? fun term => term.isConstOf ``Real).isSome || premise.isForall then return none
-  let some decidable ← synthInstance? (← mkAppM ``Decidable #[premise]) | return none
-  try return some (← decide premise decidable) catch _ => return none
 
 /-- What a generated statement bounds at one input. -/
 structure Outcome where
@@ -620,7 +732,8 @@ partial def outcome (statement : Lean.Expr) (assumptions : List Lean.Expr := [])
 /-! ## Inputs -/
 
 /-- A sampled input as the report shows it: a decimal for a scalar, the entries for a function
-on `Fin n`, a list or an array. -/
+on `Fin n`, a list or an array, the parts of a pair or an option, and the constructor or builder
+of a record or a container at its displayed arguments. -/
 partial def display (value : Lean.Expr) : MessageData :=
   let value := value.consumeMData
   if value.isAppOfArity ``Neg.neg 3 then m!"-{display value.appArg!}"
@@ -635,6 +748,19 @@ partial def display (value : Lean.Expr) : MessageData :=
       else []
     m!"[{MessageData.joinSep (items value) ", "}]"
   else if value.isAppOfArity ``List.toArray 2 then display value.appArg!
+  else if value.isAppOfArity ``Prod.mk 4 then
+    m!"({display (value.getArg! 2)}, {display (value.getArg! 3)})"
+  else if value.isAppOfArity ``Option.some 2 then m!"some {display value.appArg!}"
+  else if value.isAppOfArity ``Fin.mk 3 then display (value.getArg! 1)
+  else if value.isApp && !value.getAppFn.isConstOf ``OfNat.ofNat &&
+      value.getAppArgs.any (fun argument => (Check.scalars argument).size > 0) then
+    -- A record or a built container: its constructor at the displayed arguments that hold data.
+    let parts := value.getAppArgs.filterMap fun argument =>
+      if (Check.scalars argument).isEmpty then none else some (display argument)
+    let head := match value.getAppFn.constName? with
+      | some name => MessageData.ofConstName name
+      | none => m!"{value.getAppFn}"
+    m!"{head} {MessageData.joinSep parts.toList " "}"
   else match value with
     | .lam _ _ body _ =>
         if body.isAppOfArity ``List.getD 4 then display (body.getArg! 1) else m!"{value}"
@@ -662,11 +788,62 @@ def sampleScalar (type : Lean.Expr) : StateT StdGen MetaM Lean.Expr := do
   if negative == 0 then return literal
   mkAppM ``Neg.neg #[literal]
 
-/-- A sampled value of `type`: a natural number is the size, a function on `Fin n`, a list, an
-array or a vector has sampled entries, and any other type is sampled as a scalar. -/
+/-- The function `function` at sampled arguments, when its result type is `type`: a proof it
+takes is a placeholder when `premises` allows one, an instance is synthesized, an argument that
+`type` determines is read off it, and any other argument is sampled by `sample`. `none` when the
+result type is another one, or when the function takes a proof that `premises` does not allow. -/
+def applied? (function : Name) (type : Lean.Expr) (premises : Bool)
+    (sample : Lean.Expr → StateT StdGen MetaM Lean.Expr) :
+    StateT StdGen MetaM (Option Lean.Expr) := do
+  let saved ← Meta.saveState
+  let head ← mkConstWithFreshMVarLevels function
+  -- The binders as written: a result type that is a function, as a container may be, stays whole.
+  let (arguments, binders, result) ← forallMetaTelescope (← inferType head)
+  unless !result.getAppFn.isMVar && (← isDefEq result type) do
+    saved.restore
+    return none
+  for argument in arguments, binder in binders do
+    if ← argument.mvarId!.isAssigned then continue
+    let domain ← instantiateMVars (← inferType argument)
+    if ← isProp domain then
+      unless premises do
+        saved.restore
+        return none
+      argument.mvarId!.assign (assumed domain)
+    else if binder.isInstImplicit then
+      argument.mvarId!.assign (← synthInstance domain)
+    else if (← whnfR domain).isSort then
+      throwError "roundoff_check: the argument `{domain}` of `{.ofConstName function}` is not \
+        determined by `{type}`"
+    else
+      argument.mvarId!.assign (← sample domain)
+  return some (← instantiateMVars (mkAppN head arguments))
+
+/-- A sampled value of `type`. A natural number is the size, a Boolean is drawn, an integer lies
+within the size of zero, and an index of `Fin n` below a numeral `n`. A pair, an option, a
+function on `Fin n`, a list and an array have sampled parts. An input that a registered builder
+returns (`Extension.samples`) is the builder at sampled arguments, a type with decimal literals
+is sampled as a scalar, and a record of data is its constructor at sampled fields. -/
 partial def sample (sampling : Sampling) (type : Lean.Expr) : StateT StdGen MetaM Lean.Expr := do
   let type ← whnfR (← instantiateMVars type)
+  let draw (low high : Nat) : StateT StdGen MetaM Nat := do
+    let (value, next) := randNat (← get) low high
+    set next
+    pure value
   if type.isConstOf ``Nat then return mkNatLit sampling.size
+  if type.isConstOf ``Bool then return toExpr ((← draw 0 1) == 1)
+  if type.isConstOf ``Int then
+    return toExpr ((← draw 0 (2 * sampling.size) : Nat) - sampling.size : Int)
+  if type.isAppOfArity ``Fin 1 then
+    let some bound := (← whnfD type.appArg!).nat? <|> (← whnfD type.appArg!).rawNatLit? |
+      throwError "roundoff_check: the size `{type.appArg!}` is not a numeral"
+    if bound == 0 then throwError "roundoff_check: `{type}` has no value to sample"
+    let index := mkNatLit (← draw 0 (bound - 1))
+    return ← mkAppM ``Fin.mk #[index, assumed (← mkAppM ``LT.lt #[index, type.appArg!])]
+  if type.isAppOfArity ``Prod 2 then
+    return ← mkAppM ``Prod.mk
+      #[← sample sampling (type.getArg! 0), ← sample sampling (type.getArg! 1)]
+  if type.isAppOfArity ``Option 1 then return ← mkAppM ``some #[← sample sampling type.appArg!]
   let entries (entry : Lean.Expr) (count : Nat) : StateT StdGen MetaM Lean.Expr := do
     let values ← (List.range count).mapM fun _ => sample sampling entry
     mkListLit entry values
@@ -685,7 +862,25 @@ partial def sample (sampling : Sampling) (type : Lean.Expr) : StateT StdGen Meta
   if type.isAppOfArity ``List 1 then return ← entries type.appArg! sampling.size
   if type.isAppOfArity ``Array 1 then
     return ← mkAppM ``List.toArray #[← entries type.appArg! sampling.size]
-  sampleScalar type
+  -- A registered builder of the type, such as a tensor from its entries.
+  for builder in (← extension).samples do
+    if let some value ← applied? builder type true (sample sampling) then return value
+  if (← synthInstance? (← mkAppM ``OfScientific #[type])).isSome then return ← sampleScalar type
+  -- A record that holds data only. A record with a proof field needs a builder that proves it.
+  if let some head := type.getAppFn.constName? then
+    if isStructure (← getEnv) head then
+      let constructor := (getStructureCtor (← getEnv) head).name
+      if let some value ← applied? constructor type false (sample sampling) then return value
+  -- The type by its head: the carrier inside it is a long descriptor.
+  let shown := match type.getAppFn.constName? with
+    | some head => if type.getAppNumArgs == 0 then m!"{.ofConstName head}"
+        else m!"{.ofConstName head} …"
+    | none => m!"{type}"
+  throwError "roundoff_check: no sampled input of type `{shown}`. The command samples a type \
+    with decimal literals, a natural number, an integer, a Boolean, an index of `Fin n`, and \
+    pairs, options, lists, arrays, functions on `Fin n` and records of these. Give the argument \
+    to the theorem, or register a function that builds the type from such arguments \
+    (`Extension.samples`)."
 
 /-- The statement of a theorem of type `type` at arguments for its remaining binders: a sampled
 value for data, a placeholder for a premise, an instance by synthesis, and for a type, a format or
@@ -745,8 +940,10 @@ The theorem is a term: a generated theorem, or one applied to some of its argume
 `(samples := k)` says otherwise, from `(seed := s)`; a sampled input that misses a premise the
 command can evaluate is left out. A floating-point argument is a seven-digit
 decimal between `1e-4` and `1e3` in magnitude, of either sign, a natural number is `(size := n)`,
-four by default, and a function on `Fin n`, a list or an array has sampled entries. A statement
-about every format is checked in `(carrier := T)`, binary32 by default.
+four by default, a Boolean is drawn, and a pair, an option, a function on `Fin n`, a list, an
+array or a record of data has sampled parts. A container of another library is sampled through
+the builders that library registers (`Extension.samples`). A statement about every format is
+checked in `(carrier := T)`, binary32 by default.
 
 At each input the command runs the program, evaluates the reference and the budgets of the
 statement, and reports the error, the bound and the bound over the magnitude of the reference. It
@@ -792,6 +989,7 @@ def elabRoundoffCheck : CommandElab := fun stx => do
     let count := if first.isEmpty then 1 else samples?.getD 20
     let mut generator := mkStdGen seed
     let mut cancelling := 0
+    let mut uncheckedPremises := false
     let mut evaluated := 0
     let mut worst? : Option (ℚ × Check.Outcome × Array (Name × Lean.Expr)) := none
     let mut errors := #[]
@@ -823,6 +1021,7 @@ def elabRoundoffCheck : CommandElab := fun stx => do
             restore saved
             continue
           evaluated := evaluated + 1
+          uncheckedPremises := uncheckedPremises || outcome.premises.2.2 != 0
           if outcome.cancels then cancelling := cancelling + 1
           -- The input with the largest bound over magnitude is reported.
           let weight := if outcome.magnitude == 0 then outcome.bound.upper + 10 ^ 30
@@ -870,7 +1069,9 @@ def elabRoundoffCheck : CommandElab := fun stx => do
       report := report ++ m!"\n  this premise does not hold, so the theorem says nothing \
         here:{indentExpr failed}"
     let note := "This is a report at the inputs above, not a proof."
-    if outcome.cancels then
+    if outcome.failed?.isSome then
+      logWarning m!"{report}\n  {note}"
+    else if outcome.cancels then
       let magnitude := Check.format outcome.magnitude
       let extent := if count == 1 then "" else s!" at {cancelling} of {evaluated} inputs"
       logWarning m!"{report}\n  The bound is at least the magnitude {magnitude} of the \
@@ -878,7 +1079,8 @@ def elabRoundoffCheck : CommandElab := fun stx => do
         computation cancels, or the bound is not relative to its result.\n  {note}"
     else
       let ratio := Check.format (outcome.bound.upper / outcome.magnitude) 3
-      let extent := if count == 1 then "" else " at every input"
+      let extent := if uncheckedPremises then " where the premises hold"
+        else if count == 1 then "" else " at every input"
       logInfo m!"{report}\n  bound / |reference| = {ratio}: the bound fixes the sign of the \
         result{extent}.\n  {note}"
 

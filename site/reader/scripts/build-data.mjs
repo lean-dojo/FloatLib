@@ -284,7 +284,15 @@ function headingIdsRule(state) {
     seen.set(id, count + 1);
     if (count) id = `${id}-${count + 1}`;
     token.attrSet('id', id);
-    if (token.tag === 'h2') state.env.headings.push({ id, title: text });
+    if (token.tag !== 'h2') continue;
+    let title = text;
+    if (state.env.chapterNumber && text !== 'Further reading') {
+      const number = new state.Token('text', '', 0);
+      number.content = `${Number(state.env.chapterNumber)}.${state.env.headings.length + 1}. `;
+      inline.children.unshift(number);
+      title = number.content + text;
+    }
+    state.env.headings.push({ id, title });
   }
 }
 

@@ -76,7 +76,12 @@ private theorem round_addFields_eq_normalize
       rw [← round_natAbs_eq_normalize]
       rfl
 
-private theorem round_addDyadic_eq_ofModel_add_finite
+/--
+Rounding the exact sum of two nonzero dyadic values gives the word that Lean's unpacked addition
+packs, for significands and exponents of any size: both align at the smaller exponent and round
+once. The fused multiply-add adds an exact product this way.
+-/
+theorem round_addDyadic_eq_ofModel_add_finite
     (fmt : FloatFormat) (hfmt : fmt.isIEEE = true)
     (sign₁ sign₂ : Sign) (mantissa₁ mantissa₂ : Nat) (exponent₁ exponent₂ : Int)
     (hmantissa₁ : 0 < mantissa₁) (hmantissa₂ : 0 < mantissa₂) :

@@ -11,6 +11,8 @@ public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Ration
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Sign
 public import FloatLib.Numerics.ErrorBound
 
+import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.Value
+
 /-!
 # Rational values of binary floats
 
@@ -49,6 +51,39 @@ private theorem signedScaledRatToReal_rat (value : Rat) :
   · simp [signedScaledRatToReal, scaledRatToReal, h, abs_of_neg h, neg_div]
   · simp [signedScaledRatToReal, scaledRatToReal, h,
       abs_of_nonneg (le_of_not_gt h)]
+
+/--
+**Nearest-even rounding of a scaled rational is the conversion of its value.** For an IEEE
+descriptor, `roundRatScaled` on `± (num / den) * 2 ^ exponent` with a nonzero denominator is
+`ofRat` of the rational `value` it denotes, as a word, a subnormal result and an overflow
+included. A zero value has the positive sign in `ofRat`, so it asks for a clear sign bit.
+-/
+theorem roundRatScaled_eq_ofRat {format : FloatFormat} (hformat : format.isIEEE = true)
+    (sign : Bool) (num den : Nat) (exponent : Int) (hden : den ≠ 0) {value : Rat}
+    (hvalue : signedScaledRatToReal sign num den exponent = (value : ℝ))
+    (hsign : value = 0 → sign = false) :
+    roundRatScaled format sign num den exponent = ofRat format value := by
+  have hnonneg := scaledRatToReal_nonneg num den exponent
+  have hs : sign = decide (value.num < 0) := by
+    by_cases hzero : value = 0
+    · simp [hsign hzero, hzero]
+    · cases sign
+      · have hpos : (0 : ℝ) ≤ (value : ℝ) := by
+          rw [← hvalue]
+          simpa [signedScaledRatToReal] using hnonneg
+        have : ¬value.num < 0 := not_lt.mpr (Rat.num_nonneg.mpr (by exact_mod_cast hpos))
+        simp [this]
+      · have hneg : (value : ℝ) ≤ 0 := by
+          rw [← hvalue]
+          simpa [signedScaledRatToReal] using hnonneg
+        have : value.num < 0 :=
+          Rat.num_neg.mpr (lt_of_le_of_ne (by exact_mod_cast hneg) hzero)
+        simp [this]
+  change _ = roundRat format (decide (value.num < 0)) value.num.natAbs value.den
+  rw [roundRat, ← hs]
+  refine roundRatScaled_congr hformat sign hden value.den_nz (hvalue.trans ?_)
+  rw [hs]
+  exact (signedScaledRatToReal_rat value).symm
 
 /-- For an IEEE descriptor, a finite conversion of an exact rational is its nearest-even rounding,
 including at tensor-size denominators. -/

@@ -6,10 +6,14 @@ Authors: FloatLib Team
 
 module -- shake: keep-all
 
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Absorption
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Adjacent
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.BFloat16
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.DoubleRounding
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Error
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Attribute
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.PowerSum
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Sterbenz
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Summation
@@ -17,11 +21,17 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Constants
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.DivisionSemantics
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Finiteness
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel.Compare
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel.MulDiv
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Semantics
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Commutation
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.CopySign
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Negation
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Subtraction
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SqrtSemantics
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Exact
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.NaN
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Addition
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Division
@@ -34,6 +44,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.IntervalSemantics
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Finite
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Special
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Symmetry
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Status
 
@@ -45,7 +56,8 @@ semantic half of the binary API: the exact bit/model bridge, real interpretation
 rounding, arithmetic refinement, symbolic no-overflow criteria, signed arithmetic,
 arbitrary-format directed-rounding bounds, comparison semantics, extended-real min/max, interval
 enclosure soundness, cross-format casts, finite arithmetic bridges to Lean's unpacked model,
-generic error bounds, mixed-error propagation, and exact-subtraction results.
+generic error bounds, mixed-error propagation, exact-subtraction results, and the conditions
+under which a sum or a product rounds the same through a wider format (`Analysis.DoubleRounding`).
 
 If you want narrow runtime dependencies, import the operation-specific `Arithmetic.Runtime` and
 `Operations.Runtime` modules. For the complete public API, use the

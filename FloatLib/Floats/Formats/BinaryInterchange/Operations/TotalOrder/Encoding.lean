@@ -61,6 +61,24 @@ theorem eq_of_toDyadic?_eq_some {fmt : FloatFormat} {x y : Model fmt}
           (Int.sub_left_inj _ |>.mp hfields.2)), Nat.add_left_cancel hfields.1⟩
   exact eq_of_signBit_expField_fracField_eq hsign hsame.1 hsame.2
 
+/-- A zero is the format's zero of its sign bit, in every encoding. -/
+theorem eq_zero_of_isZero {fmt : FloatFormat} {x : Model fmt} (hzero : isZero x = true) :
+    x = zero fmt (signBit x) := by
+  refine eq_of_toDyadic?_eq_some (toDyadic?_eq_zero_of_isZero_eq_true x hzero) ?_
+  rw [toDyadic?_zero, signBit_zero]
+  cases hsigned : fmt.supportsSignedZero
+  · have hencoding : fmt.encoding = .finiteUnsignedZero := by
+      simpa [FloatFormat.supportsSignedZero] using hsigned
+    have hbits : x.bits = 0 := by simpa [isZero, hencoding] using hzero
+    have hsign : signBit x = false := by simp [signBit, hbits]
+    simp [hsign]
+  · simp
+
+/-- Two zeros with the same sign bit are the same word. -/
+theorem eq_of_isZero {fmt : FloatFormat} {x y : Model fmt} (hx : isZero x = true)
+    (hy : isZero y = true) (hsign : signBit x = signBit y) : x = y := by
+  rw [eq_zero_of_isZero hx, eq_zero_of_isZero hy, hsign]
+
 /-- Classification as NaN exposes all the exact metadata used by total ordering. -/
 theorem exactValue_eq_nan_of_isNaN {fmt : FloatFormat} {x : Model fmt}
     (hx : isNaN x = true) :
@@ -126,5 +144,11 @@ theorem exactValue_injective {fmt : FloatFormat} :
               simpa [isInfinite, hfmt, IEEE.isInfinite] using hj
             exact eq_of_signBit_expField_fracField_eq h
               (hxf.1.trans hyf.1.symm) (hxf.2.trans hyf.2.symm)
+
+/-- Two infinities with the same sign bit are the same word. -/
+theorem eq_of_isInfinite {fmt : FloatFormat} {x y : Model fmt} (hx : isInfinite x = true)
+    (hy : isInfinite y = true) (hsign : signBit x = signBit y) : x = y :=
+  exactValue_injective (by
+    rw [exactValue_eq_infinity_of_isInfinite hx, exactValue_eq_infinity_of_isInfinite hy, hsign])
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model

@@ -24,10 +24,20 @@ replaced by a globally defined real rounding function.
 can cover gradual underflow, and setting it to zero gives a relative-error specialization. These are
 round-per-node bounds, and they say nothing about an exact accumulator rounded only at the end.
 
-The relative-only budget is at most `((1 + u) ^ depth - 1) * Σ |xᵢ|` (`mixedBudget_zero_le_depth`,
-`abs_eval_sub_exact_le_depth`): an input is rounded once at each node above it, so the bound grows
-with the depth of the schedule. The bounds in the number of additions (`mixedBudget_zero_le`,
-`abs_eval_sub_exact_le_geometric`) follow, since no schedule is deeper than its size.
+An input is rounded once at each node above it, so its share of the error grows with its own
+depth. `weight` is the absolute-input scale with each input counted `(1 + u) ^ dᵢ` times, `dᵢ`
+its depth, and under local relative bounds the error is at most
+`weight - sumAbs = Σ ((1 + u) ^ dᵢ - 1) * |xᵢ|` (`abs_eval_sub_exact_le_weight`,
+`weight_sub_sumAbs`), while the computed value is at most the weight in magnitude
+(`abs_eval_le_weight`). The bound can't be improved from the local bounds alone: the operation
+that returns `(1 + u)` times the exact sum attains it on nonnegative inputs (`weight_attained`).
+That operation is a model of the local bound and not a rounding, so this says nothing about how
+close a floating-point reduction comes to the bound.
+
+No input is deeper than the schedule, so the error is at most `((1 + u) ^ depth - 1) * Σ |xᵢ|`
+(`weight_le_pow_depth`, `mixedBudget_zero_le_depth`, `abs_eval_sub_exact_le_depth`). The bounds in
+the number of additions (`mixedBudget_zero_le`, `abs_eval_sub_exact_le_geometric`) follow, since
+no schedule is deeper than its size.
 -/
 
 @[expose] public section
@@ -139,36 +149,107 @@ theorem abs_eval_add_le_sumAbs (value : α → ℝ) (t : ReductionTree α) :
   | leaf x => exact le_rfl
   | node a b ha hb => exact Backward.abs_add_le_add ha hb
 
+/-! ## Bounds by the depth of each input -/
+
+/-- The absolute-input scale with each input weighted by its depth: an input below `d` combining
+operations counts `(1 + u) ^ d` times its magnitude (`weight_eq_sum`). It is what the schedule
+computes on the magnitudes when every combination returns `(1 + u)` times the exact sum, the
+largest result that a relative error `u` allows. -/
+noncomputable def weight (value : α → ℝ) (u : ℝ) (t : ReductionTree α) : ℝ :=
+  t.eval (fun x y => (1 + u) * (x + y)) (fun x => |value x|)
+
+/-- The weight of one input is its magnitude. -/
+@[simp] theorem weight_leaf (value : α → ℝ) (u : ℝ) (x : α) :
+    (leaf x).weight value u = |value x| := rfl
+
+/-- The weight of a node is `(1 + u)` times the weights of its two sides. -/
+theorem weight_node (value : α → ℝ) (u : ℝ) (a b : ReductionTree α) :
+    (node a b).weight value u = (1 + u) * (a.weight value u + b.weight value u) := rfl
+
+/-- The sum over the inputs of `((1 + u) ^ (d + k) - c) * |x|`, with `d` the depth of the input:
+the two closed forms below are `k = 0` with `c = 0` and with `c = 1`. -/
+private theorem sum_zipWith_pow_sub (value : α → ℝ) (u c : ℝ) (t : ReductionTree α) (k : ℕ) :
+    (List.zipWith (fun x d => ((1 + u) ^ (d + k) - c) * |value x|) t.leaves t.depths).sum =
+      (1 + u) ^ k * t.weight value u - c * t.sumAbs value := by
+  induction t generalizing k with
+  | leaf x => simp [leaves, depths, sumAbs, eval, sub_mul]
+  | node a b ha hb =>
+    have hlength : a.leaves.length = a.depths.length := (length_depths a).symm
+    simp only [leaves, depths, List.zipWith_map_right, List.zipWith_append hlength,
+      List.sum_append, Nat.add_assoc, Nat.add_comm 1 k]
+    rw [ha (k + 1), hb (k + 1), weight_node,
+      show (node a b).sumAbs value = a.sumAbs value + b.sumAbs value from rfl]
+    ring
+
+/-- The weight is the sum of the magnitudes of the inputs, each multiplied by `1 + u` once for
+every combining operation between it and the result. -/
+theorem weight_eq_sum (value : α → ℝ) (u : ℝ) (t : ReductionTree α) :
+    t.weight value u =
+      (List.zipWith (fun x d => (1 + u) ^ d * |value x|) t.leaves t.depths).sum := by
+  simpa using (sum_zipWith_pow_sub value u 0 t 0).symm
+
+/-- The weight less the absolute-input scale is `Σ ((1 + u) ^ dᵢ - 1) * |xᵢ|`, with `dᵢ` the
+depth of input `i`: the bound of `abs_eval_sub_exact_le_weight`, input by input. -/
+theorem weight_sub_sumAbs (value : α → ℝ) (u : ℝ) (t : ReductionTree α) :
+    t.weight value u - t.sumAbs value =
+      (List.zipWith (fun x d => ((1 + u) ^ d - 1) * |value x|) t.leaves t.depths).sum := by
+  simpa using (sum_zipWith_pow_sub value u 1 t 0).symm
+
+/-- The weight is at least the absolute-input scale, which it equals at `u = 0`. -/
+theorem sumAbs_le_weight (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u) (t : ReductionTree α) :
+    t.sumAbs value ≤ t.weight value u := by
+  induction t with
+  | leaf x => exact le_rfl
+  | node a b ha hb =>
+    have hA := a.sumAbs_nonneg value
+    have hB := b.sumAbs_nonneg value
+    change a.sumAbs value + b.sumAbs value ≤ (1 + u) * (a.weight value u + b.weight value u)
+    nlinarith
+
+/-- No input is deeper than the schedule, so the weight is at most `(1 + u) ^ depth` times the
+absolute-input scale. -/
+theorem weight_le_pow_depth (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u) (t : ReductionTree α) :
+    t.weight value u ≤ (1 + u) ^ t.depth * t.sumAbs value := by
+  induction t with
+  | leaf x => simp [sumAbs, eval, depth]
+  | node a b ha hb =>
+    let g := (1 + u) ^ max a.depth b.depth
+    have hbase : 1 ≤ 1 + u := le_add_of_nonneg_right hu
+    have hga : (1 + u) ^ a.depth ≤ g := pow_le_pow_right₀ hbase (le_max_left _ _)
+    have hgb : (1 + u) ^ b.depth ≤ g := pow_le_pow_right₀ hbase (le_max_right _ _)
+    have ha' : a.weight value u ≤ g * a.sumAbs value :=
+      ha.trans (mul_le_mul_of_nonneg_right hga (a.sumAbs_nonneg value))
+    have hb' : b.weight value u ≤ g * b.sumAbs value :=
+      hb.trans (mul_le_mul_of_nonneg_right hgb (b.sumAbs_nonneg value))
+    have hsum := mul_le_mul_of_nonneg_left (add_le_add ha' hb') (by linarith : 0 ≤ 1 + u)
+    change (1 + u) * (a.weight value u + b.weight value u) ≤
+      (1 + u) ^ (max a.depth b.depth + 1) * (a.sumAbs value + b.sumAbs value)
+    rw [pow_succ]
+    change _ ≤ g * (1 + u) * _
+    linarith
+
+/-- A relative-only budget is at most the weight less the absolute-input scale: the exact sum of
+a subtree is at most its absolute-input scale in magnitude. -/
+theorem mixedBudget_zero_le_weight (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u)
+    (t : ReductionTree α) :
+    t.mixedBudget value u 0 ≤ t.weight value u - t.sumAbs value := by
+  induction t with
+  | leaf x => simp [mixedBudget, sumAbs, eval]
+  | node a b ha hb =>
+    have hsum := mul_le_mul_of_nonneg_left (add_le_add ha hb) (by linarith : 0 ≤ 1 + u)
+    have hexact := mul_le_mul_of_nonneg_left
+      (add_le_add (a.abs_eval_add_le_sumAbs value) (b.abs_eval_add_le_sumAbs value)) hu
+    change (1 + u) * (a.mixedBudget value u 0 + b.mixedBudget value u 0) +
+      u * (|a.eval (· + ·) value| + |b.eval (· + ·) value|) + 0 ≤
+      (1 + u) * (a.weight value u + b.weight value u) - (a.sumAbs value + b.sumAbs value)
+    linarith
+
 /-- A relative-only budget grows with the depth of the schedule, not with its number of
 additions: an input is rounded once at each of the at most `depth` nodes above it. -/
 theorem mixedBudget_zero_le_depth (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u)
     (t : ReductionTree α) :
     t.mixedBudget value u 0 ≤ ((1 + u) ^ t.depth - 1) * t.sumAbs value := by
-  induction t with
-  | leaf x => simp [mixedBudget, depth]
-  | node a b ha hb =>
-    let g := (1 + u) ^ max a.depth b.depth
-    have hbase : 1 ≤ 1 + u := by exact le_add_of_nonneg_right hu
-    have hga : (1 + u) ^ a.depth ≤ g :=
-      pow_le_pow_right₀ hbase (le_max_left _ _)
-    have hgb : (1 + u) ^ b.depth ≤ g :=
-      pow_le_pow_right₀ hbase (le_max_right _ _)
-    have hA := a.sumAbs_nonneg value
-    have hB := b.sumAbs_nonneg value
-    have ha' : a.mixedBudget value u 0 ≤ (g - 1) * a.sumAbs value :=
-      ha.trans (mul_le_mul_of_nonneg_right (sub_le_sub_right hga 1) hA)
-    have hb' : b.mixedBudget value u 0 ≤ (g - 1) * b.sumAbs value :=
-      hb.trans (mul_le_mul_of_nonneg_right (sub_le_sub_right hgb 1) hB)
-    have hsum := mul_le_mul_of_nonneg_left (add_le_add ha' hb') (by linarith : 0 ≤ 1 + u)
-    have hexact := mul_le_mul_of_nonneg_left
-      (add_le_add (a.abs_eval_add_le_sumAbs value) (b.abs_eval_add_le_sumAbs value)) hu
-    change (1 + u) * (a.mixedBudget value u 0 + b.mixedBudget value u 0) +
-      u * (|a.eval (· + ·) value| + |b.eval (· + ·) value|) + 0 ≤
-      ((1 + u) ^ (max a.depth b.depth + 1) - 1) *
-        (a.sumAbs value + b.sumAbs value)
-    rw [pow_succ]
-    change _ ≤ (g * (1 + u) - 1) * _
-    linarith
+  linarith [t.mixedBudget_zero_le_weight value u hu, t.weight_le_pow_depth value u hu]
 
 /-- The factor of the depth bound is at most the factor of the size bound: no schedule is deeper
 than its number of additions. -/
@@ -183,6 +264,72 @@ theorem mixedBudget_zero_le (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u)
     (t : ReductionTree α) :
     t.mixedBudget value u 0 ≤ ((1 + u) ^ t.nodeCount - 1) * t.sumAbs value :=
   (t.mixedBudget_zero_le_depth value u hu).trans (t.depth_factor_le value u hu)
+
+/-- Under local relative bounds the computed value is at most the weight in magnitude: every
+combination grows its operands by at most the factor `1 + u`. -/
+theorem abs_eval_le_weight (t : ReductionTree α)
+    (combine : β → β → β) (value : α → β) (interpret : β → ℝ)
+    (u : ℝ) (hu : 0 ≤ u)
+    (h : t.AllNodes combine value (fun x y =>
+      |interpret (combine x y) - (interpret x + interpret y)| ≤
+        u * (|interpret x| + |interpret y|))) :
+    |interpret (t.eval combine value)| ≤ t.weight (interpret ∘ value) u := by
+  induction t with
+  | leaf x => exact le_rfl
+  | node a b ha hb =>
+    have hproduct := mul_le_mul_of_nonneg_left (add_le_add (ha h.1) (hb h.2.1)) hu
+    have hlocal := h.2.2
+    have htriangle := abs_sub_abs_le_abs_sub
+      (interpret (combine (a.eval combine value) (b.eval combine value)))
+      (interpret (a.eval combine value) + interpret (b.eval combine value))
+    have hadd := abs_add_le (interpret (a.eval combine value)) (interpret (b.eval combine value))
+    change |interpret (combine (a.eval combine value) (b.eval combine value))| ≤
+      (1 + u) * (a.weight (interpret ∘ value) u + b.weight (interpret ∘ value) u)
+    linarith [ha h.1, hb h.2.1]
+
+/--
+The error of a schedule, input by input: under local relative bounds an input below `d` combining
+operations contributes at most `((1 + u) ^ d - 1)` times its magnitude, so the error is at most
+`weight - sumAbs = Σ ((1 + u) ^ dᵢ - 1) * |xᵢ|` (`weight_sub_sumAbs`). The depth bound
+`abs_eval_sub_exact_le_depth` replaces every `dᵢ` by the largest one.
+-/
+theorem abs_eval_sub_exact_le_weight (t : ReductionTree α)
+    (combine : β → β → β) (value : α → β) (interpret : β → ℝ)
+    (u : ℝ) (hu : 0 ≤ u)
+    (h : t.AllNodes combine value (fun x y =>
+      |interpret (combine x y) - (interpret x + interpret y)| ≤
+        u * (|interpret x| + |interpret y|))) :
+    |interpret (t.eval combine value) - t.eval (· + ·) (interpret ∘ value)| ≤
+      t.weight (interpret ∘ value) u - t.sumAbs (interpret ∘ value) :=
+  (t.abs_eval_sub_exact_le_relativeBudget combine value interpret u hu h).trans
+    (t.mixedBudget_zero_le_weight (interpret ∘ value) u hu)
+
+/--
+The weight bound is attained. The operation that returns `(1 + u)` times the exact sum is within
+the relative error `u` of it at every node, and on nonnegative inputs it computes the weight, so
+its error is exactly `weight - sumAbs`.
+-/
+theorem weight_attained (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u) (t : ReductionTree α)
+    (hvalue : ∀ x ∈ t.leaves, 0 ≤ value x) :
+    t.AllNodes (fun x y => (1 + u) * (x + y)) value (fun x y =>
+        |(1 + u) * (x + y) - (x + y)| ≤ u * (|x| + |y|)) ∧
+      t.eval (fun x y => (1 + u) * (x + y)) value - t.eval (· + ·) value =
+        t.weight value u - t.sumAbs value := by
+  refine ⟨AllNodes.of_forall t _ value fun x y => ?_, ?_⟩
+  · rw [show (1 + u) * (x + y) - (x + y) = u * (x + y) by ring, abs_mul, abs_of_nonneg hu]
+    exact mul_le_mul_of_nonneg_left (abs_add_le x y) hu
+  · have hcongr : ∀ (combine : ℝ → ℝ → ℝ) (s : ReductionTree α),
+        (∀ x ∈ s.leaves, 0 ≤ value x) →
+          s.eval combine value = s.eval combine (fun x => |value x|) := by
+      intro combine s
+      induction s with
+      | leaf x => exact fun hs => (abs_of_nonneg (hs x (by simp [leaves]))).symm
+      | node a b ha hb =>
+        intro hs
+        simp only [eval, ha fun x hx => hs x (by simp [leaves, hx]),
+          hb fun x hx => hs x (by simp [leaves, hx])]
+    rw [hcongr _ t hvalue, hcongr _ t hvalue]
+    rfl
 
 /--
 The geometric enclosure in the depth of the schedule: under local relative bounds the error is at

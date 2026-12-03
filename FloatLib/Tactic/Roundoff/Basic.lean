@@ -453,16 +453,16 @@ structure StepEstimate where
   /-- The condition as a function of the accumulator and the entry alone, when it reads neither
   the reference nor the budget, so that it is stated on the loop's actual states. -/
   actualCondition? : Option Lean.Expr
-/-- Recognize program values containing a registered container, such as a container, from their type
-definitions. A shared visited set handles recursive datatypes without enumerating graph,
-operation-record, or user wrapper types. -/
+/-- Recognize program values containing a registered container, such as a tensor, from their type
+definitions. A type applied from a container is found at its head, before any of its arguments is
+searched. A shared visited set handles recursive datatypes without enumerating graph,
+operation-record, or user wrapper types: a constant in it is searched no further. -/
 partial def containsContainer (environment : Environment) (containers : Array Name)
     (type : Lean.Expr) : StateM NameSet Bool := do
-  if containers.any type.isAppOf then return true
   match type with
   | .app function argument =>
-      if ← containsContainer environment containers argument then return true
-      containsContainer environment containers function
+      if ← containsContainer environment containers function then return true
+      containsContainer environment containers argument
   | .forallE _ domain body _ | .lam _ domain body _ =>
       if ← containsContainer environment containers body then return true
       containsContainer environment containers domain
@@ -472,7 +472,10 @@ partial def containsContainer (environment : Environment) (containers : Array Na
       containsContainer environment containers value
   | .mdata _ value | .proj _ _ value => containsContainer environment containers value
   | .const name _ =>
-      if (← get).contains name || (`FloatLib).isPrefixOf name then return false
+      -- The visited constants are the common case, and none of them is a container.
+      if (← get).contains name then return false
+      if containers.contains name then return true
+      if (`FloatLib).isPrefixOf name then return false
       modify (·.insert name)
       match environment.find? name with
       | some (.inductInfo info) =>
@@ -743,38 +746,111 @@ that elaborates a file again after a change to one of its rules prepares a new s
 this number replaces the kept ones, which are prepared again where they are used. -/
 def keptRuleSets : Nat := 16
 
-/-- The rules indexed in this process, by `rulesHash`, then by name and the tree the entry goes
-to. A rule whose statement reads no container is prepared without the goal, so every `roundoff`
-of a file after the first finds its entry here: `some none` for a rule that has no entry. `none`
-is a rule that every call prepares: its preparation reads the goal, or its entry is not
-portable (`IndexedRule.portable`). An entry stays as the first call prepared it: a later change
-of the reducibility or of the instances that preparing it read does not change it. -/
+/-- The rules indexed in this process, by the seed of their rule set, then by name and the tree
+the entry goes to. A rule whose statement reads no container is prepared without the goal, so
+every `roundoff` of a file after the first finds its entry here: `some none` for a rule that
+has no entry. `none` is a rule that every call prepares: its preparation reads the goal, or its
+entry is not portable (`IndexedRule.portable`). A rule that reads a container has a second
+entry, in the tree `inertKinds` further, which the goals read whose context takes no part in
+preparing a rule. An entry is read only under the seed it was prepared under. A seed belongs to
+one rule set (`Session.seed`), prepared from one `rulesKey`, which holds the instances in
+effect and the reducibility that the file has declared. -/
 initialize indexedRules :
     IO.Ref (Std.HashMap UInt64 (Std.HashMap (Name × Nat) (Option (Option IndexedRule)))) ←
   IO.mkRef {}
 
-/-- A hash of what preparing a rule reads beside the goal: the statement of every registered
-rule, in the order of their registration, and whether it is a `@[csimp]` theorem, the
-declarations of the registered extensions, and the declarations of this file that these use,
-through each other. A declaration of an imported
-module stays as it is while the process lives. One of this file changes when an editor
-elaborates the file again, so a rule or an extension that uses it gets another hash. A proof is
-not read: preparing a rule reads statements and definitions. -/
-def rulesHash : CoreM UInt64 := do
+/-- A fingerprint of an instance table: a sum over the instances in effect, each with its
+priority. Two tables with the same instances at the same priorities have the same one, in
+whatever order the instances were added. -/
+def instancesPrint (table : Instances) : UInt64 :=
+  table.instanceNames.foldl (init := 0) fun total name entry =>
+    total + mixHash (hash name) (hash entry.priority)
+
+/-- An instance table with its fingerprint. -/
+structure InstancesPrint where
+  /-- The table. -/
+  table : Instances
+  /-- Its fingerprint. -/
+  print : UInt64
+  /-- The fingerprint is that of the table. -/
+  valid : print = instancesPrint table
+
+/-- The fingerprint of `table`, from `kept`: where `kept` holds this very object, no instance is
+visited, and otherwise the fingerprint is computed. -/
+def InstancesPrint.read (kept : InstancesPrint) (table : Instances) : InstancesPrint :=
+  let current : Thunk UInt64 := Thunk.mk fun _ => instancesPrint table
+  have value : current.get = instancesPrint table := rfl
+  if same : withPtrEq table kept.table (fun _ => current.get == kept.print)
+      (fun same => by rw [value, same, kept.valid]; exact beq_self_eq_true _) then
+    ⟨table, kept.print, by
+      have equal : (current.get == kept.print) = true := same
+      rw [value] at equal
+      exact (eq_of_beq equal).symm⟩
+  else ⟨table, current.get, value⟩
+
+/-- The fingerprints of the instance tables that the process read last, by the generation of
+the table. Visiting the instances of a table takes tens of milliseconds, and the declarations
+of a file mostly read one table. -/
+initialize instancesPrints : IO.Ref (Std.HashMap Nat InstancesPrint) ← IO.mkRef {}
+
+/-- `instancesPrint` of the instances in effect: those that are imported, those that the file
+declares, those of the opened namespaces, and those that a local attribute or a tactic adds,
+without those that one removes. A kept fingerprint is used for the table object it was computed
+from (`InstancesPrint.read`), so the value is that of the table in every case. -/
+def activeInstancesPrint : CoreM UInt64 := do
+  let environment ← getEnv
+  let table := instanceExtension.getState environment
+  let generation := instanceExtension.ext.toEnvExtension.getGen environment
+  let read : InstancesPrint := match (← instancesPrints.get).get? generation with
+    | some kept => kept.read table
+    | none => ⟨table, instancesPrint table, rfl⟩
+  instancesPrints.modify fun kept =>
+    (if kept.size ≥ keptRuleSets && !kept.contains generation then {} else kept).insert
+      generation read
+  return read.print
+
+/-- What preparing a rule reads beside the goal, term by term: the fingerprint of the instances
+in effect (`activeInstancesPrint`), the statement of every registered rule, in the order of
+their registration, and whether it is a `@[csimp]` theorem, the declarations of the registered
+extensions, each instance that this file declares, with its priority, the declarations of this
+file that all these use, through each other, with the reducibility the file gives them, and
+each reducibility attribute that the file gives in the current scope to another declaration,
+such as an imported one. A declaration of an imported module stays as it is while the process
+lives. One of this file changes when an editor elaborates the file again, so a rule, an
+extension or an instance that uses it gets another key. A proof is not read: preparing a rule
+reads statements and definitions, and no other declaration of the file, such as the proof of a
+generated theorem. An instance that a local attribute, an opened namespace or a tactic adds or
+removes changes the fingerprint, and with it the key. The instances in effect are in the key
+by their fingerprint, not one by one: two tables with the same fingerprint are not told
+apart. -/
+def rulesKey : CoreM (Array (Name × Lean.Expr)) := do
   let environment ← getEnv
   let body (info : ConstantInfo) : Option Lean.Expr :=
     if info matches .thmInfo _ then none else info.value?
-  let constant (seed : UInt64) (name : Name) (info : ConstantInfo) : UInt64 :=
-    mixHash (mixHash seed (hash name)) (mixHash info.type.hash ((body info).map (·.hash) |>.getD 0))
-  let mut seed : UInt64 := 7
+  let constant (key : Array (Name × Lean.Expr)) (name : Name) (info : ConstantInfo) :
+      Array (Name × Lean.Expr) :=
+    let key := key.push (name, info.type)
+    match body info with
+    | some value => key.push (name, value)
+    | none => key
+  let mut key : Array (Name × Lean.Expr) :=
+    #[(`instances, mkNatLit (← activeInstancesPrint).toNat)]
   let mut queued : NameSet := {}
   let mut pending : Array Name := #[]
-  for name in roundoffRules.getState environment ++ (extensions.getState environment).names do
+  -- The instances this file declares: instance resolution may find any of them.
+  let mut declared : Array Name := #[]
+  for entry in (instanceExtension.ext.getState environment).newEntries do
+    let found := match entry with
+      | .global found | .scoped _ found => found
+    key := (key.push (`instance, found.val)).push (`priority, mkNatLit found.priority)
+    declared := declared ++ found.val.getUsedConstants
+  for name in roundoffRules.getState environment ++ (extensions.getState environment).names ++
+      declared do
     let some info := environment.find? name | do
-      seed := mixHash seed (hash name)
+      key := key.push (name, mkNatLit 0)
       continue
-    seed := constant seed name info
-    if Lean.Compiler.hasCSimpAttribute environment name then seed := mixHash seed 11
+    key := constant key name info
+    if Lean.Compiler.hasCSimpAttribute environment name then key := key.push (name, mkNatLit 11)
     if (environment.getModuleIdxFor? name).isNone && !queued.contains name then
       queued := queued.insert name
       pending := pending.push name
@@ -784,37 +860,81 @@ def rulesHash : CoreM UInt64 := do
     for other in info.type.getUsedConstants ++ ((body info).map (·.getUsedConstants) |>.getD #[]) do
       if queued.contains other || (environment.getModuleIdxFor? other).isSome then continue
       let some otherInfo := environment.find? other | continue
-      seed := constant seed other otherInfo
+      key := constant key other otherInfo
       queued := queued.insert other
       pending := pending.push other
-  return seed
+  -- The reducibility that the file gives to the declarations read above, and to any other in
+  -- the current scope.
+  let status (name : Name) (status : ReducibilityStatus) : Name × Lean.Expr :=
+    (name, mkNatLit (match status with
+      | .reducible => 1 | .semireducible => 2 | .irreducible => 3
+      | .implicitReducible => 4 | .instanceReducible => 5))
+  key := (reducibilityCoreExt.getState environment).foldl (init := key) fun key name given =>
+    if queued.contains name then key.push (status name given) else key
+  key := (reducibilityExtraExt.getState environment).map₂.foldl (init := key) fun key name given =>
+    key.push (status name given)
+  return key
+
+/-- The hash of a `rulesKey`. -/
+def rulesKeyHash (key : Array (Name × Lean.Expr)) : UInt64 :=
+  hash key
+
+/-- A hash of what preparing a rule reads beside the goal (`rulesKey`). The process finds the
+rule set of a key by this hash and reads it only for the same key (`Session.prepare`). What it
+prepares further from a set is kept under the seed of the set, not under this hash. -/
+def rulesHash : CoreM UInt64 :=
+  return rulesKeyHash (← rulesKey)
 
 /-- What the process keeps of rule `name` for the tree `kind` under `seed` (`indexedRules`). -/
 def keptRule? (seed : UInt64) (name : Name) (kind : Nat) :
     CoreM (Option (Option (Option IndexedRule))) :=
   return ((← indexedRules.get).get? seed).bind (·.get? (name, kind))
 
+/-- The trees of `indexedRules` for the goals whose context takes no part in preparing a rule
+(`inert`) follow the trees for every goal at this distance. -/
+def inertKinds : Nat := 16
+
+/-- The number of entries that `indexedRule` computed in this process without keeping them. An
+analysis during which it stays the same read or kept every entry of its index. -/
+initialize unkeptEntries : IO.Ref Nat ← IO.mkRef 0
+
+/-- Whether the process keeps an entry of rule `name` in the tree `kind` under `seed`: for every
+goal, or with `inert` for the goals whose context takes no part in preparing a rule. -/
+def isKeptRule (seed : UInt64) (name : Name) (kind : Nat) (inert : Bool) : CoreM Bool := do
+  if (← keptRule? seed name kind).any (·.isSome) then return true
+  return inert && (← keptRule? seed name (kind + inertKinds)).any (·.isSome)
+
 /-- The entry of rule `name` in the tree `kind`: the one kept for `seed` (`indexedRules`), or
 the one that `compute` returns. That one is kept unless preparing the rule reads the goal
 (`contextual`) or the entry is not portable (`IndexedRule.portable`): then every call prepares
-the rule. Nothing is kept once the heartbeat budget is spent: a step may then have failed for
+the rule. With `inert`, the goal's context takes no part in preparing a rule: the entry of a
+rule that reads the goal is then kept for the goals of this kind, in the tree `inertKinds`
+further. Nothing is kept once the heartbeat budget is spent: a step may then have failed for
 lack of it, and a nested tactic reports that as an ordinary failure. -/
 def indexedRule (seed : UInt64) (name : Name) (kind : Nat) (contextual : CoreM Bool)
-    (compute : MetaM (Option IndexedRule)) : MetaM (Option IndexedRule) := do
-  match ← keptRule? seed name kind with
-  | some (some entry?) => return entry?
-  | some none => compute
-  | none =>
-      let entry? ← compute
-      let portable ← match entry? with
-        | some entry => entry.portable
-        | none => pure true
-      let value := if portable && !(← contextual) then some entry? else none
-      Core.checkSystem "roundoff"
-      indexedRules.modify fun sets =>
-        (if sets.size ≥ keptRuleSets && !sets.contains seed then {} else sets).alter seed
-          fun rules? => some ((rules?.getD {}).insert (name, kind) value)
-      return entry?
+    (compute : MetaM (Option IndexedRule)) (inert : Bool := false) :
+    MetaM (Option IndexedRule) := do
+  let known ← keptRule? seed name kind
+  if let some (some entry?) := known then return entry?
+  if inert then
+    if let some (some entry?) ← keptRule? seed name (kind + inertKinds) then return entry?
+  let entry? ← compute
+  if known.isSome && !inert then
+    unkeptEntries.modify (· + 1)
+    return entry?
+  let portable ← match entry? with
+    | some entry => entry.portable
+    | none => pure true
+  let reads ← if known.isSome then pure true else contextual
+  Core.checkSystem "roundoff"
+  let keep (kind : Nat) (value : Option (Option IndexedRule)) : MetaM Unit :=
+    indexedRules.modify fun sets =>
+      (if sets.size ≥ keptRuleSets && !sets.contains seed then {} else sets).alter seed
+        fun rules? => some ((rules?.getD {}).insert (name, kind) value)
+  if known.isNone then keep kind (if portable && !reads then some entry? else none)
+  if inert && reads && portable then keep (kind + inertKinds) (some entry?)
+  unless portable && (inert || known.isNone && !reads) do unkeptEntries.modify (· + 1)
+  return entry?
 
 /-- A lemma tried on simple side conditions: the tactic applying it, and the head and index of
 its conclusion. -/
@@ -918,7 +1038,9 @@ structure Session where
   /-- Signs proved with no obligation. Unlike the signs of a scope, they outlive the branch or
   speculative attempt that proved them. -/
   settledSigns : IO.Ref Settled
-  /-- Definitional comparisons of premises without metavariables, as `withConditions` found them. -/
+  /-- Definitional comparisons of premises and of their terms without metavariables, as
+  `withConditions` found them. An operation on variables for some operands, paired with itself,
+  records whether it reads none of them (`sameTerm`). -/
   comparisons : IO.Ref (Std.HashMap (Lean.Expr × Lean.Expr) Bool)
   /-- Boolean facts that semantic simplification did not show equivalent, with the local results
   of checked references it rewrote with. -/
@@ -946,12 +1068,16 @@ structure Session where
   `observeBranch`, `readSum` when a sum is read entrywise, and the registered procedures
   (`Extension.procedures`), which every normalizer except the semantic ones runs. -/
   procedures : Simp.SimprocsArray
-  /-- `rulesHash` of the environment the session was prepared in. -/
+  /-- The seed of the rule set the session was prepared from (`Prepared.seed`): a number that
+  the process gives to no other set, under which it keeps what it prepares from this one. -/
   seed : UInt64 := 0
   /-- Registered numerical bounds and observations, indexed by their computation pattern. -/
   bounds : DiscrTree Rule := {}
   /-- Whether estimates are mixed bounds rather than absolute ones. -/
   mixed : Bool := false
+  /-- Whether no hypothesis and no instance of the main goal's context can take part in the
+  preparation of a rule (`isInertContext`). -/
+  inert : Bool := false
   /-- Whether this analysis is part of the analysis of a loop's step: of a tuple fold, a mixed or
   absolute fold, or an exact step. A tuple fold analyzed there states no new agreement premise: its
   references could read the enclosing loop's state, whose provenance only that loop could check.
@@ -974,6 +1100,10 @@ structure Session where
   /-- Identities of zero and one, and container reads through their producers, that tidy generated
   references, budgets and conditions. -/
   budget : SimpTheorems := {}
+  /-- Whether no theorem of `budget` has a premise. A term is then tidied alike in every local
+  context, since no hypothesis is consulted, and `Session.tidyTerm` shares its result across
+  them. -/
+  budgetFree : Bool := false
   /-- Scalar decoders, whose observed arguments are exact data. -/
   observations : NameSet := {}
   /-- Side-condition lemmas, in the order their tactics are tried. -/
@@ -994,12 +1124,18 @@ structure Session where
   symbolicBounds : NameSet := {}
   /-- The terms and conditions `Session.simplify`, `Session.zeroBudget` and `Session.tidy` already
   tidied with the identities of zero and one, by the variables and local instances of the local
-  context (`Session.tidyTerm`). An estimate repeats the tidied references and budgets of its parts,
-  so one cache serves every estimate analyzed in a context. -/
+  context (`Session.tidyTerm`), or by its local instances alone when no theorem of `budget` has a
+  premise (`budgetFree`). An estimate repeats the tidied references and budgets of its parts, so
+  one cache serves every estimate analyzed in a context, and then in every context. -/
   tidied : IO.Ref (Std.HashMap (Array FVarId × Array FVarId) Simp.State)
   /-- The local variables of the goal the analysis began in. Branches, loops and premises about
   every value introduce the others. -/
   base : Std.HashSet FVarId := {}
+  /-- Those of `base` whose types and values had no unassigned metavariable when the analysis
+  began. The binders of a term that is still being elaborated hold assigned metavariables, of
+  universes and of implicit arguments, that no rollback of the analysis unassigns: these
+  declarations state the same throughout (`isRigidContext`). -/
+  settled : Std.HashSet FVarId := {}
   /-- The simplification side conditions are tried with, without the local hypotheses: the
   identities of zero and one, the budget identities of the registered loops and the decoding of
   checked results. -/
@@ -1028,6 +1164,13 @@ structure Session where
   /-- The facts of the scopes about a term without metavariables (`Session.scopeFacts`), by the
   variables of the local context and the term. -/
   factsOf : IO.Ref (Std.HashMap (Array FVarId × Lean.Expr) (Array FVarId))
+  /-- Whether a hypothesis may state a fact about a value that a term without metavariables reads
+  (`Session.hasFacts`), by the variables of the local context and the term. -/
+  dataFacts : IO.Ref (Std.HashMap (Array FVarId × Lean.Expr) Bool)
+  /-- Whether a hypothesis of a local context, by its variables, is an order, an equality or a
+  disequality of reals: only such a hypothesis bounds a real term for `positivity`
+  (`Session.positivityFails`). -/
+  realFacts : IO.Ref (Std.HashMap (Array FVarId) Bool)
   /-- For each local variable whose type is a pair with a unit second component, its pair of first
   projection and unit (`Session.unitPair`), and `none` for any other variable. -/
   unitPairs : IO.Ref (Std.HashMap FVarId (Option Lean.Expr))
@@ -1040,6 +1183,9 @@ structure Session where
   /-- The lookup keys with their numerical operands exposed (`registeredBound?`), or `none` for
   a key whose exposure ran out of its budget. -/
   exposed : IO.Ref (Std.HashMap Lean.Expr (Option Lean.Expr))
+  /-- The numerical operands of the lookup keys with their operations exposed (`exposeOperands`),
+  each once in a session: an operand is exposed alike under every key that holds it. -/
+  operands : IO.Ref (Std.HashMap Lean.Expr Lean.Expr)
   /-- The constants that head the computation of an indexed rule, or the value it observes. A
   rule reads such a constant as written, so the exposure of a lookup key does not unfold it. -/
   ruled : NameSet := {}
@@ -1060,6 +1206,50 @@ structure Session where
   /-- The least traversal fuel of the analyses since the innermost build began, from which
   `Analyze.analyze` learns the fuel a derivation needs. -/
   leastFuel : IO.Ref Nat
+
+/-- What `Session.index` computes from the registered rules: the trees and lists of a session
+that are the same for every goal whose context takes no part in preparing a rule, once the
+process keeps every entry of them (`indexedRules`). -/
+structure Indexed where
+  /-- `Session.bounds`. -/
+  bounds : DiscrTree Rule
+  /-- `Session.mixedBounds`. -/
+  mixedBounds : DiscrTree Rule
+  /-- `Session.finiteness`. -/
+  finiteness : DiscrTree Rule
+  /-- `Session.orders`. -/
+  orders : Array Rule
+  /-- `Session.orderShapes`. -/
+  orderShapes : Array Lean.Expr
+  /-- `Session.observations`. -/
+  observations : NameSet
+  /-- `Session.refutations`. -/
+  refutations : Array Name
+  /-- `Session.helpers`. -/
+  helpers : Array Helper
+  /-- `Session.ruled`. -/
+  ruled : NameSet
+
+/-- `session` with the index `indexed`. -/
+def Session.withIndexed (session : Session) (indexed : Indexed) : Session :=
+  { session with
+    bounds := indexed.bounds, mixedBounds := indexed.mixedBounds,
+    finiteness := indexed.finiteness, orders := indexed.orders,
+    orderShapes := indexed.orderShapes, observations := indexed.observations,
+    refutations := indexed.refutations, helpers := indexed.helpers, ruled := indexed.ruled }
+
+/-- The indexes kept in this process, by the seed of the rule set (`Session.seed`) and by whether
+the analysis is mixed, for the goals whose context takes no part in preparing a rule. An index
+is kept when the process keeps each of its entries (`unkeptEntries`), so that another such goal
+would read the same entries in the same order. -/
+initialize indexedSessions : IO.Ref (Std.HashMap (UInt64 × Bool) Indexed) ← IO.mkRef {}
+
+/-- Keep `indexed` for `seed` and `mixed` (`indexedSessions`), unless the heartbeat budget is
+spent. Beyond `keptRuleSets` rule sets, the new index replaces the kept ones. -/
+def keepIndex (seed : UInt64) (mixed : Bool) (indexed : Indexed) : CoreM Unit := do
+  Core.checkSystem "roundoff"
+  indexedSessions.modify fun kept =>
+    (if kept.size ≥ 2 * keptRuleSets then {} else kept).insert (seed, mixed) indexed
 
 /-- The settings that change what an analysis proves: mixed bounds, the registered reads, which
 zero and unit tests drop, computed calls and a container loop step. -/

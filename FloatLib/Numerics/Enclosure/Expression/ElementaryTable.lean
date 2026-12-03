@@ -34,16 +34,15 @@ degree for each family of functions, a precision for square roots, and three swi
   on the grid of `bits` fractional bits (`gridExpBounds`, `gridLogBounds?`). That logarithm needs a
   positive interval, whatever `total` says.
 
-`ElementarySettings.legacy config` turns the three switches off and takes every degree and the
-precision from `config`. At those settings the table is `Backend.elementaryBounds? config`, the
-table of `Backend.ofRounding` and `Backend.binaryGrid` and so of the `interval` tactic
-(`Backend.elementaryWith_legacy`). `ElementaryTableProof` proves that equation, and that every
-enclosure of the table contains the real value at every setting.
+`Backend.elementaryBounds? config`, the table of `Backend.ofRounding` and `Backend.binaryGrid` and
+so of the `interval` tactic, is this table with the three switches off, every degree
+`config.degree` and the precision `config.precision`. At the default configuration those are the
+default settings `{}`. `ElementaryTableProof` proves that every enclosure of the table contains the
+real value at every setting.
 
 ## Main definitions
 
 * `ElementarySettings`: the degrees, the square-root precision and the three switches.
-* `ElementarySettings.legacy config`: the settings of the `interval` tactic.
 * `Backend.elementaryWith s`: the table at the settings `s`.
 -/
 
@@ -81,19 +80,6 @@ structure ElementarySettings where
   of the interval, on the grid of `bits` fractional bits. -/
   gridExpLog : Option Nat := none
   deriving DecidableEq, Repr, Inhabited
-
-/--
-The settings of `Backend.elementaryBounds? config`: every degree is `config.degree`, square roots
-have `config.precision` fractional bits, and `sharpTrig`, `total` and `gridExpLog` are off.
--/
-def ElementarySettings.legacy (config : Backend.Config) : ElementarySettings where
-  expDegree := config.degree
-  logDegree := config.degree
-  trigDegree := config.degree
-  atanDegree := config.degree
-  inverseTrigDegree := config.degree
-  hyperbolicDegree := config.degree
-  precision := config.precision
 
 /--
 Enclose the exponential on an interval by the binary-grid kernel `Enclosure.BinaryGrid.exp` at its

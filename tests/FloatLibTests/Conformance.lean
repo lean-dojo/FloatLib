@@ -6,15 +6,48 @@ Authors: FloatLib Team
 
 module
 
+public import FloatLibTests.Conformance.BinaryInterchange.Absorption
+public import FloatLibTests.Conformance.BinaryInterchange.Adjacent
 public import FloatLibTests.Conformance.BinaryInterchange.BoundaryCases
+public import FloatLibTests.Conformance.BinaryInterchange.CastExact
+public import FloatLibTests.Conformance.BinaryInterchange.ComplexAccuracy
+public import FloatLibTests.Conformance.BinaryInterchange.Bessel
+public import FloatLibTests.Conformance.BinaryInterchange.BesselIe
 public import FloatLibTests.Conformance.BinaryInterchange.ComplexElementary
 public import FloatLibTests.Conformance.BinaryInterchange.ComplexErrorBounds
+public import FloatLibTests.Conformance.BinaryInterchange.ComplexLogAddExp
+public import FloatLibTests.Conformance.BinaryInterchange.ComplexSigmoid
+public import FloatLibTests.Conformance.BinaryInterchange.Erf
+public import FloatLibTests.Conformance.BinaryInterchange.ErfInv
+public import FloatLibTests.Conformance.BinaryInterchange.Erfcx
+public import FloatLibTests.Conformance.BinaryInterchange.ErfThrough
+public import FloatLibTests.Conformance.BinaryInterchange.Gamma
+public import FloatLibTests.Conformance.BinaryInterchange.GammaThrough
+public import FloatLibTests.Conformance.BinaryInterchange.IncompleteBeta
+public import FloatLibTests.Conformance.BinaryInterchange.IncompleteGamma
+public import FloatLibTests.Conformance.BinaryInterchange.IncompleteGammaGrad
+public import FloatLibTests.Conformance.BinaryInterchange.LogAddExp
+public import FloatLibTests.Conformance.BinaryInterchange.Ndtr
+public import FloatLibTests.Conformance.BinaryInterchange.Ndtri
+public import FloatLibTests.Conformance.BinaryInterchange.Polygamma
+public import FloatLibTests.Conformance.BinaryInterchange.RandomGammaGrad
+public import FloatLibTests.Conformance.BinaryInterchange.Zeta
+public import FloatLibTests.Conformance.BinaryInterchange.Sigmoid
+public import FloatLibTests.Conformance.BinaryInterchange.Contraction
 public import FloatLibTests.Conformance.BinaryInterchange.CorrectlyRounded
 public import FloatLibTests.Conformance.BinaryInterchange.Expm1x
 public import FloatLibTests.Conformance.BinaryInterchange.KernelCoverage
 public import FloatLibTests.Conformance.BinaryInterchange.KernelDirected
 public import FloatLibTests.Conformance.BinaryInterchange.MixedError
+public import FloatLibTests.Conformance.BinaryInterchange.NativeLiteral
 public import FloatLibTests.Conformance.BinaryInterchange.NativeModel
+public import FloatLibTests.Conformance.BinaryInterchange.NativeOperations
+public import FloatLibTests.Conformance.BinaryInterchange.Negation
+public import FloatLibTests.Conformance.BinaryInterchange.PowerSum
+public import FloatLibTests.Conformance.BinaryInterchange.Saturating
+public import FloatLibTests.Conformance.BinaryInterchange.Symmetry
+public import FloatLibTests.Conformance.BinaryInterchange.Through
+public import FloatLibTests.Conformance.BinaryInterchange.ThroughFunction
 public import FloatLibTests.Conformance.Execution.AutomaticDispatch
 public import FloatLibTests.Conformance.Execution.Capabilities
 public import FloatLibTests.Conformance.Execution.Certificates
@@ -58,7 +91,9 @@ public import FloatLibTests.Conformance.Numerics.Packed
 public import FloatLibTests.Conformance.Numerics.Quantization.Affine
 public import FloatLibTests.Conformance.Numerics.Quantization.Interfaces
 public import FloatLibTests.Conformance.Numerics.Quantization.RealAffine
+public import FloatLibTests.Conformance.Numerics.RationalRounding
 public import FloatLibTests.Conformance.Numerics.Reduction
+public import FloatLibTests.Conformance.Numerics.Schedules
 public import FloatLibTests.Conformance.Numerics.Wiener
 public import FloatLibTests.Tactic.Numerics
 public import FloatLibTests.Conformance.OCP.OFP8
@@ -96,6 +131,7 @@ public import FloatLibTests.Tactic.Numerics.Complex
 public import FloatLibTests.Tactic.Numerics.Exact
 public import FloatLibTests.Tactic.PackedValues
 public import FloatLibTests.Tactic.Roundoff
+public import FloatLibTests.Tactic.Roundoff.Adjacent
 public import FloatLibTests.Tactic.Roundoff.Backward
 public import FloatLibTests.Tactic.Roundoff.Block
 public import FloatLibTests.Tactic.Roundoff.Callbacks
@@ -109,8 +145,10 @@ public import FloatLibTests.Tactic.Roundoff.Kernels
 public import FloatLibTests.Tactic.Roundoff.MixedPrecision
 public import FloatLibTests.Tactic.Roundoff.Native
 public import FloatLibTests.Tactic.Roundoff.Options
+public import FloatLibTests.Tactic.Roundoff.Orders
 public import FloatLibTests.Tactic.Roundoff.Reads
 public import FloatLibTests.Tactic.Roundoff.Regressions
+public import FloatLibTests.Tactic.Roundoff.Sessions
 public import FloatLibTests.Tactic.Roundoff.Shape
 public import FloatLibTests.Tactic.Roundoff.StepRelations
 public import FloatLibTests.Tactic.Roundoff.Tightness

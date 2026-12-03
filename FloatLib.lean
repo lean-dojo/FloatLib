@@ -57,14 +57,41 @@ too and open the scope `FloatLib.Floats.Formats.BinaryInterchange.CorrectlyRound
 gives generic code the correctly rounded `exp` and `log` on IEEE formats.
 
 The complex elementary functions on `ExecComplex` are under
-`FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary`: `Algebraic` has `sqrt` and
-`rsqrt`, `Logarithm` has `log`, `log1p`, `atanh` and `atan`, `Exponential` has `exp`, `expm1`,
-`sinh`, `cosh`, `sin` and `cos`, `Tangent` has `tanh` and `tan`, `Inverse` has `asinh`, `asin`,
-`acosh` and `acos`, and `Power` has `pow`. They are C's `<complex.h>` functions with the special
-values specified by C23 Annex G. For the eighteen unary functions, the module of the same
-name with `Proof` appended proves correct rounding of each finite component in every direction.
-`PowerProof` proves the corresponding result for `pow` under its comparison certificates;
-those certificates are not established for every finite argument.
+`FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary`: `Algebraic` has `sqrt` and `rsqrt`,
+`Logarithm` has `log`, `log1p`, `atanh` and `atan`, `Exponential` has `exp`, `expm1`, `sinh`,
+`cosh`, `sin` and `cos`, `Tangent` has `tanh` and `tan`, `Inverse` has `asinh`, `asin`, `acosh` and
+`acos`, and `Power` has `pow`. They are C's `<complex.h>` functions with the special values
+specified by C23 Annex G. For the eighteen unary functions, the module of the same name with `Proof`
+appended proves correct rounding of each finite component in every direction. `PowerProof` proves
+the corresponding result for `pow` under its comparison certificates; those certificates are not
+established for every finite argument. `Sigmoid` has `sigmoid`, and `SigmoidProof` proves that on an
+IEEE format each part is the exact part of `1 / (1 + exp (-w))` rounded once, at every finite
+argument. `LogAddExp` has `logAddExp`, the formula `m + log1p (exp (n - m))` with four rounded
+operations (it is not correctly rounded), and `cumLogSumExp`, the left scan of a list by it. In
+exact arithmetic the formula is `shiftedLogAddExp`, a logarithm of `exp z + exp w` that can differ
+from the principal one by a multiple of `2πi`.
+
+The special functions have a module each under
+`FloatLib.Floats.Formats.BinaryInterchange.Transcendentals`: `Erf` (`erf` and `erfc`), `Erfcx`,
+`ErfInv`, `Ndtr`, `Ndtri`, `Gamma` (`lgamma` and `digamma`), `Polygamma`, `IncompleteGamma`
+(`igamma` and `igammac`), `IncompleteGammaGrad`, `RandomGammaGrad`, `IncompleteBeta`, `Bessel`
+(`besselJ`, `besselI` and the scaled `besselIe`), `Zeta` (the Hurwitz zeta function at `s > 1`),
+`Sigmoid`, and `LogAddExp` with `cumLogSumExp`. Each `Model` function takes a rounding direction,
+for every binary format. On an IEEE format and at finite arguments in the function's domain, the
+result is the real value rounded once where an enclosure decides the rounding. Where that value is
+at least half of `limitTolerance fmt` below the largest finite number in magnitude, the result is
+finite and within a proven bound of it, certified or not. `roundoff` has rules for the error of each
+function except `igammaGradA`, `randomGammaGrad` and `cumLogSumExp`; it takes the bound of the first
+two as a hypothesis.
+
+Six modules prove the narrow-format results. In a narrow format, such as an 8-bit one, that computes
+a function through a wider IEEE format, the result is the real function rounded once at every
+argument in the function's domain that passes a check Lean's kernel evaluates
+(`Model.throughChecked` and its forms for two and three arguments). `ErfThrough` covers `erf`,
+`erfc`, `erfInv`, `ndtr`, `ndtri` and `erfcx`, `GammaThrough` covers `lgamma`, `digamma`,
+`polygamma` and `zeta`, `IncompleteGammaThrough` covers `igamma`, `igammac`, `igammaGradA` and
+`randomGammaGrad`, `IncompleteBetaThrough` covers `betainc`, `BesselThrough` covers `besselJ`,
+`besselI` and `besselIe`, and `LogAddExpThrough` covers one step of `logAddExp`.
 
 Error bounds have their own import as well. With
 `FloatLib.Tactic.Roundoff` you get the `roundoff` tactic and
