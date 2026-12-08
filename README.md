@@ -353,7 +353,7 @@ If you use FloatLib in your research, please cite our [paper](https://arxiv.org/
 
 ```bibtex
 @misc{george2026floatlib,
-  title         = {{FloatLib}: Verified Floating-Point Arithmetic in {Lean}},
+  title         = {{FloatLib}: Verified Floating-Point Arithmetic and Numerical Computation in {Lean}},
   author        = {George, Robert Joseph and Adkisson, Will and Anandkumar, Anima},
   year          = {2026},
   eprint        = {2609.19352},
