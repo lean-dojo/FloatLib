@@ -9,7 +9,7 @@ module
 public import FloatLib.Kernels.FixedWord.Difference.Proof
 public import FloatLib.Kernels.FixedWord.Product.Proof
 public import FloatLib.Kernels.FixedWord.SignedMagnitude.Runtime
-public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Proof
+public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Proof -- shake: keep (public reexport)
 
 /-!
 # Exactness of two-limb signed-magnitude arithmetic

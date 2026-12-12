@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Value
-public import FloatLib.Tactic.LaneTable
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Value -- shake: keep (public reexport)
+public import FloatLib.Tactic.LaneTable -- shake: keep (public reexport)
 
 /-!
 # Kernel operations on all lanes of a row, and packed tables of small formats

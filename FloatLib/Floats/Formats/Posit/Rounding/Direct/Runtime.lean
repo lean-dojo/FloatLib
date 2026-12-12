@@ -69,7 +69,7 @@ whole payload give `maxPos` or `minPos` at once.
 /-- Pack a positive exact dyadic with the direct guard-and-sticky constructor. -/
 @[inline] def roundPositive
     (format : Format) (target : FloatLib.Numerics.Dyadic) : Model format :=
-  Model.ofNatBits (roundPositiveCode format target)
+  Model.packWith format (DirectDyadicPacking.roundPositiveCode format) target
 
 /--
 Return the complete signed Posit encoding of an exact dyadic.

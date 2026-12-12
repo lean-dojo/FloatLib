@@ -11,10 +11,8 @@ public import FloatLib.Floats.Formats.Block.Reduction
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Error
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.Executable
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime -- shake: keep (public reexport)
 public import FloatLib.Tactic.ReferencePaths
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Dot products of stored block-scaled tensors

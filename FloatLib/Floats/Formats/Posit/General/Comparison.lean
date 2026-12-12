@@ -7,7 +7,6 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.General.Spec
-import Mathlib.Tactic.Linarith
 
 /-!
 # Posits with any number of exponent bits: order and neighbours
@@ -60,7 +59,7 @@ exponent bits. -/
 theorem toRat?_lt_iff_signedKey {p es a b : ℕ} {x y : ℚ} (hp : 0 < p) (ha : a < 2 ^ (p + 1))
     (hb : b < 2 ^ (p + 1)) (hx : toRat? p es a = some x) (hy : toRat? p es b = some y) :
     x < y ↔ signedKey p a < signedKey p b := by
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have := Nat.two_pow_pos p
   rcases classify ha hx with ⟨rfl, rfl, hka⟩ | ⟨ha0, halt, rfl, hka⟩ | ⟨hagt, rfl, hka⟩ <;>
     rcases classify hb hy with ⟨rfl, rfl, hkb⟩ | ⟨hb0, hblt, rfl, hkb⟩ | ⟨hbgt, rfl, hkb⟩
@@ -87,7 +86,7 @@ theorem toRat?_lt_iff_signedKey {p es a b : ℕ} {x y : ℚ} (hp : 0 < p) (ha : 
 /-- The comparison key of NaR is zero, the least key. -/
 theorem signedKey_nar (p : ℕ) : signedKey p (2 ^ p) = 0 := by
   have := Nat.two_pow_pos p
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   rw [signedKey_eq (by omega), ite_eq_right (lt_irrefl _), Nat.sub_self]
 
 /-- The comparison key of every encoding other than NaR is positive. -/
@@ -164,7 +163,7 @@ for every encoding but the greatest. -/
 theorem signedKey_next {p a : ℕ} (ha : a < 2 ^ (p + 1)) (h : signedKey p a + 1 < 2 ^ (p + 1)) :
     signedKey p (next p a) = signedKey p a + 1 := by
   have := Nat.two_pow_pos p
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hn := next_lt p a
   have hna : next p a = if a + 1 = 2 ^ (p + 1) then 0 else a + 1 := by
     unfold next
@@ -181,7 +180,7 @@ encodings, for every encoding but NaR. -/
 theorem signedKey_prior {p a : ℕ} (ha : a < 2 ^ (p + 1)) (h : 0 < signedKey p a) :
     signedKey p (prior p a) = signedKey p a - 1 := by
   have := Nat.two_pow_pos p
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hn := prior_lt p a
   have hna : prior p a = if a = 0 then 2 ^ (p + 1) - 1 else a - 1 := by
     unfold prior

@@ -11,7 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.DType.Cast
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof
 public import FloatLib.Numerics.Representations.FixedInt.Semantics.Basic
 
-import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.RoundToIntegral.Real
+import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.RoundToIntegral.Integer
 
 /-!
 # Mathematical semantics of executable scalar conversions

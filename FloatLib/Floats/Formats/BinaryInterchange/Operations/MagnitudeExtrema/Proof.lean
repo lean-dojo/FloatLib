@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.MagnitudeExtrema.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Selection
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Rational
 
 /-!

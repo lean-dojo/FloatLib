@@ -57,10 +57,8 @@ This proposition is an erased width certificate required by dependent runtime co
 -/
 theorem candidateEligible_of_eligible (format : Format)
     (heligible : Eligible format) :
-    CandidateEligible format := by
-  unfold Eligible at heligible
-  unfold CandidateEligible
-  omega
+    CandidateEligible format :=
+  Nat.le_succ_of_le heligible
 
 /--
 The positive-code exclusive upper endpoint `format.signMaskNat`, in two native limbs.

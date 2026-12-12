@@ -19,8 +19,9 @@ public import FloatLib.Numerics.Enclosure.Elementary.BinaryGridRuntime
 `ExecComplex.exp` is C's `cexp` (C23 7.3.7.1 and G.6.4.1), `sinh` and `cosh` are `csinh` and
 `ccosh` (7.3.6.5, 7.3.6.4, G.6.3.5, G.6.3.4), and `sin` and `cos` are `csin` and `ccos` (7.3.5.5,
 7.3.5.4), defined as C defines them by `csin z = -i csinh (i z)` and `ccos z = ccosh (i z)`
-(G.6.1). `expm1` is `cexp z - 1` rounded once. Each part of a finite result is the exact part
-rounded once, in any rounding direction and for every binary format.
+(G.6.1). For an IEEE descriptor and a finite argument, each exact part is rounded once in the
+requested direction. For `expm1` the exact value is `cexp z - 1` at a nonzero argument; at zero
+`expm1` returns the argument unchanged, including its zero signs.
 
 Each part is a product of an unbounded and a bounded factor:
 
@@ -178,11 +179,12 @@ def expParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf expCore
 /--
 The complex exponential `cexp` (C23 7.3.7.1 and G.6.4.1).
 
-For a finite argument `a + i b` each part is the exact part, `exp a * cos b` or `exp a * sin b`,
-rounded once in the direction `mode` (`exp_eq`). The exponential `exp a` is never formed or
-rounded on its own, so a part is finite whenever its rounding is. Special values follow G.6.4.1:
-`exp (±0 + 0 i) = 1 + 0 i`, `exp (∞ + 0 i) = ∞ + 0 i`, `exp (-∞ + i y) = +0 cis y`,
-`exp (∞ + i y) = ∞ cis y` for finite nonzero `y`, and `exp (x + ∞ i) = NaN + NaN i`.
+For an IEEE descriptor and a finite argument `a + i b`, `exp_eq` gives `exp a * cos b` and
+`exp a * sin b`, each rounded once in the direction `mode`. The code does not round `exp a`
+to the format before multiplying. Special values for IEEE descriptors follow G.6.4.1:
+`exp (±0 + 0 i) = 1 + 0 i` and `exp (∞ + 0 i) = ∞ + 0 i`. For finite `y`,
+`exp (-∞ + i y) = +0 cis y`; if `y` is also nonzero, `exp (∞ + i y) = ∞ cis y`.
+For finite `x`, `exp (x + ∞ i) = NaN + NaN i`.
 -/
 def exp (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (expParts z).round mode
@@ -201,10 +203,10 @@ def expm1Core (z : ExecComplex fmt) : Parts fmt :=
 def expm1Parts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf expm1Core
 
 /--
-`exp z - 1` for a complex `z`: each part of a finite result is the exact part of `exp z - 1`
-rounded once in the direction `mode` (`expm1_eq`), however small `z` is. A zero argument is
-returned unchanged, `expm1 (-∞ + i y) = -1 ± 0 i` for finite `y`, and the other special values
-are those of `cexp` (C23 G.6.4.1).
+`exp z - 1` for a complex `z`. For an IEEE descriptor and a finite nonzero `z`, `expm1_eq`
+gives each exact part rounded once in the direction `mode`, however small `z` is. A zero argument
+is returned unchanged. On a nonfinite IEEE input the imaginary part is that of `cexp`; the real
+part is `-1` if the real input is `-∞`, and otherwise the infinity or NaN returned by `cexp`.
 -/
 def expm1 (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (expm1Parts z).round mode
@@ -233,10 +235,11 @@ def sinhParts : ExecComplex fmt → Parts fmt := Parts.ofQuadrant true sinhCore
 /--
 The complex hyperbolic sine `csinh` (C23 7.3.6.5 and G.6.3.5).
 
-For a finite argument `a + i b` each part is the exact part, `sinh a * cos b` or
-`cosh a * sin b`, rounded once in the direction `mode` (`sinh_eq`), with no intermediate overflow.
-Special values follow G.6.3.5: `sinh (+0 + 0 i) = +0 + 0 i`, `sinh (∞ + 0 i) = ∞ + 0 i`,
-`sinh (∞ + i y) = ∞ cis y` for positive finite `y`, `sinh (+0 + ∞ i) = ±0 + NaN i`.
+For an IEEE descriptor and a finite argument `a + i b`, `sinh_eq` gives `sinh a * cos b` and
+`cosh a * sin b`, each rounded once in the direction `mode`, with no intermediate overflow.
+For IEEE descriptors the special values follow G.6.3.5: `sinh (+0 + 0 i) = +0 + 0 i`,
+`sinh (∞ + 0 i) = ∞ + 0 i`, `sinh (∞ + i y) = ∞ cis y` for positive finite `y`, and
+`sinh (+0 + ∞ i) = +0 + NaN i`.
 -/
 def sinh (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (sinhParts z).round mode
@@ -266,10 +269,11 @@ def coshParts : ExecComplex fmt → Parts fmt := Parts.ofQuadrant false coshCore
 /--
 The complex hyperbolic cosine `ccosh` (C23 7.3.6.4 and G.6.3.4).
 
-For a finite argument `a + i b` each part is the exact part, `cosh a * cos b` or
-`sinh a * sin b`, rounded once in the direction `mode` (`cosh_eq`), with no intermediate overflow.
-Special values follow G.6.3.4: `cosh (+0 + 0 i) = 1 + 0 i`, `cosh (∞ + 0 i) = ∞ + 0 i`,
-`cosh (∞ + i y) = ∞ cis y` for finite nonzero `y`, `cosh (+0 + ∞ i) = NaN ± 0 i`.
+For an IEEE descriptor and a finite argument `a + i b`, `cosh_eq` gives `cosh a * cos b` and
+`sinh a * sin b`, each rounded once in the direction `mode`, with no intermediate overflow.
+For IEEE descriptors the special values follow G.6.3.4: `cosh (+0 + 0 i) = 1 + 0 i`,
+`cosh (∞ + 0 i) = ∞ + 0 i`, `cosh (∞ + i y) = ∞ cis y` for finite nonzero `y`, and
+`cosh (+0 + ∞ i) = NaN + 0 i`.
 -/
 def cosh (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (coshParts z).round mode
@@ -279,9 +283,9 @@ def sinParts (z : ExecComplex fmt) : Parts fmt := (sinhParts (mulI z)).mulNegI
 
 /--
 The complex sine `csin` (C23 7.3.5.5). It is `-i csinh (i z)`, as C23 G.6.1 specifies, with both
-multiplications by `i` exact: each part of a finite result is the exact part,
-`sin a * cosh b` or `cos a * sinh b`, rounded once in the direction `mode` (`sin_eq`), and the
-special values are those of `csinh`.
+multiplications by `i` exact. For an IEEE descriptor and a finite argument `a + i b`, `sin_eq`
+gives `sin a * cosh b` and `cos a * sinh b`, each rounded once in the direction `mode`. The
+special values come from `csinh`.
 -/
 def sin (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (sinParts z).round mode
@@ -291,9 +295,9 @@ def cosParts (z : ExecComplex fmt) : Parts fmt := coshParts (mulI z)
 
 /--
 The complex cosine `ccos` (C23 7.3.5.4). It is `ccosh (i z)`, as C23 G.6.1 specifies, with the
-multiplication by `i` exact: each part of a finite result is the exact part, `cos a * cosh b` or
-`-sin a * sinh b`, rounded once in the direction `mode` (`cos_eq`), and the special values are
-those of `ccosh`.
+multiplication by `i` exact. For an IEEE descriptor and a finite argument `a + i b`, `cos_eq`
+gives `cos a * cosh b` and `-sin a * sinh b`, each rounded once in the direction `mode`. The
+special values come from `ccosh`.
 -/
 def cos (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (cosParts z).round mode

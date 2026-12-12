@@ -6,10 +6,11 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Attribute
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedPrecision
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # Local rounding of model operations

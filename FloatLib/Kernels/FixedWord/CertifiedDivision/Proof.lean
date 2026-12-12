@@ -31,12 +31,6 @@ of `precision + 1` bits with `64 < precision ≤ 126`.
 
 namespace FloatLib.Numerics.FixedWord.CertifiedDivision
 
-private theorem widenLow_toNat (value : FloatLib.Numerics.FixedWord.UInt128) :
-    (widenLow value).toNat = value.toNat := by
-  unfold widenLow FloatLib.Numerics.FixedWord.UInt256.toNat
-    FloatLib.Numerics.FixedWord.UInt128.toNat
-  simp
-
 /-- Both candidate shifts of an in-range precision lie strictly between one and two words. -/
 theorem CandidateShift.toNat_bounds (precision : Nat)
     (hprecision : 64 < precision ∧ precision ≤ 126) (shift : CandidateShift) :
@@ -101,8 +95,7 @@ theorem certificate_complete (precision : Nat)
     change
       sum.value.toNat + sum.carry.toNat * 2 ^ 256 =
         product.toNat + lowRemainder.toNat at hadd
-    rw [hproduct, show lowRemainder.toNat = remainder.toNat by
-      simpa only [lowRemainder] using widenLow_toNat remainder,
+    rw [hproduct, show lowRemainder.toNat = remainder.toNat from UInt256.toNat_ofUInt128 remainder,
       hdecomposition, ← htarget] at hadd
     exact hadd
   have hcarryNat : sum.carry.toNat = 0 := by
@@ -150,7 +143,7 @@ theorem certificate_sound (precision : Nat)
     congrArg FloatLib.Numerics.FixedWord.UInt256.toNat hsumValue
   constructor
   · rw [← widenShift_toNat precision hprecision num shift,
-      ← hsumValueNat, hsum, hproduct, widenLow_toNat]
+      ← hsumValueNat, hsum, hproduct, widenLow, UInt256.toNat_ofUInt128]
   · exact
       (FloatLib.Numerics.FixedWord.UInt128.less_eq_true_iff remainder den).1 hremainder
 

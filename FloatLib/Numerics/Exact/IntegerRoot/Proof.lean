@@ -9,7 +9,6 @@ module
 public import FloatLib.Numerics.Exact.IntegerRoot.Runtime
 public import FloatLib.Numerics.Kernel.RootProof
 
-import Mathlib.Data.Nat.Log
 
 /-!
 # Exactness of seeded integer roots

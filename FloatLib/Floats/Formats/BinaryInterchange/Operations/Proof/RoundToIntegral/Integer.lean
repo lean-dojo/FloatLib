@@ -6,11 +6,11 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.RealSemantics
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.RealSemantics -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
 public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Nearest
 
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
+import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
 
 /-!
 # Integer selection from exact dyadics

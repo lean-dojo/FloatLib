@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Interval.Basic
-public import FloatLib.Numerics.Enclosure.Trigonometric.Runtime
+public import FloatLib.Numerics.Enclosure.Trigonometric.Runtime -- shake: keep (public reexport)
 
 /-!
 # Cached constants: π/2, 2/π and log 2 at any precision
@@ -26,12 +26,10 @@ on each call. A read at `bits` shifts the first level with at least `bits` bits 
 which keeps the two-unit bound. A faithful read of `log 2` takes 64 more bits and is within one
 unit, and the grid read returns an enclosure on a binary grid.
 
-Seven computations read the cache: the binary sine and cosine reduction, the exponential
-reduction, generated transcendental configurations, the certified binary power, the correctly
-rounded logarithm and weighted exponential searches, and `Model.pi`. Two don't. The
-rational enclosures behind the exact comparators compute their own `π/4` with `piQuarter`, and
-`BinaryGrid.log`, which is behind the certified binary and decimal logarithms and the logarithm
-comparator `ElementaryComparison.compareLog`, computes its own `log 2`.
+For example, binary sine and cosine reduction uses the cached `2/π`. For a large angle, the
+first levels of `ProductComparison.Trig.intervals` use the cached `π/2`; later levels use rational
+argument reduction with `piQuarter`. The binary-grid logarithm (`BinaryGrid.log`) computes its own
+enclosure of `log 2`.
 
 Module initialization only allocates the cells. Cache definitions disable closed-term extraction,
 and every read goes through `Internal.forceCache`, which is never inlined or extracted.

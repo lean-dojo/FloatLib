@@ -35,24 +35,20 @@ variable {fmt : FloatFormat}
 
 /-! ## Constants -/
 
-/-- `alignOffset` equals `FiniteKernel.finiteScaleOffset` as a natural number. -/
-theorem alignOffset_toNat (h : Eligible fmt) :
-    (alignOffset fmt).toNat = FiniteKernel.finiteScaleOffset fmt := by
-  have hbias := h.bias_lt
-  have hfracLe := h.frac_le
-  unfold alignOffset FiniteKernel.finiteScaleOffset
-  rw [h.exponentBias_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt]
-  norm_num at hbias ⊢
-  omega
-
 private theorem finiteScaleOffset_lt (h : Eligible fmt) :
     FiniteKernel.finiteScaleOffset fmt < 2 ^ 62 := by
   have hbias := h.bias_lt
   have hfracLe := h.frac_le
-  unfold FiniteKernel.finiteScaleOffset
-  rw [h.exponentBias_eq]
+  change fmt.subnormalAlignExp < _
+  have hoff := fmt.subnormalAlignExp_add_one
+  rw [h.exponentBias_eq] at hoff
   norm_num at hbias ⊢
   omega
+
+/-- `alignOffset` equals `FiniteKernel.finiteScaleOffset` as a natural number. -/
+theorem alignOffset_toNat (h : Eligible fmt) :
+    (alignOffset fmt).toNat = FiniteKernel.finiteScaleOffset fmt :=
+  fmt.subnormalAlignExp64_toNat ((finiteScaleOffset_lt h).trans (by decide))
 
 /-- `shiftLimit` equals `126 - fracWidth` as a natural number. -/
 theorem shiftLimit_toNat (h : Eligible fmt) :
@@ -267,13 +263,9 @@ theorem roundMagnitudeWords_refines (h : Eligible fmt) (offset : UInt64) (sign :
 
 /-! ## Signed magnitudes -/
 
-private theorem model_eq_of_toNatBits {x y : Model fmt} (h : x.toNatBits = y.toNatBits) :
-    x = y := by
-  rw [← ofNatBits_toNatBits x, ← ofNatBits_toNatBits y, h]
-
 /-- All-zero storage words are positive zero. -/
 theorem ofWords_zero : ofWords fmt ⟨0, 0⟩ = zero fmt false := by
-  apply model_eq_of_toNatBits
+  apply Model.toNatBits_injective
   rw [ofWords_toNat _ (by simp [UInt128.toNat])]
   simp [zero, posZero, UInt128.toNat]
 
@@ -416,15 +408,14 @@ theorem roundJammedWords_refines (h : Eligible fmt) (offset : UInt64) (highSign 
       norm_num at hnat hlo ⊢
       omega
     have hgapNat : 3 ≤ gap.toNat := by simpa using UInt64.le_iff_toNat_le.mp hgap
-    have hlowLt := NativeSmallWordAdd.low_lt_alignedHigh fmt.fracWidth high.toNat low.toNat
-      gap.toNat hhighLower hlow (by omega)
+    obtain ⟨hlowLt, hbound⟩ := Numerics.aligned_magnitude_bounds fmt.fracWidth high.toNat
+      low.toNat gap.toNat (highSign == lowSign) hhighLower hlow (by omega)
     have hmag := jammedMagnitudeWords_toNat (highSign == lowSign) high low gap hhigh hlowLt
       hgapNat
     have hscaleSum := NativeSmallWordAdd.jammedScale_toNat scale gap hgapNat (by omega)
     have hmagNe : (jammedMagnitudeWords (highSign == lowSign) high low gap).toNat ≠ 0 := by
       rw [hmag]
-      exact NativeSmallWordAdd.shiftRightJam_alignedMagnitude_ne_zero fmt.fracWidth high.toNat
-        low.toNat gap.toNat _ hhighLower hlow (by omega)
+      exact (Numerics.shiftRightJam_ne_zero_iff _ _).2 ((Nat.two_pow_pos _).trans_le hbound).ne'
     rw [roundMagnitudeWords_refines h offset highSign _ _ hmagNe (by rw [hscaleSum]; omega) words
       hresult, hmag, hscaleSum]
     exact FiniteScaleAdd.roundMagnitude_shiftRightJam fmt _ highSign lowSign high.toNat low.toNat

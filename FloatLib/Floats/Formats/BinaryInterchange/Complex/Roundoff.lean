@@ -8,6 +8,7 @@ module
 
 public meta import FloatLib.Tactic.Roundoff.Extension
 public import FloatLib.Tactic.ComplexRule
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # `roundoff` rules for complex programs

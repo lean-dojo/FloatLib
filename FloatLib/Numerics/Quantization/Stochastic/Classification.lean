@@ -5,8 +5,9 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Numerics.Quantization.Stochastic.Relu
+public import FloatLib.Numerics.Quantization.Stochastic.Relu -- shake: keep (public reexport)
 public import FloatLib.Numerics.Quantization.Stochastic.Zero
+public import Aesop
 
 /-!
 # Classification margins from probabilistic gap errors

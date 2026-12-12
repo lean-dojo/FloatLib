@@ -12,9 +12,9 @@ public import FloatLib.Floats.Formats.Posit.Configured.Storage.Code.Proof
 /-!
 # Storage codecs for configured posits
 
-All storage plans share the canonical `Code` conversion pair as their codec. We leave the plan
-reducible, so a closed configured posit specializes to its selected primitive, pair, or wide
-carrier.
+All storage plans share the canonical `Code` conversion pair. The canonical record projects to
+those functions even for an unknown plan. `codecForPlan` first matches on the plan, then
+constructs the record with that branch's known plan constructor.
 -/
 
 @[expose] public section
@@ -37,8 +37,9 @@ abbrev canonicalCodec (format : Format) (plan : StoragePlan format) :
 /--
 The lossless codec selected by an arbitrary static storage plan.
 
-The match precedes codec-record construction so native code generation sees the selected unboxed
-carrier before compiling record projections. Every branch still uses the same generic codec.
+Each branch passes its known plan constructor to the generic codec. The carrier depends on this
+plan, so this moves the choice of carrier outside the codec's conversion functions: each word
+branch knows its primitive width instead of converting an abstract `Code plan`.
 -/
 abbrev codecForPlan (format : Format) (plan : StoragePlan format) :
     FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) (Code plan) :=

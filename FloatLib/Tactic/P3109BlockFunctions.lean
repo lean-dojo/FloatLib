@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Block.Functions.Runtime
+public import FloatLib.Floats.Formats.P3109.Block.Functions.Runtime -- shake: keep (public reexport)
 public meta import Lean.Elab.Command
 public meta import Lean.Elab.Term
 

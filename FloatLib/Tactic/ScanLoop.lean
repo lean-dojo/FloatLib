@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.OCP.MX.Standard.KernelPath.Scan.Basic
+public import FloatLib.Floats.Formats.OCP.MX.Standard.KernelPath.Scan.Basic -- shake: keep (public reexport)
 
 /-!
 # Specialized profile scans syntax

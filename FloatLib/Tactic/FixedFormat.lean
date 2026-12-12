@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Candidates
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Codecs
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Candidates -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Codecs -- shake: keep (public reexport)
 
 /-!
 # The `fixed_format` command

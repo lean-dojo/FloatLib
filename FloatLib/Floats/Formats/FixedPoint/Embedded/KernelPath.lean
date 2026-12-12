@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Count
 public import FloatLib.Numerics.Quantization.Integer.Shift
-public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact
+public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact -- shake: keep (public reexport)
 public import FloatLib.Tactic.CompilerOptimize
 
 /-!

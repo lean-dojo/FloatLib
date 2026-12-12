@@ -8,7 +8,8 @@ module
 
 public import FloatLib.Numerics.Enclosure.Expression.RangeProof
 public meta import FloatLib.Numerics.Enclosure.Expression.Range
-public meta import FloatLib.Tactic.Interval.Constraints.Derive
+public meta import FloatLib.Tactic.Interval.Constraints.Derive -- shake: keep (public reexport)
+public import FloatLib.Tactic.Interval.Constraints.Forms
 
 /-!
 # Atoms without bounds: boxes with infinite ends

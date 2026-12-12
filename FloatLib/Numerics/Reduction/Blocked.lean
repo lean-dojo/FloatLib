@@ -9,8 +9,8 @@ module
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Algebra.Order.Floor.Div
 
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+public import Mathlib.Tactic.TypeStar
+import Mathlib.Tactic.NormNum
 
 /-!
 # A dot product with a fixed order of operations

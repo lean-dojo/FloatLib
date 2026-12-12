@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Numerics.Enclosure.Interval.Proof
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Data.Rat.Cast.Lemmas
+public import Mathlib.Data.Rat.Cast.Lemmas -- shake: keep (public reexport)
 public import Mathlib.Data.Rat.Cast.Order
 
 /-!

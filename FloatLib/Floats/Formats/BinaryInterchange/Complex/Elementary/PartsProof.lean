@@ -45,6 +45,16 @@ noncomputable section
 
 variable {fmt : FloatFormat}
 
+/-- The modulus of a complex number with rational parts is the root of a rational. -/
+theorem norm_mk_ratCast (x y : Rat) :
+    ‖(⟨(x : ℝ), (y : ℝ)⟩ : ℂ)‖ = √((x * x + y * y : Rat) : ℝ) := by
+  simp only [Complex.norm_def, Complex.normSq_apply, Rat.cast_add, Rat.cast_mul]
+
+/-- A sum of squares of rationals that are not both zero is positive. -/
+theorem sumSq_pos {x y : Rat} (hne : ¬(x = 0 ∧ y = 0)) : 0 < x * x + y * y :=
+  (add_nonneg (mul_self_nonneg x) (mul_self_nonneg y)).lt_of_ne'
+    (mt mul_self_add_mul_self_eq_zero.mp hne)
+
 /--
 The exact result of a complex function at one input: its value, and the signs of the zeros
 delivered for a real or imaginary part that is exactly zero.

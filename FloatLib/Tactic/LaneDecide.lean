@@ -6,15 +6,16 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Numerics.Kernel.Bits.Proof.Arithmetic
-public meta import FloatLib.Numerics.Kernel.Bits.Proof.PopCount
-public meta import FloatLib.Util.Packed
+public meta import FloatLib.Numerics.Kernel.Bits.Proof.Arithmetic -- shake: keep (public reexport)
+public meta import FloatLib.Numerics.Kernel.Bits.Proof.PopCount -- shake: keep (public reexport)
+public meta import FloatLib.Util.Packed -- shake: keep (public reexport)
 public meta import Lean.Elab.Tactic.Basic
 public meta import Lean.Meta.Closure
 public meta import Lean.Meta.KAbstract
 public meta import Lean.Meta.Tactic.Delta
 public import FloatLib.Numerics.Packed.Program
 public import FloatLib.Tactic.LaneCall
+public import FloatLib.Util.KernelReduction
 
 /-!
 # Reading a lane program off a definition, and `lane_decide`

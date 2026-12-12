@@ -28,7 +28,7 @@ open Interval.BinaryGrid
 theorem contains_toRationalInterval (precision : Nat) (I : Interval Int) (x : ℝ) :
     (toRationalInterval precision I).Contains x ↔
       I.ContainsReal (decode precision) x := by
-  simp [toRationalInterval, RationalInterval.Contains]
+  simp [toRationalInterval, Interval.map, RationalInterval.Contains]
 
 private theorem value_scaleRat_bounds (precision : Nat) (z : Int) (factor : ℚ) :
     value precision (divBounds (z * factor.num) factor.den).lo ≤

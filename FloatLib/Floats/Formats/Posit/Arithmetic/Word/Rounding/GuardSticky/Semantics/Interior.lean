@@ -9,8 +9,6 @@ module
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Semantics.Candidates
 
 import FloatLib.Numerics.Exact.Dyadic.Order
-import Mathlib.Tactic.NormNum.Inv
-import Mathlib.Tactic.NormNum.Pow
 
 /-!
 # Correctness of interior guard-and-sticky Posit rounding
@@ -89,33 +87,7 @@ theorem roundInteriorCode_eq_rationalMidpointDecision
       format regime exponentField significand leading)
     (exactTailRaw exponentField significand leading)
     (leading + 2) retained htrailing]
-  by_cases htargetBelow :
-      target <
-        Model.roundingThreshold format
-          (DirectDyadicPacking.lowerCandidateFromFields
-            format regime exponentField significand leading)
-  · have hrawBelow := hbelow.mp htargetBelow
-    simp [htargetBelow, hrawBelow]
-  · have hrawNotBelow :
-        ¬exactTailRaw exponentField significand leading <
-          streamMidpointRaw
-            (exactTailRaw exponentField significand leading)
-            (leading + 2) retained := by
-      exact fun hrawBelow => htargetBelow (hbelow.mpr hrawBelow)
-    by_cases htargetAbove :
-        Model.roundingThreshold format
-              (DirectDyadicPacking.lowerCandidateFromFields
-                format regime exponentField significand leading) <
-            target
-    · have hrawAbove := habove.mp htargetAbove
-      simp [htargetBelow, hrawNotBelow, htargetAbove, hrawAbove]
-    · have hrawNotAbove :
-          ¬streamMidpointRaw
-              (exactTailRaw exponentField significand leading)
-              (leading + 2) retained <
-            exactTailRaw exponentField significand leading := by
-        exact fun hrawAbove => htargetAbove (habove.mpr hrawAbove)
-      simp [htargetBelow, hrawNotBelow, htargetAbove, hrawNotAbove]
+  exact (nearestCodeAt_congr _ hbelow habove).symm
 
 /-!
 ## Interior rounding

@@ -288,6 +288,119 @@ theorem codeEven_of_one_lt (precision bias : Nat) (quantum : Int) (lower : Nat)
     codeEven precision bias quantum lower = decide (lower % 2 = 0) := by
   simp [codeEven, hprecision]
 
+/-- Rounding changes the magnitude to the chosen integer times the quantum. -/
+theorem abs_roundAt (mode : RoundingMode) (quantum : Int) (parity : Nat → Bool) (value : Rat) :
+    |roundAt mode quantum parity value| =
+      (roundedInteger mode (value.num < 0) parity (scaledMagnitude value quantum) : Rat) *
+        (2 : Rat) ^ quantum := by
+  rw [roundAt, abs_signed, abs_of_nonneg (by positivity)]
+
+/-- For any mode, an error of exactly half a quantum characterizes a halfway input. -/
+theorem roundAt_error_eq_half_iff (mode : RoundingMode) (quantum : Int) (parity : Nat → Bool)
+    (value : Rat) : |roundAt mode quantum parity value - value| = (2 : Rat) ^ quantum / 2 ↔
+      scaledMagnitude value quantum - ⌊scaledMagnitude value quantum⌋₊ = 1 / 2 := by
+  let scaled := scaledMagnitude value quantum
+  let lower := ⌊scaled⌋₊
+  let rounded := roundedInteger mode (value.num < 0) parity scaled
+  have hq := zpow_pos (by decide : (0 : Rat) < 2) quantum
+  obtain ⟨hlo, hhi⟩ := fraction_bounds scaled (scaledMagnitude_nonneg value quantum)
+  obtain ⟨hleft, hright⟩ := roundedInteger_bounds mode (value.num < 0) parity scaled
+  have hc : rounded = lower ∨ rounded = lower + 1 := by dsimp only [lower, rounded]; omega
+  rw [roundAt_error, ← one_div_mul_eq_div, mul_left_inj' hq.ne']
+  change |(rounded : Rat) - scaled| = 1 / 2 ↔ scaled - lower = 1 / 2
+  change 0 ≤ scaled - lower at hlo
+  change scaled - lower < 1 at hhi
+  rcases hc with hc | hc <;> rw [hc]
+  · rw [abs_of_nonpos (by linarith)]
+    constructor <;> intro h <;> linarith
+  · push_cast
+    rw [abs_of_nonneg (by linarith)]
+    constructor <;> intro h <;> linarith
+
+/-- An inexact result must have discarded a positive fractional part, for any mode. -/
+theorem fraction_pos_of_roundAt_ne (mode : RoundingMode) (quantum : Int) (parity : Nat → Bool)
+    (value : Rat) (hinexact : roundAt mode quantum parity value ≠ value) :
+    0 < scaledMagnitude value quantum - ⌊scaledMagnitude value quantum⌋₊ := by
+  have hnonneg := scaledMagnitude_nonneg value quantum
+  apply lt_of_le_of_ne (fraction_bounds _ hnonneg).1
+  intro hz
+  have heq : scaledMagnitude value quantum = (⌊scaledMagnitude value quantum⌋₊ : Rat) := by linarith
+  apply hinexact
+  apply sub_eq_zero.mp
+  apply abs_eq_zero.mp
+  rw [roundAt_error]
+  conv_lhs => arg 1; arg 1; rw [heq, roundedInteger_natCast]
+  simp
+
+/-- On a halfway input nearest-away selects the larger magnitude, at any quantum. -/
+theorem roundAt_nearestAway_tie (quantum : Int) (parity : Nat → Bool) (value : Rat)
+    (htie : scaledMagnitude value quantum - ⌊scaledMagnitude value quantum⌋₊ = 1 / 2) :
+    |value| < |roundAt .nearestAway quantum parity value| := by
+  rw [abs_roundAt, roundedInteger_nearestAway_tie _ _ _ htie,
+    ← scaledMagnitude_mul_quantum value quantum]
+  push_cast
+  apply mul_lt_mul_of_pos_right _ (zpow_pos (by decide : (0 : Rat) < 2) quantum)
+  linarith
+
+/-- A halfway magnitude lies between two consecutive grid points. Nearest rounding chooses the
+lower magnitude exactly when the supplied parity test accepts its coefficient. -/
+theorem roundAt_nearest_tie_magnitude (quantum : Int) (parity : Nat → Bool) (value : Rat)
+    (htie : scaledMagnitude value quantum - ⌊scaledMagnitude value quantum⌋₊ = 1 / 2) :
+    ∃ lower : Nat, |value| = ((lower : Rat) + 1 / 2) * (2 : Rat) ^ quantum ∧
+      (|roundAt .nearest quantum parity value| = (lower : Rat) * (2 : Rat) ^ quantum ↔
+        parity lower = true) := by
+  refine ⟨⌊scaledMagnitude value quantum⌋₊, ?_, ?_⟩
+  · rw [← scaledMagnitude_mul_quantum value quantum]
+    exact congrArg (· * (2 : Rat) ^ quantum) (by linarith)
+  · rw [abs_roundAt, roundedInteger_nearest_tie _ _ _ htie,
+      mul_left_inj' (zpow_ne_zero quantum (by decide : (2 : Rat) ≠ 0))]
+    cases hparity : parity ⌊scaledMagnitude value quantum⌋₊ <;> simp
+
+/-- At any quantum the rounded value is an integral multiple of its spacing. -/
+theorem roundAt_eq_int_mul (mode : RoundingMode) (quantum : Int) (parity : Nat → Bool)
+    (value : Rat) : ∃ coeff : Int, roundAt mode quantum parity value =
+      (coeff : Rat) * (2 : Rat) ^ quantum := by
+  let magnitude := roundedInteger mode (value.num < 0) parity (scaledMagnitude value quantum)
+  refine ⟨if value.num < 0 then -(magnitude : Int) else (magnitude : Int), ?_⟩
+  by_cases hneg : value.num < 0 <;> simp [roundAt, signed, magnitude, hneg]
+
+private theorem int_grid_le {left right : Int} {unit : Rat} (hpos : 0 < unit)
+    (h : (left : Rat) * unit < ((right : Rat) + 1) * unit) :
+    (left : Rat) * unit ≤ (right : Rat) * unit := by
+  have hlt : left < right + 1 := by exact_mod_cast lt_of_mul_lt_mul_right h hpos.le
+  exact mul_le_mul_of_nonneg_right (by exact_mod_cast Int.lt_add_one_iff.mp hlt) hpos.le
+
+/-- Every grid point of magnitude no greater than the input is bounded in magnitude by
+truncation, for any rational input and integer quantum. -/
+theorem roundAt_towardZero_maximal (quantum : Int) (parity : Nat → Bool) (value : Rat)
+    (coeff : Int) (hle : |(coeff : Rat)| * 2 ^ quantum ≤ |value|) :
+    |(coeff : Rat)| * 2 ^ quantum ≤ |roundAt .towardZero quantum parity value| := by
+  have hpos := zpow_pos (by decide : (0 : Rat) < 2) quantum
+  obtain ⟨chosen, heq⟩ := roundAt_eq_int_mul .towardZero quantum parity value
+  have hbracket := (roundAt_towardZero quantum parity value).2
+  rw [heq, abs_mul, abs_of_pos hpos] at hbracket ⊢
+  have h := int_grid_le (left := |coeff|) (right := |chosen|) hpos
+    (by rw [Int.cast_abs, Int.cast_abs]; linarith)
+  rwa [Int.cast_abs, Int.cast_abs] at h
+
+/-- Every grid point at or above the input bounds its upward rounding from above. -/
+theorem roundAt_up_minimal (quantum : Int) (parity : Nat → Bool) (value : Rat) (coeff : Int)
+    (hle : value ≤ (coeff : Rat) * 2 ^ quantum) :
+    roundAt .up quantum parity value ≤ (coeff : Rat) * 2 ^ quantum := by
+  obtain ⟨chosen, heq⟩ := roundAt_eq_int_mul .up quantum parity value
+  have hbracket := (roundAt_up quantum parity value).2
+  rw [heq] at hbracket ⊢
+  exact int_grid_le (by positivity) (by linarith)
+
+/-- Every grid point at or below the input bounds its downward rounding from below. -/
+theorem roundAt_down_maximal (quantum : Int) (parity : Nat → Bool) (value : Rat) (coeff : Int)
+    (hle : (coeff : Rat) * 2 ^ quantum ≤ value) :
+    (coeff : Rat) * 2 ^ quantum ≤ roundAt .down quantum parity value := by
+  obtain ⟨chosen, heq⟩ := roundAt_eq_int_mul .down quantum parity value
+  have hbracket := (roundAt_down quantum parity value).2
+  rw [heq] at hbracket ⊢
+  exact int_grid_le (by positivity) (by linarith)
+
 end RationalRounding
 
 namespace Format

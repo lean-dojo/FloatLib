@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.PowerProof
+public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.PowerProof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Error
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Value.CoreProof

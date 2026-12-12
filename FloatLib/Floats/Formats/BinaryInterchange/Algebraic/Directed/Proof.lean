@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Directed.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Comparison.Underflow
-public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Proof
+public import FloatLib.Numerics.Exact.RationalRoot.Proof
 
 /-!
 # `rSqrt`, `hypot`, `rootn` and `pown` are correctly rounded in every direction
@@ -50,7 +50,6 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model.Algebraic.Directed
 
 open FloatLib.Numerics
 open ComparisonRounding
-open Posit.Model.RootRounding (compareRoot compareRoot_eq_real)
 
 variable {fmt : FloatFormat}
 
@@ -65,7 +64,7 @@ theorem locates_rSqrt (negative : Bool) {q : ℚ} (hpos : 0 < q) :
     (rSqrtRule (.finite negative q)).Locates (Real.sqrt q)⁻¹ := by
   have hq : (0 : ℝ) < q := by exact_mod_cast hpos
   simp only [rSqrtRule, hpos.ne', ↓reduceIte, not_lt.mpr hpos.le]
-  exact compareRoot_eq_real q⁻¹ 2 _ (inv_nonneg.mpr (Real.sqrt_nonneg _)) (by decide)
+  exact compareRoot_eq_cmp q⁻¹ 2 _ (inv_nonneg.mpr (Real.sqrt_nonneg _)) (by decide)
     (by rw [inv_pow, Real.sq_sqrt hq.le, Rat.cast_inv])
 
 /-- The rule of `hypot` at operands that are not both zero locates the root of the sum of
@@ -75,7 +74,7 @@ theorem locates_hypot (left right : Bool) {p q : ℚ} (hne : p ≠ 0 ∨ q ≠ 0
       (Real.sqrt ((p : ℝ) ^ 2 + (q : ℝ) ^ 2)) := by
   have hzero : ¬(p = 0 ∧ q = 0) := fun h => hne.elim (fun hp => hp h.1) (fun hq => hq h.2)
   simp only [hypotRule, hzero, ↓reduceIte]
-  exact compareRoot_eq_real _ 2 _ (Real.sqrt_nonneg _) (by decide)
+  exact compareRoot_eq_cmp _ 2 _ (Real.sqrt_nonneg _) (by decide)
     (by rw [Real.sq_sqrt (by positivity)]; push_cast; ring)
 
 /-- The real `degree`-th root of a positive number, to the power `|degree|`, is the number for
@@ -99,7 +98,7 @@ theorem locates_rootn_of_pos (negative : Bool) {q : ℚ} (hpos : 0 < q) {degree 
     (rootnRule degree (.finite negative q)).Locates ((q : ℝ) ^ ((degree : ℝ)⁻¹)) := by
   have hq : (0 : ℝ) < q := by exact_mod_cast hpos
   simp only [rootnRule, hdegree, hpos.ne', ↓reduceIte, not_lt.mpr hpos.le]
-  refine compareRoot_eq_real _ _ _ (Real.rpow_nonneg hq.le _)
+  refine compareRoot_eq_cmp _ _ _ (Real.rpow_nonneg hq.le _)
     (Int.natAbs_ne_zero.mpr hdegree) ?_
   rw [rpow_inv_pow_natAbs hq hdegree]
   split_ifs <;> simp
@@ -114,7 +113,7 @@ theorem locates_rootn_of_neg (negative : Bool) {q : ℚ} (hneg : q < 0) {degree 
     exact hodd rfl
   have hq : (0 : ℝ) < -q := by exact_mod_cast neg_pos.mpr hneg
   simp only [rootnRule, hdegree, hneg.ne, ↓reduceIte, hneg, hodd]
-  refine mirror_eq (compareRoot_eq_real _ _ _ (Real.rpow_nonneg hq.le _)
+  refine mirror_eq (compareRoot_eq_cmp _ _ _ (Real.rpow_nonneg hq.le _)
     (Int.natAbs_ne_zero.mpr hdegree) ?_)
   rw [rpow_inv_pow_natAbs hq hdegree]
   split_ifs <;> simp

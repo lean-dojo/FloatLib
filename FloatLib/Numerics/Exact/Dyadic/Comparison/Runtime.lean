@@ -198,13 +198,6 @@ private theorem shiftLeft_lt_of_log2_lt {left right shift : Nat} (hright : right
     _ ≤ 2 ^ right.log2 := Nat.pow_le_pow_right (by decide) (by omega)
     _ ≤ right := Nat.log2_self_le hright
 
-/-- A nonzero significand is still positive after a left shift. -/
-private theorem shiftLeft_pos_of_ne_zero {significand : Nat} (hsignificand : significand ≠ 0)
-    (shift : Nat) : 0 < Nat.shiftLeft significand shift := by
-  change 0 < significand <<< shift
-  rw [Nat.shiftLeft_eq]
-  exact Nat.mul_pos (Nat.pos_of_ne_zero hsignificand) (Nat.two_pow_pos shift)
-
 /--
 Leading-position magnitude comparison equals ordinary exact nonnegative comparison.
 
@@ -268,7 +261,7 @@ theorem Internal.compareScalableNonnegativeFields_eq_compareNonnegativeFields
       unfold Internal.compareScalableNonnegativeFields compareNonnegativeFields
       simp only [hrightBeq, beq_self_eq_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       split
-      · exact (Nat.compare_eq_lt.mpr (shiftLeft_pos_of_ne_zero hright _)).symm
+      · exact (Nat.compare_eq_lt.mpr (Nat.shiftLeft_pos_iff.mpr (Nat.pos_of_ne_zero hright))).symm
       · exact (Nat.compare_eq_lt.mpr
           ((Nat.zero_shiftLeft _).trans_lt (Nat.pos_of_ne_zero hright))).symm
   · have hleftBeq : (leftSignificand == 0) = false := by simp [hleft]
@@ -279,7 +272,7 @@ theorem Internal.compareScalableNonnegativeFields_eq_compareNonnegativeFields
       split
       · exact (Nat.compare_eq_gt.mpr
           ((Nat.zero_shiftLeft _).trans_lt (Nat.pos_of_ne_zero hleft))).symm
-      · exact (Nat.compare_eq_gt.mpr (shiftLeft_pos_of_ne_zero hleft _)).symm
+      · exact (Nat.compare_eq_gt.mpr (Nat.shiftLeft_pos_iff.mpr (Nat.pos_of_ne_zero hleft))).symm
     · have hrightBeq : (rightSignificand == 0) = false := by simp [hright]
       rw [← Internal.compareNonzeroMagnitudes_eq_compareNonnegativeFields _ _ _ _ hleft hright]
       simp only [Internal.compareScalableNonnegativeFields, hleftBeq, hrightBeq,
@@ -391,7 +384,8 @@ theorem Internal.compareScalableFields_eq_compareFields
         Bool.and_false, Bool.false_eq_true, ↓reduceIte, Int.ofNat_eq_natCast]
       generalize (if leftExponent ≤ rightExponent then leftExponent else rightExponent) = common
       have hleftZero := Nat.zero_shiftLeft (leftExponent - common).toNat
-      have hrightPos := shiftLeft_pos_of_ne_zero hright (rightExponent - common).toNat
+      have hrightPos : 0 < Nat.shiftLeft rightSignificand (rightExponent - common).toNat :=
+        Nat.shiftLeft_pos_iff.mpr (Nat.pos_of_ne_zero hright)
       change Nat.shiftLeft 0 _ = 0 at hleftZero
       cases leftNegative <;> cases rightNegative <;>
         simp only [Bool.false_eq_true, ↓reduceIte] <;>
@@ -404,7 +398,8 @@ theorem Internal.compareScalableFields_eq_compareFields
       simp only [Internal.compareScalableFields, compareFields, hleftBeq, beq_self_eq_true,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte, Int.ofNat_eq_natCast]
       generalize (if leftExponent ≤ rightExponent then leftExponent else rightExponent) = common
-      have hleftPos := shiftLeft_pos_of_ne_zero hleft (leftExponent - common).toNat
+      have hleftPos : 0 < Nat.shiftLeft leftSignificand (leftExponent - common).toNat :=
+        Nat.shiftLeft_pos_iff.mpr (Nat.pos_of_ne_zero hleft)
       have hrightZero := Nat.zero_shiftLeft (rightExponent - common).toNat
       change Nat.shiftLeft 0 _ = 0 at hrightZero
       cases leftNegative <;> cases rightNegative <;>
@@ -423,15 +418,19 @@ theorem Internal.compareScalableFields_eq_compareFields
       · simp only [Internal.compareScalableFields, compareFields, hleftBeq, hrightBeq,
           Bool.false_and, Bool.false_bne, Bool.false_eq_true, ↓reduceIte, Int.ofNat_eq_natCast]
         generalize (if leftExponent ≤ rightExponent then leftExponent else rightExponent) = common
-        have hleftPos := shiftLeft_pos_of_ne_zero hleft (leftExponent - common).toNat
-        have hrightPos := shiftLeft_pos_of_ne_zero hright (rightExponent - common).toNat
+        have hleftPos : 0 < Nat.shiftLeft leftSignificand (leftExponent - common).toNat :=
+          Nat.shiftLeft_pos_iff.mpr (Nat.pos_of_ne_zero hleft)
+        have hrightPos : 0 < Nat.shiftLeft rightSignificand (rightExponent - common).toNat :=
+          Nat.shiftLeft_pos_iff.mpr (Nat.pos_of_ne_zero hright)
         exact (Int.compare_eq_gt.mpr (by omega)).symm
       · simp only [Internal.compareScalableFields, compareFields, hleftBeq, hrightBeq,
           Bool.false_and, Bool.true_bne, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
           Int.ofNat_eq_natCast]
         generalize (if leftExponent ≤ rightExponent then leftExponent else rightExponent) = common
-        have hleftPos := shiftLeft_pos_of_ne_zero hleft (leftExponent - common).toNat
-        have hrightPos := shiftLeft_pos_of_ne_zero hright (rightExponent - common).toNat
+        have hleftPos : 0 < Nat.shiftLeft leftSignificand (leftExponent - common).toNat :=
+          Nat.shiftLeft_pos_iff.mpr (Nat.pos_of_ne_zero hleft)
+        have hrightPos : 0 < Nat.shiftLeft rightSignificand (rightExponent - common).toNat :=
+          Nat.shiftLeft_pos_iff.mpr (Nat.pos_of_ne_zero hright)
         exact (Int.compare_eq_lt.mpr (by omega)).symm
       · rw [compareFields_negative_eq_swap, ← hmagnitude]
         simp only [Internal.compareScalableFields, hleftBeq, hrightBeq, bne_self_eq_false,
@@ -458,6 +457,11 @@ the compiled replacement of `compareFields`, and shifts by at most a significand
 @[inline] def compare (left right : Dyadic) : Ordering :=
   compareFields left.negative left.significand left.exponent
     right.negative right.significand right.exponent
+
+/-- The leading-position and aligned comparisons agree on every pair of dyadic records. -/
+theorem Internal.compareScalable_eq_compare (left right : Dyadic) :
+    Internal.compareScalable left right = compare left right :=
+  Internal.compareScalableFields_eq_compareFields ..
 
 /-- Executable strict comparison without conversion to `Rat` or a host floating-point value. -/
 @[inline] def isLess (left right : Dyadic) : Bool :=

@@ -104,11 +104,11 @@ noncomputable def pow (x : Int) (n : Nat) : Int :=
 
 /-- The smaller of `x` and `y`. -/
 noncomputable def min (x y : Int) : Int :=
-  Bool.rec (motive := fun _ => Int) y x (Int.ble' x y)
+  Bool.casesOn (motive := fun _ => Int) (Int.ble' x y) y x
 
 /-- The larger of `x` and `y`. -/
 noncomputable def max (x y : Int) : Int :=
-  Bool.rec (motive := fun _ => Int) x y (Int.ble' x y)
+  Bool.casesOn (motive := fun _ => Int) (Int.ble' x y) x y
 
 /-- `x * 2 ^ k`. -/
 noncomputable def shiftLeft (x : Int) (k : Nat) : Int :=

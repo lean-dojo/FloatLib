@@ -12,8 +12,9 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Parts
 # Correctly rounded complex square root and reciprocal square root
 
 `ExecComplex.sqrt` is C's `csqrt` (C23 7.3.8.3, with the special values of Annex G, G.6.5.2), and
-`ExecComplex.rsqrt` is `1 / csqrt z`. Each part of a finite result is the exact part rounded once,
-in any rounding direction and for every binary format.
+`ExecComplex.rsqrt` is `1 / csqrt z`. For an IEEE descriptor and a finite argument, `sqrt` rounds
+each exact part once in the requested direction. The same holds for `rsqrt` at a nonzero argument;
+at zero it returns `+∞ + NaN i` (`rsqrt_zero`).
 
 For `z = x + i y` with `y ≥ 0` and `N = |z|`, the principal root is
 `√((N + x) / 2) + i √((N - x) / 2)` and its reciprocal is
@@ -31,7 +32,7 @@ both sides of the cut along the negative real axis: `sqrt (-4 ± 0 i) = 0 ± 2 i
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace ExecComplex
 
-open Posit.Model.RootRounding (compareRoot)
+open FloatLib.Numerics (compareRoot)
 
 variable {fmt : FloatFormat}
 
@@ -74,8 +75,8 @@ def sqrtParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf sqrtCore
 The complex square root `csqrt` (C23 7.3.8.3 and G.6.5.2): the principal root, in the right
 half-plane, with the branch cut along the negative real axis.
 
-For a finite argument each part is the exact part rounded once in the direction `mode`
-(`sqrt_eq`). The sign of a zero imaginary part selects the side of the cut, so
+For an IEEE descriptor and a finite argument, `sqrt_eq` gives each exact part rounded once in
+the direction `mode`. The sign of a zero imaginary part selects the side of the cut, so
 `sqrt (-4 ± 0 i) = 0 ± 2 i`. Special values follow G.6.5.2: `sqrt (x + i ∞) = ∞ + i ∞` for every
 `x`, a NaN included, `sqrt (-∞ + i y) = 0 + i ∞` and `sqrt (∞ + i y) = ∞ + i 0` for finite
 positive-signed `y`, and `sqrt (±0 + i 0) = 0 + i 0`.
@@ -109,11 +110,11 @@ def rsqrtParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf rsqrtCore
 /--
 The reciprocal square root `1 / csqrt z`, with `csqrt` the principal root of C23 7.3.8.3.
 
-For a finite nonzero argument each part is the exact part of `1 / √z` rounded once in the
-direction `mode` (`rsqrt_eq`), on the side of the cut that the sign of a zero imaginary part
-selects: `rsqrt (-4 ± 0 i) = 0 ∓ 0.5 i`, and `rsqrt (4 ± 0 i) = 0.5 ∓ 0 i`. An infinite argument
-gives `0 ∓ 0 i`, also beside a NaN, and a zero argument gives `∞ + i NaN`, the quotient
-`(1 + 0 i) / (0 + 0 i)` of C23 G.5.2.
+For an IEEE descriptor and a finite nonzero argument, `rsqrt_eq` gives each exact part of
+`1 / √z` rounded once in the direction `mode`, on the side of the cut selected by the sign
+of a zero imaginary part: `rsqrt (-4 ± 0 i) = 0 ∓ 0.5 i`, and `rsqrt (4 ± 0 i) = 0.5 ∓ 0 i`.
+An infinite argument gives `0 ∓ 0 i`, also beside a NaN. A zero argument gives `∞ + i NaN`,
+the quotient `(1 + 0 i) / (0 + 0 i)` of C23 G.5.2.
 -/
 def rsqrt (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (rsqrtParts z).round mode

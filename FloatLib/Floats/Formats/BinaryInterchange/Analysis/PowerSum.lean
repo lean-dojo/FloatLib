@@ -10,7 +10,6 @@ public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rounde
 public import FloatLib.Numerics.Reduction.Tree
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 import Mathlib.Combinatorics.Colex
 
 /-!

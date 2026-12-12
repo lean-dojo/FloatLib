@@ -11,6 +11,7 @@ public import Mathlib.NumberTheory.Transcendental.Lindemann.AnalyticalPart
 public import Mathlib.RingTheory.Localization.Integral
 
 import Mathlib.Data.Nat.Prime.Int
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Exponentials of nonzero rational arguments are transcendental

@@ -6,12 +6,13 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.PositForm
+public meta import FloatLib.Tactic.PositForm -- shake: keep (public reexport)
 
-public import FloatLib.Floats.Formats.Posit.Configured.Plan.Dispatch
+public import FloatLib.Floats.Formats.Posit.Configured.Plan.Dispatch -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Configured.Instances
 public import FloatLib.Floats.Formats.Posit.KernelPath.Model
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Form
+public import FloatLib.Tactic.PositForm
 
 /-!
 # Posit operations for Lean's kernel

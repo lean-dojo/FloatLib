@@ -7,8 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Elementary.Slopes
-public import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
+public import Mathlib.Analysis.SpecialFunctions.Log.Deriv -- shake: keep (public reexport)
+public import Mathlib.Analysis.SpecialFunctions.Sqrt -- shake: keep (public reexport)
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.ArctanDeriv
 
 /-!

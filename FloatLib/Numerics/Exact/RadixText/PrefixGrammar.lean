@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Exact.RadixText.Grammar
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Completing prefixes of positional magnitudes

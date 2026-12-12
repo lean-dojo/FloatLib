@@ -7,9 +7,6 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Standard
-import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Algebra.Order.Ring.Int
-import Mathlib.Tactic.Ring
 
 /-!
 # N1169 grid arithmetic properties

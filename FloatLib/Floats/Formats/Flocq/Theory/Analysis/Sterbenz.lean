@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Flocq.Theory.Format.Theorems
+public import FloatLib.Floats.Formats.Flocq.Theory.Format.Theorems -- shake: keep (public reexport)
 
 /-!
 # Exact Subtraction

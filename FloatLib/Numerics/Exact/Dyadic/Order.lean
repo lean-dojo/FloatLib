@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Runtime
-public import FloatLib.Numerics.Exact.Dyadic.Comparison.Proof
+public import FloatLib.Numerics.Exact.Dyadic.Comparison.Proof -- shake: keep (public reexport)
 
 /-!
 # Rational semantics of exact-dyadic order
@@ -201,20 +201,6 @@ theorem compare_eq_gt_iff (left right : Dyadic) :
 theorem compare_eq_eq_iff (left right : Dyadic) :
     Dyadic.compare left right = .eq ↔ left.toRat = right.toRat := by
   rw [compare_eq_compare_toRat, compare_eq_iff_eq]
-
-/-!
-## Scalable comparison on records
-
-`Comparison.Runtime` proves that the leading-position comparison on fields equals full exponent
-alignment. The record form follows, so a rounder that calls `Internal.compareScalable` gets the same
-rational order.
--/
-
-/-- Record-based scalable comparison equals ordinary exact-dyadic comparison. -/
-theorem Internal.compareScalable_eq_compare (left right : Dyadic) :
-    Internal.compareScalable left right = compare left right := by
-  unfold Internal.compareScalable
-  rw [Internal.compareScalableFields_eq_compareFields, compareFields_eq]
 
 /-! ## Boolean comparison API -/
 

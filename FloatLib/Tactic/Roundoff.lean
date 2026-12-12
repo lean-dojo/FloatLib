@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.ErrorBound.SumLoop
+public import FloatLib.Numerics.ErrorBound.SumLoop -- shake: keep (public reexport)
 public import FloatLib.Tactic.Roundoff.Backward
 public import FloatLib.Tactic.Roundoff.Check
 public import FloatLib.Tactic.Roundoff.Native

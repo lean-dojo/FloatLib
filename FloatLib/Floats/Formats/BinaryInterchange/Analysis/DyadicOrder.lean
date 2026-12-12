@@ -84,7 +84,7 @@ end Dyadic
 theorem cmpDyadic_eq_compare (a b : Numerics.Dyadic) :
     cmpDyadic a b = compare a.toReal b.toReal := by
   rw [cmpDyadic_eq_cmpDyadicAligned,
-    show cmpDyadicAligned a b = Numerics.Dyadic.compare a b from rfl,
+    cmpDyadicAligned_eq_compare,
     Numerics.Dyadic.compare_eq_compare_toRat, ← Numerics.Dyadic.cast_toRat,
     ← Numerics.Dyadic.cast_toRat]
   simpa only [cmp_eq_compare] using

@@ -8,8 +8,6 @@ module
 
 public import FloatLib.Numerics.Packed.Machine
 
-import Mathlib.Data.Nat.Bitwise
-import Mathlib.Order.Basic
 
 /-!
 # Lane programs

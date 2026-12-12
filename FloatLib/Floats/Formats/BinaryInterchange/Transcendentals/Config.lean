@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.FixedPoint
 public import FloatLib.Numerics.Enclosure.Constants.Runtime
+public import Mathlib.Data.Nat.Factorial.Basic
 
 /-!
 # Configuration for format-generic transcendental execution
@@ -33,10 +34,13 @@ separate approximation contracts.
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model.Transcendentals
 
+/-- Default extra precision for generated data and the approximation kernels, in bits. -/
+def defaultGuardBits : Nat := 32
+
 /-- Resource policy for generated transcendental approximation data. -/
 structure GenerationPolicy where
   /-- Extra fixed-point precision used for generated constants and working arithmetic. -/
-  guardBits : Nat := 32
+  guardBits : Nat := defaultGuardBits
   deriving Repr, DecidableEq
 
 namespace GenerationPolicy
@@ -95,6 +99,14 @@ namespace Config
 def factorial : Nat → Nat
   | 0 => 1
   | n + 1 => (n + 1) * factorial n
+
+/-- The two factorial functions are equal; the compiler can use `Nat.factorial` in place of
+the Taylor polynomial's factorial. -/
+@[csimp] theorem factorial_eq_nat_factorial : @factorial = @Nat.factorial := by
+  funext n
+  induction n with
+  | zero => rw [factorial.eq_1, Nat.factorial_zero]
+  | succ n ih => rw [factorial.eq_2, Nat.factorial_succ, ih]
 
 /-- Generate descending coefficients for a Taylor polynomial approximating `2 ^ x`. -/
 def generateExp2CoeffsDesc

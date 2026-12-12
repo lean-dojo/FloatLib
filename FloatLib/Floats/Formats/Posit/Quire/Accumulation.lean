@@ -8,8 +8,9 @@ module
 
 public import FloatLib.Floats.Formats.Posit.Quire.Capacity
 
-import Mathlib.Tactic.Ring.RingNF
-import Mathlib.Tactic.Bound
+import Batteries.Data.List.Lemmas
+import Mathlib.Tactic.NormNum.Inv
+import Mathlib.Tactic.NormNum.Pow
 
 /-!
 # Exact accumulation loops in a standard posit quire
@@ -60,6 +61,22 @@ def exactProducts? :
       let products ← exactProducts? rest
       pure (left * right :: products)
 
+/-- `exactValues? addends` equals `addends.mapM Posit.Model.toRat?`. -/
+theorem exactValues?_eq_mapM (addends : List (Posit.Model format)) :
+    exactValues? addends = addends.mapM Posit.Model.toRat? := by
+  induction addends with
+  | nil => rfl
+  | cons addend rest ih => rw [exactValues?, List.mapM_cons, ih]
+
+/-- `exactProducts? pairs` equals `pairs.mapM` applied to the exact rational product of each
+decoded pair; it returns `none` if either operand of any pair is NaR. -/
+theorem exactProducts?_eq_mapM (pairs : List (Posit.Model format × Posit.Model format)) :
+    exactProducts? pairs = pairs.mapM fun pair => do
+      return (← pair.1.toRat?) * (← pair.2.toRat?) := by
+  induction pairs with
+  | nil => rfl
+  | cons pair rest ih => simp [exactProducts?, ih, Option.bind_assoc]
+
 /-- Fold exact product accumulation over a list of posit pairs. -/
 @[inline] def foldMulAdd
     (accumulator : Model format)
@@ -80,14 +97,7 @@ private theorem exists_toDyadic?_eq_some_of_toRat?_eq_some
     (hvalue : value.toRat? = some rational) :
     ∃ dyadic : FloatLib.Numerics.Dyadic,
       value.toDyadic? = some dyadic ∧ dyadic.toRat = rational := by
-  rw [FloatLib.Floats.Formats.Posit.Model.toRat?_eq_toDyadic?_map] at hvalue
-  cases hdyadic : value.toDyadic? with
-  | none =>
-      rw [hdyadic] at hvalue
-      simp at hvalue
-  | some dyadic =>
-      rw [hdyadic] at hvalue
-      exact ⟨dyadic, rfl, by simpa using hvalue⟩
+  rwa [Posit.Model.toRat?_eq_toDyadic?_map, Option.map_eq_some_iff] at hvalue
 
 private theorem toRat?_eq_some_iff (accumulator : Model format) (value : Rat) :
     accumulator.toRat? = some value ↔
@@ -118,6 +128,37 @@ private theorem natAbs_add_le_and_ordinary
       _ = (consumed + 1) * bound := by rw [add_mul]; ac_rfl
   exact ⟨hsum, ordinaryCoefficient_of_natAbs_le_mul hsum hconsumed hbound hlimit⟩
 
+/-- Folding steps that add the decoded terms gives the initial value plus their sum, provided
+the bound on each increment and the strict term limit keep every coefficient ordinary. -/
+private theorem toRat?_foldl_of_terms {α : Type*}
+    (step : Model format → α → Model format) {decode : α → Option Rat} {limit bound : Nat}
+    (hbound : 0 < bound) (hlimit : limit * bound = 2 ^ (width format - 1))
+    (hstep : ∀ term decoded, decode term = some decoded → ∃ increment : Int,
+      increment.natAbs ≤ bound ∧ ∀ acc : Model format,
+        OrdinaryCoefficient format acc.coefficient →
+        OrdinaryCoefficient format (acc.coefficient + increment) →
+        (step acc term).coefficient = acc.coefficient + increment ∧
+          (step acc term).toRat? =
+            some (Rat.ofInt acc.coefficient * (2 : Rat) ^ scaleExponent format + decoded))
+    {input : List α} {terms : List Rat}
+    (hterms : List.Forall₂ (fun item value => decode item = some value) input terms)
+    (acc : Model format) (value : Rat) (consumed : Nat) (hacc : acc.toRat? = some value)
+    (hcoeff : acc.coefficient.natAbs ≤ consumed * bound) (hlen : consumed + input.length < limit) :
+    (input.foldl step acc).toRat? = some (value + terms.sum) := by
+  induction hterms generalizing acc value consumed with
+  | nil => simpa using hacc
+  | @cons term decoded rest _ hterm _ ih =>
+    obtain ⟨increment, hinc, hnext⟩ := hstep term decoded hterm
+    obtain ⟨hnar, rfl⟩ := (toRat?_eq_some_iff acc value).mp hacc
+    have hrest : consumed + 1 + rest.length < limit := by
+      simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hlen
+    obtain ⟨hsize, hordinary⟩ := natAbs_add_le_and_ordinary (format := format)
+      hcoeff hinc (by omega) hbound hlimit
+    obtain ⟨hstore, hvalue⟩ := hnext acc ((ordinaryCoefficient_iff_isNaR_eq_false acc).mpr hnar)
+      hordinary
+    simpa only [List.foldl_cons, List.sum_cons, ← add_assoc] using
+      ih (step acc term) _ (consumed + 1) hvalue (hstore ▸ hsize) hrest
+
 /-! ## Fused product accumulation -/
 
 /--
@@ -138,41 +179,20 @@ theorem toRat?_foldMulAdd
       accumulator.coefficient.natAbs ≤ consumed * productCoefficientBound format)
     (hlength : consumed + pairs.length < productSumTermLimit) :
     (foldMulAdd accumulator pairs).toRat? = some (value + products.sum) := by
-  induction pairs generalizing products accumulator value consumed with
-  | nil =>
-      simp only [exactProducts?, Option.some.injEq] at hproducts
-      subst hproducts
-      simpa [foldMulAdd] using haccumulator
-  | cons pair rest ih =>
-      simp only [exactProducts?, Option.bind_eq_bind, Option.bind_eq_some_iff,
-        Option.pure_def, Option.some.injEq] at hproducts
-      obtain ⟨leftRat, hleft, rightRat, hright, rests, hrests, rfl⟩ := hproducts
-      obtain ⟨leftDyadic, hleftDyadic, rfl⟩ :=
-        exists_toDyadic?_eq_some_of_toRat?_eq_some pair.1 leftRat hleft
-      obtain ⟨rightDyadic, hrightDyadic, rfl⟩ :=
-        exists_toDyadic?_eq_some_of_toRat?_eq_some pair.2 rightRat hright
-      obtain ⟨hnar, rfl⟩ := (toRat?_eq_some_iff accumulator value).mp haccumulator
-      have hordinary : OrdinaryCoefficient format accumulator.coefficient :=
-        (ordinaryCoefficient_iff_isNaR_eq_false accumulator).mpr hnar
-      have hincrement :=
-        natAbs_coefficientOfDyadic_mul_le_productCoefficientBound
-          pair.1 pair.2 leftDyadic rightDyadic hleftDyadic hrightDyadic
-      have hlengthRest : consumed + 1 + rest.length < productSumTermLimit := by
-        simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hlength
-      obtain ⟨hsum, hresult⟩ :=
-        natAbs_add_le_and_ordinary (format := format) hcoefficient hincrement
-          (by omega) (Nat.two_pow_pos _)
-          (productSumTermLimit_mul_productCoefficientBound format)
-      have hstep :=
-        toRat?_qMulAdd_of_ordinary accumulator pair.1 pair.2 leftDyadic rightDyadic
-          hleftDyadic hrightDyadic hordinary hresult
-      have hstepCoefficient :=
-        coefficient_qMulAdd_of_ordinary accumulator pair.1 pair.2 leftDyadic rightDyadic
-          hleftDyadic hrightDyadic hordinary hresult
-      simp only [foldMulAdd, List.foldl_cons] at ih ⊢
-      rw [ih rests hrests (qMulAdd accumulator pair.1 pair.2) _ (consumed + 1) hstep
-        (by rw [hstepCoefficient]; exact hsum) hlengthRest]
-      rw [List.sum_cons, add_assoc]
+  rw [exactProducts?_eq_mapM, List.mapM_eq_some_iff_forall₂] at hproducts
+  refine toRat?_foldl_of_terms (fun acc pair => qMulAdd acc pair.1 pair.2) (Nat.two_pow_pos _)
+    (productSumTermLimit_mul_productCoefficientBound format) ?_ hproducts accumulator value
+    consumed haccumulator hcoefficient hlength
+  intro pair decoded hpair
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq]
+    at hpair
+  obtain ⟨leftRat, hleft, rightRat, hright, rfl⟩ := hpair
+  obtain ⟨left, hl, rfl⟩ := exists_toDyadic?_eq_some_of_toRat?_eq_some pair.1 leftRat hleft
+  obtain ⟨right, hr, rfl⟩ := exists_toDyadic?_eq_some_of_toRat?_eq_some pair.2 rightRat hright
+  refine ⟨_, natAbs_coefficientOfDyadic_mul_le_productCoefficientBound
+    pair.1 pair.2 left right hl hr, fun acc hacc hsum => ?_⟩
+  exact ⟨coefficient_qMulAdd_of_ordinary acc pair.1 pair.2 left right hl hr hacc hsum,
+    toRat?_qMulAdd_of_ordinary acc pair.1 pair.2 left right hl hr hacc hsum⟩
 
 /--
 Fewer than `2^31` exact products of ordinary posits accumulate from the zero quire without loss.
@@ -199,12 +219,8 @@ theorem isNaR_foldMulAdd_zero
     (products : List Rat)
     (hproducts : exactProducts? pairs = some products)
     (hlength : pairs.length < productSumTermLimit) :
-    (foldMulAdd (zero format) pairs).isNaR = false := by
-  have hrat := toRat?_foldMulAdd_zero pairs products hproducts hlength
-  rcases hnar : (foldMulAdd (zero format) pairs).isNaR with _ | _
-  · rfl
-  · rw [(toRat?_eq_none_iff _).mpr hnar] at hrat
-    contradiction
+    (foldMulAdd (zero format) pairs).isNaR = false :=
+  ((toRat?_eq_some_iff _ _).mp (toRat?_foldMulAdd_zero pairs products hproducts hlength)).1
 
 /-! ## Posit accumulation -/
 
@@ -225,36 +241,16 @@ theorem toRat?_foldAddP
       accumulator.coefficient.natAbs ≤ consumed * positCoefficientBound format)
     (hlength : consumed + addends.length < positSumTermLimit format) :
     (foldAddP accumulator addends).toRat? = some (value + values.sum) := by
-  induction addends generalizing values accumulator value consumed with
-  | nil =>
-      simp only [exactValues?, Option.some.injEq] at hvalues
-      subst hvalues
-      simpa [foldAddP] using haccumulator
-  | cons addend rest ih =>
-      simp only [exactValues?, Option.bind_eq_bind, Option.bind_eq_some_iff,
-        Option.pure_def, Option.some.injEq] at hvalues
-      obtain ⟨addendRat, haddend, rests, hrests, rfl⟩ := hvalues
-      obtain ⟨dyadic, hdyadic, rfl⟩ :=
-        exists_toDyadic?_eq_some_of_toRat?_eq_some addend addendRat haddend
-      obtain ⟨hnar, rfl⟩ := (toRat?_eq_some_iff accumulator value).mp haccumulator
-      have hordinary : OrdinaryCoefficient format accumulator.coefficient :=
-        (ordinaryCoefficient_iff_isNaR_eq_false accumulator).mpr hnar
-      have hincrement :=
-        natAbs_coefficientOfDyadic_le_positCoefficientBound addend dyadic hdyadic
-      have hlengthRest : consumed + 1 + rest.length < positSumTermLimit format := by
-        simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hlength
-      obtain ⟨hsum, hresult⟩ :=
-        natAbs_add_le_and_ordinary (format := format) hcoefficient hincrement
-          (by omega) (Nat.two_pow_pos _)
-          (positSumTermLimit_mul_positCoefficientBound format)
-      have hstep :=
-        toRat?_qAddP_of_ordinary accumulator addend dyadic hdyadic hordinary hresult
-      have hstepCoefficient :=
-        coefficient_qAddP_of_ordinary accumulator addend dyadic hdyadic hordinary hresult
-      simp only [foldAddP, List.foldl_cons] at ih ⊢
-      rw [ih rests hrests (qAddP accumulator addend) _ (consumed + 1) hstep
-        (by rw [hstepCoefficient]; exact hsum) hlengthRest]
-      rw [List.sum_cons, add_assoc]
+  rw [exactValues?_eq_mapM, List.mapM_eq_some_iff_forall₂] at hvalues
+  refine toRat?_foldl_of_terms qAddP (Nat.two_pow_pos _)
+    (positSumTermLimit_mul_positCoefficientBound format) ?_ hvalues accumulator value consumed
+    haccumulator hcoefficient hlength
+  intro addend decoded hdecoded
+  obtain ⟨dyadic, hd, rfl⟩ := exists_toDyadic?_eq_some_of_toRat?_eq_some addend decoded hdecoded
+  refine ⟨_, natAbs_coefficientOfDyadic_le_positCoefficientBound addend dyadic hd,
+    fun acc hacc hsum => ?_⟩
+  exact ⟨coefficient_qAddP_of_ordinary acc addend dyadic hd hacc hsum,
+    toRat?_qAddP_of_ordinary acc addend dyadic hd hacc hsum⟩
 
 /--
 Fewer than `2^(23 + 4n)` ordinary posits accumulate from the zero quire without loss.
@@ -279,11 +275,7 @@ theorem isNaR_foldAddP_zero
     (values : List Rat)
     (hvalues : exactValues? addends = some values)
     (hlength : addends.length < positSumTermLimit format) :
-    (foldAddP (zero format) addends).isNaR = false := by
-  have hrat := toRat?_foldAddP_zero addends values hvalues hlength
-  rcases hnar : (foldAddP (zero format) addends).isNaR with _ | _
-  · rfl
-  · rw [(toRat?_eq_none_iff _).mpr hnar] at hrat
-    contradiction
+    (foldAddP (zero format) addends).isNaR = false :=
+  ((toRat?_eq_some_iff _ _).mp (toRat?_foldAddP_zero addends values hvalues hlength)).1
 
 end FloatLib.Floats.Formats.Posit.Quire.Model

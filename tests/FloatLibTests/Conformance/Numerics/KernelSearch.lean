@@ -12,9 +12,8 @@ public import FloatLib.Numerics.Order.Search.Proof
 # The least-witness search in Lean's kernel
 
 `findLeast` and `findWithPrefix` return the least natural number that satisfies a predicate,
-given a proof that one does. Lean's kernel evaluates them without reducing that proof: here the
-proof is a theorem that the kernel cannot reduce to a witness, the search takes a thousand
-steps, and the prefix of `findWithPrefix` is shorter than the search.
+given a proof that one does. The first example computes with the existence proof as a variable.
+The remaining checks include a thousand-step search and a prefix shorter than the search.
 -/
 
 @[expose] public section
@@ -23,7 +22,9 @@ namespace FloatLibTests.Conformance.Numerics.KernelSearch
 
 open FloatLib.Numerics
 
-/-- Some square reaches `bound`. The proof gives no witness that the kernel could read off. -/
+example (hexists : ∃ n : Nat, n = 11) : findLeast (· = 11) hexists = 11 := rfl
+
+/-- Some square reaches `bound`; the witness `bound` need not be the least one. -/
 theorem exists_square_ge (bound : Nat) : ∃ n, bound ≤ n * n := by
   refine ⟨bound, ?_⟩
   rcases Nat.eq_zero_or_pos bound with h | h

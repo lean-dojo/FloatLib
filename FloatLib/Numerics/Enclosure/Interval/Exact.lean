@@ -38,15 +38,26 @@ endpoints.
 
 The operations are written with the kernel rational functions of `FloatLib.Numerics.Kernel.Q`, so
 Lean's kernel evaluates them with GMP arithmetic, and compiled code runs core's `Rat` operations.
-`ExactProof` states each endpoint in ordinary notation (`add_lo`, `mul_hi` and so on) and shows
+`Exact.Bridges` states each endpoint in ordinary notation (`add_lo`, `mul_hi` and so on) and shows
 that the partial operations `add?`, `mul?`, `inv?`, `hull?`, `intersect?` and the others, with
-exact rational endpoints (`Internal.rationalOutwardRounding`), return these same intervals
+exact rational endpoints (`OutwardRounding.exact`), return these same intervals
 whenever they succeed, so the two forms are one operation.
 -/
 
 @[expose] public section
 
-namespace FloatLib.Numerics.Interval.Exact
+namespace FloatLib.Numerics.Interval
+
+/-- The exact rational rounder, with its decoder and point enclosure exposed on unfolding.
+Use `OutwardRounding.exact` for the general construction. -/
+def Internal.rationalOutwardRounding : OutwardRounding ℚ ℚ :=
+  dsimp% only [OutwardRounding.exact] (OutwardRounding.exact : OutwardRounding ℚ ℚ)
+
+/-- The rational specialization is the exact rounder for the usual order on `ℚ`. -/
+theorem Internal.rationalOutwardRounding_eq_exact :
+    Internal.rationalOutwardRounding = OutwardRounding.exact := rfl
+
+namespace Exact
 
 /-- The sum `[I.lo + J.lo, I.hi + J.hi]`. -/
 def add (I J : Interval ℚ) : Interval ℚ :=
@@ -141,4 +152,14 @@ inputs have no common member.
 def intersect (I J : Interval ℚ) : Interval ℚ :=
   ⟨Kernel.Q.max I.lo J.lo, Kernel.Q.min I.hi J.hi⟩
 
-end FloatLib.Numerics.Interval.Exact
+end Exact
+
+/-- Four-corner division, failing unless the denominator lies strictly on one side of zero.
+`Internal.divRational?_def` identifies it with `div?` at exact rational rounding. -/
+def Internal.divRational? (a b : Interval ℚ) : Option (Interval ℚ) :=
+  let quotient := some (Exact.div a b)
+  Bool.casesOn (motive := fun _ => Option (Interval ℚ)) (Kernel.Q.lt b.hi 0)
+    (Bool.casesOn (motive := fun _ => Option (Interval ℚ)) (Kernel.Q.lt 0 b.lo) none quotient)
+    quotient
+
+end FloatLib.Numerics.Interval

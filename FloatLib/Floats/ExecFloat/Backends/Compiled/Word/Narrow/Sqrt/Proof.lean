@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtNormalRounding
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Agreement
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Agreement -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Sqrt.Runtime
 public import FloatLib.Kernels.FixedWord.IntegerSquareRoot.Proof
 
@@ -26,36 +26,6 @@ This calculation and the final packing are then related to the generic `Model` s
 namespace FloatLib.Floats.Formats.BinaryInterchange.Model.NativeBinary32
 
 open FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic
-
-private theorem sqrt_target_exponent
-    (leading scale : Nat) (hleading : leading < 24) :
-    let inputExponent := Int.ofNat scale - 149
-    let position := leading + scale
-    let rootExponent := Int.ofNat ((position + 105) / 2) - 127
-    min (inputExponent.ediv 2)
-        ((FloatFormat.toModel FloatFormat.binary32).targetExponent
-          ((Float.Model.totalExponent (2 ^ leading) inputExponent + 1).ediv 2)) =
-      rootExponent - 23 := by
-  dsimp only
-  norm_num [Float.Model.Format.targetExponent, Float.Model.Format.minExponent,
-    Float.Model.Format.mantissaBits, FloatFormat.toModel, FloatFormat.binary32,
-    Float.Model.totalExponent, Nat.log2_two_pow]
-  exact
-    FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic.target_exponent
-      leading scale 149 105 127 23
-      (by omega) (by decide) (by decide)
-
-private theorem sqrt_shift_amount
-    (leading scale : Nat) :
-    let inputExponent := Int.ofNat scale - 149
-    let position := leading + scale
-    let rootExponent := Int.ofNat ((position + 105) / 2) - 127
-    (inputExponent - 2 * (rootExponent - 23)).toNat =
-      if position % 2 = 0 then 47 - leading else 46 - leading := by
-  dsimp only
-  simpa using
-    FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic.shift_amount_of_odd_offset
-      leading scale 149 105 127 23 (by decide) (by decide)
 
 private def sqrtPositiveFiniteSpec (mantissa scale : Nat) : UInt32 :=
   let leading := mantissa.log2
@@ -264,11 +234,10 @@ theorem sqrt_eq_generic_of_positive_finite
     (Nat.pos_of_ne_zero hmantissaNat)
     (by rw [hfracWidth]; split <;> omega) (by rw [hfracWidth]; split <;> omega)
     (by omega) (by rw [hbias]; omega)
-    (by simpa only [hfracWidth, hbias, Float.Model.totalExponent, Nat.log2_two_pow,
-      Int.ofNat_eq_natCast, Nat.cast_ofNat] using
-        sqrt_target_exponent mantissa.toNat.log2 scale.toNat hleading)
-    (by simpa only [hfracWidth, hbias, Int.ofNat_eq_natCast, Nat.cast_ofNat] using
-      sqrt_shift_amount mantissa.toNat.log2 scale.toNat)]
+    (Model.min_targetExponent_sqrt_of_scale FloatFormat.binary32 (by decide) mantissa.toNat
+      scale.toNat (by rw [hfracWidth]; omega))
+    (shift_amount_of_odd_offset mantissa.toNat.log2 scale.toNat 149 105 127 23
+      (by decide) (by decide))]
   change ofUInt32 (sqrtPositiveFiniteCore mantissa scale) = _
   rw [sqrtPositiveFiniteCore_eq_spec mantissa scale hmantissa hmantissaBound hscaleBound]
   simp only [sqrtPositiveFiniteSpec, beq_iff_eq, ofUInt32_mkBits, hfracWidth]

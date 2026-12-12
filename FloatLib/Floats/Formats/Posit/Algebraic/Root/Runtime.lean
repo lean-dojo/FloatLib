@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.Posit.Rounding.Comparison.Runtime
 public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Runtime
+public import FloatLib.Numerics.Exact.RationalRoot.Runtime
 
 /-!
 # Exactly rounded integer roots of posits
@@ -28,18 +29,6 @@ before the search starts.
 namespace FloatLib.Floats.Formats.Posit.Model
 
 namespace RootRounding
-
-/--
-Compare a nonnegative root with a rational candidate using exact integer powers.
-
-For positive degree and nonnegative radicand, this is real comparison with the root. Negative
-candidates lie below it. At zero, compare the radicand with zero itself. That keeps the handling
-of zero and nonpositive inputs even outside the positive-degree contract.
--/
-@[inline] def compareRoot (radicand : Rat) (degree : Nat) (candidate : Rat) : Ordering :=
-  if candidate < 0 then .gt
-  else if candidate = 0 then cmp radicand 0
-  else cmp radicand (candidate ^ degree)
 
 /-- Model-valued exact root rounding, with positive degree as its semantic domain. -/
 @[inline] def round (format : Format) (radicand : Rat) (degree : Nat) : Model format :=

@@ -285,7 +285,7 @@ theorem zero_or_nar_or_scale_eq_zero_of_bits_eq_two
     rw [← ofNatBits_toNatBits value, hvalue]
     exact scale_ofNatBits_eq_zero_of_bits_eq_two hbits (Or.inl rfl)
   · refine Or.inr (Or.inl ((toNatBits_eq_signMaskNat_iff value).1 ?_))
-    simp [Format.signMaskNat, Format.signIndex, hbits, hvalue]
+    simp [Format.signMaskNat, Format.signIndex, Format.payloadBits, hbits, hvalue]
   · right
     right
     rw [← ofNatBits_toNatBits value, hvalue]

@@ -147,8 +147,9 @@ arithmetic timings](benchmarks/results/exact/native.md).
   and confidence radius of a sum, a dot product or an affine map that draws fresh entropy at every
   rounding. See [the
   guide](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/fresh-stochastic-rounding).
-- **Interval and affine arithmetic.** The interval evaluator supports exact rational endpoints
-  and configurable outward rounding, with containment theorems for its operations. The
+- **Interval and affine arithmetic.** The exact rational evaluator uses `RationalInterval`, an
+  abbreviation for `Numerics.Interval ℚ`. Other backends supply an endpoint type, a decoder and
+  outward rounding. Their containment proofs must show that evaluation encloses the real result. The
   [`interval` tactic](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds)
   proves real inequalities and infeasibility of systems of constraints by certified evaluation
   and subdivision. It also supports unbounded intervals, derivative-based arguments at boundary
@@ -204,19 +205,23 @@ arithmetic timings](benchmarks/results/exact/native.md).
   with theorems accounting for scalar rounding and error bounds for complex operations: the product
   is within `√5 u |xy|` of the exact one (Brent, Percival and Zimmermann), within `2u |xy|` with
   fused multiply-adds, both up to an underflow term, and the ratio division within `√2 γ₇ |x/y|`
-  when no intermediate underflows. Under `Complex.Elementary`, the complex `exp`, `log`, `sqrt`,
+  when no intermediate underflows. For an IEEE descriptor, the complex `exp`, `log`, `sqrt`,
   `rsqrt`, `expm1`, `log1p`, the six trigonometric and hyperbolic functions and their inverses are
-  correctly rounded in every rounding direction at every finite argument, with the special values of
-  C23 Annex G. For a finite nonzero base and a finite exponent in an IEEE format, `pow_eq` proves
+  correctly rounded component by component in every direction at finite arguments away from the
+  poles. Separate theorems give the results at the poles and the signed zeros returned unchanged
+  by `expm1` and `log1p`. Tests cover C23 Annex G cases with NaN or infinite inputs.
+  For a finite nonzero base and a finite exponent in an IEEE format, `pow_eq` proves
   correct rounding when `powCertified` returns `true`. `powChecked` returns both the value and
   certification flag. See the [examples](FloatLib/Examples/Transcendentals.lean) and the [complex
   section](https://lean-dojo.github.io/FloatLib/#/chapter/ieee-binary-formats/complex-arithmetic).
 
 Our [theorem index](FloatLib/Floats/THEOREMS.md) collects the major theorems.
-[formalization.yaml](formalization.yaml) records the mathematical sources, scope, key results, and
-use of AI in development. We spent several months designing the library and developing its
-foundations, with assistance from Codex in completing some proofs and optimizing the arithmetic
-backends.
+[formalization.yaml](formalization.yaml) records the mathematical sources, scope and key results.
+We describe the role of AI assistance under [AI Usage](#ai-usage).
+
+The [native-model table](https://lean-dojo.github.io/FloatLib/#/chapter/lean-native-floats/which-native-operations-have-a-bridge)
+lists agreements with Lean's logical `Float32` and `Float` models, their premises, and unsigned-cast
+gaps. The table lists opaque host operations separately; it gives no theorem about their results.
 
 ## Limitations
 
@@ -230,25 +235,34 @@ lists the corresponding theorems. Full IEEE 754-2019 conformance has not been pr
   rounding direction, its sign and the overflow result are proved at finite operands in the domain.
   The five flags are also covered for each function (including `cbrt` as `rootn` of degree three):
   `inexact` for a finite result, `invalid` and `divideByZero` clear, and where the real value is not
-  zero `overflow` by the rule of clause 7.4 and `underflow` by the rule of clause 7.5 with tininess
-  detected after rounding. Tininess is stated by the boundary of each direction, as for the
-  arithmetic operations, and is not derived from a rounding function with an unbounded exponent
-  range. Where the real value is zero the result is proved to be a zero, and `overflow` and
-  `underflow` have no theorem there. The results at infinities, NaNs and outside the domains are
-  definitions without a theorem. For decimal formats the theorem covers the five flags at finite
-  operands in the domain, and the same special cases are definitions.
+  zero `overflow` exactly when the magnitude of `roundAt` exceeds the largest finite value.
+  For those same nonzero real values, `underflow` is raised exactly when the result is inexact
+  and tiny after rounding. The direction and the sign of the real value together select the
+  tininess boundary for its magnitude. Where the real value is zero
+  the result is proved to be a zero, and `overflow` and `underflow` have no theorem there.
+  The results at infinities, NaNs and outside the domains are
+  definitions without a theorem. For a decimal unary function, the value and five flags are
+  proved for finite inputs in the domain with a nonzero real result. There is a separate theorem
+  for signed zero inputs of functions that vanish at zero. A nonzero operand with zero real
+  result, such as `log 1`, falls under neither theorem. NaNs, infinities and arguments outside
+  the domain also have defining cases rather than a general agreement theorem. The decimal
+  powers, `compound`, `atan2` and `atan2Pi` have their own finite-input theorems; the guide
+  lists their premises by function.
 - **The formatOf operations across formats.** In one format they are proved to be the operations of
-  that format for every operand, with flags and ternary value. Across formats the value is proved
-  for finite operands: in every direction for addition, subtraction, multiplication and
-  fusedMultiplyAdd when the exact result is in the range of the destination, and to nearest-even for
-  division. The quotient in the other directions, the flags and the special cases across formats are
+  that format for every operand, with flags and ternary value. For finite operands and an IEEE
+  destination, addition, subtraction, multiplication and fusedMultiplyAdd round once in every
+  direction when the exact result is in the destination's finite range. Division rounds once to
+  nearest-even when the divisor is nonzero and the rounded result is finite. The quotient in
+  the other directions, the flags and the special cases across formats are
   compared with the rules of the standard on every pair of encodings of a six-bit format. The
   formatOf square root is proved correctly rounded in every direction, and its flags other than
   `inexact` are compared the same way.
-- **Configured values.** `ExecFloat.Binary.CorrectlyRounded` has the 30 recommended functions and
-  `pow`. The forms with flags of `exp`, `expm1`, `log`, `logp1`, `rSqrt`, `hypot`, `rootn` and
-  `pown` in every direction are functions of the descriptor model (`Model.Transcendentals.Directed`,
-  `Model.Algebraic.Directed`).
+- **Configured algebraic functions.** The configured `rSqrt`, `hypot`, `rootn` and `pown` return
+  the nearest-even value. To choose a direction and get the flags as well, use
+  `Model.Algebraic.Directed`. On configured values, `ExecFloat.Binary.CorrectlyRounded.applyUnary`
+  returns the value and flags in the chosen direction for all 30 functions, including `exp`,
+  `expm1`, `log` and `logp1`. The configured `atan2`, `atan2Pi`, `pow`, `powr` and `compound`
+  also take a direction and return the value and flags.
 - **Alternate exception handling.** FloatLib returns the exception flags as data. The attributes of
   clause 8 for alternate exception handling are not implemented.
 - **P3109 extensions.** `Exp10`, `Log10`, `Cbrt`, `Rootn`, `Pown`, `Pow`, `Powr`, `Compound` and

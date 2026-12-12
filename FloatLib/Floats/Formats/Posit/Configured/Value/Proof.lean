@@ -63,9 +63,9 @@ instance or depend on its implementation name.
 /-- Reconstructing a configured posit from its complete word is lossless. -/
 @[simp, grind =] theorem ofNatBits_toNatBits
     (value : FloatLib.Floats.ExecFloat (Configured.Family format code plan)) :
-    ofNatBits (toNatBits value) = value := by
-  apply Configured.Family.toModel_injective
-  simp [ofNatBits, toNatBits, toModel, ofModel]
+    ofNatBits (toNatBits value) = value :=
+  Function.LeftInverse.comp (g := Model.toNatBits) (i := toModel)
+    Model.ofNatBits_toNatBits (ofModel_toModel (plan := plan) (code := code)) value
 
 /-- Reading an in-range complete posit word immediately after constructing it returns that word. -/
 @[simp, grind =] theorem toNatBits_ofNatBits_of_lt
@@ -177,11 +177,8 @@ instance or depend on its implementation name.
   change
     FloatLib.Floats.ExecFloat.compareLessEqual left right = true ↔
       toModel left ≤ toModel right
-  rw [FloatLib.Floats.ExecFloat.compareLessEqual, compare_def]
-  cases comparison : cmp (toModel left) (toModel right) <;>
-    simp_all only [cmp_eq_lt_iff, true_iff, cmp_eq_eq_iff, Std.le_refl, cmp_eq_gt_iff,
-      Bool.false_eq_true, false_iff, not_le]
-  exact le_of_lt comparison
+  rw [FloatLib.Floats.ExecFloat.compareLessEqual_eq_any_isLE, compare_def, Option.any_some,
+    Ordering.isLE_iff_eq_lt_or_eq_eq, cmp_eq_lt_iff, cmp_eq_eq_iff, le_iff_lt_or_eq]
 
 /-- Boolean posit greater-than agrees with the standard signed-word order. -/
 @[simp, grind =] theorem compareGreater_eq_true_iff
@@ -199,11 +196,8 @@ instance or depend on its implementation name.
   change
     FloatLib.Floats.ExecFloat.compareGreaterEqual left right = true ↔
       toModel right ≤ toModel left
-  rw [FloatLib.Floats.ExecFloat.compareGreaterEqual, compare_def]
-  cases comparison : cmp (toModel left) (toModel right) <;>
-    simp_all only [cmp_eq_lt_iff, Bool.false_eq_true, false_iff, not_le, cmp_eq_eq_iff,
-      Std.le_refl, cmp_eq_gt_iff, true_iff]
-  exact le_of_lt comparison
+  rw [FloatLib.Floats.ExecFloat.compareGreaterEqual_eq_any_isGE, compare_def, Option.any_some,
+    Ordering.isGE_iff_eq_gt_or_eq_eq, cmp_eq_gt_iff, cmp_eq_eq_iff, le_iff_lt_or_eq, eq_comm]
 
 end ExecFloat.Posit
 end FloatLib.Floats

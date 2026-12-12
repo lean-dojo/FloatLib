@@ -6,12 +6,12 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.FixedPoint.Embedded.KernelPath
-public import FloatLib.Floats.Formats.FixedPoint.Embedded.Coefficient
+public import FloatLib.Floats.Formats.FixedPoint.Embedded.KernelPath -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.FixedPoint.Embedded.Coefficient -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Limits
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Text
-public import FloatLib.Floats.Formats.FixedPoint.Embedded.Constant
-public import FloatLib.Floats.Formats.FixedPoint.Embedded.Formatted
+public import FloatLib.Floats.Formats.FixedPoint.Embedded.Constant -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.FixedPoint.Embedded.Formatted -- shake: keep (public reexport)
 public import FloatLib.Tactic.ReferencePaths
 public meta import Lean.Elab.Command
 public meta import Lean.Elab.Term
@@ -39,15 +39,18 @@ macro (name := stdfixLimits) "stdfix_limits " stem:ident integerName:ident
   let epsilon := Lean.mkIdent (stem.getId.appendAfter "_EPSILON")
   `(/-- WG14 N1169 (2006 TR 18037 draft), C clause 7.18a.3: the implementation's fractional
     value-bit count. -/
+    -- The `_FBIT` suffix is part of the N1169 macro name.
     @[inline, nolint defsWithUnderscore] def $fbit (layout : Layout) : Nat :=
       (layout.format ⟨$kind, $length, $signed, false⟩).fractionalBits
     /-- WG14 N1169 (2006 TR 18037 draft), C clause 7.18a.3: the greatest stored value of the
       named type. -/
+    -- The `_MAX` suffix is part of the N1169 macro name.
     @[inline, nolint defsWithUnderscore] def $maximum (layout : Layout) :
         (layout.format ⟨$kind, $length, $signed, false⟩).Code :=
       (layout.format ⟨$kind, $length, $signed, false⟩).maximum
     /-- WG14 N1169 (2006 TR 18037 draft), C clause 7.18a.3: the least positive stored value of
       the named type. -/
+    -- The `_EPSILON` suffix is part of the N1169 macro name.
     @[inline, nolint defsWithUnderscore] def $epsilon (layout : Layout) (valid : layout.Valid) :
         (layout.format ⟨$kind, $length, $signed, false⟩).Code :=
       (layout.format ⟨$kind, $length, $signed, false⟩).epsilon
@@ -55,6 +58,7 @@ macro (name := stdfixLimits) "stdfix_limits " stem:ident integerName:ident
     /-- WG14 N1169 (2006 TR 18037 draft), C clause 7.18a.2: an associated integer format
       containing every coefficient.
     The extra width parameter represents implementation-selected excess capacity. -/
+    -- The associated N1169 integer type keeps its C spelling, for example `int_hr_t`.
     @[inline, nolint defsWithUnderscore] def $integerName
         (layout : Layout) (extra : Nat := 0) : IntegerFormat :=
       (layout.format ⟨$kind, $length, $signed, false⟩).bitsInteger extra
@@ -69,6 +73,7 @@ set_option hygiene false in
 macro (name := stdfixMin) "stdfix_min " name:ident " for " kind:term "," length:term : command =>
   `(/-- WG14 N1169 (2006 TR 18037 draft), C clause 7.18a.3: the least stored value of the named
     signed type. -/
+    -- N1169 names the signed lower limit with the `_MIN` suffix.
     @[inline, nolint defsWithUnderscore] def $name (layout : Layout) :
         (layout.format ⟨$kind, $length, true, false⟩).Code :=
       (layout.format ⟨$kind, $length, true, false⟩).minimum
@@ -81,6 +86,7 @@ macro (name := stdfixIbit) "stdfix_ibit " name:ident " for " length:term "," sig
     command =>
   `(/-- WG14 N1169 (2006 TR 18037 draft), C clause 7.18a.3: the implementation's integral
     value-bit count. -/
+    -- N1169 names the integral precision with the `_IBIT` suffix.
     @[inline, nolint defsWithUnderscore] def $name (layout : Layout) : Nat :=
       (layout.format ⟨.accum, $length, $signed, false⟩).integralBits
     reference_paths $name)
@@ -249,7 +255,7 @@ macro (name := fixedInteger) "fixed_integer " leftName:ident rightName:ident
     @[inline] def $rightAssign {format : Format} (rounding : Rounding) (overflow : Overflow)
         (value : format.Code) (integer : Int)
         (policy : ArithmeticPolicy := .exact .OFF) : Option format.Code :=
-      Arithmetic.applyWith $operation policy format rounding overflow (Format.decode value) integer
+      $rightName rounding overflow value integer policy
     reference_paths $leftName
     reference_paths $rightName
     reference_paths $leftAssign

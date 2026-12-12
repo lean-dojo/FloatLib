@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.P3109.Block.Functions.Runtime
-public meta import FloatLib.Tactic.P3109BlockFunctions
+public meta import FloatLib.Tactic.P3109BlockFunctions -- shake: keep (public reexport)
+public import FloatLib.Tactic.P3109BlockFunctions
 
 /-!
 # Standard names for P3109 block elementary functions

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Kernel.Bits
+public import FloatLib.Numerics.Kernel.Bits -- shake: keep (public reexport)
 public import FloatLib.Numerics.Kernel.Seq
 public import FloatLib.Tactic.CompiledAs
 

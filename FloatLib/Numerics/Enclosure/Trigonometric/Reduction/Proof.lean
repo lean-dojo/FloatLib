@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Trigonometric.Proof
+public import FloatLib.Numerics.Enclosure.Trigonometric.Proof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Trigonometric.Reduction.Runtime
 
 import FloatLib.Numerics.ErrorBound.Algebra

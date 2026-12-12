@@ -37,10 +37,10 @@ two grids. A zero operand of
 a function with `f (±0) = ±0` is returned unchanged. There are no flags and no rounding
 direction other than nearest-even.
 
-`exp`, `log`, `powr` and `compound` are certified in the same way, by `unary` with their own
-expressions. `expm1` and `logp1` are in `Certified.Runtime`. The same functions as total
-functions with flags in the five rounding directions, with `atan2`, `atan2Pi` and `pow`, are in
-`Transcendentals.CorrectlyRounded`.
+`exp` and `log` use the same expression certificate (`applyExpr`); `powr` and `compound`
+use `unary` with their own expressions. `expm1` and `logp1` are in `Certified.Runtime`. The same
+functions, along with `atan2`, `atan2Pi` and `pow`, are total in
+`Transcendentals.CorrectlyRounded`, with flags in all five rounding directions.
 -/
 
 @[expose] public section
@@ -48,7 +48,7 @@ functions with flags in the five rounding directions, with `atan2`, `atan2Pi` an
 namespace FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Certified
 
 open FloatLib.Numerics
-open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (Function)
+open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (Function UnaryFunction)
 
 /--
 The nearest-even rounding into `f` of the real number that `expression` denotes, when one
@@ -77,6 +77,14 @@ def configs (f : Format) (slow : Bool) : List Interval.Backend.Config :=
 def nearest? (f : Format) (expression : Interval.Expr) (slow : Bool := false) : Option Datum :=
   (configs f slow).findSome? (settle f expression)
 
+/-- Reject invalid and nonfinite operands before using a rational kernel. When `keepZero`
+is set, return a valid signed zero unchanged, including its quantum. -/
+def onFinite (f : Format) (keepZero : Bool) (kernel : ℚ → Option Datum) (input : Datum) :
+    Option Datum :=
+  if ¬input.Valid f then none
+  else if keepZero = true ∧ input.isZero = true then some input
+  else input.toRat?.bind kernel
+
 /--
 A certified function of one operand, given by the expression of its value at an exact argument
 and whether that expression has a logarithm, or `none` where the function is not enclosed: the
@@ -85,14 +93,16 @@ enclosure settles it.
 -/
 def unary (f : Format) (expression : ℚ → Option (Interval.Expr × Bool)) (input : Datum) :
     Option Datum :=
-  if ¬input.Valid f then none
-  else
-    match input.toRat? with
-    | none => none
-    | some argument =>
-        match expression argument with
-        | none => none
-        | some (enclosed, slow) => nearest? f enclosed slow
+  onFinite f false (fun argument => (expression argument).bind fun (enclosed, slow) =>
+    nearest? f enclosed slow) input
+
+/-- Certify the expression of a unary function on its domain with the two grids of `configs`.
+A function preserving signed zero returns a valid zero datum unchanged. -/
+def applyExpr (f : Format) (function : UnaryFunction) (input : Datum) : Option Datum :=
+  onFinite f function.vanishesAtZero (fun argument =>
+    if function.Domain argument ∧ function.enclosable (2 ^ 16) argument = true then
+      nearest? f (function.expr argument) function.hasLogarithm
+    else none) input
 
 /--
 A recommended function of IEEE 754-2019 §9.2 on a decimal datum: the nearest-even rounding of
@@ -102,12 +112,7 @@ an operand that is not valid or not finite or not in the domain of the function,
 enclosure settles the rounding.
 -/
 def apply (f : Format) (function : Function) (input : Datum) : Option Datum :=
-  if input.Valid f ∧ input.isZero = true ∧ function.vanishesAtZero = true then some input
-  else
-    unary f (fun argument =>
-      if function.Domain argument ∧ function.enclosable (2 ^ 16) argument = true then
-        some (function.expr argument, function.hasLogarithm)
-      else none) input
+  applyExpr f (.recommended function) input
 
 ieee_recommended certified apply (f : Format) (input : Datum) : Option Datum :=
   fun function => apply f function input
@@ -118,8 +123,7 @@ rounding of `e ^ x` when an enclosure settles it, for an operand of magnitude at
 and `none` otherwise.
 -/
 def exp (f : Format) (input : Datum) : Option Datum :=
-  unary f (fun argument =>
-    if |argument| ≤ 2 ^ 16 then some (.unary .exp (.const argument), false) else none) input
+  applyExpr f .exp input
 
 /--
 IEEE 754-2019 §9.2 `log` (ISO/IEC 9899:2024 7.12.6.11, F.10.3.11), certified: the nearest-even
@@ -127,8 +131,7 @@ rounding of the natural logarithm of a positive operand when an enclosure settle
 `none` otherwise.
 -/
 def log (f : Format) (input : Datum) : Option Datum :=
-  unary f (fun argument =>
-    if 0 < argument then some (.unary .log (.const argument), true) else none) input
+  applyExpr f .log input
 
 open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (powerExpr powerEnclosable) in
 /--

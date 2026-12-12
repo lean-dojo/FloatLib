@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.Posit.Arithmetic.GuardSticky.Runtime
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Limb.Decode.Runtime
-public import FloatLib.Kernels.FixedWord.DyadicCompare.Runtime
+public import FloatLib.Kernels.FixedWord.DyadicCompare.Runtime -- shake: keep (public reexport)
 
 /-!
 # Direct guard-and-sticky two-limb Posit rounding

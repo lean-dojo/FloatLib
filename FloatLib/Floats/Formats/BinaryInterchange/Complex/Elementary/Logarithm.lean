@@ -17,8 +17,9 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Correctl
 `ExecComplex.log` is C's `clog` (C23 7.3.7.2 and G.6.4.2), `ExecComplex.atanh` is `catanh`
 (7.3.6.3 and G.6.3.3), `ExecComplex.atan` is `catan` (7.3.5.3), defined as C defines it by
 `catan z = -i catanh (i z)` (G.6.1), and `ExecComplex.log1p` is `clog (1 + z)` with the exact sum.
-Each part of a finite result is the exact part rounded once, in any rounding direction and for
-every binary format.
+For an IEEE descriptor and a finite argument away from a pole, each exact part is rounded once
+in the requested direction (`log1p` returns a zero unchanged). The poles are zero for `log`,
+`-1` for `log1p`, `±1` for `atanh` and `±i` for `atan`; separate theorems give their results.
 
 The parts of these functions are logarithms and arguments of rationals:
 
@@ -149,8 +150,9 @@ def logRat (fmt : FloatFormat) (x y : Rat) : Parts fmt :=
 
 /--
 The special values of `clog` (C23 G.6.4.2) at an argument with a NaN or an infinite part, where
-the imaginary sign bit is clear: the modulus is `+∞`, and the angle is the argument of the
-direction of the infinite parts.
+the imaginary sign bit is clear. With an infinity and no NaN, the real part is `+∞` and
+the angle is the argument of the direction of the infinite parts. A NaN gives a NaN angle;
+the real part is `+∞` if the other component is infinite, and a NaN otherwise.
 -/
 def logNonfinite (z : ExecComplex fmt) : Parts fmt :=
   let nan := propagatedNaN z
@@ -175,11 +177,11 @@ def logParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf logCore
 The complex natural logarithm `clog` (C23 7.3.7.2 and G.6.4.2), with the branch cut along the
 negative real axis and imaginary part in `[-π, π]`.
 
-For a finite nonzero argument each part is the exact part rounded once in the direction `mode`
-(`log_eq`): `log |z|`, formed from the exact sum of squares, and the principal argument. The sign
-of a zero imaginary part selects the side of the cut: `log (-1 ± 0 i) = 0 ± π i`. Special values
-follow G.6.4.2: `log (-0 + 0 i) = -∞ + π i`, `log (+0 + 0 i) = -∞ + 0 i`,
-`log (x + ∞ i) = ∞ + (π / 2) i`, `log (-∞ + ∞ i) = ∞ + (3 π / 4) i`, with the angles rounded in
+For an IEEE descriptor and a finite nonzero argument, `log_eq` gives `log |z|`, formed from the
+exact sum of squares, and the principal argument, each rounded once in the direction `mode`. A
+zero imaginary part selects the side of the cut by its sign: `log (-1 ± 0 i) = 0 ± π i` before
+rounding. Special values follow G.6.4.2: `log (-0 + 0 i) = -∞ + π i`, `log (+0 + 0 i) = -∞ + 0 i`,
+`log (1 + ∞ i) = ∞ + (π / 2) i`, `log (-∞ + ∞ i) = ∞ + (3 π / 4) i`, with the angles rounded in
 the direction `mode`.
 -/
 def log (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
@@ -202,9 +204,9 @@ def log1pCore (z : ExecComplex fmt) : Parts fmt :=
 def log1pParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf log1pCore
 
 /--
-`log (1 + z)` for a complex `z`, with the sum `1 + z` exact: each part of a finite result is the
-exact part of the principal logarithm of `1 + z` rounded once in the direction `mode`
-(`log1p_eq`), however small `z` is.
+`log (1 + z)` for a complex `z`, with the sum `1 + z` exact. For an IEEE descriptor and a finite
+argument other than `0` and `-1`, `log1p_eq` gives each exact part of the principal logarithm
+rounded once in the direction `mode`, however small `z` is.
 
 A zero argument is returned unchanged, `log1p (-1 ± 0 i) = -∞ ± 0 i`, and an argument with a NaN
 or an infinite part takes the special values of `clog` (C23 G.6.4.2).
@@ -240,10 +242,11 @@ def atanhParts : ExecComplex fmt → Parts fmt := Parts.ofQuadrant true atanhCor
 The complex inverse hyperbolic tangent `catanh` (C23 7.3.6.3 and G.6.3.3), with branch cuts
 outside `[-1, 1]` along the real axis and imaginary part in `[-π / 2, π / 2]`.
 
-For a finite argument other than `±1` each part is the exact part rounded once in the direction
-`mode` (`atanh_eq`). The sign of a zero imaginary part selects the side of a cut:
-`atanh (2 ± 0 i)` has imaginary part `± π / 2`. Special values follow G.6.3.3:
-`atanh (1 + 0 i) = ∞ + 0 i`, `atanh (x + ∞ i) = 0 + (π / 2) i`, `atanh (∞ + y i) = 0 + (π / 2) i`.
+For an IEEE descriptor and a finite argument other than `±1`, `atanh_eq` gives each exact part
+rounded once in the direction `mode`. The sign of a zero imaginary part selects the side of a cut:
+`atanh (2 ± 0 i)` has imaginary part `± π / 2` before rounding. Special values follow G.6.3.3:
+`atanh (1 + 0 i) = ∞ + 0 i`, `atanh (1 + ∞ i) = +0 + (π / 2) i`, and
+`atanh (∞ + i) = +0 + (π / 2) i`, with the angle rounded in the direction `mode`.
 -/
 def atanh (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (atanhParts z).round mode
@@ -254,9 +257,9 @@ def atanParts (z : ExecComplex fmt) : Parts fmt := (atanhParts (mulI z)).mulNegI
 /--
 The complex inverse tangent `catan` (C23 7.3.5.3), with branch cuts outside `[-i, i]` along the
 imaginary axis and real part in `[-π / 2, π / 2]`. It is `-i catanh (i z)`, as C23 G.6.1
-specifies, with both multiplications by `i` exact, so each part of a finite result is the exact
-part rounded once in the direction `mode` (`atan_eq`) and the special values are those of
-`catanh`.
+specifies, with both multiplications by `i` exact. For an IEEE descriptor and a finite argument
+other than `±i`, `atan_eq` gives each exact part rounded once in the direction `mode`. The
+special values come from `catanh`.
 -/
 def atan (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (atanParts z).round mode

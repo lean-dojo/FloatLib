@@ -33,15 +33,6 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model
 
 open FloatLib.Numerics
 
-/-- Exact rational decoding agrees with the total real observation. Exceptional values decode
-as zero here, so numerical API entry points must establish finiteness on their own. -/
-theorem cast_toRat_eq_toReal {format : FloatFormat} (input : Model format) :
-    (((toRat? input).getD 0 : Rat) : ℝ) = toReal input := by
-  cases decoded : toDyadic? input with
-  | none => simp [toRat?, toReal_eq, decoded]
-  | some dyadic =>
-      simp [toRat?, toReal_eq, decoded, Dyadic.cast_toRat]
-
 /-- The scaled form that rational rounding receives denotes the rational itself. -/
 private theorem signedScaledRatToReal_rat (value : Rat) :
     signedScaledRatToReal (decide (value.num < 0)) value.num.natAbs value.den 0 =

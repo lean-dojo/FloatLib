@@ -203,9 +203,9 @@ theorem roundRatGeneralOfDenNeZero_congr_rounding (fmt : FloatFormat)
     (hsubnormal : numerator ≠ 0 →
       Numerics.RationalBinary.floorLog2 numerator denominator < fmt.minNormalExponent →
       roundQuot rounding sign entropy
-          (Nat.shiftLeft numerator (fmt.exponentBias + fmt.fracWidth - 1)) denominator =
+          (Nat.shiftLeft numerator fmt.subnormalAlignExp) denominator =
         roundQuot rounding' sign entropy'
-          (Nat.shiftLeft numerator (fmt.exponentBias + fmt.fracWidth - 1)) denominator)
+          (Nat.shiftLeft numerator fmt.subnormalAlignExp) denominator)
     (hnormal : numerator ≠ 0 →
       fmt.minNormalExponent ≤ Numerics.RationalBinary.floorLog2 numerator denominator →
       Numerics.RationalBinary.floorLog2 numerator denominator ≤ fmt.maxNormalExponent →
@@ -256,7 +256,7 @@ private theorem subnormalQuotient_tie_iff (fmt : FloatFormat) (sign : Bool) (man
     (exponent : Int)
     (hsubnormal : (mantissa.log2 : Int) + exponent < fmt.minNormalExponent) :
     let scaled := Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1 exponent
-    2 * (Nat.shiftLeft scaled.1 (fmt.exponentBias + fmt.fracWidth - 1) % scaled.2) =
+    2 * (Nat.shiftLeft scaled.1 fmt.subnormalAlignExp % scaled.2) =
         scaled.2 ↔
       dyadicIsGridTie fmt { negative := sign, significand := mantissa, exponent := exponent } =
         true := by
@@ -272,8 +272,8 @@ private theorem subnormalQuotient_tie_iff (fmt : FloatFormat) (sign : Bool) (man
   rw [hgrid]
   have hcombine :=
     two_mul_mod_scaleByPowerOfTwo_add_iff mantissa 1 exponent
-      (Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1)) (by decide)
-  dsimp only at hcombine
+      (Int.ofNat fmt.subnormalAlignExp) (by decide)
+  dsimp only [Numerics.RationalBinary.applyScaled] at hcombine
   rw [exponent_add_subnormalAlign] at hcombine
   exact hcombine
 
@@ -310,7 +310,7 @@ private theorem normalQuotient_tie_iff (fmt : FloatFormat) (sign : Bool) (mantis
   have hcombine :=
     two_mul_mod_scaleByPowerOfTwo_add_iff mantissa 1 exponent
       (Int.ofNat fmt.fracWidth - (Int.ofNat mantissa.log2 + exponent)) (by decide)
-  dsimp only at hcombine
+  dsimp only [Numerics.RationalBinary.applyScaled] at hcombine
   rw [show exponent + (Int.ofNat fmt.fracWidth - (Int.ofNat mantissa.log2 + exponent)) =
       exponent - ((mantissa.log2 : Int) + exponent - fmt.fracWidth) by
     simp only [Int.ofNat_eq_natCast]
@@ -356,7 +356,7 @@ theorem roundDyadicGeneral_nearestAway_eq_roundDyadicNearestAway (fmt : FloatFor
     have hsubTie :
         (mantissa.log2 : Int) + exponent < fmt.minNormalExponent →
           2 * (Nat.shiftLeft (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1 exponent).1
-              (fmt.exponentBias + fmt.fracWidth - 1) %
+              fmt.subnormalAlignExp %
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1 exponent).2) =
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1 exponent).2 :=
       fun hsub => (subnormalQuotient_tie_iff fmt sign mantissa exponent hsub).mpr htie
@@ -483,14 +483,9 @@ theorem rationalNearestAwayOverflowsScaled_eq_true_iff (fmt : FloatFormat)
     rationalNearestAwayOverflowsScaled fmt numerator denominator 0 = true ↔
       (overflowMidpoint fmt).toReal ≤ (numerator : ℝ) / denominator := by
   unfold rationalNearestAwayOverflowsScaled
-  rw [compareDyadicScaled?_false_eq_some_compare numerator denominator _ hdenominator]
-  cases hcompare : compare ((numerator : ℝ) / denominator) (overflowMidpoint fmt).toReal
-  · simp only [Bool.false_eq_true, false_iff, not_le]
-    exact compare_lt_iff_lt.mp hcompare
-  · simp only [true_iff]
-    exact (compare_eq_iff_eq.mp hcompare).symm.le
-  · simp only [true_iff]
-    exact (compare_gt_iff_gt.mp hcompare).le
+  rw [compareDyadicScaled?_false_eq_some_compare numerator denominator _ hdenominator,
+    Option.any_some, Ordering.isGE_iff_eq_gt_or_eq_eq, compare_gt_iff_gt, compare_eq_iff_eq,
+    le_iff_lt_or_eq, eq_comm]
 
 /--
 With the nearest-even boundary, the tininess classifier for a nonnegative rational is a tiny
@@ -582,8 +577,7 @@ private theorem isTinyAfterRounding_packRoundedSubnormal_of_le (fmt : FloatForma
     (sign : Bool) (zeroResult : Model fmt) (fraction : Nat)
     (hfraction : pow2 fmt.fracWidth ≤ fraction) :
     isTinyAfterRounding (packRoundedSubnormal fmt sign zeroResult fraction) = false := by
-  have hpos : 0 < pow2 fmt.fracWidth := by
-    simp [pow2_eq_two_pow]
+  have hpos : 0 < pow2 fmt.fracWidth := pow2_pos _
   have hne : fraction ≠ 0 := by
     omega
   have hone : 1 < 2 ^ fmt.expWidth := Nat.one_lt_two_pow (by have := fmt.expWidth_ge_two; omega)
@@ -699,43 +693,38 @@ theorem isTinyAfterRounding_roundRatGeneralOfDenNeZero_nearestAway_eq_false (fmt
       Nat.shiftLeft_eq', Nat.shiftLeft_eq, pow2_eq_two_pow]
     have hfracPos : 1 ≤ 2 ^ fmt.fracWidth := Nat.one_le_two_pow
     have hcarry := (lt_roundQuotient_nearestAway_iff (2 ^ fmt.fracWidth - 1)
-      (numerator * 2 ^ (fmt.exponentBias + fmt.fracWidth - 1)) denominator hdenominator).mpr
+      (numerator * 2 ^ fmt.subnormalAlignExp) denominator hdenominator).mpr
     suffices hneeded :
         (2 * (2 ^ fmt.fracWidth - 1) + 1) * denominator ≤
-          2 * (numerator * 2 ^ (fmt.exponentBias + fmt.fracWidth - 1)) by
+          2 * (numerator * 2 ^ fmt.subnormalAlignExp) by
       have := hcarry hneeded
       omega
-    have halign : ((fmt.exponentBias + fmt.fracWidth - 1 : Nat) : Int) =
-        -fmt.minSubnormalExponent := by
-      have := fmt.exponentBias_pos
-      simp only [FloatFormat.minSubnormalExponent, FloatFormat.minNormalExponent,
-        Int.ofNat_eq_natCast]
-      omega
+    have halign := fmt.intCast_subnormalAlignExp
     have hscaled : (4 * (2 : ℝ) ^ fmt.fracWidth - 1) * denominator ≤
-        4 * (numerator * (2 : ℝ) ^ (fmt.exponentBias + fmt.fracWidth - 1)) := by
+        4 * (numerator * (2 : ℝ) ^ fmt.subnormalAlignExp) := by
       rw [toReal_underflowMidpoint, le_div_iff₀ hdenominatorReal] at hbound
       have hcancel : (2 : ℝ) ^ (fmt.minSubnormalExponent - 2) *
-          (2 : ℝ) ^ (fmt.exponentBias + fmt.fracWidth - 1) * 4 = 1 := by
+          (2 : ℝ) ^ fmt.subnormalAlignExp * 4 = 1 := by
         rw [← zpow_natCast, ← zpow_add₀ (by norm_num), halign]
         rw [show fmt.minSubnormalExponent - 2 + -fmt.minSubnormalExponent = -2 by ring]
         norm_num
       have hmul := mul_le_mul_of_nonneg_right hbound
-        (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (fmt.exponentBias + fmt.fracWidth - 1) * 4)
+        (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ fmt.subnormalAlignExp * 4)
       calc (4 * (2 : ℝ) ^ fmt.fracWidth - 1) * denominator =
             (4 * (2 : ℝ) ^ fmt.fracWidth - 1) * denominator * 1 := by
             ring
         _ = (4 * (2 : ℝ) ^ fmt.fracWidth - 1) * denominator *
               ((2 : ℝ) ^ (fmt.minSubnormalExponent - 2) *
-                (2 : ℝ) ^ (fmt.exponentBias + fmt.fracWidth - 1) * 4) := by
+                (2 : ℝ) ^ fmt.subnormalAlignExp * 4) := by
             rw [hcancel]
         _ = (4 * (2 : ℝ) ^ fmt.fracWidth - 1) * (2 : ℝ) ^ (fmt.minSubnormalExponent - 2) *
-              denominator * ((2 : ℝ) ^ (fmt.exponentBias + fmt.fracWidth - 1) * 4) := by
+              denominator * ((2 : ℝ) ^ fmt.subnormalAlignExp * 4) := by
             ring
-        _ ≤ numerator * ((2 : ℝ) ^ (fmt.exponentBias + fmt.fracWidth - 1) * 4) := hmul
-        _ = 4 * (numerator * (2 : ℝ) ^ (fmt.exponentBias + fmt.fracWidth - 1)) := by
+        _ ≤ numerator * ((2 : ℝ) ^ fmt.subnormalAlignExp * 4) := hmul
+        _ = 4 * (numerator * (2 : ℝ) ^ fmt.subnormalAlignExp) := by
             ring
     have hneededReal : ((2 * (2 ^ fmt.fracWidth - 1) + 1 : Nat) : ℝ) * denominator ≤
-        ((2 * (numerator * 2 ^ (fmt.exponentBias + fmt.fracWidth - 1)) : Nat) : ℝ) := by
+        ((2 * (numerator * 2 ^ fmt.subnormalAlignExp) : Nat) : ℝ) := by
       have hcast : ((2 * (2 ^ fmt.fracWidth - 1) + 1 : Nat) : ℝ) =
           2 * (2 : ℝ) ^ fmt.fracWidth - 1 := by
         rw [Nat.cast_add, Nat.cast_mul, Nat.cast_sub hfracPos]

@@ -58,7 +58,7 @@ theorem exists_bound_two_pow_le {bound : Nat → ℚ}
     (hbound : Tendsto (fun n => (bound n : ℝ)) atTop (𝓝 0)) {width : ℚ} (hwidth : 0 < width) :
     ∃ level, bound (2 ^ level) ≤ width := by
   have htwo : Tendsto (fun n : Nat => 2 ^ n) atTop atTop :=
-    StrictMono.tendsto_atTop fun _ _ hlt => Nat.pow_lt_pow_right (by decide) hlt
+    tendsto_pow_atTop_atTop_of_one_lt one_lt_two
   have hpos : (0 : ℝ) < width := by exact_mod_cast hwidth
   obtain ⟨level, hlevel⟩ := ((hbound.comp htwo).eventually (gt_mem_nhds hpos)).exists
   have hle : ((bound (2 ^ level) : ℚ) : ℝ) ≤ (width : ℝ) := hlevel.le
@@ -86,7 +86,7 @@ theorem approximate_width_le (value bound : Nat → ℚ) (width : ℚ)
   have h := bound_findLeast_le bound width terminates
   unfold approximate
   rw [around_def]
-  dsimp only
+  dsimp only [RationalInterval.lo, RationalInterval.hi]
   linarith
 
 /--
@@ -117,14 +117,7 @@ theorem converges_of_width_le {intervals : Nat → RationalInterval} {x : ℝ} (
       ((intervals n).hi : ℝ) - ((intervals n).lo : ℝ) ≤ c / 2 ^ n) :
     Converges intervals x := by
   refine Converges.of_width (fun n => (h n).1) ?_
-  have hpow : Tendsto (fun n : Nat => c / 2 ^ n) atTop (𝓝 0) := by
-    have hhalf := (tendsto_pow_atTop_nhds_zero_of_lt_one (r := (1 / 2 : ℝ)) (by norm_num)
-      (by norm_num)).const_mul c
-    rw [mul_zero] at hhalf
-    refine hhalf.congr fun n => ?_
-    rw [one_div_pow]
-    ring
-  refine squeeze_zero (fun n => ?_) (fun n => (h n).2) hpow
+  refine squeeze_zero (fun n => ?_) (fun n => (h n).2) (tendsto_const_div_two_pow c)
   have hcontains := (h n).1
   linarith [hcontains.1, hcontains.2]
 

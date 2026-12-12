@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational
+public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Mode
 
 /-!
@@ -120,7 +120,7 @@ division use a single significand comparison when both operands are normal.
       zero fmt sign
     else if totalExponent < fmt.minNormalExponent then
       let fraction :=
-        roundEvenScaled num den (exponent + Int.ofNat (fmt.exponentBias + precision - 1))
+        roundEvenScaled num den (exponent + Int.ofNat fmt.subnormalAlignExp)
       packRoundedSubnormal fmt sign (zero fmt sign) fraction
     else
       let rounded := roundEvenScaled num den (Int.ofNat precision - rationalExponent)
@@ -145,7 +145,7 @@ division use a single significand comparison when both operands are normal.
         zero fmt sign
     else if totalExponent < fmt.minNormalExponent then
       let fraction :=
-        roundDirectedScaled up num den (exponent + Int.ofNat (fmt.exponentBias + precision - 1))
+        roundDirectedScaled up num den (exponent + Int.ofNat fmt.subnormalAlignExp)
       packRoundedSubnormal fmt sign (zero fmt sign) fraction
     else
       let rounded := roundDirectedScaled up num den (Int.ofNat precision - rationalExponent)
@@ -182,7 +182,7 @@ below half the least subnormal, is never a tie.
     else
       let shift : Int :=
         if totalExponent < fmt.minNormalExponent then
-          exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1)
+          exponent + Int.ofNat fmt.subnormalAlignExp
         else
           Int.ofNat fmt.fracWidth - rationalExponent
       let (scaledNum, scaledDen) := RationalBinary.scaleByPowerOfTwo num den shift

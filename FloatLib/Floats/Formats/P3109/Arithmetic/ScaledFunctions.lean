@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.P3109.Block.Functions.Operations
-public meta import FloatLib.Tactic.P3109ScaledFunctions
+public meta import FloatLib.Tactic.P3109ScaledFunctions -- shake: keep (public reexport)
+public import FloatLib.Tactic.P3109ScaledFunctions
 
 /-!
 # P3109 scaled elementary functions

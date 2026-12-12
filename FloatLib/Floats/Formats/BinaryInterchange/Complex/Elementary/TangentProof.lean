@@ -82,8 +82,10 @@ theorem contains_tanBounds? {b : Rat} {precision : Nat} {interval : RationalInte
   · split at h
     · rename_i hnegative
       rw [← Option.some.inj h, ← neg_div_neg_eq]
-      exact RationalInterval.contains_divPositive (RationalInterval.contains_neg hs)
-        (RationalInterval.contains_neg hc) (neg_pos.mpr hnegative)
+      apply RationalInterval.contains_divPositive (RationalInterval.contains_neg hs)
+        (RationalInterval.contains_neg hc)
+      simpa only [RationalInterval.neg_def, RationalInterval.lo] using
+        neg_pos.mpr hnegative
     · simp at h
 
 /-- `decayBounds` contains `exp (-2a)`. -/
@@ -196,7 +198,7 @@ extended as an odd function that commutes with conjugation.
 noncomputable def tanhExact : ExecComplex fmt → Exact :=
   Exact.ofQuadrant true fun z => ⟨Complex.tanh (toComplex z), false, false⟩
 
-/-- Where both sign bits are clear, the parts of `tanhCore` are the complex hyperbolic tangent. -/
+/-- At a finite argument with clear real sign bit, `tanhCore` denotes `Complex.tanh`. -/
 theorem tanhCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true)
     (hre : Model.signBit z.re = false) :
     (tanhCore z).Denotes ⟨Complex.tanh (toComplex z), false, false⟩ := by
@@ -254,7 +256,7 @@ theorem tanhCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true)
       exact hexact.within fun interval hinterval => by
         simpa using contains_tanhEnclosure? hinterval
 
-/-- At every finite argument the parts of `ctanh` before rounding are the exact result. -/
+/-- In an IEEE format the unrounded parts of `ctanh` denote `tanhExact` at every finite input. -/
 theorem tanhParts_denotes (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt}
     (hz : isFinite z = true) : (tanhParts z).Denotes (tanhExact z) :=
   Parts.ofQuadrant_denotes hfmt true (fun _ => True) (fun _ _ _ => trivial)
@@ -284,8 +286,8 @@ theorem tan_eq (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFinite z
 /-! ## Conjugation and parity at every argument -/
 
 /--
-`ctanh (conj z) = conj (ctanh z)` (C23 G.6.3.6), at every argument, a NaN or an infinity included,
-in a rounding direction that negation fixes.
+For an IEEE descriptor, `ctanh (conj z) = conj (ctanh z)` (C23 G.6.3.6) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem tanh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -293,8 +295,8 @@ theorem tanh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt _ z hmode
 
 /--
-`ctanh` is odd (C23 G.6.3.6): `ctanh (-z) = -ctanh z` at every argument, a NaN or an infinity
-included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `ctanh` is odd (C23 G.6.3.6): `ctanh (-z) = -ctanh z` at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem tanh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -302,8 +304,8 @@ theorem tanh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofQuadrant_neg hfmt tanhCore z hmode
 
 /--
-`ctan (conj z) = conj (ctan z)` (C23 G.6.1, paragraph 8, from `ctanh`), at every argument, a NaN or
-an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `ctan (conj z) = conj (ctan z)` (C23 G.6.1, paragraph 8, from `ctanh`) at
+every argument, including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem tan_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -311,8 +313,8 @@ theorem tan_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_mulNegI_conj hfmt tanhCore z hmode
 
 /--
-`ctan` is odd (C23 G.6.1, paragraph 8, from `ctanh`): `ctan (-z) = -ctan z` at every argument, a NaN
-or an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `ctan` is odd (C23 G.6.1, paragraph 8, from `ctanh`): `ctan (-z) = -ctan z`
+at every argument, including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem tan_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :

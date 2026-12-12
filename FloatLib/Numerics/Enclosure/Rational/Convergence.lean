@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Rational.Proof
-public import Mathlib.Topology.Instances.Real.Lemmas
+public import FloatLib.Numerics.Enclosure.Rational.Proof -- shake: keep (public reexport)
+public import Mathlib.Topology.Instances.Real.Lemmas -- shake: keep (public reexport)
 
 /-!
 # Convergence through rational interval operations

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Basic
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics -- shake: keep (public reexport)
 
 /-!
 # Correctness of binary sign operations

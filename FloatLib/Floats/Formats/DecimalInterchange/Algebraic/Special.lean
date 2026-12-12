@@ -6,8 +6,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Zero
-public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.GridProof
+public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Root.Exact
+public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.GridProof -- shake: keep (public reexport)
 
 /-!
 # Algebraic special values and preferred zero cohorts
@@ -26,22 +26,8 @@ namespace FloatLib.Floats.Formats.DecimalInterchange
 quantum is the preferred quantum clamped to the format's quantum range. -/
 theorem sqrtMagnitude_zero (f : Format) (mode : RoundingMode) (preferred : Int) :
     sqrtMagnitude f mode 0 preferred =
-      { value := .finite false 0 (max f.minQuantum (min preferred f.maxQuantum)) } := by
-  have hq : sqrtQuantum f 0 = f.minQuantum := by
-    have hp := f.precision_pos
-    simp only [sqrtQuantum, zero_div, sqrtScaleShift, Nat.floor_zero, Nat.log_zero_right,
-      Nat.zero_div, zero_add]
-    omega
-  have hr : mode.sqrtRound 0 = 0 := by simpa using mode.sqrtRound_nat_sq 0
-  have hp : sqrtPair f mode 0 = (0, f.minQuantum) := by
-    simp only [sqrtPair, Numerics.RadixText.carry, hq, zero_div, hr, PNat.mk_coe,
-      ite_eq_right_iff, Prod.mk.injEq, Nat.pow_eq_zero, OfNat.ofNat_ne_zero, ne_eq, false_and,
-      add_eq_left, one_ne_zero, and_self, imp_false]
-    exact (pow_pos (by decide : 0 < (10 : Nat)) f.precision).ne
-  calc
-    sqrtMagnitude f mode 0 preferred = projectMagnitude f mode false 0 preferred := by
-      simp [sqrtMagnitude, hp, not_lt.mpr f.minQuantum_le_maxQuantum, projectMagnitude]
-    _ = _ := projectMagnitude_zero f mode false preferred
+      { value := .finite false 0 (max f.minQuantum (min preferred f.maxQuantum)) } :=
+  rootMagnitude_zero f mode false (degree := 2) (by decide) preferred
 
 namespace Arithmetic
 

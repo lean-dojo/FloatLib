@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Proof.Exact
+public import FloatLib.Floats.Formats.BinaryInterchange.Proof.Exact -- shake: keep (public reexport)
 
 /-!
 # Binary interchange specification rewriting

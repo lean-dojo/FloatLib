@@ -133,7 +133,8 @@ theorem isFinite_roundRatGeneral_nearest_iff (fmt : FloatFormat) (overflow : Ove
         posMaxFinite_lt_normalizedMagnitude_of_exponent fmt _ _ hq.1 he
       exfalso
       apply hmag.not_ge
-      cases sign <;> simpa [abs_mul, abs_of_nonneg (bpow_nonneg _)] using hb
+      cases sign <;> simpa [normalGridMantissa, RationalBinary.applyScaled, abs_mul,
+        abs_of_nonneg (bpow_nonneg _)] using hb
     by_cases hs : RationalBinary.floorLog2 num den < fmt.minNormalExponent
     · exact isFinite_roundRatGeneral_nearest_of_lt_min fmt overflow entropy sign num den hd hs
     · have hmin := le_of_not_gt hs
@@ -141,7 +142,8 @@ theorem isFinite_roundRatGeneral_nearest_iff (fmt : FloatFormat) (overflow : Ove
         hmin (le_of_not_gt he), isFinite_packRoundedNormal_iff fmt sign _ _ _ hq.1 hq.2 hmin]
       right
       rw [roundAt_rat_normal fmt sign num den hd hmin] at hb
-      cases sign <;> simpa [abs_mul, abs_of_nonneg (bpow_nonneg _)] using hb
+      cases sign <;> simpa [normalGridMantissa, RationalBinary.applyScaled, abs_mul,
+        abs_of_nonneg (bpow_nonneg _)] using hb
 
 /-- Every exceptional result of general nearest-even rational rounding is the chosen
 overflow word; finite inputs cannot enter another exceptional case. -/

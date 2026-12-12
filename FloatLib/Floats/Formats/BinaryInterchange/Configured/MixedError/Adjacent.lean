@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Adjacent
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedError
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedError -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Operations.Proof
 
 /-!

@@ -9,7 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Algebraic
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.PartsProof
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
-public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Proof
+public import FloatLib.Numerics.Exact.RationalRoot.Proof
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -34,7 +34,7 @@ G.6.5.2 specify, where the power alone is continuous from above.
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace ExecComplex
 
-open Posit.Model.RootRounding (compareRoot compareRoot_eq_real)
+open FloatLib.Numerics (compareRoot compareRoot_eq_cmp)
 
 variable {fmt : FloatFormat}
 
@@ -56,7 +56,7 @@ theorem compareHalfRoot_eq_real (x normSq scale : Rat) (hnorm : x * x ≤ normSq
       ((by exact_mod_cast hneg : (boundary : ℝ) < 0).trans_le (Real.sqrt_nonneg _))).symm
   · rename_i hnonneg
     have hb : (0 : ℝ) ≤ boundary := by exact_mod_cast le_of_not_gt hnonneg
-    rw [compareRoot_eq_real normSq 2 (√(normSq : ℝ)) (Real.sqrt_nonneg _) two_ne_zero
+    rw [compareRoot_eq_cmp normSq 2 (√(normSq : ℝ)) (Real.sqrt_nonneg _) two_ne_zero
       (Real.sq_sqrt hn)]
     push_cast
     have hsq := Real.sq_sqrt hv
@@ -69,13 +69,6 @@ theorem compareHalfRoot_eq_real (x normSq scale : Rat) (hnorm : x * x ≤ normSq
       rw [← pow_lt_pow_iff_left₀ hb (Real.sqrt_nonneg _) two_ne_zero, hsq, lt_div_iff₀ hs]
       constructor <;> intro h <;> linarith
     simp only [cmp, cmpUsing, hlt, hgt]
-
-/-- The modulus of a complex number with rational parts is the root of a rational. -/
-theorem norm_mk_ratCast (x y : Rat) :
-    ‖(⟨(x : ℝ), (y : ℝ)⟩ : ℂ)‖ = √((x * x + y * y : Rat) : ℝ) := by
-  rw [Complex.norm_eq_sqrt_sq_add_sq]
-  push_cast
-  ring_nf
 
 /--
 A complex number of the closed right half-plane, with a nonnegative imaginary part where the
@@ -153,12 +146,8 @@ theorem rsqrtCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true)
       rw [toComplex, Model.toReal_eq_zero_of_isZero _ hboth.1,
         Model.toReal_eq_zero_of_isZero _ hboth.2]
       rfl)
-  have hnorm : (0 : Rat) < x * x + y * y := by
-    rcases lt_or_eq_of_le (add_nonneg (mul_self_nonneg x) (mul_self_nonneg y)) with h | h
-    · exact h
-    · have hx0 : x = 0 := by nlinarith [mul_self_nonneg x, mul_self_nonneg y]
-      have hy0 : y = 0 := by nlinarith [mul_self_nonneg x, mul_self_nonneg y]
-      exact absurd (by rw [hw, hx0, hy0]; simp [Complex.ext_iff]) hne
+  have hnorm : (0 : Rat) < x * x + y * y := sumSq_pos fun ⟨hx, hy⟩ =>
+    hne (by rw [hw, hx, hy]; simp [Complex.ext_iff])
   have hnormReal : (0 : ℝ) < ((x * x + y * y : Rat) : ℝ) := by exact_mod_cast hnorm
   have habs : |(x : ℝ)| ≤ √((x * x + y * y : Rat) : ℝ) :=
     Real.abs_le_sqrt (by push_cast; linarith [mul_self_nonneg (y : ℝ)])
@@ -224,8 +213,8 @@ theorem rsqrt_zero (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFini
 /-! ## Conjugation at every argument -/
 
 /--
-`csqrt (conj z) = conj (csqrt z)` (C23 G.6.5.2), at every argument, a NaN or an infinity included,
-in a rounding direction that negation fixes.
+For an IEEE descriptor, `csqrt (conj z) = conj (csqrt z)` (C23 G.6.5.2) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem sqrt_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -233,8 +222,8 @@ theorem sqrt_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt sqrtCore z hmode
 
 /--
-`rsqrt (conj z) = conj (rsqrt z)`, at every argument, a NaN or an infinity included, in a
-rounding direction that negation fixes.
+For an IEEE descriptor, `rsqrt (conj z) = conj (rsqrt z)` at every argument, including NaNs and
+infinities, in a rounding direction that negation fixes.
 -/
 theorem rsqrt_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :

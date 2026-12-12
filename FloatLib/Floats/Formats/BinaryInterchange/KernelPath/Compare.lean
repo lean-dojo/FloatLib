@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Special
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal -- shake: keep (public reexport)
 
 import FloatLib.Numerics.Exact.Dyadic.Order
 import Mathlib.Tactic.Positivity
@@ -24,12 +24,16 @@ every finite value), so two naturals are compared instead of two decoded values.
 `compareCode_eq` proves that the code is `Model.compare`, for every format descriptor and every
 pair of operands. `nanCode`, `infCode`, `zeroCode`, `finiteCode` and `signCode` classify a word,
 and `nanCode_eq` and its siblings prove that they are `Model.isNaN`, `isInfinite`, `isZero`,
-`isFinite` and `signBit`.
+`isFinite` and `signBit`. `beq_zero_of_ne` rules out the zero branch on a nonzero natural field.
 -/
 
 @[expose] public section
 
 namespace FloatLib.Floats.Formats.BinaryInterchange.KernelPath
+
+/-- A natural number that is not zero fails the test for zero. -/
+theorem beq_zero_of_ne {n : Nat} (hn : n ≠ 0) : Nat.beq n 0 = false :=
+  beq_false_of_ne hn
 
 open FloatLib.Numerics
 
@@ -371,7 +375,7 @@ theorem compareCode_eq {fmt : FloatFormat} (x y : Model fmt) :
         have hcompare := Model.compare_eq_some_cmpDyadic_of_toDyadic? x y hdx hdy
         rw [Model.compare_eq_some_compareNonNaN x y hnx hny] at hcompare
         rw [Option.some.inj hcompare, Model.cmpDyadic_eq_cmpDyadicAligned,
-          show Model.cmpDyadicAligned dx dy = Numerics.Dyadic.compare dx dy from rfl,
+          Model.cmpDyadicAligned_eq_compare,
           Numerics.Dyadic.compare_eq_compare_toRat,
           toRat_of_fields dx _ (Model.expField x - 1) fmt.minSubnormalExponent hmx
             (fun h => hex (by rw [hmx]; exact h)),

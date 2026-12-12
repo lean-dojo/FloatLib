@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.KernelPath.Quantum
+public import FloatLib.Floats.Formats.DecimalInterchange.KernelPath.Root
 public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Runtime
 public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Runtime
 public import FloatLib.Numerics.Kernel.RootShape
@@ -62,64 +62,33 @@ the midpoint with the radicand, with the parity of `lower` at a tie, and toward 
 infinity when the root is not exact.
 -/
 def sqrtIncrement (mode : RoundingMode) (lower n scale : Nat) : Nat :=
-  (fun midpoint =>
-    RoundingMode.casesOn (motive := fun _ => Nat) mode
-      (Bool.casesOn (motive := fun _ => Nat) (Nat.ble (Nat.succ midpoint) (Nat.mul 4 n))
-        (Bool.casesOn (motive := fun _ => Nat) (Nat.beq midpoint (Nat.mul 4 n)) 0
-          (Nat.mod lower 2))
-        1)
-      (flag (Nat.ble midpoint (Nat.mul 4 n)))
-      0
-      (flag (Nat.ble (Nat.succ (Nat.mul (Nat.pow lower 2) scale)) n))
-      0)
-    (Nat.mul (Nat.pow (Nat.succ (Nat.mul 2 lower)) 2) scale)
+  rootIncrement mode false 2 lower n scale
 
 /-- `sqrtIncrement` decides the increment of the specification on natural numbers. -/
 theorem sqrtIncrement_eq (mode : RoundingMode) (lower n : Nat) {scale : Nat}
     (hscale : 0 < scale) :
     (if mode.sqrtIncrement lower ((n : ℚ) / (scale : ℚ)) then lower + 1 else lower) =
       lower + sqrtIncrement mode lower n scale := by
-  have hS : (0 : ℚ) < (scale : ℚ) := Nat.cast_pos.2 hscale
-  have hlt : (2 * (lower : ℚ) + 1) ^ 2 < 4 * ((n : ℚ) / (scale : ℚ)) ↔
-      (2 * lower + 1) ^ 2 * scale < 4 * n := by
-    rw [← mul_div_assoc, lt_div_iff₀ hS]
-    norm_cast
-  have heq : (2 * (lower : ℚ) + 1) ^ 2 = 4 * ((n : ℚ) / (scale : ℚ)) ↔
-      (2 * lower + 1) ^ 2 * scale = 4 * n := by
-    rw [← mul_div_assoc, eq_div_iff hS.ne']
-    norm_cast
-  have hle : (2 * (lower : ℚ) + 1) ^ 2 ≤ 4 * ((n : ℚ) / (scale : ℚ)) ↔
-      (2 * lower + 1) ^ 2 * scale ≤ 4 * n := by
-    rw [← mul_div_assoc, le_div_iff₀ hS]
-    norm_cast
-  have hup : (lower : ℚ) ^ 2 < (n : ℚ) / (scale : ℚ) ↔ lower ^ 2 * scale < n := by
-    rw [lt_div_iff₀ hS]
-    norm_cast
-  have hmodf : ∀ m k : Nat, Nat.mod m k = m % k := fun _ _ => rfl
-  cases mode <;>
-    simp only [RoundingMode.sqrtIncrement, sqrtIncrement, flag_eq, hlt, heq, hle, hup, natBle_eq,
-      natBeq_eq, hmodf, casesOn_decide, decide_eq_true_eq, Nat.mul_eq, Nat.pow_eq,
-      Nat.succ_eq_add_one, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] <;>
-    split_ifs <;> omega
+  rw [RoundingMode.sqrtIncrement_eq_rootIncrement]
+  exact rootIncrement_eq mode false 2 lower n hscale
 
 /--
 The outcome of the square root of the radicand `(num / den) × 10 ^ (2 × minQuantum)` rounded
 into `f`, with `preferred` as the preferred exponent of an exact result (`sqrtRatio_eq`).
 -/
 def sqrtRatio (f : Format) (mode : RoundingMode) (num den : Nat) (preferred : Int) : Outcome :=
-  (fun shift =>
-    (fun scale =>
-      (fun lower =>
-        (fun rounded =>
-          deliverRounded f mode false rounded shift
-            (Bool.not (Nat.beq (Nat.mul (Nat.pow rounded 2) scale) num))
-            (Nat.ble (Nat.succ num) (Nat.mul den (Nat.pow 100 (Nat.mul 3 f.declets))))
-            preferred)
-          (Nat.add lower (sqrtIncrement mode lower num scale)))
-        (isqrt (Nat.div num scale)))
-      (Nat.mul den (Nat.pow 100 shift)))
-    (Nat.sub (Nat.succ (Nat.div (Nat.pred (decimalLength (Nat.div num den))) 2))
-      (Nat.succ (Nat.mul 3 f.declets)))
+  rootRatioWith isqrt f mode false 2 num den preferred
+
+/-- The unrolled floor-square-root kernel computes the same ratio outcome as the general root
+kernel at degree two, for all natural numerators and denominators. -/
+theorem sqrtRatio_eq_rootRatio (f : Format) (mode : RoundingMode) (num den : Nat)
+    (preferred : Int) :
+    sqrtRatio f mode num den preferred = rootRatio f mode false 2 num den preferred := by
+  have hroot : isqrt = IntegerRoot.newton 2 := by
+    funext value
+    rw [isqrt_eq, IntegerRoot.newton_eq_nthRoot, ← IntegerRoot.root_eq_nthRoot]
+    exact (FixedWord.IntegerSquareRoot.sqrtNat_eq_sqrt value).symm
+  rw [sqrtRatio, rootRatio, hroot]
 
 /--
 `sqrtRatio` is the specified square root of the radicand `(num / den) × 10 ^ (2 × minQuantum)`:
@@ -131,106 +100,23 @@ theorem sqrtRatio_eq (f : Format) (mode : RoundingMode) (num : Nat) {den : Nat}
     sqrtRatio f mode num den preferred =
       sqrtMagnitude f mode ((num : ℚ) / (den : ℚ) * (10 : ℚ) ^ (2 * f.minQuantum))
         preferred := by
-  have hten : (10 : ℚ) ≠ 0 := by norm_num
-  have hdenq : (0 : ℚ) < (den : ℚ) := Nat.cast_pos.2 (Nat.pos_of_ne_zero hden)
-  have hmin : (0 : ℚ) < (10 : ℚ) ^ (2 * f.minQuantum) := zpow_pos (by norm_num) _
-  have hdivf : ∀ m k : Nat, Nat.div m k = m / k := fun _ _ => rfl
-  have hprecision : 3 * f.declets + 1 = f.precision := rfl
-  unfold sqrtRatio
-  simp only [Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one,
-    Nat.pred_eq_sub_one, hdivf, decimalLength_eq_log, Nat.add_sub_cancel, hprecision, isqrt_eq]
-  obtain ⟨r, hr⟩ : ∃ r : ℚ, r = (num : ℚ) / (den : ℚ) * (10 : ℚ) ^ (2 * f.minQuantum) :=
-    ⟨_, rfl⟩
-  rw [← hr]
-  have hscaled : r / (10 : ℚ) ^ (2 * f.minQuantum) = (num : ℚ) / (den : ℚ) := by
-    rw [hr, mul_div_assoc, div_self hmin.ne', mul_one]
-  generalize hshift : Nat.log 10 (num / den) / 2 + 1 - f.precision = shift
-  have hquantum : sqrtQuantum f r = (shift : Int) - f.bias := by
-    rw [sqrtQuantum, hscaled, sqrtScaleShift, Rat.natFloor_natCast_div_natCast, hshift,
-      Format.minQuantum]
-    ring
-  have hscale : 0 < den * 100 ^ shift := Nat.mul_pos (Nat.pos_of_ne_zero hden) (by positivity)
-  have hpow : (10 : ℚ) ^ (2 * ((shift : Int) - f.bias)) =
-      ((100 ^ shift : Nat) : ℚ) * (10 : ℚ) ^ (2 * f.minQuantum) := by
-    have h100 : (10 : ℚ) ^ (2 * (shift : Int)) = ((100 ^ shift : Nat) : ℚ) := by
-      rw [zpow_mul, show (10 : ℚ) ^ (2 : Int) = 100 by norm_num, zpow_natCast]
-      norm_cast
-    rw [Format.minQuantum, mul_sub, sub_eq_add_neg, zpow_add₀ hten, h100, mul_neg]
-  have hvalue : r / (10 : ℚ) ^ (2 * ((shift : Int) - f.bias)) =
-      (num : ℚ) / ((den * 100 ^ shift : Nat) : ℚ) := by
-    rw [hpow, hr, mul_div_mul_right _ _ hmin.ne', div_div, Nat.cast_mul]
-  have hround : mode.sqrtRound (r / (10 : ℚ) ^ (2 * ((shift : Int) - f.bias))) =
-      Nat.sqrt (num / (den * 100 ^ shift)) +
-        sqrtIncrement mode (Nat.sqrt (num / (den * 100 ^ shift))) num (den * 100 ^ shift) := by
-    rw [RoundingMode.sqrtRound, hvalue, sqrtFloor, Rat.natFloor_natCast_div_natCast]
-    exact sqrtIncrement_eq mode _ num hscale
-  generalize 100 ^ shift = S at hscale hpow hvalue hround ⊢
-  generalize hD : den * S = D at hscale hvalue hround ⊢
-  generalize Nat.sqrt (num / D) + sqrtIncrement mode (Nat.sqrt (num / D)) num D = R
-    at hround ⊢
-  have hsquare : ((10 : ℚ) ^ ((shift : Int) - f.bias)) ^ 2 =
-      (S : ℚ) * (10 : ℚ) ^ (2 * f.minQuantum) := by
-    rw [pow_two, ← zpow_add₀ hten, ← two_mul, hpow]
-  have hval : ((sqrtPair f mode r).1 : ℚ) * (10 : ℚ) ^ (sqrtPair f mode r).2 =
-      (R : ℚ) * (10 : ℚ) ^ ((shift : Int) - f.bias) := by
-    rw [← hround, ← hquantum]
-    exact Numerics.RadixText.carry_value 10 (by decide) _ _ _
-  have hinexact : decide ((((sqrtPair f mode r).1 : ℚ) * (10 : ℚ) ^ (sqrtPair f mode r).2) ^ 2 ≠
-      r) = !Nat.beq (R ^ 2 * D) num := by
-    have hcast : ((R : ℚ) ^ 2 * (S : ℚ) * (den : ℚ) = (num : ℚ)) ↔ R ^ 2 * D = num := by
-      rw [← hD, Nat.mul_comm den S, ← Nat.mul_assoc]
-      norm_cast
-    rw [hval, mul_pow, hsquare, hr, ← mul_assoc, Bool.eq_iff_iff, decide_eq_true_eq, ne_eq,
-      mul_left_inj' hmin.ne', eq_div_iff hdenq.ne', hcast, natBeq_eq]
-    simp
-  have htiny : decide (r < f.minNormal ^ 2) =
-      Nat.ble (num + 1) (den * 100 ^ (3 * f.declets)) := by
-    have hp : f.precision - 1 = 3 * f.declets := rfl
-    have hnormal : f.minNormal ^ 2 =
-        ((100 ^ (3 * f.declets) : Nat) : ℚ) * (10 : ℚ) ^ (2 * f.minQuantum) := by
-      rw [Format.minNormal, mul_pow, hp, pow_two ((10 : ℚ) ^ f.minQuantum), ← zpow_add₀ hten,
-        ← two_mul, ← pow_mul, mul_comm (3 * f.declets) 2, pow_mul]
-      norm_num
-    rw [Bool.eq_iff_iff, decide_eq_true_eq, Nat.ble_eq, hnormal, ← div_lt_iff₀ hmin, hscaled,
-      div_lt_iff₀ hdenq, Nat.add_one_le_iff, Nat.mul_comm den]
-    norm_cast
-  have hpair : sqrtPair f mode r =
-      if R = f.coefficientBound then (f.payloadBound, (shift : Int) - f.bias + 1)
-      else (R, (shift : Int) - f.bias) := by
-    rw [sqrtPair, hquantum, hround, f.carry_eq]
-  rw [sqrtMagnitude]
-  dsimp only
-  rw [hinexact, htiny]
-  exact deliverRounded_eq f mode false R shift _ _ preferred _ hpair
+  rw [sqrtRatio_eq_rootRatio]
+  exact rootRatio_eq f mode false 2 num hden preferred
 
 /-- A power of ten as the ratio of two powers of ten on the grid `10 ^ (2 × minQuantum)`. -/
 theorem zpow_eq_ratio (f : Format) (e : Int) {a b : Nat}
     (hab : (a : Int) - (b : Int) = e + f.bias + f.bias) :
-    (10 : ℚ) ^ e = (10 : ℚ) ^ a / (10 : ℚ) ^ b * (10 : ℚ) ^ (2 * f.minQuantum) := by
-  have hten : (10 : ℚ) ≠ 0 := by norm_num
-  rw [← zpow_natCast (10 : ℚ) a, ← zpow_natCast (10 : ℚ) b, ← zpow_sub₀ hten, ← zpow_add₀ hten]
-  congr 1
-  unfold Format.minQuantum
-  omega
+    (10 : ℚ) ^ e = (10 : ℚ) ^ a / (10 : ℚ) ^ b * (10 : ℚ) ^ (2 * f.minQuantum) :=
+  zpow_eq_degree_ratio f 2 e (by omega)
 
 /--
-`sqrtRatio f mode (scaled × 100 ^ cancelled) den preferred` for a radicand `scaled / den` of at
-least twice the precision less one digits (`sqrtCancelled_eq`): the rounding quantum of the
-root is then at least `10 ^ cancelled`, so that power is never formed.
+Omit `100 ^ cancelled` from the numerator and add `cancelled` to the shift on the least-quantum
+grid, taking the full radicand to be non-tiny. For a positive denominator and
+`100 ^ (3 * f.declets) ≤ scaled / den`, `sqrtCancelled_eq` justifies both shortcuts.
 -/
 def sqrtCancelled (f : Format) (mode : RoundingMode) (scaled den cancelled : Nat)
     (preferred : Int) : Outcome :=
-  (fun shift =>
-    (fun scale =>
-      (fun lower =>
-        (fun rounded =>
-          deliverRounded f mode false rounded (Nat.add shift cancelled)
-            (Bool.not (Nat.beq (Nat.mul (Nat.pow rounded 2) scale) scaled)) false preferred)
-          (Nat.add lower (sqrtIncrement mode lower scaled scale)))
-        (isqrt (Nat.div scaled scale)))
-      (Nat.mul den (Nat.pow 100 shift)))
-    (Nat.sub (Nat.succ (Nat.div (Nat.pred (decimalLength (Nat.div scaled den))) 2))
-      (Nat.succ (Nat.mul 3 f.declets)))
+  rootRatioWith isqrt f mode false 2 scaled den preferred (shiftOffset := cancelled) (tiny := false)
 
 /--
 `sqrtRatio f mode (num × 10 ^ scale) den preferred` (`sqrtScaled_eq`) without the power
@@ -251,71 +137,27 @@ def sqrtScaled (f : Format) (mode : RoundingMode) (num den scale : Nat) (preferr
         (Nat.add least (Nat.mod (Nat.sub scale least) 2))))
     (Nat.add (Nat.mul 6 f.declets) (digitBound den))
 
-/-- The increment of a root does not change when the radicand and its scale are multiplied by
-one positive number. -/
+/-- Multiplying the radicand and scale by the same positive factor preserves the increment.
+The general identity `rootIncrement_mul` does not require the positive-scale premise. -/
 theorem sqrtIncrement_mul (mode : RoundingMode) (lower n : Nat) {scale k : Nat}
     (hscale : 0 < scale) (hk : 0 < k) :
     sqrtIncrement mode lower (n * k) (scale * k) = sqrtIncrement mode lower n scale := by
-  have h1 := sqrtIncrement_eq mode lower (n * k) (Nat.mul_pos hscale hk)
-  have h2 := sqrtIncrement_eq mode lower n hscale
-  have hq : ((n * k : Nat) : ℚ) / ((scale * k : Nat) : ℚ) = (n : ℚ) / (scale : ℚ) := by
+  have scaled := sqrtIncrement_eq mode lower (n * k) (Nat.mul_pos hscale hk)
+  have ratio : ((n * k : Nat) : ℚ) / ((scale * k : Nat) : ℚ) = (n : ℚ) / (scale : ℚ) := by
     push_cast
     exact mul_div_mul_right _ _ (by exact_mod_cast hk.ne')
-  rw [hq, h2] at h1
-  exact (Nat.add_left_cancel h1).symm
+  rw [ratio, sqrtIncrement_eq mode lower n hscale] at scaled
+  exact (Nat.add_left_cancel scaled).symm
 
 /--
 `sqrtCancelled` is `sqrtRatio` of the radicand with the cancelled power of one hundred, when
-the radicand `scaled / den` has at least twice the precision less one digits.
+the denominator is positive and `scaled / den` has at least twice the precision less one digits.
 -/
 theorem sqrtCancelled_eq (f : Format) (mode : RoundingMode) {scaled den : Nat} (hden : 0 < den)
     (hq : 100 ^ (3 * f.declets) ≤ scaled / den) (cancelled : Nat) (preferred : Int) :
     sqrtCancelled f mode scaled den cancelled preferred =
-      sqrtRatio f mode (scaled * 100 ^ cancelled) den preferred := by
-  have hdivf : ∀ m n : Nat, Nat.div m n = m / n := fun _ _ => rfl
-  have hpow : 0 < 100 ^ cancelled := Nat.pow_pos (by decide)
-  have hpos : 0 < scaled / den := Nat.lt_of_lt_of_le (Nat.pow_pos (by decide)) hq
-  have hhundred : (100 : Nat) ^ cancelled = 10 ^ (2 * cancelled) := by
-    rw [Nat.pow_mul]
-  have hlength : decimalLength (scaled * 100 ^ cancelled / den) =
-      decimalLength (scaled / den) + 2 * cancelled := by
-    rw [hhundred]
-    exact decimalLength_mul_pow_div hden hpos _
-  have hdigits : 6 * f.declets + 1 ≤ decimalLength (scaled / den) := by
-    rw [decimalLength_eq_log]
-    refine Nat.succ_le_succ (Nat.le_log_of_pow_le (by decide) ?_)
-    rw [show 6 * f.declets = 2 * (3 * f.declets) by omega, Nat.pow_mul]
-    exact hq
-  unfold sqrtCancelled sqrtRatio
-  simp only [Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one,
-    Nat.pred_eq_sub_one, hdivf]
-  rw [hlength]
-  generalize hshift : (decimalLength (scaled / den) - 1) / 2 + 1 - (3 * f.declets + 1) = shift
-  have hsum : (decimalLength (scaled / den) + 2 * cancelled - 1) / 2 + 1 - (3 * f.declets + 1) =
-      shift + cancelled := by omega
-  have hscale : den * 100 ^ (shift + cancelled) = den * 100 ^ shift * 100 ^ cancelled := by
-    rw [Nat.pow_add, Nat.mul_assoc]
-  have hS : 0 < den * 100 ^ shift := Nat.mul_pos hden (Nat.pow_pos (by decide))
-  have htiny : Nat.ble (scaled * 100 ^ cancelled + 1) (den * 100 ^ (3 * f.declets)) = false := by
-    apply Bool.eq_false_iff.mpr
-    intro h
-    have hle := Nat.le_of_ble_eq_true h
-    have h1 : den * 100 ^ (3 * f.declets) ≤ scaled :=
-      (Nat.mul_comm _ _).le.trans ((Nat.le_div_iff_mul_le hden).1 hq)
-    have h2 : scaled ≤ scaled * 100 ^ cancelled := Nat.le_mul_of_pos_right _ hpow
-    omega
-  have hexact : ∀ a : Nat,
-      Nat.beq (a * (den * 100 ^ shift * 100 ^ cancelled)) (scaled * 100 ^ cancelled) =
-        Nat.beq (a * (den * 100 ^ shift)) scaled := by
-    intro a
-    rw [← Nat.mul_assoc]
-    cases h : Nat.beq (a * (den * 100 ^ shift)) scaled
-    · exact Bool.eq_false_iff.mpr fun hb =>
-        Nat.ne_of_beq_eq_false h (Nat.eq_of_mul_eq_mul_right hpow (Nat.eq_of_beq_eq_true hb))
-    · rw [Nat.eq_of_beq_eq_true h]
-      exact Nat.beq_refl _
-  rw [hsum, hscale, Nat.mul_div_mul_right _ _ hpow, sqrtIncrement_mul mode _ scaled hS hpow,
-    hexact, htiny]
+      sqrtRatio f mode (scaled * 100 ^ cancelled) den preferred :=
+  rootRatioWith_cancel isqrt f mode false (degree := 2) (by decide) hden hq cancelled preferred
 
 /--
 `sqrtScaled` is `sqrtRatio` of the numerator with its power of ten, for every format, rounding
@@ -524,9 +366,9 @@ direction and pair of data: the same datum and the same flags.
 
 /-! ## Kernel shapes -/
 
-kernel_shape sqrtIncrement
-kernel_shape sqrtRatio
-kernel_shape sqrtCancelled
+kernel_shape sqrtIncrement inlining [rootIncrement]
+kernel_shape sqrtRatio inlining [rootRatioWith, rootIncrement]
+kernel_shape sqrtCancelled inlining [rootRatioWith, rootIncrement]
 kernel_shape sqrtScaled
 kernel_shape sqrt
 kernel_shape rSqrt

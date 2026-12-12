@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Extrema.Proof
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Runtime
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Extrema.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Runtime -- shake: keep (public reexport)
 
 /-!
 # Integer indices for P3109 numerical order

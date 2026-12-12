@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.DecimalInterchange.Codec.Runtime
 
 /-!

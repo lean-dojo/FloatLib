@@ -9,6 +9,7 @@ module
 public meta import Lean.LabelAttribute
 public meta import Lean.Meta.Tactic.Simp.Simproc
 public import Mathlib.Init -- Standard source linters.
+public import Lean.Meta.Tactic.Simp
 
 /-!
 # Registering rules and containers with `roundoff`

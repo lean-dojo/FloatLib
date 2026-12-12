@@ -7,9 +7,10 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Predicates
-public meta import FloatLib.Tactic.IeeeExtrema
+public meta import FloatLib.Tactic.IeeeExtrema -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.MagnitudeExtrema.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
+public import FloatLib.Tactic.IeeeExtrema
 
 /-!
 # Sign operations and the minimum and maximum operations on encodings
@@ -64,7 +65,7 @@ def abs (fmt : FloatFormat) (a : Nat) : Nat :=
 
 /-- The encoding of positive zero is zero. -/
 theorem toNatBits_posZero (fmt : FloatFormat) : (Model.posZero fmt).toNatBits = 0 :=
-  Model.toNatBits_ofNatBits_of_lt 0 (Nat.two_pow_pos _)
+  Model.toNatBits_posZero fmt
 
 /-- `copySign` computes the encoding of `Model.copySign`, for every format descriptor. -/
 theorem copySign_eq_spec {fmt : FloatFormat} (x y : Model fmt) :

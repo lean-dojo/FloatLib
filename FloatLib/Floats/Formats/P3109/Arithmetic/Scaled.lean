@@ -10,7 +10,8 @@ public import FloatLib.Tactic.CompilerOptimize
 public import FloatLib.Tactic.KernelOptimize
 
 public import FloatLib.Floats.Formats.P3109.Block.Operations
-public meta import FloatLib.Tactic.P3109Scaled
+public meta import FloatLib.Tactic.P3109Scaled -- shake: keep (public reexport)
+public import FloatLib.Tactic.P3109Scaled
 
 /-!
 # P3109 scaled operations

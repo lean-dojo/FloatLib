@@ -27,8 +27,8 @@ section
 /-- Executable float negation distributes over a conditional choice. -/
 theorem neg_ite {fmt : FloatFormat} {p : Prop} [Decidable p]
     (x y : Model fmt) :
-    neg (if p then x else y) = if p then neg x else neg y := by
-  by_cases hp : p <;> simp [hp]
+    neg (if p then x else y) = if p then neg x else neg y :=
+  apply_ite neg p x y
 
 /--
 Negating any non-NaN executable float negates its extended-real interpretation. The NaN premise

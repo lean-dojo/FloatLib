@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import Mathlib.Data.Nat.ModEq
+public import Mathlib.Data.Nat.ModEq -- shake: keep (public reexport)
 
 /-!
 # Deterministic nearest-even quotient rounding

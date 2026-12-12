@@ -49,7 +49,7 @@ def sqrtHalf (n : ℕ) : RationalInterval :=
 
 /-- The enclosures of `√(1 / 2)` converge. -/
 theorem converges_sqrtHalf : Converges sqrtHalf (√(1 / 2 : ℝ)) := by
-  have h := (Converges.const (1 / 2)).sqrt (fun _ => by simp [point])
+  have h := (Converges.const (1 / 2)).sqrt (fun _ => (by norm_num : (0 : ℚ) ≤ 1 / 2))
     (precision := fun n => n + 2) (tendsto_add_atTop_nat 2)
   have hcast : ((1 / 2 : ℚ) : ℝ) = 1 / 2 := by norm_num
   rw [hcast] at h
@@ -152,7 +152,7 @@ def ndtrLower (x : ℚ) (n : ℕ) : RationalInterval :=
   let sums := erfcxScan (2 / x ^ 2) (1 / 2 ^ (n + 4))
     (x.num.natAbs ^ 2 / (2 * x.den ^ 2) / 2 + 1) 0 (0, 1)
   let exponential := expGrid (x ^ 2 / 2) (n + 4)
-  (((⟨sums.1 / (-2 * x), (sums.1 + sums.2) / (-2 * x)⟩ : RationalInterval).mul
+  ((RationalInterval.mul ⟨sums.1 / (-2 * x), (sums.1 + sums.2) / (-2 * x)⟩
       ((sqrtHalf (n + 4)).divPositive (sqrtPiQuarter (n + 4)))).divPositive
     ⟨max exponential.lo 1, exponential.hi⟩).clamp 0 1
 
@@ -172,13 +172,12 @@ theorem contains_ndtrLower {x : ℚ} (hx : x < 0) (n : ℕ) :
   have hbounds := erfcxScan_bounds hy hz (1 / 2 ^ (n + 4))
     (x.num.natAbs ^ 2 / (2 * x.den ^ 2) / 2 + 1)
   have hdenominator : (0 : ℝ) < -2 * (x : ℝ) := by linarith
-  have hnumerator : (⟨(erfcxScan (2 / x ^ 2) (1 / 2 ^ (n + 4))
+  have hnumerator : RationalInterval.Contains ⟨(erfcxScan (2 / x ^ 2) (1 / 2 ^ (n + 4))
       (x.num.natAbs ^ 2 / (2 * x.den ^ 2) / 2 + 1) 0 (0, 1)).1 / (-2 * x),
       ((erfcxScan (2 / x ^ 2) (1 / 2 ^ (n + 4))
         (x.num.natAbs ^ 2 / (2 * x.den ^ 2) / 2 + 1) 0 (0, 1)).1 +
         (erfcxScan (2 / x ^ 2) (1 / 2 ^ (n + 4))
-          (x.num.natAbs ^ 2 / (2 * x.den ^ 2) / 2 + 1) 0 (0, 1)).2) / (-2 * x)⟩ :
-        RationalInterval).Contains
+          (x.num.natAbs ^ 2 / (2 * x.den ^ 2) / 2 + 1) 0 (0, 1)).2) / (-2 * x)⟩
       (√Real.pi * (-(x : ℝ) / √2) * Numerics.erfcx (-(x : ℝ) / √2) / (-2 * (x : ℝ))) := by
     constructor
     · push_cast
@@ -190,8 +189,8 @@ theorem contains_ndtrLower {x : ℚ} (hx : x < 0) (n : ℕ) :
   have hgrid := (converges_expGrid (x ^ 2 / 2)).contains (n + 4)
   have hcast : ((x ^ 2 / 2 : ℚ) : ℝ) = (x : ℝ) ^ 2 / 2 := by push_cast; rfl
   rw [hcast] at hgrid
-  have hexponential : (⟨max (expGrid (x ^ 2 / 2) (n + 4)).lo 1,
-      (expGrid (x ^ 2 / 2) (n + 4)).hi⟩ : RationalInterval).Contains
+  have hexponential : RationalInterval.Contains ⟨max (expGrid (x ^ 2 / 2) (n + 4)).lo 1,
+      (expGrid (x ^ 2 / 2) (n + 4)).hi⟩
       (Real.exp ((x : ℝ) ^ 2 / 2)) := by
     constructor
     · push_cast
@@ -222,17 +221,12 @@ theorem contains_ndtrLower {x : ℚ} (hx : x < 0) (n : ℕ) :
       hfactor]
     ring
   rw [hvalue] at h
-  constructor
-  · simp only [ndtrLower, RationalInterval.clamp]
-    push_cast
-    exact max_le h.1 (Numerics.ndtr_pos (x : ℝ)).le
-  · simp only [ndtrLower, RationalInterval.clamp]
-    push_cast
-    exact le_min h.2 (Numerics.ndtr_lt_one (x : ℝ)).le
+  exact contains_clamp h (by simpa using (Numerics.ndtr_pos (x : ℝ)).le)
+    (by simpa using (Numerics.ndtr_lt_one (x : ℝ)).le)
 
 /-- The enclosures of `ndtrLower` stay within `[0, 1]`. -/
 theorem ndtrLower_bounds (x : ℚ) (n : ℕ) : 0 ≤ (ndtrLower x n).lo ∧ (ndtrLower x n).hi ≤ 1 :=
-  ⟨le_max_right _ _, min_le_right _ _⟩
+  clamp_bounds 0 1 _
 
 /-- The leading enclosures of `ndtr x`: from the asymptotic expansion where it reaches and
 `ndtrTail x ≤ 64 (n + 1)`, so that its exponential `exp (x² / 2)` is not much longer than the
@@ -328,6 +322,6 @@ theorem ndtr_bounds (x : ℚ) (n : ℕ) : 0 ≤ (ndtr x n).lo ∧ (ndtr x n).hi 
     exact ⟨by linarith [(hlower (-x) n).2], by linarith [(hlower (-x) n).1]⟩
   · exact ⟨le_rfl, hpower⟩
   · exact ⟨sub_nonneg.mpr hpower, le_rfl⟩
-  · exact ⟨le_max_right _ _, min_le_right _ _⟩
+  · exact clamp_bounds 0 1 _
 
 end FloatLib.Numerics.Enclosure

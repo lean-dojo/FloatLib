@@ -7,7 +7,7 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Basic
 public import FloatLib.Floats.Formats.DecimalInterchange.Queries.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Sign.Proof
+public import FloatLib.Floats.Formats.DecimalInterchange.Sign.Proof -- shake: keep (public reexport)
 
 import Mathlib.Algebra.Order.Field.Power
 import Mathlib.Tactic.Positivity.Finset

@@ -8,7 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Logarithm
 public import FloatLib.Floats.Formats.P3109.Projection.Rational.Selection
-public import FloatLib.Numerics.Exact.Dyadic.Order
+public import FloatLib.Numerics.Exact.Dyadic.Order -- shake: keep (public reexport)
+import FloatLib.Numerics.Kernel.QProof
 
 /-!
 # Exact rational meaning of report precision rounding
@@ -116,14 +117,8 @@ def round (precision bias : Nat) (mode : RoundingMode) (value : Rat) : Rat :=
 
 /-- The absolute numerator over the positive denominator is the magnitude. -/
 theorem magnitude_eq_ratio (value : Rat) :
-    |value| = (value.num.natAbs : Rat) / value.den := by
-  calc
-    |value| = |(value.num : Rat) / value.den| :=
-      congrArg abs (Rat.num_div_den value).symm
-    _ = _ := by
-      rw [abs_div, ← Int.cast_abs, ← Int.natCast_natAbs,
-        abs_of_nonneg (Nat.cast_nonneg _)]
-      rfl
+    |value| = (value.num.natAbs : Rat) / value.den :=
+  Kernel.Q.abs_eq_natAbs_div value
 
 /-- The stored numerator sign is the sign of the rational input. -/
 theorem signed_abs (value : Rat) : signed (value.num < 0) |value| = value := by
@@ -137,14 +132,8 @@ theorem signed_abs (value : Rat) : signed (value.num < 0) |value| = value := by
 theorem scaleByPowerOfTwo_rat (numerator denominator : Nat) (exponent : Int) :
     ((RationalBinary.scaleByPowerOfTwo numerator denominator exponent).1 : Rat) /
         (RationalBinary.scaleByPowerOfTwo numerator denominator exponent).2 =
-      (numerator : Rat) / denominator * (2 : Rat) ^ exponent := by
-  cases exponent with
-  | ofNat shift =>
-      simp [RationalBinary.scaleByPowerOfTwo, Nat.shiftLeft_eq', Nat.shiftLeft_eq,
-        div_mul_eq_mul_div]
-  | negSucc shift =>
-      simp [RationalBinary.scaleByPowerOfTwo, Nat.shiftLeft_eq', Nat.shiftLeft_eq,
-        zpow_negSucc, div_mul_eq_div_mul_one_div]
+      (numerator : Rat) / denominator * (2 : Rat) ^ exponent :=
+  RationalBinary.div_scaleByPowerOfTwo numerator denominator exponent
 
 /-- The executable scaled quotient is the report's scaled magnitude. -/
 theorem scaledMagnitude_eq (value : Rat) (quantum : Int) :
@@ -205,21 +194,10 @@ theorem normalized_toRat (negative : Bool) (significand : Nat) (exponent : Int) 
 theorem leadingExponent_bounds (value : Rat) (hvalue : value ≠ 0) :
     let leading := RationalBinary.floorLog2 value.num.natAbs value.den
     (2 : Rat) ^ leading ≤ |value| ∧ |value| < (2 : Rat) ^ (leading + 1) := by
-  have hn : value.num.natAbs ≠ 0 := by
-    simpa only [Int.natAbs_ne_zero] using Rat.num_ne_zero.mpr hvalue
-  have h := BinaryInterchange.Model.floorLog2_bounds
-    value.num.natAbs value.den hn value.den_ne_zero
-  simp only [BinaryInterchange.Model.bpow, Flocq.bpow, binaryRadix,
-    Radix.toReal] at h
   dsimp only
   rw [magnitude_eq_ratio]
-  constructor
-  · apply (Rat.cast_le (K := Real)).mp
-    push_cast
-    exact h.1
-  · apply (Rat.cast_lt (K := Real)).mp
-    push_cast
-    exact h.2
+  exact RationalBinary.floorLog2_bounds _ _ (Int.natAbs_ne_zero.mpr (Rat.num_ne_zero.mpr hvalue))
+    value.den_ne_zero
 
 end RationalRounding
 
@@ -236,19 +214,31 @@ theorem lowerCodeIsEven_eq (format : Format) (quantum : Int) (lower : Nat) :
   · simp only [hp]
     by_cases hz : lower = 0 <;> simp [hz]
 
+/-- The rational kernel stores the selected magnitude and quantum, canonicalizing a zero
+significand. This record identity holds for every supplied stochastic word as well. -/
+theorem roundFiniteRatToPrecision_shape (format : Format) (mode : RoundingMode) (value : Rat) :
+    let quantum := RationalRounding.quantum format.precision format.exponentBias value
+    let rounded := RationalRounding.roundedInteger mode (value.num < 0)
+      (format.lowerCodeIsEven quantum) (RationalRounding.scaledMagnitude value quantum)
+    format.roundFiniteRatToPrecision mode value = if rounded = 0 then Numerics.Dyadic.zero
+      else ⟨value.num < 0, rounded, quantum⟩ := by
+  by_cases hvalue : value = 0
+  · simp [hvalue, roundFiniteRatToPrecision, RationalRounding.roundedInteger,
+      RationalRounding.scaledMagnitude]
+  have hn : value.num.natAbs ≠ 0 := by
+    simpa only [Int.natAbs_ne_zero] using Rat.num_ne_zero.mpr hvalue
+  simp only [roundFiniteRatToPrecision, beq_iff_eq, hn, ite_false]
+  let quantum := RationalRounding.quantum format.precision format.exponentBias value
+  exact congrArg (fun rounded : Nat => if rounded = 0 then Numerics.Dyadic.zero
+    else ⟨value.num < 0, rounded, quantum⟩)
+    (RationalRounding.select_eq_roundedInteger mode value quantum (format.lowerCodeIsEven quantum))
+
 /-- Every finite rational runtime result is the report's exact precision-rounding formula. -/
 theorem roundFiniteRatToPrecision_toRat (format : Format) (mode : RoundingMode) (value : Rat) :
     (format.roundFiniteRatToPrecision mode value).toRat =
       RationalRounding.round format.precision format.exponentBias mode value := by
-  by_cases hz : value = 0
-  · simp [hz, roundFiniteRatToPrecision, RationalRounding.round]
-  have hn : value.num.natAbs ≠ 0 := by
-    simpa only [Int.natAbs_ne_zero] using Rat.num_ne_zero.mpr hz
-  simp only [roundFiniteRatToPrecision, beq_iff_eq, hn, ite_false]
-  rw [RationalRounding.normalized_toRat]
-  simp only [Internal.roundRationalAway, lowerCodeIsEven_eq]
-  rw [RationalRounding.select_eq_roundedInteger]
-  rfl
+  rw [roundFiniteRatToPrecision_shape, RationalRounding.normalized_toRat, RationalRounding.round,
+    RationalRounding.roundAt, funext (format.lowerCodeIsEven_eq _)]
 
 end Format
 end FloatLib.Floats.Formats.P3109

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Trigonometric.Pi.Runtime
 
 /-!
@@ -34,32 +34,32 @@ local notation "Value" =>
 /-- Posit Standard (2022), §5.5.
 Correctly rounded sine of pi times the input. -/
 @[inline] def sinPi (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.sinPi value
+  Configured.Family.liftUnary Model.sinPi value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded cosine of pi times the input. -/
 @[inline] def cosPi (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.cosPi value
+  Configured.Family.liftUnary Model.cosPi value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded tangent of pi times the input. Half-integers produce NaR. -/
 @[inline] def tanPi (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.tanPi value
+  Configured.Family.liftUnary Model.tanPi value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded inverse sine divided by pi. Inputs outside `[-1, 1]` produce NaR. -/
 @[inline] def arcSinPi (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcSinPi value
+  Configured.Family.liftUnary Model.arcSinPi value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded inverse cosine divided by pi. Inputs outside `[-1, 1]` produce NaR. -/
 @[inline] def arcCosPi (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcCosPi value
+  Configured.Family.liftUnary Model.arcCosPi value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded principal inverse tangent divided by pi. -/
 @[inline] def arcTanPi (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcTanPi value
+  Configured.Family.liftUnary Model.arcTanPi value
 
 end ExecFloat.Posit
 end FloatLib.Floats

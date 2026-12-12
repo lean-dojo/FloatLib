@@ -225,12 +225,7 @@ def gaussIntegral (x : ℚ) (precision : Nat) : RationalInterval :=
 theorem converges_gaussIntegral {x : ℚ} (hx : 0 ≤ x) :
     Converges (gaussIntegral x) (∫ t in (0 : ℝ)..(x : ℝ), Real.exp (-t ^ 2)) := by
   refine converges_approximate (abs_integral_sub_gaussSum_le hx) ?_ _
-  have hpow : Tendsto (fun n : Nat => ((1 : ℝ) / 2) ^ (n + 2)) atTop (𝓝 0) :=
-    (tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num) (by norm_num)).comp
-      (tendsto_add_atTop_nat 2)
-  refine hpow.congr fun n => ?_
-  push_cast
-  rw [one_div_pow]
+  simpa [Function.comp_def] using (tendsto_const_div_two_pow 1).comp (tendsto_add_atTop_nat 2)
 
 /-! ## The error function -/
 
@@ -251,7 +246,7 @@ def erf (x : ℚ) (precision : Nat) : RationalInterval :=
 /-- For `1 ≤ x` and a natural `n ≤ x²`, `erf x` lies in `[1 - 2 ^ -n, 1]`. -/
 private theorem contains_erf_of_le_sq {x : ℚ} (hx : 1 ≤ x) {n : Nat}
     (hn : (n : ℝ) ≤ (x : ℝ) ^ 2) :
-    (⟨1 - 1 / 2 ^ n, 1⟩ : RationalInterval).Contains (Numerics.erf x) := by
+    RationalInterval.Contains ⟨1 - 1 / 2 ^ n, 1⟩ (Numerics.erf x) := by
   have hreal : (1 : ℝ) ≤ (x : ℝ) := by exact_mod_cast hx
   have htail := erfc_le_exp_neg_sq hreal
   have hexp : Real.exp (-(x : ℝ) ^ 2) ≤ (1 / 2 : ℝ) ^ n := by
@@ -325,7 +320,7 @@ private theorem erfNonneg_bounds (x : ℚ) (n : Nat) :
   split_ifs <;>
     first
     | exact ⟨hfirst, le_rfl⟩
-    | exact ⟨le_max_right _ _, min_le_right _ _⟩
+    | exact clamp_bounds 0 1 _
 
 /-- The enclosures of the error function lie in `[-1, 1]`. -/
 theorem erf_bounds (x : ℚ) (n : Nat) : -1 ≤ (erf x n).lo ∧ (erf x n).hi ≤ 1 := by

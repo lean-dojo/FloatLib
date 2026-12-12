@@ -7,6 +7,10 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Capabilities.Radix
+public import Mathlib.Data.Int.Log
+public import Batteries.Tactic.Lint
+public import Mathlib.Tactic.Lemma
+
 /-!
 # FloatRep core (Flocq-style rounded arithmetic)
 
@@ -123,10 +127,7 @@ $\operatorname{mag}(x)=\lfloor\log_\beta|x|\rfloor+1$ for $x\ne0$, and $0$ for $
 It is the bridge between a real input $x$ and the exponent-selection function `fexp`.
 -/
 noncomputable def magnitude (β : Numerics.Radix) (x : ℝ) : ℤ :=
-  if x = 0 then 0
-  else
-    let base_mag := ⌊Real.log (abs x) / Real.log β.toReal⌋ + 1
-    base_mag
+  if x = 0 then 0 else Int.log β.base |x| + 1
 
 /--
 Validity predicate for exponent-selection functions.
@@ -195,10 +196,9 @@ theorem negligibleExp_value_unique {fexp : ℤ → ℤ} [ValidExp fexp] {n m : �
 /--
 Canonical exponent (`cexp` in Flocq terminology).
 
-Apply `fexp` to the input's magnitude, which at zero gives `fexp 0`. The `ValidExp` instance
-restricts the API to valid exponent functions, although evaluating this expression needs only
-`fexp`.
+Apply `fexp` to the input's magnitude, which at zero gives `fexp 0`.
 -/
+-- `ValidExp` restricts the exponent functions admitted here; evaluating `cexp` needs only `fexp`.
 @[nolint unusedArguments]
 noncomputable def cexp (β : Numerics.Radix) (fexp : ℤ → ℤ) [ValidExp fexp] (x : ℝ) : ℤ :=
   fexp (magnitude β x)

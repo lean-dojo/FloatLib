@@ -137,13 +137,13 @@ theorem convert_valid (f : Format) (mode : RoundingMode) (value : Datum) :
   | nan negative signaling payload =>
       by_cases h : payload < f.payloadBound
       · simp [convert, h, Datum.Valid]
-      · simpa [convert, h, invalidText, Datum.Valid] using f.payloadBound_pos
+      · simpa [convert, h, invalidText] using Arithmetic.invalidResult_valid f
 
 /-- Character conversion always returns a valid destination datum, including on invalid input. -/
 theorem parse_valid (f : Format) (mode : RoundingMode) (text : String) :
     (parse f mode text).value.Valid f := by
   cases h : read text with
-  | none => simpa [parse, h, invalidText, Datum.Valid] using f.payloadBound_pos
+  | none => simpa [parse, h, invalidText] using Arithmetic.invalidResult_valid f
   | some value => simpa [parse, h] using convert_valid f mode value
 
 /-- The finite parser performs exactly one destination rounding, using the written quantum. -/

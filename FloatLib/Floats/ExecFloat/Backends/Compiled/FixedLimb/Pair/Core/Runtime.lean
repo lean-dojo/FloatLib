@@ -6,9 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
+public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Carrier
 public import FloatLib.Kernels.FixedWord.Core.Runtime
+import Batteries.Tactic.Alias
 
 /-!
 # Two-word pair-kernel storage runtime
@@ -58,8 +59,7 @@ Written as an inline `if`, the decision simplifies at closed-format call sites.
   ((1 : UInt64) <<< fracHighWidth fmt) - 1
 
 /-- The all-ones exponent field as a native word. -/
-@[inline] def expAllOnes (fmt : FloatFormat) : UInt64 :=
-  ((1 : UInt64) <<< UInt64.ofNat fmt.expWidth) - 1
+@[inline] alias expAllOnes := FloatFormat.exponentMask64
 
 /-- The implicit leading significand bit `2^fracWidth`, in high-word coordinates. -/
 @[inline] def implicitBit (fmt : FloatFormat) : UInt64 :=

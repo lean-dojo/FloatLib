@@ -398,15 +398,14 @@ theorem divNormal_refines_of_storage {fmt : FloatFormat}
     view.xMantissa.toNat view.yMantissa.toNat exponent) = some result
   exact congrArg some hrounded.symm
 
-/-- The shared small-word capacity is sufficient for native normal division. -/
+/-- Under `NativeSmallWord.Eligible`, an accepted `divNormal?` result equals `FiniteKernel.div?`'s
+result on the same operands. -/
 theorem divNormal_refines {fmt : FloatFormat}
     (heligible : NativeSmallWord.Eligible fmt)
     (x y result : Model fmt)
     (hresult : divNormal? x y = some result) :
-    FiniteKernel.div? x y = some result := by
-  exact divNormal_refines_of_storage
-    ⟨heligible.1, heligible.2.1⟩
-    x y result hresult
+    FiniteKernel.div? x y = some result :=
+  divNormal_refines_of_storage ⟨heligible.1, heligible.2.1⟩ x y result hresult
 
 end Model.NativeSmallWordDiv
 end FloatLib.Floats.Formats.BinaryInterchange

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Configured.KernelPath
+public import FloatLib.Floats.Formats.Posit.Configured.KernelPath -- shake: keep (public reexport)
 public import FloatLib.Tactic.CompilerOptimize
 public meta import Lean.Elab.Command
 public meta import Lean.Elab.Term

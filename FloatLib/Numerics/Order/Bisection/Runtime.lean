@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import Mathlib.Data.Nat.Basic
+public import Mathlib.Data.Nat.Basic -- shake: keep (public reexport)
 
 /-!
 # Total bounded integer bisection

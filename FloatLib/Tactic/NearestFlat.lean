@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.OCP.MX.Standard.KernelPath.Nearest
+public import FloatLib.Floats.Formats.OCP.MX.Standard.KernelPath.Nearest -- shake: keep (public reexport)
 
 /-!
 # Specialized nearest-element rounding syntax

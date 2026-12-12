@@ -6,16 +6,17 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Kernels.Execution.Proof
+public import FloatLib.Kernels.Execution.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel.MulDiv
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.NativeDispatch
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances
-public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Representation
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Representation -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.IEEE754.Native.Representation
 
 import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SqrtSemantics
 import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Proof
 import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.Value
+import FloatLib.Floats.Formats.IEEE754.Native.Width
 
 /-!
 # Native multiplication and division
@@ -43,12 +44,12 @@ open Float.Model.UnpackedFloat
 open FloatLib.Floats.Formats.Flocq (nearestEven)
 
 /-- The sign bit of a product is the exclusive or of the operand sign bits. -/
-private theorem modelSign_xor (s₁ s₂ : Sign) :
+theorem modelSign_xor_eq_mul (s₁ s₂ : Sign) :
     modelSign (Bool.xor (modelSignBit s₁) (modelSignBit s₂)) = s₁ * s₂ := by
   cases s₁ <;> cases s₂ <;> rfl
 
 /-- Under a conventional IEEE descriptor, the signed zero is Lean's packed zero. -/
-private theorem zero_eq_ofModel_zero {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
+theorem zero_eq_ofModel_zero {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (sign : Bool) : zero fmt sign = ofModel fmt (.zero (modelSign sign)) := by
   cases sign
   · simp [zero, posZero_eq_ofModel_zero]
@@ -74,32 +75,32 @@ theorem mul_eq_ofModel_mul_of_isFinite {fmt : FloatFormat} (hfmt : fmt.isIEEE = 
       Bool.false_eq_true] at hx hy
   case zero.zero s₁ s₂ =>
     simp [unpackedToDyadic?, Float.Model.UnpackedFloat.mul, zero_eq_ofModel_zero hfmt,
-      modelSign_xor]
+      modelSign_xor_eq_mul]
   case zero.finite s₁ s₂ m₂ e₂ hm₂ =>
     simp [unpackedToDyadic?, Float.Model.UnpackedFloat.mul, zero_eq_ofModel_zero hfmt,
-      modelSign_xor]
+      modelSign_xor_eq_mul]
   case finite.zero s₁ m₁ e₁ hm₁ s₂ =>
     simp [unpackedToDyadic?, Float.Model.UnpackedFloat.mul, zero_eq_ofModel_zero hfmt,
-      modelSign_xor]
+      modelSign_xor_eq_mul]
   case finite.finite s₁ m₁ e₁ hm₁ s₂ m₂ e₂ hm₂ =>
     simp only [unpackedToDyadic?, Float.Model.UnpackedFloat.mul, roundDyadic, hfmt, ite_true,
-      ieeeRoundDyadic, modelSign_xor]
+      ieeeRoundDyadic, modelSign_xor_eq_mul]
     rw [roundWithAccuracy_exact_eq_round_of_le_targetExponent _ _ _ _
       (add_le_targetExponent_totalExponent_mul _ hm₁ hm₂ (hxle hxmodel) (hyle hymodel))]
     simp [hm₁.ne', hm₂.ne']
 
 /-- The sign bit of a quotient is the exclusive or of the operand sign bits. -/
-private theorem modelSign_xor_div (s₁ s₂ : Sign) :
-    modelSign (Bool.xor (modelSignBit s₁) (modelSignBit s₂)) = s₁ / s₂ := by
-  cases s₁ <;> cases s₂ <;> rfl
+theorem modelSign_xor_eq_div (s₁ s₂ : Sign) :
+    modelSign (Bool.xor (modelSignBit s₁) (modelSignBit s₂)) = s₁ / s₂ :=
+  modelSign_xor_eq_mul s₁ s₂
 
 /-- Under a conventional IEEE descriptor, the invalid-operation result is Lean's packed NaN. -/
-private theorem invalidResult_eq_ofModel_notANumber {fmt : FloatFormat}
+theorem invalidResult_eq_ofModel_notANumber {fmt : FloatFormat}
     (hfmt : fmt.isIEEE = true) : invalidResult fmt = ofModel fmt .notANumber := by
   rw [invalidResult_eq_canonicalNaN_of_isIEEE fmt hfmt, canonicalNaN_eq_ofModel_notANumber]
 
 /-- Under a conventional IEEE descriptor, the overflow result is Lean's packed infinity. -/
-private theorem nativeOverflow_eq_ofModel_infinity {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
+theorem nativeOverflow_eq_ofModel_infinity {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (sign : Bool) : nativeOverflow fmt sign = ofModel fmt (.infinity (modelSign sign)) := by
   cases sign <;> simp [nativeOverflow_eq_signedInf_of_isIEEE fmt hfmt, posInf_eq_ofModel_infinity,
     negInf_eq_ofModel_infinity]
@@ -226,7 +227,7 @@ theorem roundRatScaled_eq_ofModel_div {fmt : FloatFormat} (hfmt : fmt.isIEEE = t
       rw [hF, isFinite_nativeOverflow hfmt] at this
       exact Bool.false_ne_true this
     rw [hL] at hLinf ⊢
-    rw [hF, nativeOverflow_eq_ofModel_infinity hfmt, modelSign_xor_div,
+    rw [hF, nativeOverflow_eq_ofModel_infinity hfmt, modelSign_xor_eq_div,
       ofModel_roundWithAccuracy_eq_infinity hfmt _ _ _ _ hLinf]
 
 /--
@@ -249,10 +250,10 @@ theorem div_eq_ofModel_div_of_isFinite {fmt : FloatFormat} (hfmt : fmt.isIEEE = 
       invalidResult_eq_ofModel_notANumber hfmt]
   case zero.finite s₁ s₂ m₂ e₂ hm₂ =>
     simp [unpackedToDyadic?, Float.Model.UnpackedFloat.div, hm₂.ne', zero_eq_ofModel_zero hfmt,
-      modelSign_xor_div]
+      modelSign_xor_eq_div]
   case finite.zero s₁ m₁ e₁ hm₁ s₂ =>
     simp [unpackedToDyadic?, Float.Model.UnpackedFloat.div, hm₁.ne',
-      nativeOverflow_eq_ofModel_infinity hfmt, modelSign_xor_div]
+      nativeOverflow_eq_ofModel_infinity hfmt, modelSign_xor_eq_div]
   case finite.finite s₁ m₁ e₁ hm₁ s₂ m₂ e₂ hm₂ =>
     simp only [unpackedToDyadic?, hm₁.ne', hm₂.ne', beq_iff_eq, ite_false]
     exact roundRatScaled_eq_ofModel_div hfmt s₁ s₂ m₁ m₂ e₁ e₂ hm₁ hm₂
@@ -263,96 +264,70 @@ namespace FloatLib.Floats.ExecFloat.Binary
 
 open Formats.BinaryInterchange
 
-/-- Native binary32 multiplication commutes with the import adapter on finite inputs. -/
-theorem toModel_ofFloat32_mul_of_isFinite (x y : Float32)
+native_width_pair
+  /-- Native binary32 multiplication commutes with the import adapter on finite inputs. -/
+  toModel_ofFloat32_mul_of_isFinite and
+  /-- Native binary64 multiplication commutes with the import adapter on finite inputs. -/
+  toModel_ofFloat_mul_of_isFinite where
+theorem nativeLaw (x y : NativeFloat)
     (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    toModel (ofFloat32 (x * y) : Binary32) =
-      Model.mul (toModel (ofFloat32 x : Binary32)) (toModel (ofFloat32 y : Binary32)) := by
-  rw [toModel_ofFloat32, toModel_ofFloat32, toModel_ofFloat32]
-  change Model.ofFloat32Model (Float32.Model.mul x.toModel y.toModel) = _
-  rw [Float32.Model.mul, Model.ofFloat32Model_pack]
-  have h := Model.mul_eq_ofModel_mul_of_isFinite (fmt := FloatFormat.binary32)
-    (by decide) (Model.ofFloat32Model x.toModel) (Model.ofFloat32Model y.toModel)
-    (isFinite_toModel_ofFloat32Model hx) (isFinite_toModel_ofFloat32Model hy)
-  rw [Model.toModel_ofFloat32Model, Model.toModel_ofFloat32Model] at h
+    toModel (ofNativeFloat (x * y) : ConfiguredBinary) =
+      Model.mul (toModel (ofNativeFloat x : ConfiguredBinary))
+        (toModel (ofNativeFloat y : ConfiguredBinary)) := by
+  rw [toModel_ofNativeFloat, toModel_ofNativeFloat, toModel_ofNativeFloat]
+  change Model.ofNativeFloatModel (NativeFloat.Model.mul x.toModel y.toModel) = _
+  rw [NativeFloat.Model.mul, Model.ofNativeFloatModel_pack]
+  have h := Model.mul_eq_ofModel_mul_of_isFinite (fmt := FloatFormat.nativeFormat)
+    (by decide) (Model.ofNativeFloatModel x.toModel) (Model.ofNativeFloatModel y.toModel)
+    (isFinite_toModel_ofNativeFloatModel hx) (isFinite_toModel_ofNativeFloatModel hy)
+  rw [Model.toModel_ofNativeFloatModel, Model.toModel_ofNativeFloatModel] at h
   exact h.symm
 
-/-- Native binary32 division commutes with the import adapter on finite inputs. -/
-theorem toModel_ofFloat32_div_of_isFinite (x y : Float32)
+native_width_pair
+  /-- Native binary32 division commutes with the import adapter on finite inputs. -/
+  toModel_ofFloat32_div_of_isFinite and
+  /-- Native binary64 division commutes with the import adapter on finite inputs. -/
+  toModel_ofFloat_div_of_isFinite where
+theorem nativeLaw (x y : NativeFloat)
     (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    toModel (ofFloat32 (x / y) : Binary32) =
-      Model.div (toModel (ofFloat32 x : Binary32)) (toModel (ofFloat32 y : Binary32)) := by
-  rw [toModel_ofFloat32, toModel_ofFloat32, toModel_ofFloat32]
-  change Model.ofFloat32Model (Float32.Model.div x.toModel y.toModel) = _
-  rw [Float32.Model.div, Model.ofFloat32Model_pack]
-  have h := Model.div_eq_ofModel_div_of_isFinite (fmt := FloatFormat.binary32)
-    (by decide) (Model.ofFloat32Model x.toModel) (Model.ofFloat32Model y.toModel)
-    (isFinite_toModel_ofFloat32Model hx) (isFinite_toModel_ofFloat32Model hy)
-  rw [Model.toModel_ofFloat32Model, Model.toModel_ofFloat32Model] at h
+    toModel (ofNativeFloat (x / y) : ConfiguredBinary) =
+      Model.div (toModel (ofNativeFloat x : ConfiguredBinary))
+        (toModel (ofNativeFloat y : ConfiguredBinary)) := by
+  rw [toModel_ofNativeFloat, toModel_ofNativeFloat, toModel_ofNativeFloat]
+  change Model.ofNativeFloatModel (NativeFloat.Model.div x.toModel y.toModel) = _
+  rw [NativeFloat.Model.div, Model.ofNativeFloatModel_pack]
+  have h := Model.div_eq_ofModel_div_of_isFinite (fmt := FloatFormat.nativeFormat)
+    (by decide) (Model.ofNativeFloatModel x.toModel) (Model.ofNativeFloatModel y.toModel)
+    (isFinite_toModel_ofNativeFloatModel hx) (isFinite_toModel_ofNativeFloatModel hy)
+  rw [Model.toModel_ofNativeFloatModel, Model.toModel_ofNativeFloatModel] at h
   exact h.symm
 
-/-- Native binary64 multiplication commutes with the import adapter on finite inputs. -/
-theorem toModel_ofFloat_mul_of_isFinite (x y : Float)
+native_width_pair
+  /-- Importing a native binary32 product equals multiplying the imports with certified software. -/
+  ofFloat32_mul_of_isFinite and
+  /-- Importing a native binary64 product equals multiplying the imports with certified software. -/
+  ofFloat_mul_of_isFinite where
+theorem nativeLaw (x y : NativeFloat)
     (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    toModel (ofFloat (x * y) : Binary64) =
-      Model.mul (toModel (ofFloat x : Binary64)) (toModel (ofFloat y : Binary64)) := by
-  rw [toModel_ofFloat, toModel_ofFloat, toModel_ofFloat]
-  change Model.ofFloatModel (Float.Model.mul x.toModel y.toModel) = _
-  rw [Float.Model.mul, Model.ofFloatModel_pack]
-  have h := Model.mul_eq_ofModel_mul_of_isFinite (fmt := FloatFormat.binary64)
-    (by decide) (Model.ofFloatModel x.toModel) (Model.ofFloatModel y.toModel)
-    (isFinite_toModel_ofFloatModel hx) (isFinite_toModel_ofFloatModel hy)
-  rw [Model.toModel_ofFloatModel, Model.toModel_ofFloatModel] at h
-  exact h.symm
-
-/-- Native binary64 division commutes with the import adapter on finite inputs. -/
-theorem toModel_ofFloat_div_of_isFinite (x y : Float)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    toModel (ofFloat (x / y) : Binary64) =
-      Model.div (toModel (ofFloat x : Binary64)) (toModel (ofFloat y : Binary64)) := by
-  rw [toModel_ofFloat, toModel_ofFloat, toModel_ofFloat]
-  change Model.ofFloatModel (Float.Model.div x.toModel y.toModel) = _
-  rw [Float.Model.div, Model.ofFloatModel_pack]
-  have h := Model.div_eq_ofModel_div_of_isFinite (fmt := FloatFormat.binary64)
-    (by decide) (Model.ofFloatModel x.toModel) (Model.ofFloatModel y.toModel)
-    (isFinite_toModel_ofFloatModel hx) (isFinite_toModel_ofFloatModel hy)
-  rw [Model.toModel_ofFloatModel, Model.toModel_ofFloatModel] at h
-  exact h.symm
-
-/-- Importing a native binary32 product equals multiplying the imports with certified software. -/
-theorem ofFloat32_mul_of_isFinite (x y : Float32)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    (ofFloat32 (x * y) : Binary32) = ofFloat32 x * ofFloat32 y := by
+    (ofNativeFloat (x * y) : ConfiguredBinary) = ofNativeFloat x * ofNativeFloat y := by
   apply Configured.Family.toModel_injective
-  change toModel (ofFloat32 (x * y) : Binary32) = toModel (ofFloat32 x * ofFloat32 y : Binary32)
-  rw [toModel_ofFloat32_mul_of_isFinite x y hx hy]
+  change toModel (ofNativeFloat (x * y) : ConfiguredBinary) =
+    toModel (ofNativeFloat x * ofNativeFloat y : ConfiguredBinary)
+  rw [toModel_ofNativeFloat_mul_of_isFinite x y hx hy]
   simp only [toModel_hMul]
 
-/-- Importing a native binary32 quotient equals dividing the imports with certified software. -/
-theorem ofFloat32_div_of_isFinite (x y : Float32)
+native_width_pair
+  /-- Importing a native binary32 quotient equals dividing the imports with certified software. -/
+  ofFloat32_div_of_isFinite and
+  /-- Importing a native binary64 quotient equals dividing the imports with certified software. -/
+  ofFloat_div_of_isFinite where
+theorem nativeLaw (x y : NativeFloat)
     (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    (ofFloat32 (x / y) : Binary32) = ofFloat32 x / ofFloat32 y := by
+    (ofNativeFloat (x / y) : ConfiguredBinary) = ofNativeFloat x / ofNativeFloat y := by
   apply Configured.Family.toModel_injective
-  change toModel (ofFloat32 (x / y) : Binary32) = toModel (ofFloat32 x / ofFloat32 y : Binary32)
-  rw [toModel_ofFloat32_div_of_isFinite x y hx hy]
-  simp only [toModel_hDiv]
-
-/-- Importing a native binary64 product equals multiplying the imports with certified software. -/
-theorem ofFloat_mul_of_isFinite (x y : Float)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    (ofFloat (x * y) : Binary64) = ofFloat x * ofFloat y := by
-  apply Configured.Family.toModel_injective
-  change toModel (ofFloat (x * y) : Binary64) = toModel (ofFloat x * ofFloat y : Binary64)
-  rw [toModel_ofFloat_mul_of_isFinite x y hx hy]
-  simp only [toModel_hMul]
-
-/-- Importing a native binary64 quotient equals dividing the imports with certified software. -/
-theorem ofFloat_div_of_isFinite (x y : Float)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    (ofFloat (x / y) : Binary64) = ofFloat x / ofFloat y := by
-  apply Configured.Family.toModel_injective
-  change toModel (ofFloat (x / y) : Binary64) = toModel (ofFloat x / ofFloat y : Binary64)
-  rw [toModel_ofFloat_div_of_isFinite x y hx hy]
+  change toModel (ofNativeFloat (x / y) : ConfiguredBinary) =
+    toModel (ofNativeFloat x / ofNativeFloat y : ConfiguredBinary)
+  rw [toModel_ofNativeFloat_div_of_isFinite x y hx hy]
   simp only [toModel_hDiv]
 
 end FloatLib.Floats.ExecFloat.Binary

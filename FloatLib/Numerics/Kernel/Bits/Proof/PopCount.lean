@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Kernel.Bits.Proof.Length
+public import Mathlib.Tactic.Linter.Style
 
 /-!
 # Correctness of population count

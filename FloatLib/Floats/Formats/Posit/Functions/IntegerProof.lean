@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Functions.Basic
-public import FloatLib.Floats.Formats.Posit.Rounding.RoundTrip
+public import FloatLib.Floats.Formats.Posit.Rounding.RoundTrip -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Semantics.Candidates
 import FloatLib.Floats.Formats.Posit.Cast.Widening

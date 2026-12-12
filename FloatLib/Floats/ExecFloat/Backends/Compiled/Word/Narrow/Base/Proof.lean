@@ -21,15 +21,13 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model.NativeBinary32
 
 /-- Word negation is the model sign flip. -/
 @[simp] theorem negate_eq (x : Value) :
-    negate x = Model.neg x := by
-  cases x
-  rfl
+    negate x = Model.neg x :=
+  (Model.neg_eq_toggleSign_of_supportsSignedZero x (by decide)).symm
 
 /-- Repacking the stored word returns the value. -/
 @[simp] theorem ofUInt32_toUInt32 (x : Value) :
-    ofUInt32 (toUInt32 x) = x := by
-  cases x
-  rfl
+    ofUInt32 (toUInt32 x) = x :=
+  Model.ofBits_toBits x
 
 /-- Unpacking a freshly packed word returns the word. -/
 @[simp] theorem toUInt32_ofUInt32 (bits : UInt32) :

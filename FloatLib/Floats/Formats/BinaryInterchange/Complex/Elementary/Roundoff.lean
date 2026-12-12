@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
 public meta import FloatLib.Util.Declaration
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Accuracy
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.SigmoidProof
@@ -15,6 +15,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Value
 public import FloatLib.Numerics.ErrorBound.Algebra
 public import FloatLib.Numerics.MixedError.Basic
 public import Mathlib.Analysis.SpecialFunctions.Complex.LogDeriv
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # `roundoff` rules for the complex elementary functions
@@ -183,10 +184,6 @@ theorem tanExact_parts (hz : isFinite z = true) :
 
 /-! ## Roots, the logarithm and the power off the cut -/
 
-/-- The modulus of a complex number in its parts. -/
-private theorem norm_mk (a b : ℝ) : ‖(⟨a, b⟩ : ℂ)‖ = √(a * a + b * b) := by
-  rw [Complex.norm_eq_sqrt_sq_add_sq, sq, sq]
-
 /-- Off the closed negative real axis, `|z| + Re z` is positive. -/
 private theorem sqrt_add_pos {a b : ℝ} (hcut : 0 < a ∨ b ≠ 0) : 0 < √(a * a + b * b) + a := by
   rcases hcut with ha | hb
@@ -204,7 +201,7 @@ theorem cpow_inv_two_mk {a b : ℝ} (hcut : 0 < a ∨ b ≠ 0) :
   have hroot : 0 < √((√(a * a + b * b) + a) / 2) :=
     Real.sqrt_pos.mpr (by linarith [sqrt_add_pos hcut])
   have hre : ((⟨a, b⟩ : ℂ) ^ (2⁻¹ : ℂ)).re = √((√(a * a + b * b) + a) / 2) := by
-    rw [Complex.cpow_inv_two_re, norm_mk]
+    rw [Complex.cpow_inv_two_re, Complex.norm_def, Complex.normSq_apply]
   have hsq : ((⟨a, b⟩ : ℂ) ^ (2⁻¹ : ℂ)) ^ 2 = ⟨a, b⟩ := Complex.cpow_ofNat_inv_pow _ 2
   have him := congrArg Complex.im hsq
   rw [sq, Complex.mul_im, hre] at him
@@ -280,8 +277,7 @@ theorem logExact_parts (hz : isFinite z = true)
         Complex.arg ⟨Model.toReal z.re, Model.toReal z.im⟩⟩ := by
   rw [logExact_value hz (Or.inr (arg_ne_pi hcut))]
   apply Complex.ext
-  · rw [Complex.log_re, toComplex, norm_mk, Real.log_sqrt
-      (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))]
+  · exact log_re_eq_log_normSq_div_two _
   · exact Complex.log_im _
 
 /-- The parts of the exact `log (1 + z)` at a finite argument with `1 + z` off the closed
@@ -302,8 +298,7 @@ theorem log1pExact_parts (hz : isFinite z = true)
     · exact h him
   rw [log1pExact_value hz (Or.inr harg), hsum]
   apply Complex.ext
-  · rw [Complex.log_re, norm_mk, Real.log_sqrt
-      (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))]
+  · exact log_re_eq_log_normSq_div_two _
   · exact Complex.log_im _
 
 /-- The parts of the exact power at finite arguments with the base off the closed negative real
@@ -331,8 +326,7 @@ theorem powExact_parts {w : ExecComplex fmt} (hz : isFinite z = true) (hw : isFi
   have hlog : (Complex.log (toComplex z)).re =
       Real.log (Model.toReal z.re * Model.toReal z.re + Model.toReal z.im * Model.toReal z.im) /
         2 := by
-    rw [Complex.log_re, toComplex, norm_mk, Real.log_sqrt
-      (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))]
+    exact log_re_eq_log_normSq_div_two _
   rw [powExact_value hz hw (arg_ne_pi hcut),
     show toComplex w = ⟨Model.toReal w.re, Model.toReal w.im⟩ from rfl, cpow_mk (ne_zero hcut),
     hlog]

@@ -12,7 +12,6 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Finite
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Negation
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Exact
 
-import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.DirectedEnclosureProof
 import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Cast
 
 /-!

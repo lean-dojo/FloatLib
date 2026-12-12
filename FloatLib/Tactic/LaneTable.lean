@@ -7,6 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Tactic.LaneDecide
+public meta import FloatLib.Tactic.LaneDecide
+public import FloatLib.Util.Packed
+public import Lean
 
 /-!
 # Packed tables of functions of two small indices

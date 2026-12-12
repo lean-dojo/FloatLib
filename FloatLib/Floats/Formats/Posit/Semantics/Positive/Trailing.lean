@@ -44,25 +44,10 @@ variable {format : Format}
 
 /-- Exact rational injection of a natural field value. -/
 @[inline] def natToRat (value : Nat) : Rat :=
-  Rat.ofInt (Int.ofNat value)
+  value
 
 /-- The exact rational injection agrees with the natural-number cast. -/
 theorem natToRat_eq_cast (value : Nat) : natToRat value = (value : Rat) := rfl
-
-private theorem natToRat_nonneg (value : Nat) :
-    (0 : Rat) ≤ natToRat value := by
-  change (0 : Rat) ≤ (value : Rat)
-  exact Nat.cast_nonneg value
-
-private theorem natToRat_pos {value : Nat} (hvalue : 0 < value) :
-    (0 : Rat) < natToRat value := by
-  change (0 : Rat) < (value : Rat)
-  exact Nat.cast_pos.mpr hvalue
-
-private theorem natToRat_lt {left right : Nat} (hlt : left < right) :
-    natToRat left < natToRat right := by
-  change (left : Rat) < (right : Rat)
-  exact Nat.cast_lt.mpr hlt
 
 /--
 Normalized binary bucket selected by quotient and remainder at a positive denominator.
@@ -80,16 +65,16 @@ private theorem normalized_ge_one
       1 + natToRat (raw % denominator) / natToRat denominator := by
   exact le_add_of_nonneg_right
     (div_nonneg
-      (natToRat_nonneg _)
-      (natToRat_pos hdenominator).le)
+      (Nat.cast_nonneg _)
+      (Nat.cast_pos.mpr hdenominator).le)
 
 private theorem normalized_lt_two
     (denominator raw : Nat) (hdenominator : 0 < denominator) :
     1 + natToRat (raw % denominator) / natToRat denominator < 2 := by
   have hdivision :
       natToRat (raw % denominator) / natToRat denominator < 1 :=
-    (div_lt_one (natToRat_pos hdenominator)).2
-      (natToRat_lt (Nat.mod_lt raw hdenominator))
+    (div_lt_one (Nat.cast_pos.mpr hdenominator)).2
+      (Nat.cast_lt.mpr (Nat.mod_lt raw hdenominator))
   linarith
 
 /--
@@ -158,8 +143,8 @@ private theorem bucketRat_strictMono
           1 + natToRat (right % denominator) / natToRat denominator := by
       have hdivision :=
         (div_lt_div_iff_of_pos_right
-          (natToRat_pos hdenominator)).2
-          (natToRat_lt hremainder)
+          (show (0 : Rat) < denominator from Nat.cast_pos.mpr hdenominator)).2
+          (Nat.cast_lt.mpr hremainder)
       exact add_lt_add_right hdivision 1
     have hquotientEqInt :
         Int.ofNat (left / denominator) =

@@ -6,10 +6,11 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.KernelPath.Core
+public import FloatLib.Floats.Formats.Posit.KernelPath.Core -- shake: keep (public reexport)
 public import Mathlib.Algebra.Order.Floor.Ring
 public import Mathlib.Data.Rat.Floor
 public import Mathlib.Algebra.Order.Field.Power
+import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
@@ -190,13 +191,8 @@ theorem pos_lt_pos {p es : ℕ} {k k' : ℤ} {a a' : ℚ} (ha : a < 2 ^ es)
 /-- Two pairs of a regime and a tail are equal, or one is before the other. -/
 theorem lex_trichotomy (k k' : ℤ) (a a' : ℚ) :
     (k < k' ∨ k = k' ∧ a < a') ∨ (k = k' ∧ a = a') ∨ (k' < k ∨ k' = k ∧ a' < a) := by
-  rcases lt_trichotomy k k' with h | h | h
-  · exact Or.inl (Or.inl h)
-  · rcases lt_trichotomy a a' with h' | h' | h'
-    · exact Or.inl (Or.inr ⟨h, h'⟩)
-    · exact Or.inr (Or.inl ⟨h, h'⟩)
-    · exact Or.inr (Or.inr (Or.inr ⟨h.symm, h'⟩))
-  · exact Or.inr (Or.inr (Or.inl h))
+  simpa only [Prod.Lex.toLex_lt_toLex, toLex.injective.eq_iff, Prod.mk.injEq] using
+    lt_trichotomy (toLex (k, a)) (toLex (k', a'))
 
 /-- Positions are ordered as values are: for tails in `[0, 2 ^ es)`, one position is below
 another exactly when its value is. -/

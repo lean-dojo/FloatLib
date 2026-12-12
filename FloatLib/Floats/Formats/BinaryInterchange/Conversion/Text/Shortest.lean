@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Parsing
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.ExactValue
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.ExactValue -- shake: keep (public reexport)
 public import FloatLib.Numerics.Exact.DecimalText.Notation
 
 /-!

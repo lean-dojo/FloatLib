@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Exact.HexText.Runtime
-public import FloatLib.Numerics.Exact.DecimalText.Grammar
+public import FloatLib.Numerics.Exact.DecimalText.Grammar -- shake: keep (public reexport)
 
 /-!
 # Character grammar for hexadecimal external sequences

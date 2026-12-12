@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Carrier
-public import FloatLib.Kernels.LimbArray.Shift.Runtime
+public import FloatLib.Kernels.LimbArray.Shift.Runtime -- shake: keep (public reexport)
 
 /-!
 # Wide-limb storage runtime

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Format
-public import FloatLib.Numerics.Exact.RadixText.PrecisionProof
+public import FloatLib.Numerics.Exact.RadixText.PrecisionProof -- shake: keep (public reexport)
 
 /-!
 # Decimal coefficient bounds

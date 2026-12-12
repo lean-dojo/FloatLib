@@ -68,7 +68,7 @@ theorem decodeFinite_encodeFinite (f : Format) (c e : Nat)
   · simpa only [Nat.mul_comm] using Nat.div_add_mod e f.exponentBase
 
 /-- The executable DPD fields satisfy the shared codec laws. -/
-theorem lawful : codec.Lawful where
+theorem lawful : Codec.Lawful DPD.codec where
   encodeFinite_lt := encodeFinite_lt
   decodeFinite_valid := decodeFinite_valid
   decodeFinite_encodeFinite := decodeFinite_encodeFinite

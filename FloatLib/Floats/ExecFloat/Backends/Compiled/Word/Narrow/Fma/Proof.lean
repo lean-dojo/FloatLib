@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.AddDyadic.Proof
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Base.Proof
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Base.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Finite.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Fma.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Packing

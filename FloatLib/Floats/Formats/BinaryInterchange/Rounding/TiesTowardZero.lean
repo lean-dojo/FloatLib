@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof
 public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.TiesTowardZero
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
+import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Basic
 
 /-!
 # Rounding exact dyadics to nearest with ties toward zero

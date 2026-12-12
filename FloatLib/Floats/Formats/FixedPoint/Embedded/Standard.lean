@@ -7,13 +7,14 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.KernelPath
-public meta import FloatLib.Tactic.EmbeddedStandard
+public meta import FloatLib.Tactic.EmbeddedStandard -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Coefficient
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Limits
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Text
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Constant
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Formatted
 public import FloatLib.Tactic.ReferencePaths
+public import FloatLib.Tactic.EmbeddedStandard
 
 /-!
 # The N1169 stdfix spellings
@@ -146,8 +147,20 @@ fixed_update Prefix.«--» Postfix.«--» := false
 
 fixed_shift Binary.«<<» := true
 fixed_shift Binary.«>>» := false
-fixed_shift Assignment.«<<=» := true
-fixed_shift Assignment.«>>=» := false
+
+/-- WG14 N1169 (2006 TR 18037 draft), §4.1.6.3: store the left shift in the operand's format.
+Returns `none` for a count outside `[0, width)` or undefined unsaturated overflow. -/
+@[inline] def Assignment.«<<=» {format : Format} (rounding : Rounding) (overflow : Overflow)
+    (value : format.Code) (count : Int) : Option format.Code :=
+  Binary.«<<» rounding overflow value count
+reference_paths Assignment.«<<=»
+
+/-- WG14 N1169 (2006 TR 18037 draft), §4.1.6.3: store the right shift in the operand's format.
+A count outside `[0, width)` gives `none`; otherwise the rounded coefficient stays in range. -/
+@[inline] def Assignment.«>>=» {format : Format} (rounding : Rounding) (overflow : Overflow)
+    (value : format.Code) (count : Int) : Option format.Code :=
+  Binary.«>>» rounding overflow value count
+reference_paths Assignment.«>>=»
 
 
 fixed_integer IntegerLeft.«+» IntegerRight.«+»

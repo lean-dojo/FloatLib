@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public meta import Lean.Elab.Command
-public import FloatLib.Floats.Formats.Codebook.Configured.Catalog
+public import FloatLib.Floats.Formats.Codebook.Configured.Catalog -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Codebook.Configured.Proof
 public import FloatLib.Tactic.FloatInfo.Codebook
 

@@ -7,8 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Directed.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof
-public import FloatLib.Numerics.Exact.Elementary.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof -- shake: keep (public reexport)
 
 /-!
 # `exp`, `expm1`, `log` and `logp1` are correctly rounded in every direction
@@ -18,16 +17,19 @@ E4M3, a format with one zero such as ONNX E4M3FNUZ, or a format in which every e
 finite), each rounding direction and a finite operand in the domain, `Directed.exp`, `expm1`,
 `log` and `logp1` meet the contract `RoundsTo` for the real function at the operand's exact
 value (`exp_roundsTo`, `expm1_roundsTo`, `log_roundsTo`, `logp1_roundsTo`): the result is
-finite and denotes `roundAt fmt` of the real value in that direction when that is at most the
-largest finite magnitude, it is the overflow result of the direction otherwise, and in a format
-with signed zeros it has the sign of the real value. `expm1` and `logp1` of a nonzero operand
-and `log` of an operand other than 1 are not zero; at those operands the result is the exact
-zero that the rule states.
+finite and denotes `roundAt fmt` of the real value when the magnitude of that rounding is at
+most the largest finite value; otherwise it is the overflow result for the direction. In a
+format with signed zeros it has the sign of the real value. The `expm1_roundsTo` and
+`logp1_roundsTo` theorems exclude zero, where the rules preserve the operand's zero sign.
+`log_roundsTo` excludes one, where the real logarithm vanishes.
 
-`locates_exp`, `locates_expm1` and `locates_log` say that the rules, which decimal formats
-apply too, locate the real functions, and `expHint_sound`, `logHint_sound` and their `signed`
-forms that the enclosure search is right about them. `inexact` is raised exactly when the
-finite result is not the real value, in every direction (`exp_inexact_iff` and its siblings),
+The comparison rules do not depend on the destination format. In `Recommended.UnaryProof`,
+`locates_exp` and `locates_expm1` identify their targets at any finite rational argument;
+`locates_log` does so for offsets zero and one when the shifted argument is positive. Binary
+and decimal rounding both use these results through `UnaryFunction.locates`. The `expHint_sound`,
+`logHint_sound` and `signed` lemmas justify the optional enclosure hints.
+In every direction, `inexact` is raised exactly when the finite result is not the real value
+(`exp_inexact_iff` and its siblings),
 `overflow` exactly when the rounding of the real value with an unbounded exponent range
 exceeds the largest finite value in magnitude (`exp_overflow_iff` and its siblings), and
 `underflow` exactly when `inexact` is raised and the magnitude of the real value is tiny after
@@ -41,93 +43,24 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.Direct
 
 open FloatLib.Numerics
 open ComparisonRounding
-open CorrectlyRounded (nearest?_sound nearest?_signed)
+open CorrectlyRounded (UnaryFunction)
 
 variable {fmt : FloatFormat}
 
-/-- The rule of `exp` at a finite operand locates the exponential. -/
-theorem locates_exp (levels : Nat) (negative : Bool) (q : ℚ) :
-    (expRule levels (.finite negative q)).Locates (Real.exp q) :=
-  fun candidate => ElementaryComparison.prepareExp_eq_real q levels candidate
+/-- A nonzero rational input has a nonzero real `expm1` target. -/
+theorem exp_sub_one_ne_zero {q : ℚ} (hne : q ≠ 0) : Real.exp (q : ℝ) - 1 ≠ 0 := by
+  intro h
+  exact hne (by exact_mod_cast (Real.exp_eq_one_iff _).mp (sub_eq_zero.mp h))
 
-/-- The rule of `expm1` at a finite operand locates `exp q - 1`. -/
-theorem locates_expm1 (levels : Nat) (negative : Bool) (q : ℚ) :
-    (expm1Rule levels (.finite negative q)).Locates (Real.exp q - 1) := by
-  refine Rule.locates_oddAt ?_ ?_
-  · rintro rfl
-    simp
-  · intro _ candidate
-    rw [ElementaryComparison.prepareExp_eq_real, cmp_sub_eq_cmp_add]
-    push_cast
-    rfl
+/-- A positive rational argument other than one has a nonzero logarithm. -/
+theorem log_cast_ne_zero {q : ℚ} (hpos : 0 < q) (hne : q ≠ 1) : Real.log (q : ℝ) ≠ 0 :=
+  Real.log_ne_zero_of_pos_of_ne_one (by exact_mod_cast hpos) (by exact_mod_cast hne)
 
-/-- In its domain the rule of the logarithm of `x + offset`, for the offsets zero and one,
-locates the logarithm. -/
-theorem locates_log {offset : ℚ} (hoffset : offset = 0 ∨ offset = 1) (levels : Nat)
-    (negative : Bool) {q : ℚ} (hq : 0 < q + offset) :
-    (logRule levels offset (.finite negative q)).Locates (Real.log ((q : ℝ) + (offset : ℝ))) := by
-  change (if offset ≠ 0 ∧ q = 0 then Rule.zero negative
-    else if hpositive : 0 < q + offset then
-      Rule.real (ElementaryComparison.prepareLog (q + offset) levels hpositive).compare
-    else if q + offset = 0 then Rule.pole true else Rule.invalid).Locates _
-  by_cases h : offset ≠ 0 ∧ q = 0
-  · simp only [h]
-    obtain ⟨hne, rfl⟩ := h
-    rcases hoffset with rfl | rfl
-    · exact absurd rfl hne
-    · change Real.log _ = 0
-      simp
-  · simp only [h, hq, ↓reduceIte, ↓reduceDIte]
-    intro candidate
-    simpa using ElementaryComparison.prepareLog_eq_real (q + offset) levels hq candidate
-
-/-- The expression of `exp` or `expm1` denotes the function. -/
-theorem eval_expExpr (minusOne : Bool) (q : ℚ) (env : Nat → ℝ) :
-    (expExpr minusOne q).eval env = if minusOne then Real.exp q - 1 else Real.exp q := by
-  cases minusOne <;>
-    simp [expExpr, Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval]
-
-/-- The hint of `exp` or `expm1` is right about the function. -/
-theorem expHint_sound (minusOne negative : Bool) (q : ℚ) :
-    Hint.Sound (expHint fmt minusOne (.finite negative q))
-      (if minusOne then Real.exp q - 1 else Real.exp q) := by
-  intro found h
-  simp only [expHint] at h
-  split_ifs at h
-  exact nearest?_sound (eval_expExpr minusOne q _) _ found h
-
-/-- The hint of `exp` or `expm1` has the sign of the function. -/
-theorem expHint_signed (minusOne negative : Bool) (q : ℚ) :
-    Hint.Signed (expHint fmt minusOne (.finite negative q))
-      (if minusOne then Real.exp q - 1 else Real.exp q) := by
-  intro found h
-  simp only [expHint] at h
-  split_ifs at h
-  exact nearest?_signed (eval_expExpr minusOne q _) _ found h
-
-/-- The expression of a logarithm denotes it. -/
-private theorem eval_logExpr (q offset : ℚ) (env : Nat → ℝ) :
-    (Interval.Expr.unary .log (.const (q + offset))).eval env =
-      Real.log ((q : ℝ) + (offset : ℝ)) := by
-  simp [Interval.Expr.eval, Interval.UnaryOp.eval]
-
-/-- The hint of the logarithm of `x + offset` is right about it. -/
-theorem logHint_sound (offset : ℚ) (negative : Bool) (q : ℚ) :
-    Hint.Sound (logHint fmt offset (.finite negative q))
-      (Real.log ((q : ℝ) + (offset : ℝ))) := by
-  intro found h
-  simp only [logHint] at h
-  split_ifs at h
-  exact nearest?_sound (eval_logExpr q offset _) true found h
-
-/-- The hint of the logarithm of `x + offset` has its sign. -/
-theorem logHint_signed (offset : ℚ) (negative : Bool) (q : ℚ) :
-    Hint.Signed (logHint fmt offset (.finite negative q))
-      (Real.log ((q : ℝ) + (offset : ℝ))) := by
-  intro found h
-  simp only [logHint] at h
-  split_ifs at h
-  exact nearest?_signed (eval_logExpr q offset _) true found h
+/-- For a nonzero rational input above minus one, `logp1` has nonzero target. -/
+theorem log_cast_add_one_ne_zero {q : ℚ} (hdomain : -1 < q) (hne : q ≠ 0) :
+    Real.log ((q : ℝ) + 1) ≠ 0 := by
+  simpa only [Rat.cast_add, Rat.cast_one] using
+    log_cast_ne_zero (q := q + 1) (by linarith) (by grind)
 
 /--
 **`exp` is correctly rounded in every direction.** For every format descriptor, each rounding
@@ -139,10 +72,9 @@ bit is clear.
 theorem exp_roundsTo {mode : IEEERoundingMode} {x : Model fmt} {q : ℚ}
     (hq : toRat? x = some q) :
     RoundsTo fmt mode (Real.exp q) false (exp x mode).value := by
-  have hpos := Real.exp_pos (q : ℝ)
-  have h := unary_roundsTo (mode := mode) (expRule (CorrectlyRounded.Function.levels fmt)) hq
-    (locates_exp _ _ q) hpos.ne' (expHint_sound false _ q) (expHint_signed false _ q)
-  rwa [decide_eq_false (not_lt.mpr hpos.le)] at h
+  have h := UnaryFunction.apply_roundsTo (mode := mode) .exp hq trivial (Real.exp_pos _).ne'
+  change RoundsTo fmt mode (Real.exp q) (decide (Real.exp q < 0)) (exp x mode).value at h
+  rwa [decide_eq_false (not_lt.mpr (Real.exp_pos (q : ℝ)).le)] at h
 
 /--
 **`expm1` is correctly rounded in every direction.** For every format descriptor and each
@@ -151,12 +83,8 @@ meets the contract `RoundsTo` for `exp q - 1` and the sign of that value.
 -/
 theorem expm1_roundsTo {mode : IEEERoundingMode} {x : Model fmt}
     {q : ℚ} (hq : toRat? x = some q) (hne : q ≠ 0) :
-    RoundsTo fmt mode (Real.exp q - 1) (decide (Real.exp q - 1 < 0)) (expm1 x mode).value := by
-  have hvalue : Real.exp (q : ℝ) - 1 ≠ 0 := by
-    intro h
-    exact hne (by exact_mod_cast (Real.exp_eq_one_iff _).mp (sub_eq_zero.mp h))
-  exact unary_roundsTo (expm1Rule (CorrectlyRounded.Function.levels fmt)) hq
-    (locates_expm1 _ _ q) hvalue (expHint_sound true _ q) (expHint_signed true _ q)
+    RoundsTo fmt mode (Real.exp q - 1) (decide (Real.exp q - 1 < 0)) (expm1 x mode).value :=
+  UnaryFunction.apply_roundsTo .expm1 hq trivial (exp_sub_one_ne_zero hne)
 
 /--
 **`log` is correctly rounded in every direction.** For every format descriptor and each
@@ -165,15 +93,8 @@ the result meets the contract `RoundsTo` for `log q` and the sign of that value.
 -/
 theorem log_roundsTo {mode : IEEERoundingMode} {x : Model fmt} {q : ℚ}
     (hq : toRat? x = some q) (hpos : 0 < q) (hne : q ≠ 1) :
-    RoundsTo fmt mode (Real.log q) (decide (Real.log q < 0)) (log x mode).value := by
-  have hreal : (0 : ℝ) < q := by exact_mod_cast hpos
-  have hvalue : Real.log (q : ℝ) ≠ 0 :=
-    Real.log_ne_zero_of_pos_of_ne_one hreal (by exact_mod_cast hne)
-  have h := unary_roundsTo (mode := mode) (logRule (CorrectlyRounded.Function.levels fmt) 0) hq
-    (locates_log (offset := 0) (.inl rfl) _ _ (by simpa using hpos))
-    (by simpa using hvalue) (logHint_sound 0 _ q) (logHint_signed 0 _ q)
-  simp only [Rat.cast_zero, add_zero] at h
-  exact h
+    RoundsTo fmt mode (Real.log q) (decide (Real.log q < 0)) (log x mode).value :=
+  UnaryFunction.apply_roundsTo .log hq hpos (log_cast_ne_zero hpos hne)
 
 /--
 **`logp1` is correctly rounded in every direction.** For every format descriptor and each
@@ -183,18 +104,8 @@ result meets the contract `RoundsTo` for `log (1 + q)` and the sign of that valu
 theorem logp1_roundsTo {mode : IEEERoundingMode} {x : Model fmt}
     {q : ℚ} (hq : toRat? x = some q) (hdomain : -1 < q) (hne : q ≠ 0) :
     RoundsTo fmt mode (Real.log ((q : ℝ) + 1)) (decide (Real.log ((q : ℝ) + 1) < 0))
-      (logp1 x mode).value := by
-  have hreal : (0 : ℝ) < (q : ℝ) + 1 := by
-    have : (-1 : ℝ) < q := by exact_mod_cast hdomain
-    linarith
-  have hvalue : Real.log ((q : ℝ) + 1) ≠ 0 :=
-    Real.log_ne_zero_of_pos_of_ne_one hreal fun h =>
-      hne (by exact_mod_cast (by linarith : (q : ℝ) = 0))
-  have h := unary_roundsTo (mode := mode) (logRule (CorrectlyRounded.Function.levels fmt) 1) hq
-    (locates_log (offset := 1) (.inr rfl) _ _ (by linarith))
-    (by simpa using hvalue) (logHint_sound 1 _ q) (logHint_signed 1 _ q)
-  simp only [Rat.cast_one] at h
-  exact h
+      (logp1 x mode).value :=
+  UnaryFunction.apply_roundsTo .logp1 hq hdomain (log_cast_add_one_ne_zero hdomain hne)
 
 /--
 **`inexact` means that `exp` is not the real value.** For a finite operand and every rounding
@@ -202,46 +113,30 @@ direction, `exp` raises `inexact` exactly when its finite result is not `exp q`.
 -/
 theorem exp_inexact_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (mode : IEEERoundingMode) (hfinite : isFinite (exp x mode).value = true) :
-    (exp x mode).status.inexact = true ↔ toReal (exp x mode).value ≠ Real.exp q := by
-  unfold exp at hfinite ⊢
-  rw [unary_of_toRat? _ hq] at hfinite ⊢
-  exact Rule.deliver_inexact_iff (locates_exp _ _ q) mode (expHint_sound false _ q) hfinite
+    (exp x mode).status.inexact = true ↔ toReal (exp x mode).value ≠ Real.exp q :=
+  UnaryFunction.inexact_apply_iff .exp hq trivial mode hfinite
 
 /-- For a finite operand and every rounding direction, `expm1` raises `inexact` exactly when
 its finite result is not `exp q - 1`. -/
 theorem expm1_inexact_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (mode : IEEERoundingMode) (hfinite : isFinite (expm1 x mode).value = true) :
-    (expm1 x mode).status.inexact = true ↔ toReal (expm1 x mode).value ≠ Real.exp q - 1 := by
-  unfold expm1 at hfinite ⊢
-  rw [unary_of_toRat? _ hq] at hfinite ⊢
-  exact Rule.deliver_inexact_iff (locates_expm1 _ _ q) mode (expHint_sound true _ q) hfinite
+    (expm1 x mode).status.inexact = true ↔ toReal (expm1 x mode).value ≠ Real.exp q - 1 :=
+  UnaryFunction.inexact_apply_iff .expm1 hq trivial mode hfinite
 
 /-- For a finite positive operand and every rounding direction, `log` raises `inexact` exactly
 when its finite result is not `log q`. -/
 theorem log_inexact_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (hpos : 0 < q)
     (mode : IEEERoundingMode) (hfinite : isFinite (log x mode).value = true) :
-    (log x mode).status.inexact = true ↔ toReal (log x mode).value ≠ Real.log q := by
-  unfold log at hfinite ⊢
-  rw [unary_of_toRat? _ hq] at hfinite ⊢
-  have hlocates := locates_log (offset := 0) (.inl rfl) (CorrectlyRounded.Function.levels fmt)
-    (signBit x) (q := q) (by simpa using hpos)
-  have hsound := logHint_sound (fmt := fmt) 0 (signBit x) q
-  simp only [Rat.cast_zero, add_zero] at hlocates hsound
-  exact Rule.deliver_inexact_iff hlocates mode hsound hfinite
+    (log x mode).status.inexact = true ↔ toReal (log x mode).value ≠ Real.log q :=
+  UnaryFunction.inexact_apply_iff .log hq hpos mode hfinite
 
 /-- For a finite operand above -1 and every rounding direction, `logp1` raises `inexact`
 exactly when its finite result is not `log (1 + q)`. -/
 theorem logp1_inexact_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (hdomain : -1 < q)
     (mode : IEEERoundingMode) (hfinite : isFinite (logp1 x mode).value = true) :
     (logp1 x mode).status.inexact = true ↔
-      toReal (logp1 x mode).value ≠ Real.log ((q : ℝ) + 1) := by
-  unfold logp1 at hfinite ⊢
-  rw [unary_of_toRat? _ hq] at hfinite ⊢
-  have hlocates := locates_log (offset := 1) (.inr rfl) (CorrectlyRounded.Function.levels fmt)
-    (signBit x) (q := q) (by linarith)
-  have hsound := logHint_sound (fmt := fmt) 1 (signBit x) q
-  simp only [Rat.cast_one] at hlocates hsound
-  exact Rule.deliver_inexact_iff hlocates mode hsound hfinite
+      toReal (logp1 x mode).value ≠ Real.log ((q : ℝ) + 1) :=
+  UnaryFunction.inexact_apply_iff .logp1 hq hdomain mode hfinite
 
 /--
 **`overflow` is the overflow of the standard for `exp` and `expm1`.** For a finite operand
@@ -253,8 +148,7 @@ theorem exp_overflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (mode : IEEERoundingMode) :
     (exp x mode).status.overflow = true ↔
       toReal (posMaxFinite fmt) < |roundAt fmt (Real.exp q) mode| :=
-  unary_overflow_iff (expRule (CorrectlyRounded.Function.levels fmt)) hq (locates_exp _ _ q)
-    (Real.exp_pos (q : ℝ)).ne' mode (expHint_sound false _ q) (expHint_signed false _ q)
+  UnaryFunction.overflow_apply_iff .exp hq trivial (Real.exp_pos _).ne' mode
 
 /--
 **`underflow` is the underflow of the standard for `exp` and `expm1`.** For a finite operand
@@ -269,19 +163,14 @@ theorem exp_underflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
       (exp x mode).status.inexact = true ∧
         AlgebraicRounding.TinyAfterRounding fmt
           (mode.magnitudeRounding (decide (Real.exp q < 0))) |Real.exp q| :=
-  unary_underflow_iff (expRule (CorrectlyRounded.Function.levels fmt)) hq (locates_exp _ _ q)
-    (Real.exp_pos (q : ℝ)).ne' mode (expHint_sound false _ q) (expHint_signed false _ q)
+  UnaryFunction.underflow_apply_iff .exp hq trivial (Real.exp_pos _).ne' mode
 
 @[inherit_doc exp_overflow_iff]
 theorem expm1_overflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (hne : q ≠ 0)
     (mode : IEEERoundingMode) :
     (expm1 x mode).status.overflow = true ↔
-      toReal (posMaxFinite fmt) < |roundAt fmt (Real.exp q - 1) mode| := by
-  have hvalue : Real.exp (q : ℝ) - 1 ≠ 0 := by
-    intro h
-    exact hne (by exact_mod_cast (Real.exp_eq_one_iff _).mp (sub_eq_zero.mp h))
-  exact unary_overflow_iff (expm1Rule (CorrectlyRounded.Function.levels fmt)) hq
-    (locates_expm1 _ _ q) hvalue mode (expHint_sound true _ q) (expHint_signed true _ q)
+      toReal (posMaxFinite fmt) < |roundAt fmt (Real.exp q - 1) mode| :=
+  UnaryFunction.overflow_apply_iff .expm1 hq trivial (exp_sub_one_ne_zero hne) mode
 
 @[inherit_doc exp_underflow_iff]
 theorem expm1_underflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (hne : q ≠ 0)
@@ -289,18 +178,8 @@ theorem expm1_underflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (
     (expm1 x mode).status.underflow = true ↔
       (expm1 x mode).status.inexact = true ∧
         AlgebraicRounding.TinyAfterRounding fmt
-          (mode.magnitudeRounding (decide (Real.exp q - 1 < 0))) |Real.exp q - 1| := by
-  have hvalue : Real.exp (q : ℝ) - 1 ≠ 0 := by
-    intro h
-    exact hne (by exact_mod_cast (Real.exp_eq_one_iff _).mp (sub_eq_zero.mp h))
-  exact unary_underflow_iff (expm1Rule (CorrectlyRounded.Function.levels fmt)) hq
-    (locates_expm1 _ _ q) hvalue mode (expHint_sound true _ q) (expHint_signed true _ q)
-
-/-- The logarithm of `q + offset` is not zero where `q + offset` is positive and other than
-one. -/
-private theorem log_add_ne_zero {q offset : ℚ} (hpos : 0 < q + offset) (hne : q + offset ≠ 1) :
-    Real.log ((q : ℝ) + (offset : ℝ)) ≠ 0 :=
-  Real.log_ne_zero_of_pos_of_ne_one (by exact_mod_cast hpos) (by exact_mod_cast hne)
+          (mode.magnitudeRounding (decide (Real.exp q - 1 < 0))) |Real.exp q - 1| :=
+  UnaryFunction.underflow_apply_iff .expm1 hq trivial (exp_sub_one_ne_zero hne) mode
 
 /-- `log` at a finite positive operand other than 1 raises `overflow` exactly when the rounding
 of `log q` on the grid of the format with an unbounded exponent range exceeds the largest
@@ -308,13 +187,8 @@ finite value in magnitude, in every rounding direction and for every format desc
 theorem log_overflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (hpos : 0 < q)
     (hne : q ≠ 1) (mode : IEEERoundingMode) :
     (log x mode).status.overflow = true ↔
-      toReal (posMaxFinite fmt) < |roundAt fmt (Real.log q) mode| := by
-  have h := unary_overflow_iff (logRule (CorrectlyRounded.Function.levels fmt) 0) hq
-    (locates_log (offset := 0) (.inl rfl) _ _ (by simpa using hpos))
-    (log_add_ne_zero (by simpa using hpos) (by simpa using hne)) mode
-    (logHint_sound 0 _ q) (logHint_signed 0 _ q)
-  simp only [Rat.cast_zero, add_zero] at h
-  exact h
+      toReal (posMaxFinite fmt) < |roundAt fmt (Real.log q) mode| :=
+  UnaryFunction.overflow_apply_iff .log hq hpos (log_cast_ne_zero hpos hne) mode
 
 /-- `log` at a finite positive operand other than 1 raises `underflow` exactly when it raises
 `inexact` and the magnitude of `log q` is tiny after rounding in the direction, in every
@@ -324,13 +198,8 @@ theorem log_underflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (hp
     (log x mode).status.underflow = true ↔
       (log x mode).status.inexact = true ∧
         AlgebraicRounding.TinyAfterRounding fmt
-          (mode.magnitudeRounding (decide (Real.log q < 0))) |Real.log q| := by
-  have h := unary_underflow_iff (logRule (CorrectlyRounded.Function.levels fmt) 0) hq
-    (locates_log (offset := 0) (.inl rfl) _ _ (by simpa using hpos))
-    (log_add_ne_zero (by simpa using hpos) (by simpa using hne)) mode
-    (logHint_sound 0 _ q) (logHint_signed 0 _ q)
-  simp only [Rat.cast_zero, add_zero] at h
-  exact h
+          (mode.magnitudeRounding (decide (Real.log q < 0))) |Real.log q| :=
+  UnaryFunction.underflow_apply_iff .log hq hpos (log_cast_ne_zero hpos hne) mode
 
 /-- `logp1` at a finite nonzero operand above -1 raises `overflow` exactly when the rounding of
 `log (1 + q)` on the grid of the format with an unbounded exponent range exceeds the largest
@@ -338,13 +207,8 @@ finite value in magnitude, in every rounding direction and for every format desc
 theorem logp1_overflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (hdomain : -1 < q)
     (hne : q ≠ 0) (mode : IEEERoundingMode) :
     (logp1 x mode).status.overflow = true ↔
-      toReal (posMaxFinite fmt) < |roundAt fmt (Real.log ((q : ℝ) + 1)) mode| := by
-  have h := unary_overflow_iff (logRule (CorrectlyRounded.Function.levels fmt) 1) hq
-    (locates_log (offset := 1) (.inr rfl) _ _ (by linarith))
-    (log_add_ne_zero (by linarith) fun h => hne (by linarith)) mode
-    (logHint_sound 1 _ q) (logHint_signed 1 _ q)
-  simp only [Rat.cast_one] at h
-  exact h
+      toReal (posMaxFinite fmt) < |roundAt fmt (Real.log ((q : ℝ) + 1)) mode| :=
+  UnaryFunction.overflow_apply_iff .logp1 hq hdomain (log_cast_add_one_ne_zero hdomain hne) mode
 
 /-- `logp1` at a finite nonzero operand above -1 raises `underflow` exactly when it raises
 `inexact` and the magnitude of `log (1 + q)` is tiny after rounding in the direction, in every
@@ -355,13 +219,8 @@ theorem logp1_underflow_iff {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (
       (logp1 x mode).status.inexact = true ∧
         AlgebraicRounding.TinyAfterRounding fmt
           (mode.magnitudeRounding (decide (Real.log ((q : ℝ) + 1) < 0)))
-          |Real.log ((q : ℝ) + 1)| := by
-  have h := unary_underflow_iff (logRule (CorrectlyRounded.Function.levels fmt) 1) hq
-    (locates_log (offset := 1) (.inr rfl) _ _ (by linarith))
-    (log_add_ne_zero (by linarith) fun h => hne (by linarith)) mode
-    (logHint_sound 1 _ q) (logHint_signed 1 _ q)
-  simp only [Rat.cast_one] at h
-  exact h
+          |Real.log ((q : ℝ) + 1)| :=
+  UnaryFunction.underflow_apply_iff .logp1 hq hdomain (log_cast_add_one_ne_zero hdomain hne) mode
 
 /--
 **`invalid` and `divideByZero` stay clear for `exp`, `expm1`, `log` and `logp1`.** For a finite
@@ -371,28 +230,24 @@ raised.
 theorem exp_invalid_divideByZero {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (mode : IEEERoundingMode) :
     (exp x mode).status.invalid = false ∧ (exp x mode).status.divideByZero = false :=
-  unary_invalid_divideByZero (expRule (CorrectlyRounded.Function.levels fmt)) hq
-    (locates_exp _ _ q) mode _
+  UnaryFunction.invalid_divideByZero_apply .exp hq trivial mode
 
 @[inherit_doc exp_invalid_divideByZero]
 theorem expm1_invalid_divideByZero {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (mode : IEEERoundingMode) :
     (expm1 x mode).status.invalid = false ∧ (expm1 x mode).status.divideByZero = false :=
-  unary_invalid_divideByZero (expm1Rule (CorrectlyRounded.Function.levels fmt)) hq
-    (locates_expm1 _ _ q) mode _
+  UnaryFunction.invalid_divideByZero_apply .expm1 hq trivial mode
 
 @[inherit_doc exp_invalid_divideByZero]
 theorem log_invalid_divideByZero {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (hpos : 0 < q) (mode : IEEERoundingMode) :
     (log x mode).status.invalid = false ∧ (log x mode).status.divideByZero = false :=
-  unary_invalid_divideByZero (logRule (CorrectlyRounded.Function.levels fmt) 0) hq
-    (locates_log (offset := 0) (.inl rfl) _ _ (by simpa using hpos)) mode _
+  UnaryFunction.invalid_divideByZero_apply .log hq hpos mode
 
 @[inherit_doc exp_invalid_divideByZero]
 theorem logp1_invalid_divideByZero {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (hdomain : -1 < q) (mode : IEEERoundingMode) :
     (logp1 x mode).status.invalid = false ∧ (logp1 x mode).status.divideByZero = false :=
-  unary_invalid_divideByZero (logRule (CorrectlyRounded.Function.levels fmt) 1) hq
-    (locates_log (offset := 1) (.inr rfl) _ _ (by linarith)) mode _
+  UnaryFunction.invalid_divideByZero_apply .logp1 hq hdomain mode
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.Directed

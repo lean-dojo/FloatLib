@@ -8,6 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Count
 import Mathlib.Algebra.Order.Ring.Int
+public import Batteries.Tactic.Lint
+public import Mathlib.Tactic.Linter.Style
 
 /-!
 # N1169's implementation-selected arithmetic precision

@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Elementary.Monotone
-public meta import FloatLib.Tactic.Interval.Constraints.Witness
+public meta import FloatLib.Tactic.Interval.Constraints.Witness -- shake: keep (public reexport)
+public import FloatLib.Tactic.Interval.Constraints.Witness
 
 /-!
 # A comparison whose two sides meet at an end of the range

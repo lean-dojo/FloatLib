@@ -20,7 +20,7 @@ default). The special cases are those of IEEE 754-2019 §9.2.1.
 The rules are tables over `ComparisonRounding.Operand`, so they do not depend on the format:
 `rSqrtRule`, `hypotRule`, `rootnRule` and `pownRule` say what each function delivers at finite
 operands and at infinities. A root is located by exact comparisons of integer powers
-(`Posit.Model.RootRounding.compareRoot`), and an integer power is an exact rational number.
+(`Numerics.compareRoot`), and an integer power is an exact rational number.
 Nothing limits the comparisons, so every operand has a result. `Algebraic.Directed.Proof`
 proves the results correctly rounded in every direction.
 -/
@@ -30,7 +30,7 @@ proves the results correctly rounded in every direction.
 namespace FloatLib.Floats.Formats.BinaryInterchange.Model.Algebraic.Directed
 
 open ComparisonRounding (Rule Operand)
-open Posit.Model.RootRounding (compareRoot)
+open FloatLib.Numerics (compareRoot)
 
 /-- The comparator of `-t` from a comparator of `t`. -/
 def mirror (compare : ℚ → Ordering) (candidate : ℚ) : Ordering :=

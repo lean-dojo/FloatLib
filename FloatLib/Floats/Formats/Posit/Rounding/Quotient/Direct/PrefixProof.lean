@@ -9,13 +9,6 @@ module
 public import FloatLib.Floats.Formats.Posit.Rounding.Quotient.Direct.Jamming
 public import FloatLib.Floats.Formats.Posit.Rounding.Quotient.Direct.Runtime
 
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith.Frontend
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Normalization and correctness of direct quotient prefixes

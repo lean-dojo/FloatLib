@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Packed.Proof.Digits
+public import Mathlib.Tactic.Linter.Style
 
 /-!
 # Range guards for packed signed rows

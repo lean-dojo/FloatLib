@@ -17,8 +17,8 @@ public import FloatLib.Numerics.Enclosure.Interval.Elementary
 
 `ExecComplex.asinh`, `acosh` and `acos` are C's `casinh`, `cacosh` and `cacos` (C23 7.3.6.2,
 7.3.6.1, 7.3.5.1 and G.6.3.2, G.6.3.1, G.6.2.1), and `ExecComplex.asin` is `casin` (7.3.5.2),
-defined as C defines it by `casin z = -i casinh (i z)` (G.6.1). Each part of a finite result is
-the exact part rounded once, in any rounding direction and for every binary format.
+defined as C defines it by `casin z = -i casinh (i z)` (G.6.1). For an IEEE descriptor and a
+finite argument, each function rounds each exact part once in the requested direction.
 
 The parts are inverse functions of the confocal coordinates of the argument. With
 `M (p, q)` and `m (p, q)` the half sum and the half difference of the distances of `(p, q)` to
@@ -237,10 +237,11 @@ def asinhParts : ExecComplex fmt → Parts fmt := Parts.ofQuadrant true asinhCor
 The complex inverse hyperbolic sine `casinh` (C23 7.3.6.2 and G.6.3.2), with branch cuts along
 the imaginary axis outside `[-i, i]` and imaginary part in `[-π / 2, π / 2]`.
 
-For a finite argument each part is the exact part rounded once in the direction `mode`
-(`asinh_eq`). The sign of a zero real part selects the side of a cut:
-`asinh (±0 + 2 i) = ±arcosh 2 + (π / 2) i`. Special values follow G.6.3.2:
-`asinh (+0 + 0 i) = +0 + 0 i`, `asinh (x + ∞ i) = ∞ + (π / 2) i`, `asinh (∞ + i y) = ∞ + 0 i`,
+For an IEEE descriptor and a finite argument, `asinh_eq` gives each exact part rounded once in
+the direction `mode`. The sign of a zero real part selects the side of a cut:
+`asinh (±0 + 2 i) = ±arcosh 2 + (π / 2) i` before rounding. In these examples from G.6.3.2,
+any input NaN has its sign bit clear:
+`asinh (+0 + 0 i) = +0 + 0 i`, `asinh (1 + ∞ i) = ∞ + (π / 2) i`, `asinh (∞ + i) = ∞ + 0 i`,
 `asinh (∞ + ∞ i) = ∞ + (π / 4) i`, `asinh (NaN + 0 i) = NaN + 0 i`, and
 `asinh (NaN + ∞ i) = ∞ + NaN i`, with the angles rounded in the direction `mode`.
 -/
@@ -253,8 +254,8 @@ def asinParts (z : ExecComplex fmt) : Parts fmt := (asinhParts (mulI z)).mulNegI
 /--
 The complex inverse sine `casin` (C23 7.3.5.2), with branch cuts along the real axis outside
 `[-1, 1]` and real part in `[-π / 2, π / 2]`. It is `-i casinh (i z)`, as C23 G.6.1 specifies,
-with both multiplications by `i` exact: each part of a finite result is the exact part rounded
-once in the direction `mode` (`asin_eq`), and the special values are those of `casinh`.
+with both multiplications by `i` exact. For an IEEE descriptor and a finite argument, `asin_eq`
+gives each exact part rounded once in the direction `mode`. The special values come from `casinh`.
 -/
 def asin (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (asinParts z).round mode
@@ -285,12 +286,13 @@ def acoshParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf acoshCore
 The complex inverse hyperbolic cosine `cacosh` (C23 7.3.6.1 and G.6.3.1), with the branch cut
 along the real axis below one, nonnegative real part and imaginary part in `[-π, π]`.
 
-For a finite argument each part is the exact part rounded once in the direction `mode`
-(`acosh_eq`). The sign of a zero imaginary part selects the side of the cut:
-`acosh (-2 ± 0 i) = arcosh 2 ± π i`. Special values follow G.6.3.1:
-`acosh (±0 + 0 i) = +0 + (π / 2) i`, `acosh (x + ∞ i) = ∞ + (π / 2) i`,
-`acosh (-∞ + i y) = ∞ + π i`, `acosh (∞ + i y) = ∞ + 0 i`, `acosh (-∞ + ∞ i) = ∞ + (3 π / 4) i`,
-`acosh (∞ + ∞ i) = ∞ + (π / 4) i`, `acosh (0 + NaN i) = NaN + (π / 2) i`, and
+For an IEEE descriptor and a finite argument, `acosh_eq` gives each exact part rounded once in
+the direction `mode`. The sign of a zero imaginary part selects the side of the cut:
+`acosh (-2 ± 0 i) = arcosh 2 ± π i` before rounding. In these examples from G.6.3.1,
+any input NaN has its sign bit clear:
+`acosh (±0 + +0 i) = +0 + (π / 2) i`, `acosh (x + ∞ i) = ∞ + (π / 2) i` for finite `x`,
+`acosh (-∞ + i) = ∞ + π i`, `acosh (∞ + i) = ∞ + 0 i`, `acosh (-∞ + ∞ i) = ∞ + (3 π / 4) i`,
+`acosh (∞ + ∞ i) = ∞ + (π / 4) i`, `acosh (±0 + NaN i) = NaN + (π / 2) i`, and
 `acosh (NaN + ∞ i) = ∞ + NaN i`, with the angles rounded in the direction `mode`.
 -/
 def acosh (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
@@ -308,11 +310,13 @@ def acosParts : ExecComplex fmt → Parts fmt :=
 The complex inverse cosine `cacos` (C23 7.3.5.1 and G.6.2.1), with branch cuts along the real
 axis outside `[-1, 1]` and real part in `[0, π]`.
 
-For a finite argument each part is the exact part rounded once in the direction `mode`
-(`acos_eq`). The sign of a zero imaginary part selects the side of a cut:
-`acos (2 ± 0 i) = +0 ∓ arcosh 2 i`. Special values follow G.6.2.1:
-`acos (±0 + 0 i) = π / 2 - 0 i`, `acos (x + ∞ i) = π / 2 - ∞ i`, `acos (-∞ + i y) = π - ∞ i`,
-`acos (∞ + i y) = +0 - ∞ i`, `acos (-∞ + ∞ i) = 3 π / 4 - ∞ i`, `acos (∞ + ∞ i) = π / 4 - ∞ i`,
+For an IEEE descriptor and a finite argument, `acos_eq` gives each exact part rounded once in
+the direction `mode`. The sign of a zero imaginary part selects the side of a cut:
+`acos (2 ± 0 i) = +0 ∓ arcosh 2 i` before rounding. In these examples from G.6.2.1,
+any input NaN has its sign bit clear:
+`acos (±0 + +0 i) = π / 2 - 0 i`, `acos (x + ∞ i) = π / 2 - ∞ i` for finite `x`,
+`acos (-∞ + i) = π - ∞ i`, `acos (∞ + i) = +0 - ∞ i`, `acos (-∞ + ∞ i) = 3 π / 4 - ∞ i`,
+`acos (∞ + ∞ i) = π / 4 - ∞ i`,
 `acos (±0 + NaN i) = π / 2 + NaN i`, and `acos (NaN + ∞ i) = NaN - ∞ i`, with the angles rounded
 in the direction `mode`.
 -/

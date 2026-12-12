@@ -9,6 +9,7 @@ public import FloatLib.Floats.Formats.DecimalInterchange.Cohort.Proof
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Runtime
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.ScaleProof
 public import FloatLib.Floats.Formats.DecimalInterchange.Rounding.Proof
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Value, range, and error of rational projection
@@ -22,6 +23,11 @@ destination format, a directed overflow result included.
 @[expose] public section
 
 namespace FloatLib.Floats.Formats.DecimalInterchange
+
+/-- The default invalid-operation NaN, a positive quiet NaN with payload zero, is valid in every
+format. -/
+theorem Arithmetic.invalidResult_valid (f : Format) : invalidResult.value.Valid f :=
+  f.payloadBound_pos
 
 /-- Rounding a zero magnitude gives coefficient zero at the least quantum, in every mode and for
 either sign. -/

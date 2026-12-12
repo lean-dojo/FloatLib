@@ -1164,7 +1164,8 @@ def selects (type : Lean.Expr) : MetaM Bool :=
 (`Session.index`), for a goal whose context takes no part in preparing a rule when `inert`. -/
 def Session.indexRules (session : Session) (mixed inert : Bool) : TacticM Indexed := do
   let environment ← getEnv
-  let indexed := indexedRule session.seed (inert := inert)
+  let indexed (name : Name) (tree : RuleTree) :=
+    indexedRule session.seed name tree.ctorIdx (inert := inert)
   let exactOperations ← exactOperations
   let mut entries : DiscrTree Rule := {}
   let mut mixedEntries : DiscrTree Rule := {}
@@ -1190,9 +1191,9 @@ def Session.indexRules (session : Session) (mixed inert : Bool) : TacticM Indexe
   -- Index a mixed, exact or finiteness rule by the computation `observed` reads from its
   -- conclusion: the left side of an equality, or the value a bound concerns. Such a rule is
   -- prepared without the goal, so its entry is kept (`indexedRule`) under `kind`.
-  let insert (tree : DiscrTree Rule) (kind : Nat) (name : Name) (exact : Bool) (order : Nat)
+  let insert (tree : DiscrTree Rule) (kind : RuleTree) (name : Name) (exact : Bool) (order : Nat)
       (observed : Lean.Expr → Option Lean.Expr) : MetaM (DiscrTree Rule) := do
-    add tree (← indexedRule session.seed name kind (pure false) <| withNewMCtxDepth do
+    add tree (← indexedRule session.seed name kind.ctorIdx (pure false) <| withNewMCtxDepth do
       let rule ← mkConstWithFreshMVarLevels name
       let prepared ← abstractMVars rule
       let (_, _, conclusion) ← forallMetaTelescopeReducing (← ruleType rule)
@@ -1243,7 +1244,8 @@ def Session.indexRules (session : Session) (mixed inert : Bool) : TacticM Indexe
   if mixed then
     for h : index in [:exactOperations.size] do
       if environment.contains exactOperations[index] then
-        mixedEntries ← insert mixedEntries 3 exactOperations[index] true index equalityLeft?
+        mixedEntries ← insert mixedEntries .exactOperation exactOperations[index] true index
+          equalityLeft?
   let rules := roundoffRules.getState environment
   for h : index in [:rules.size] do
     let name := rules[index]
@@ -1255,7 +1257,7 @@ def Session.indexRules (session : Session) (mixed inert : Bool) : TacticM Indexe
           -- Its container reads are normalized like the analyzed program's, which reads the
           -- goal's rewrites; a rule that reads no container is prepared without them.
           mixedEntries ← add mixedEntries
-            (← indexed name 1 (hasObservation info.type) do
+            (← indexed name .mixed (hasObservation info.type) do
               let prepared? ← try
                   some <$> withNewMCtxDepth (do
                     abstractMVars (← normalizeRule session (← mkConstWithFreshMVarLevels name)))
@@ -1268,47 +1270,48 @@ def Session.indexRules (session : Session) (mixed inert : Bool) : TacticM Indexe
         if mixed then
           -- A rule about a container read is normalized like the analyzed program.
           if ← hasObservation info.type.getForallBody then
-            finiteness ← add finiteness (← indexed name 4 (pure true) do
+            finiteness ← add finiteness (← indexed name .containerFiniteness (pure true) do
               let prepared? ← try some <$> normalizeFact name catch error => do
                 trace[roundoff] "finiteness rule {name} not indexed: {error.toMessageData}"
                 pure none
               prepared?.bindM (entryOf name · index equalityLeft?))
-          else finiteness ← insert finiteness 2 name false index equalityLeft?
+          else finiteness ← insert finiteness .finiteness name false index equalityLeft?
         continue
     | .order =>
         if mixed then
           -- An order fact has no path: one entry holds the fact, another its traversal form.
           let fact (prepared : AbstractMVarsResult) : IndexedRule :=
             { keys := #[], rule := { name, exact := false, prepared, order := index } }
-          let stated? ← indexed name 5 (pure true) do
+          let stated? ← indexed name .order (pure true) do
             try (some ∘ fact) <$> normalizeFact name catch error => do
               trace[roundoff] "order fact {name} not indexed: {error.toMessageData}"
               pure none
-          let traversed? ← stated?.bindM fun stated => indexed name 6 (pure true)
+          let traversed? ← stated?.bindM fun stated => indexed name .traversedOrder (pure true)
             (return (← traversalFact stated.rule.prepared).map fact)
           orders := orders ++ (stated?.toArray ++ traversed?.toArray).map (·.rule)
         continue
     | .numerical => pure ()
     -- A generated statement concludes the finiteness of its output and its mixed bound. Both
     -- parts are rules, under the statement's conditions. A rule with a kept entry is none.
-    let generated ← if ← isKeptRule session.seed name 0 inert then pure false else
-      isKeptRule session.seed name 7 inert <||> withNewMCtxDepth do
+    let kept (tree : RuleTree) := isKeptRule session.seed name tree.ctorIdx inert
+    let generated ← if ← kept .numerical then pure false else
+      kept .generatedMixed <||> withNewMCtxDepth do
         forallTelescopeReducing info.type fun _ conclusion => pure (finiteMixed? conclusion).isSome
     if generated then
       if mixed then
         -- Only the bound's computation is normalized; its reference and budget stay as stated.
-        mixedEntries ← add mixedEntries (← indexed name 7 (pure true) do
+        mixedEntries ← add mixedEntries (← indexed name .generatedMixed (pure true) do
           let bound ← withNewMCtxDepth do
             let rule ← mkConstWithFreshMVarLevels name
             let projected ← forallTelescopeReducing (← ruleType rule) fun arguments _ => do
               mkLambdaFVars arguments (← mkAppM ``And.right #[mkAppN rule arguments])
             abstractMVars (← normalizeRule session projected)
           entryOf name bound index mixedValue?)
-        finiteness ← add finiteness (← indexed name 8 (pure true) do
+        finiteness ← add finiteness (← indexed name .generatedFiniteness (pure true) do
           entryOf name (← normalizeFact name ``And.left) index equalityLeft?)
       continue
     -- A rule that reads no container is prepared without the goal, and its entry is kept.
-    let entry? ← indexed name 0 (hasObservation info.type) <| withNewMCtxDepth do
+    let entry? ← indexed name .numerical (hasObservation info.type) <| withNewMCtxDepth do
       -- Normalization runs once, in the main goal's context, so a hypothesis that only a branch
       -- introduces does not rewrite a registered rule. A theorem that cannot be prepared would
       -- fail at every node, so it is not indexed.

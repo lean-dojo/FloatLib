@@ -9,7 +9,6 @@ module
 public import FloatLib.Numerics.Kernel.CBall.Arithmetic
 public import Mathlib.Basic.Complex.Basic
 
-import Mathlib.Tactic.IntervalCases
 
 /-!
 # Complex arithmetic enclosed by complex balls

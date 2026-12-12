@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Add
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Mul
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Add -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Mul -- shake: keep (public reexport)
 
 /-!
 # Rounding and leading-bit bounds for short arithmetic paths

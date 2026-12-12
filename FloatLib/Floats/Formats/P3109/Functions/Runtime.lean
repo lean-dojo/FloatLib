@@ -7,9 +7,10 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.P3109.Projection.Comparison.Runtime
-public meta import FloatLib.Tactic.P3109Functions
+public meta import FloatLib.Tactic.P3109Functions -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime
 public import FloatLib.Numerics.Exact.Functions.Runtime
+public import FloatLib.Tactic.P3109Functions
 
 /-!
 # P3109 closed elementary functions

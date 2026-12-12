@@ -9,6 +9,9 @@ module
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.QuotientRound.GeneralProof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ScaleAdd.Proof
 
+public import FloatLib.Floats.Formats.BinaryInterchange.Spec.Division
+public import FloatLib.Floats.Formats.BinaryInterchange.Spec.Dyadic
+
 import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Proof
 import FloatLib.Kernels.FixedWord.Core.Proof.Rounding
 import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Proof
@@ -18,7 +21,9 @@ import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Proof
 
 Executable arbitrary-precision kernels live in `Kernel.Runtime`. We prove here that the compact
 field-scale implementations agree with the exact dyadic specifications, and we install the verified
-compiler substitutions.
+compiler substitutions. For each of addition, multiplication, division and FMA, an accepted
+result is the corresponding `Spec` value. `fallback_eq_of_refines` lifts those equalities to
+dispatchers whose fast kernels may decline.
 -/
 
 @[expose] public section
@@ -81,9 +86,10 @@ theorem withFinite_eq {fmt : FloatFormat} {α : Type}
 
 private theorem finiteScaleOffset_add_one (fmt : FloatFormat) :
     finiteScaleOffset fmt + 1 = fmt.exponentBias + fmt.fracWidth := by
-  unfold finiteScaleOffset
-  have hfrac := fmt.fracWidth_pos
-  omega
+  have hwidth : 1 ≤ fmt.exponentBias + fmt.fracWidth := by
+    have := fmt.fracWidth_pos
+    omega
+  exact Nat.sub_add_cancel hwidth
 
 /-- The unsigned finite scale denotes the same signed exponent as the public decoder. -/
 theorem exponent_eq_scale (fmt : FloatFormat) (encoded : Nat) :
@@ -120,9 +126,8 @@ theorem finiteScale_toNat_eq_scale (exponent : UInt64) :
 
 private theorem finiteScaleOffset_eq_ieeeAlign
     (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) :
-    finiteScaleOffset fmt = FloatFormat.ieeeSubnormalAlignExp fmt := by
-  have hbias := (fmt.isIEEE_eq_true_iff.mp hfmt).2
-  simp [finiteScaleOffset, FloatFormat.ieeeSubnormalAlignExp, hbias]
+    finiteScaleOffset fmt = FloatFormat.ieeeSubnormalAlignExp fmt :=
+  fmt.subnormalAlignExp_eq_ieee hfmt
 
 /--
 Adding components with the same sign and exponent reduces to one product-round call.
@@ -686,5 +691,109 @@ theorem fmaRuntimeFlat_eq {fmt : FloatFormat} (x y z : Model fmt) :
     @fma? = @fmaRuntimeFlat? := by
   funext fmt x y z
   exact ((fmaRuntimeFlat_eq x y z).trans (fmaRuntime_eq x y z)).symm
+
+/-! ## Accepted results and fallbacks -/
+
+/-- A fast path may decline arbitrarily. If its successes refine a certified path and the default
+is correct, choosing between the fast result and the default gives the specified value. -/
+theorem fallback_eq_of_refines {fmt : FloatFormat} {fast certified : Option (Model fmt)}
+    {fallback reference : Model fmt}
+    (hsound : ∀ {result}, certified = some result → result = reference)
+    (hfast : ∀ result, fast = some result → certified = some result)
+    (hfallback : fallback = reference) :
+    (match (generalizing := false) fast with
+      | some result => result
+      | none => fallback) = reference := by
+  cases fast with
+  | none => exact hfallback
+  | some result => exact hsound (hfast result rfl)
+
+/-- An accepted compact finite addition is the reference addition. -/
+theorem eq_spec_of_add?_eq_some {fmt : FloatFormat} {x y r : Model fmt}
+    (h : add? x y = some r) : r = Spec.add x y := by
+  symm
+  rw [FiniteKernel.add_eq_spec] at h
+  unfold Spec.add
+  cases hx : toDyadic? x with
+  | none =>
+      rw [hx] at h
+      exact absurd h (by simp)
+  | some dx =>
+      cases hy : toDyadic? y with
+      | none =>
+          rw [hx, hy] at h
+          exact absurd h (by simp)
+      | some dy =>
+          rw [hx, hy] at h
+          simpa using h
+
+/-- An accepted compact finite multiplication is the reference multiplication. -/
+theorem eq_spec_of_mul?_eq_some {fmt : FloatFormat} {x y r : Model fmt}
+    (h : mul? x y = some r) : r = Spec.mul x y := by
+  symm
+  rw [FiniteKernel.mul_eq_spec] at h
+  unfold Spec.mul
+  cases hx : toDyadic? x with
+  | none =>
+      rw [hx] at h
+      exact absurd h (by simp)
+  | some dx =>
+      cases hy : toDyadic? y with
+      | none =>
+          rw [hx, hy] at h
+          exact absurd h (by simp)
+      | some dy =>
+          rw [hx, hy] at h
+          dsimp only at h ⊢
+          split at h <;> rename_i hcond
+          · rw [ite_eq_left hcond]
+            simpa using h
+          · rw [ite_eq_right hcond]
+            simpa using h
+
+/-- Every accepted quotient equals the specification word, including division by zero. -/
+theorem eq_spec_of_div?_eq_some {fmt : FloatFormat} {x y r : Model fmt}
+    (h : div? x y = some r) : r = Spec.div x y := by
+  rw [div_eq_spec] at h
+  unfold Spec.div
+  cases hx : toDyadic? x <;> cases hy : toDyadic? y <;> simp_all only [reduceCtorEq]
+  case some.some dx dy =>
+    by_cases hden : dy.significand = 0 <;> by_cases hnum : dx.significand = 0 <;>
+      simpa [hden, hnum] using h.symm
+
+/-- An accepted compact finite fused multiply-add is the reference fused multiply-add. -/
+theorem eq_spec_of_fma?_eq_some {fmt : FloatFormat} {x y z r : Model fmt}
+    (h : fma? x y z = some r) : r = Spec.fma x y z := by
+  symm
+  rw [FiniteKernel.fma_eq_spec] at h
+  unfold Spec.fma
+  cases hx : toDyadic? x with
+  | none =>
+      rw [hx] at h
+      exact absurd h (by simp)
+  | some dx =>
+      cases hy : toDyadic? y with
+      | none =>
+          rw [hx, hy] at h
+          exact absurd h (by simp)
+      | some dy =>
+          cases hz : toDyadic? z with
+          | none =>
+              rw [hx, hy, hz] at h
+              exact absurd h (by simp)
+          | some dz =>
+              rw [hx, hy, hz] at h
+              have hxNaN := isNaN_eq_false_of_toDyadic?_some hx
+              have hyNaN := isNaN_eq_false_of_toDyadic?_some hy
+              have hzNaN := isNaN_eq_false_of_toDyadic?_some hz
+              have hxSNaN := isSignaling_eq_false_of_toDyadic?_some hx
+              have hySNaN := isSignaling_eq_false_of_toDyadic?_some hy
+              have hzSNaN := isSignaling_eq_false_of_toDyadic?_some hz
+              have hxInf := isInfinite_eq_false_of_toDyadic?_some hx
+              have hyInf := isInfinite_eq_false_of_toDyadic?_some hy
+              have hzInf := isInfinite_eq_false_of_toDyadic?_some hz
+              simp only [chooseNaN3, hxNaN, hyNaN, hzNaN, hxSNaN, hySNaN, hzSNaN, hxInf, hyInf,
+                hzInf, Bool.false_eq_true, ite_false, Bool.or_self]
+              simpa using h
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.FiniteKernel

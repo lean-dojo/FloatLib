@@ -207,7 +207,7 @@ theorem digamma_spec {x : ℚ} (hx : ∀ m : ℕ, x ≠ -(m : ℚ)) (precision :
       Real.log (c : ℝ) + 1 / 2 ^ precision := hlogBounds.2
   have hsum : (1 : ℝ) / 2 ^ precision + 1 / 2 ^ precision + 2 * (4 / 2 ^ precision) =
       10 / 2 ^ precision := by ring
-  simp only [RationalInterval.add_def, around_def]
+  simp only [RationalInterval.add_def, around_def, RationalInterval.lo, RationalInterval.hi]
   push_cast
   linarith
 

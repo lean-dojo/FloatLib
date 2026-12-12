@@ -66,10 +66,6 @@ private theorem lowerSqrtCode_lt_signMask
   apply Numerics.bisect_lt_upper
   exact format.signMaskNat_pos
 
-private theorem minPositiveRat_pos (format : Format) :
-    0 < minPositiveRat format := by
-  exact nonnegativeRatAt_pos format (by omega) format.one_lt_signMaskNat
-
 /--
 The squared rational search and the real square-root search select the same lower posit code.
 
@@ -147,7 +143,7 @@ theorem roundSqrtCode_eq_roundPositiveCode
   rw [← lowerSqrtCode_eq_realRounding_lowerCode format radicand hpos.le]
   dsimp only
   simp only [not_le.mpr hpos, not_le.mpr hsqrtPos, ite_false, hunderflow,
-    hbelow, habove]
+    Numerics.nearestCodeAt, hbelow, habove]
   split_ifs <;> first | rfl | (exfalso; exact ‹¬_› (hexact ‹_›))
 
 /-- Model-valued squared-comparison rounding equals real rounding of `Real.sqrt`. -/
@@ -216,7 +212,7 @@ theorem round_eq_reference_of_nonnegative
     (hnegative : radicand.negative = false) :
     round format radicand =
       Model.roundSqrtRat format radicand.toRat := by
-  unfold round Model.roundSqrtRat
+  unfold round Model.roundSqrtRat Model.packWith
   rw [roundCode_eq_reference_of_nonnegative format radicand hnegative]
 
 /--
@@ -277,7 +273,7 @@ theorem round_eq_reference_of_not_negative
   · have hzero : radicand.toRat = 0 :=
       (FloatLib.Numerics.Dyadic.toRat_eq_zero_iff radicand).2 hsignificand
     rw [hzero, Model.roundSqrtRat_zero]
-    simp [round, roundCode, hsignificand, Model.zero]
+    simp [round, Model.packWith, roundCode, hsignificand, Model.zero]
   · exact round_eq_reference_of_nonnegative format radicand
       (negative_eq_false_of_not_toRat_neg radicand hsignificand hnonnegative)
 

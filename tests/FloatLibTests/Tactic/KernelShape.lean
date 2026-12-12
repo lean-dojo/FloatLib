@@ -20,21 +20,71 @@ public import FloatLib.Tactic.KernelShape
 /-!
 # Checks of `kernel_shape`, of the kernel shape of a term, and of what is built on them
 
-The first section declares the shapes of small stages and compares each with the term that the
-shape is meant to be: recursors for `casesOn`, matches and branches on natural numbers, literals
-for numerals, the functions behind the operators of `Nat`, computed constants, the shapes of the
-stages that a stage calls and the kernel arithmetic of `Int`. It also checks `inlining`, a
-private stage, and the error for a constant without a value. The second section checks a
-formula tagged `@[kernel_inline]` and a constant with a copy by `kernel_constant`, in a shape
-and in a flat form.
+`KernelCopyScope` checks that copies preserve visibility and exposure, ignore unrelated section
+variables, and inline the named stage rather than a namesake. An unexposed helper stays a call.
+`ConstantUniverse` checks public and private polymorphic aliases and the scope of their rules.
 
-The next sections check each branch rule of `Backends.Kernel.Plumbing` by rewriting with it, the
-loop over all pairs for a Boolean test, the bit length at the boundaries of its lanes, and the
-integer square root on both sides of the 384 bits that its written-out steps cover.
+The shape tests compare small stages with their intended terms: recursors for matches, literal
+arithmetic, `Nat` operations and the kernel arithmetic of `Int`. They also check tagged formulas,
+registered copies in staged and flat forms, and the error for a constant without a value.
 
-The last section evaluates the scaled decimal projections next to the projections of the same
-ratio with its power of ten multiplied out, and decimal quotients and roots by `float_decide`.
+The examples check the branch rules of `Backends.Kernel.Plumbing`, Boolean loops, bit-length
+lane boundaries and integer square root around 384 bits. The decimal tests compare scaled and
+unscaled projections of the same ratio and evaluate quotients and roots with `float_decide`.
 -/
+
+namespace FloatLibTests.KernelCopyScope
+
+/-- An explicitly public source outside a public section. -/
+@[expose] public def readWord (word : Nat) := word
+
+kernel_constant readWord
+
+/-- The shape must inline the outer `readWord`, not the similarly named nested definition. -/
+@[expose] public def nextWord (word : Nat) := readWord word + 1
+
+/-- A different function in the namespace of the generated copy. -/
+@[expose] public def nextWord.readWord (word : Nat) := word + 2
+
+section
+variable (unrelated : Nat)
+include unrelated
+kernel_shape nextWord inlining [readWord]
+end
+
+example : @nextWord = @nextWord.kernel := nextWord.kernel_eq
+example : nextWord.kernel 2 = 3 := rfl
+
+open Lean in
+run_meta do
+  let env ← getEnv
+  unless env.hasExposedBody ``readWord.kernel && env.hasExposedBody ``nextWord.kernel do
+    throwError "copies of explicitly exposed public sources must be exposed"
+  for name in [``readWord.kernel, ``nextWord.kernel, ``readWord.kernel_eq, ``nextWord.kernel_eq] do
+    if isPrivateName name then throwError "a public source must have a public copy and equation"
+  let body := (← getConstInfo ``nextWord.kernel).value!
+  for name in [``nextWord, ``readWord, ``readWord.kernel, ``nextWord.readWord] do
+    if body.getUsedConstants.contains name then throwError "inlining retained {name}"
+
+def privateOffset (word : Nat) := word + 17
+
+/-- A helper whose implementation is not exposed to a public definition. -/
+public def hiddenOffset (word : Nat) := privateOffset word
+
+/-- An exposed caller may mention the helper but not its private implementation. -/
+@[expose] public def shiftedWord (word : Nat) := hiddenOffset word + 1
+
+kernel_shape shiftedWord inlining [hiddenOffset]
+
+open Lean in
+run_meta do
+  let env ← getEnv
+  let body := (← getConstInfo ``shiftedWord.kernel).value!
+  if env.hasExposedBody ``hiddenOffset || !env.hasExposedBody ``shiftedWord.kernel ||
+      !body.getUsedConstants.contains ``hiddenOffset then
+    throwError "shaping an exposed caller must preserve its call to an unexposed helper"
+
+end FloatLibTests.KernelCopyScope
 
 @[expose] public section
 
@@ -57,6 +107,26 @@ example : @clamp.kernel = fun n =>
       (Nat.ble n (nat_lit 255)) := rfl
 
 example : @clamp = @clamp.kernel := clamp.kernel_eq
+
+section Polymorphic
+
+universe shapeLevel
+
+private def unchanged {α : Sort shapeLevel} (value : α) : α := value
+
+kernel_shape unchanged
+
+open Lean in
+run_meta do
+  let shape ← getConstInfo ``unchanged.kernel
+  unless shape.value? == some (mkConst ``unchanged (shape.levelParams.map Level.param)) do
+    throwError "an unchanged polymorphic shape must refer to its original definition"
+  if (← getConstInfo ``clamp.kernel).value?.any (·.isConstOf ``clamp) then
+    throwError "a transformed shape must keep its rewritten body"
+
+example : unchanged (clamp 200) = 206 := by float_decide
+
+end Polymorphic
 
 /-- A stage that calls a shaped stage and core's integer arithmetic. -/
 def clampSum (a b : Int) : Nat :=
@@ -145,6 +215,48 @@ example : @low.kernel = fun w n =>
 def top (w : Nat) : Nat := mask w * 2 ^ w + mask (w + 1)
 
 kernel_constant top
+
+section ConstantUniverse
+
+universe constantLevel
+
+/-- An unchanged public definition with an explicitly scoped universe. -/
+def keepPublicScalar {α : Sort constantLevel} (value : α) : α := value
+
+kernel_constant keepPublicScalar
+
+example : kernel_shape_type% keepPublicScalar := @keepPublicScalar.{constantLevel}
+
+example : @keepPublicScalar.{constantLevel} = @keepPublicScalar.kernel.{constantLevel} :=
+  keepPublicScalar.kernel_eq
+
+/-- An already-shaped constant whose universe must be preserved by the alias. -/
+private def keepScalar {α : Sort constantLevel} (value : α) : α := value
+
+kernel_constant keepScalar
+
+open Lean in
+run_meta do
+  let copy ← getConstInfo ``keepScalar.kernel
+  unless copy.value? == some (mkConst ``keepScalar (copy.levelParams.map Level.param)) do
+    throwError "an unchanged kernel constant must alias its source at the same universes"
+  unless isPrivateName copy.name && isPrivateName (← getConstInfo ``keepScalar.kernel_eq).name do
+    throwError "the copy and its equation must both stay private"
+  unless (kernelConstantExt.getState (← getEnv)).find? ``keepScalar == some copy.name do
+    throwError "the copy must be available in its source's scope"
+  if (← getConstInfo ``top.kernel).value?.any (·.isConstOf ``top) then
+    throwError "a constant using an inline formula must keep the transformed body"
+
+example : keepScalar.kernel (value := top.kernel 1) = 5 := by decide +kernel
+
+end ConstantUniverse
+
+open Lean in
+run_meta do
+  let copies := kernelConstantExt.getState (← getEnv)
+  if copies.contains ``keepScalar || copies.find? ``top != some ``top.kernel ||
+      copies.find? ``keepPublicScalar != some ``keepPublicScalar.kernel then
+    throwError "only the public constants must remain registered"
 
 example : @top.kernel = fun w =>
     Nat.add (Nat.mul (Nat.sub (Nat.pow (nat_lit 2) w) (nat_lit 1)) (Nat.pow (nat_lit 2) w))

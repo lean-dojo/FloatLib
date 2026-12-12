@@ -298,10 +298,10 @@ host replacement implements the software model for every input.
 
 The comparison with the pinned SoftPosit revision reports disagreements, and the raw comparison
 fails on them. We keep the failed rows and check every disputed answer against FloatLib's exact
-rational specification. The 32-bit cases expose inconsistent pX2 endpoint handling, and the 16-bit
-FMA cases lose sticky information that should decide the rounding. On those inputs FloatLib's
-executable agrees with its exact specification, so the runner classifies the suite as
-`external-limitation`.
+rational specification. The 32-bit cases expose inconsistent pX2 endpoint handling. At 14, 15
+and 16 bits, the FMA cases lose sticky information that should decide the rounding. On those
+inputs FloatLib's executable agrees with its exact specification, so the runner classifies the
+suite as `external-limitation`.
 
 #### Other exponent sizes
 

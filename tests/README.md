@@ -263,7 +263,8 @@ The library and its tests are modules, and a module doesn't load the bodies of t
 declarations of its imports. A file that doesn't start with `module` does, so a tactic can
 behave differently in one. `checks/plain-file.sh` elaborates `checks/PlainFile.lean` as such a
 file and fails on any message. It holds `roundoff` theorems whose statements have to be the
-ones a module gets:
+ones a module gets. The script also imports `Kernel.Bits`, `Kernel.Strict`, `Packed.Basic`
+and `Tactic.PositForm` one at a time, with only the FloatLib objects and Lean itself available:
 
 ```bash
 bash tests/checks/plain-file.sh

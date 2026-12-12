@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Value
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Value -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Predicates.Runtime
 
 /-!

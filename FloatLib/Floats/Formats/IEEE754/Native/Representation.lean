@@ -6,20 +6,20 @@ Authors: FloatLib Team
 
 module
 
+
 public import FloatLib.Floats.Formats.IEEE754.Native
 public import FloatLib.Floats.Formats.IEEE754.Native.Model
+import FloatLib.Floats.Formats.IEEE754.Native.Width
 
 /-!
 # Native values through the shared representation bridge
 
-Lean has named NaN and infinity constants alongside its logical floating-point models, and we're
-glad it is making more of this model available for proofs.
-Here we connect those constants and the `ofFloat` / `toFloat` adapters to the same packed-model
-proofs used for arithmetic and integer conversion.
-
-Every native value round-trips. In the other direction, a FloatLib word may carry a NaN payload
-that Lean's model does not retain, and `Model.canonicalizeModel` describes that change. Finite
-values, infinities, and both signed zeros keep their bits.
+`toFloat32_ofFloat32` and `toFloat_ofFloat` recover every native value, so importing reflects
+propositional equality. This is not the IEEE `==` test. In the other direction, the adapters
+return the canonicalized word: finite values, infinities, and signed zeros keep their bits, but
+NaN signs and payloads need not survive. Importing Lean's `ofBits` of an unsigned word gives the
+canonicalization of FloatLib's raw-word import. The native `nan` and `inf` constants import as the
+canonical NaN and positive infinity, respectively.
 -/
 
 @[expose] public section
@@ -28,84 +28,96 @@ namespace FloatLib.Floats.ExecFloat.Binary
 
 open Formats.BinaryInterchange
 
-/-! ## Binary32 -/
+/-! ## The two native widths -/
 
-/-- Importing a native value reads the word in its logical binary32 model. -/
-@[simp] theorem toModel_ofFloat32 (value : Float32) :
-    toModel (ofFloat32 value : Binary32) = Model.ofFloat32Model value.toModel :=
+native_width_pair
+  /-- Importing a native value reads the word in its logical binary32 model. -/
+  toModel_ofFloat32 and
+  /-- Importing a native value reads the word in its logical binary64 model. -/
+  toModel_ofFloat where
+@[simp] theorem nativeLaw (value : NativeFloat) :
+    toModel (ofNativeFloat value : ConfiguredBinary) = Model.ofNativeFloatModel value.toModel :=
   rfl
 
-/-- Exporting binary32 uses the shared packed-model conversion, including NaN normalization. -/
-theorem toModel_toFloat32_eq (value : Binary32) :
-    (toFloat32 value).toModel = Model.toFloat32Model (toModel value) :=
+native_width_pair
+  /-- Exporting binary32 uses the shared packed-model conversion, including NaN normalization. -/
+  toModel_toFloat32_eq and
+  /-- Exporting binary64 uses the shared packed-model conversion, including NaN normalization. -/
+  toModel_toFloat_eq where
+theorem nativeLaw (value : ConfiguredBinary) :
+    (toNativeFloat value).toModel = Model.toNativeFloatModel (toModel value) :=
   rfl
 
-/-- An imported native binary32 value already satisfies Lean's canonical-NaN invariant. -/
-theorem isModelCanonical_ofFloat32 (value : Float32) :
-    Model.IsModelCanonical (toModel (ofFloat32 value : Binary32)) :=
-  Model.isModelCanonical_ofFloat32Model value.toModel
+native_width_pair
+  /-- An imported native binary32 value already satisfies Lean's canonical-NaN invariant. -/
+  isModelCanonical_ofFloat32 and
+  /-- An imported native binary64 value already satisfies Lean's canonical-NaN invariant. -/
+  isModelCanonical_ofFloat where
+theorem nativeLaw (value : NativeFloat) :
+    Model.IsModelCanonical (toModel (ofNativeFloat value : ConfiguredBinary)) :=
+  Model.isModelCanonical_ofNativeFloatModel value.toModel
 
-/-- Importing and then exporting a native binary32 value gives it back. -/
-@[simp] theorem toFloat32_ofFloat32 (value : Float32) :
-    toFloat32 (ofFloat32 value : Binary32) = value := by
+native_width_pair
+  /-- Importing and then exporting a native binary32 value gives it back. -/
+  toFloat32_ofFloat32 and
+  /-- Importing and then exporting a native binary64 value gives it back. -/
+  toFloat_ofFloat where
+@[simp] theorem nativeLaw (value : NativeFloat) :
+    toNativeFloat (ofNativeFloat value : ConfiguredBinary) = value := by
   cases value with
   | ofModel model =>
-      change Float32.ofModel (Model.toFloat32Model (Model.ofFloat32Model model)) = _
-      rw [Model.toFloat32Model_ofFloat32Model]
+      change NativeFloat.ofModel (Model.toNativeFloatModel (Model.ofNativeFloatModel model)) = _
+      rw [Model.toNativeFloatModel_ofNativeFloatModel]
 
-/-- A finite native binary32 value imports to a finite unpacked model. -/
-theorem isFinite_toModel_ofFloat32Model {x : Float32} (hx : x.isFinite = true) :
-    (Model.toModel (Model.ofFloat32Model x.toModel)).isFinite = true := by
-  simpa only [Model.toModel_ofFloat32Model, Float32.isFinite, Float32.Model.isFinite] using hx
+native_width_pair
+  /-- A finite native binary32 value imports to a finite unpacked model. -/
+  isFinite_toModel_ofFloat32Model and
+  /-- A finite native binary64 value imports to a finite unpacked model. -/
+  isFinite_toModel_ofFloatModel where
+theorem nativeLaw {x : NativeFloat} (hx : x.isFinite = true) :
+    (Model.toModel (Model.ofNativeFloatModel x.toModel)).isFinite = true :=
+  hx
 
-/-- Lean's binary32 NaN imports as FloatLib's canonical quiet NaN. -/
-theorem toModel_ofFloat32_nan :
-    toModel (ofFloat32 Float32.nan : Binary32) = Model.canonicalNaN FloatFormat.binary32 :=
-  Model.ofFloat32Model_nan
+native_width_pair
+  /-- Lean's binary32 NaN imports as FloatLib's canonical quiet NaN. -/
+  toModel_ofFloat32_nan and
+  /-- Lean's binary64 NaN imports as FloatLib's canonical quiet NaN. -/
+  toModel_ofFloat_nan where
+theorem nativeLaw :
+    toModel (ofNativeFloat NativeFloat.nan : ConfiguredBinary) =
+      Model.canonicalNaN FloatFormat.nativeFormat :=
+  Model.ofNativeFloatModel_nan
 
-/-- Lean's binary32 infinity imports as FloatLib's positive infinity. -/
-theorem toModel_ofFloat32_inf :
-    toModel (ofFloat32 Float32.inf : Binary32) = Model.posInf FloatFormat.binary32 :=
-  Model.ofFloat32Model_inf
+native_width_pair
+  /-- Lean's binary32 infinity imports as FloatLib's positive infinity. -/
+  toModel_ofFloat32_inf and
+  /-- Lean's binary64 infinity imports as FloatLib's positive infinity. -/
+  toModel_ofFloat_inf where
+theorem nativeLaw :
+    toModel (ofNativeFloat NativeFloat.inf : ConfiguredBinary) =
+      Model.posInf FloatFormat.nativeFormat :=
+  Model.ofNativeFloatModel_inf
 
-/-! ## Binary64 -/
+/-! ## Raw words and equality -/
 
-/-- Importing a native value reads the word in its logical binary64 model. -/
-@[simp] theorem toModel_ofFloat (value : Float) :
-    toModel (ofFloat value : Binary64) = Model.ofFloatModel value.toModel :=
-  rfl
+native_width_pair
+  /-- Importing `Float32.ofBits word` gives the canonicalized model of `ofBits32 word`. -/
+  toModel_ofFloat32_ofBits and
+  /-- Importing `Float.ofBits word` gives the canonicalized model of `ofBits64 word`. -/
+  toModel_ofFloat_ofBits where
+theorem nativeLaw (word : StoredWord) :
+    toModel (ofNativeFloat (NativeFloat.ofBits word) : ConfiguredBinary) =
+      Model.canonicalizeModel (toModel (ofNativeBits word)) := rfl
 
-/-- Exporting binary64 uses the shared packed-model conversion, including NaN normalization. -/
-theorem toModel_toFloat_eq (value : Binary64) :
-    (toFloat value).toModel = Model.toFloatModel (toModel value) :=
-  rfl
-
-/-- An imported native binary64 value already satisfies Lean's canonical-NaN invariant. -/
-theorem isModelCanonical_ofFloat (value : Float) :
-    Model.IsModelCanonical (toModel (ofFloat value : Binary64)) :=
-  Model.isModelCanonical_ofFloatModel value.toModel
-
-/-- Importing and then exporting a native binary64 value gives it back. -/
-@[simp] theorem toFloat_ofFloat (value : Float) :
-    toFloat (ofFloat value : Binary64) = value := by
-  cases value with
-  | ofModel model =>
-      change Float.ofModel (Model.toFloatModel (Model.ofFloatModel model)) = _
-      rw [Model.toFloatModel_ofFloatModel]
-
-/-- A finite native binary64 value imports to a finite unpacked model. -/
-theorem isFinite_toModel_ofFloatModel {x : Float} (hx : x.isFinite = true) :
-    (Model.toModel (Model.ofFloatModel x.toModel)).isFinite = true := by
-  simpa only [Model.toModel_ofFloatModel, Float.isFinite, Float.Model.isFinite] using hx
-
-/-- Lean's binary64 NaN imports as FloatLib's canonical quiet NaN. -/
-theorem toModel_ofFloat_nan :
-    toModel (ofFloat Float.nan : Binary64) = Model.canonicalNaN FloatFormat.binary64 :=
-  Model.ofFloatModel_nan
-
-/-- Lean's binary64 infinity imports as FloatLib's positive infinity. -/
-theorem toModel_ofFloat_inf :
-    toModel (ofFloat Float.inf : Binary64) = Model.posInf FloatFormat.binary64 :=
-  Model.ofFloatModel_inf
+native_width_pair
+  /-- Importing binary32 reflects propositional equality, not IEEE `==`. -/
+  ofFloat32_injective and
+  /-- Importing binary64 reflects propositional equality, not IEEE `==`. -/
+  ofFloat_injective where
+theorem nativeLaw :
+    Function.Injective (fun value : NativeFloat => (ofNativeFloat value : ConfiguredBinary)) :=
+  (show Function.LeftInverse (fun word : ConfiguredBinary => toNativeFloat word)
+    (fun value : NativeFloat => (ofNativeFloat value : ConfiguredBinary)) from
+      toNativeFloat_ofNativeFloat).injective
 
 end FloatLib.Floats.ExecFloat.Binary

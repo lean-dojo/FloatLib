@@ -10,7 +10,7 @@ public import FloatLib.Floats.Formats.Posit.Arithmetic.GuardSticky.Proof
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Limb.Decode.Proof
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Limb.Rounding.GuardSticky.Runtime
 public import FloatLib.Floats.Formats.Posit.Rounding.Direct.Proof
-public import FloatLib.Kernels.FixedWord.DyadicCompare.Proof
+public import FloatLib.Kernels.FixedWord.DyadicCompare.Proof -- shake: keep (public reexport)
 
 /-!
 # Correctness of direct two-limb guard-and-sticky rounding

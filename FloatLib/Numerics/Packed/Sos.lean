@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Packed.Proof.Products
+public import FloatLib.Numerics.Packed.Proof.Products -- shake: keep (public reexport)
 public import FloatLib.Numerics.Packed.Proof.Sums
-public import FloatLib.Numerics.Packed.Proof.Unsigned
+public import FloatLib.Numerics.Packed.Proof.Unsigned -- shake: keep (public reexport)
 
 /-!
 # Sum-of-squares certificates
@@ -150,8 +150,6 @@ def sosDefect (n : Nat) (kT kc : Int) (kH : Nat) (T S P Q : List Int) : List Int
 
 /-! ### The kernel rows as values -/
 
-private theorem intSub (a b : Int) : Int.sub a b = a - b := rfl
-
 private theorem toInt_rev {w m p : Nat} (hw : 1 ≤ w) :
     toInt w m (rev w m p) = eval (2 ^ w) (entries w m p).reverse := by
   rw [← entries_rev, eval_entries hw (rev_lt w m p)]
@@ -168,7 +166,8 @@ theorem sqIm_eq {w n m m' p q : Nat} (hw : 1 ≤ w) (hp : p < 2 ^ (w * m))
     (hq : q < 2 ^ (w * m')) :
     sqIm w n m m' p q = eval (2 ^ w) (normSq n (entries w m p) (entries w m' q)).2 := by
   simp only [sqIm, normSq, eval_sub, ← shift_eval, eval_conv, length_entries, Nat.sub_eq,
-    intSub, Int.mul_def, toInt_rev hw, ← eval_entries hw hp, ← eval_entries hw hq]
+    Int.mul_def, toInt_rev hw, ← eval_entries hw hp, ← eval_entries hw hq]
+  rfl
 
 /-! ### Bounds on the rows of a square -/
 
@@ -278,15 +277,17 @@ theorem sosCheck_sound {w gt gh n m m' kH t s p q : Nat} {kT kc : Int}
     simp only [sosDefect, hN]
     omega
   have hval1 : sosRe w n m m' kT kc kH t p q = eval (2 ^ w) (sosDefect n kT kc kH T S P Q).1 := by
-    simp only [sosRe, Int.add_def, intSub, Int.mul_def, Int.ofNat_eq_natCast, Nat.mul_eq,
+    simp only [sosRe, Int.add_def, Int.mul_def, Int.ofNat_eq_natCast, Nat.mul_eq,
       Nat.sub_eq]
     rw [← eval_entries hw ht', hT, hre]
     have hk : shift w (n - 1) kc = eval (2 ^ w) (List.replicate (n - 1) 0 ++ [kc]) := by
       rw [← shift_eval]; simp [eval]
     rw [hk, sosDefect, hN, eval_sub, eval_add, eval_smul, eval_smul]
+    rfl
   have hval2 : sosIm w n m m' kT kH s p q = eval (2 ^ w) (sosDefect n kT kc kH T S P Q).2 := by
-    simp only [sosIm, intSub, Int.mul_def, Int.ofNat_eq_natCast, Nat.mul_eq, Nat.sub_eq]
+    simp only [sosIm, Int.mul_def, Int.ofNat_eq_natCast, Nat.mul_eq, Nat.sub_eq]
     rw [← eval_entries hw hs', hS, him, sosDefect, hN, eval_sub, eval_smul, eval_smul]
+    rfl
   have hlen1 : (sosDefect n kT kc kH T S P Q).1.length ≤ 2 * n - 1 := by
     simp only [sosDefect, hN, sub, length_add, smul, List.length_map, List.length_append,
       List.length_replicate, List.length_cons, List.length_nil, hTl]

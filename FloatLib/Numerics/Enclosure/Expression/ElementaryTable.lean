@@ -86,9 +86,7 @@ Enclose the exponential on an interval by the binary-grid kernel `Enclosure.Bina
 two ends, with Taylor degree `degree` on the grid of `bits` fractional bits.
 -/
 def gridExpBounds (I : Interval ℚ) (degree bits : Nat) : Interval ℚ :=
-  monotoneBounds (fun x =>
-    let J := Enclosure.BinaryGrid.exp x degree bits
-    ⟨J.lo, J.hi⟩) I
+  monotoneBounds (fun x => Enclosure.BinaryGrid.exp x degree bits) I
 
 /--
 Enclose the logarithm on a positive interval by the binary-grid kernel `Enclosure.BinaryGrid.log`
@@ -97,9 +95,7 @@ whose lower end is not positive gets `none`.
 -/
 def gridLogBounds? (I : Interval ℚ) (degree bits : Nat) : Option (Interval ℚ) :=
   if 0 < I.lo then
-    some (monotoneBounds (fun x =>
-      let J := Enclosure.BinaryGrid.log x degree bits
-      ⟨J.lo, J.hi⟩) I)
+    some (monotoneBounds (fun x => Enclosure.BinaryGrid.log x degree bits) I)
   else none
 
 namespace Backend

@@ -14,6 +14,7 @@ import Mathlib.Tactic.NormNum.Abs
 import Mathlib.Tactic.NormNum.DivMod
 import Mathlib.Tactic.NormNum.OfScientific
 import Mathlib.Tactic.Bound
+public import Aesop
 
 /-!
 # Numerical contracts for OCP MX element rounding

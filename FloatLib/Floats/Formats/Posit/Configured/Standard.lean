@@ -21,8 +21,9 @@ public import FloatLib.Floats.Formats.Posit.Formatting.Configured.Runtime
 public import FloatLib.Tactic.ReferencePaths
 
 public import FloatLib.Floats.Formats.Posit.Configured.KernelPath
-public meta import FloatLib.Tactic.PositStandard
+public meta import FloatLib.Tactic.PositStandard -- shake: keep (public reexport)
 public import FloatLib.Tactic.CompilerOptimize
+public import FloatLib.Tactic.PositStandard
 
 /-!
 # Standard posit arithmetic and comparison names

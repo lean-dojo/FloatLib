@@ -9,10 +9,6 @@ module
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Semantics.Interior
 public import FloatLib.Floats.Formats.Posit.Rounding.Quotient.Direct.PrefixProof
 
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
-import Mathlib.Tactic.NormNum.Pow
 
 /-!
 # Posit semantics of direct quotient prefixes
@@ -30,6 +26,16 @@ namespace FloatLib.Floats.Formats.Posit.Model.DirectDyadicQuotient
 open FloatLib.Numerics
 open FloatLib.Floats.Formats.Posit.Model.GuardStickyRounding
 open FloatLib.Floats.Formats.Posit.Model.StickyPrefix
+
+local macro "quotientValue% " regime:term:arg exponent:term:arg quotient:term:arg
+    remainder:term:arg denominator:term:arg leading:term:arg : term =>
+  `(((($quotient : Rat) + ($remainder : Rat) / ($denominator : Rat)) /
+    (2 ^ $leading : Nat) * (2 : Rat) ^ Int.ofNat $exponent) * (2 : Rat) ^ ($regime * 4))
+
+/-- The exact rational value of a scaled quotient prefix, including its discarded remainder. -/
+abbrev quotientPrefixValue (regime : Int)
+    (exponentField quotient remainder denominator leading : Nat) : Rat :=
+  quotientValue% regime exponentField quotient remainder denominator leading
 
 /--
 The exact scaled quotient is strictly below the successor of a lower candidate whose successor
@@ -62,11 +68,7 @@ private theorem quotientFraction_lt_lowerCandidateSuccessor_of_values
         2 ^ trailing →
       Model.nonnegativeRatAt format (candidate + 1) =
         (2 : Rat) ^ ((regime + 1) * 4)) :
-    ((((quotient : Rat) +
-              (remainder : Rat) / (denominator : Rat)) /
-            (2 ^ leading : Nat) *
-          (2 : Rat) ^ Int.ofNat exponentField) *
-        (2 : Rat) ^ (regime * 4)) <
+    quotientPrefixValue regime exponentField quotient remainder denominator leading <
       Model.nonnegativeRatAt format (candidate + 1) := by
   have hsignificandBounds :=
     jamRemainder_bounds leading quotient remainder hlower hupper
@@ -110,11 +112,7 @@ private theorem quotientFraction_lt_lowerCandidateSuccessor_positive
     (hlower : 2 ^ leading ≤ quotient)
     (hupper : quotient < 2 ^ (leading + 1))
     (hremainder : remainder < denominator) :
-    ((((quotient : Rat) +
-              (remainder : Rat) / (denominator : Rat)) /
-            (2 ^ leading : Nat) *
-          (2 : Rat) ^ Int.ofNat exponentField) *
-        (2 : Rat) ^ (regime * 4)) <
+    quotientPrefixValue regime exponentField quotient remainder denominator leading <
       Model.nonnegativeRatAt format
         (DirectDyadicPacking.lowerCandidateFromFields
           format regime exponentField
@@ -160,11 +158,7 @@ private theorem quotientFraction_lt_lowerCandidateSuccessor_negative
     (hlower : 2 ^ leading ≤ quotient)
     (hupper : quotient < 2 ^ (leading + 1))
     (hremainder : remainder < denominator) :
-    ((((quotient : Rat) +
-              (remainder : Rat) / (denominator : Rat)) /
-            (2 ^ leading : Nat) *
-          (2 : Rat) ^ Int.ofNat exponentField) *
-        (2 : Rat) ^ (regime * 4)) <
+    quotientPrefixValue regime exponentField quotient remainder denominator leading <
       Model.nonnegativeRatAt format
         (DirectDyadicPacking.lowerCandidateFromFields
           format regime exponentField
@@ -221,21 +215,13 @@ private theorem lowerCodeForPositive_eq_lowerCandidateFromQuotient_of_value
               exponentField (jamRemainder quotient remainder) leading trailing) *
           (2 : Rat) ^ (regime * 4))
     (hsuccessor :
-      ((((quotient : Rat) +
-                (remainder : Rat) / (denominator : Rat)) /
-              (2 ^ leading : Nat) *
-            (2 : Rat) ^ Int.ofNat exponentField) *
-          (2 : Rat) ^ (regime * 4)) <
+      quotientPrefixValue regime exponentField quotient remainder denominator leading <
         Model.nonnegativeRatAt format
           (DirectDyadicPacking.lowerCandidateFromFields
             format regime exponentField
               (jamRemainder quotient remainder) leading + 1)) :
     Model.lowerCodeForPositive format
-        (((((quotient : Rat) +
-                  (remainder : Rat) / (denominator : Rat)) /
-                (2 ^ leading : Nat) *
-              (2 : Rat) ^ Int.ofNat exponentField) *
-            (2 : Rat) ^ (regime * 4))) =
+        (quotientPrefixValue regime exponentField quotient remainder denominator leading) =
       DirectDyadicPacking.lowerCandidateFromFields
         format regime exponentField
           (jamRemainder quotient remainder) leading := by
@@ -269,11 +255,7 @@ theorem lowerCodeForPositive_eq_lowerCandidateFromQuotient_positive
     (hupper : quotient < 2 ^ (leading + 1))
     (hremainder : remainder < denominator) :
     Model.lowerCodeForPositive format
-        (((((quotient : Rat) +
-                  (remainder : Rat) / (denominator : Rat)) /
-                (2 ^ leading : Nat) *
-              (2 : Rat) ^ Int.ofNat exponentField) *
-            (2 : Rat) ^ (regime * 4))) =
+        (quotientValue% regime exponentField quotient remainder denominator leading) =
       DirectDyadicPacking.lowerCandidateFromFields
         format regime exponentField
           (jamRemainder quotient remainder) leading := by
@@ -305,11 +287,7 @@ theorem lowerCodeForPositive_eq_lowerCandidateFromQuotient_negative
     (hupper : quotient < 2 ^ (leading + 1))
     (hremainder : remainder < denominator) :
     Model.lowerCodeForPositive format
-        (((((quotient : Rat) +
-                  (remainder : Rat) / (denominator : Rat)) /
-                (2 ^ leading : Nat) *
-              (2 : Rat) ^ Int.ofNat exponentField) *
-            (2 : Rat) ^ (regime * 4))) =
+        (quotientValue% regime exponentField quotient remainder denominator leading) =
       DirectDyadicPacking.lowerCandidateFromFields
         format regime exponentField
           (jamRemainder quotient remainder) leading := by
@@ -353,25 +331,10 @@ private theorem roundInteriorCode_eq_quotientMidpointDecision_of_threshold
           (2 : Rat) ^ (regime * 4)) :
     roundInteriorCode format regime exponentField
         (jamRemainder quotient remainder) leading regimeFieldBits =
-      let lower :=
-        DirectDyadicPacking.lowerCandidateFromFields
-          format regime exponentField
-            (jamRemainder quotient remainder) leading
-      let threshold := Model.roundingThreshold format lower
-      let target :=
-        ((((quotient : Rat) +
-                (remainder : Rat) / (denominator : Rat)) /
-              (2 ^ leading : Nat) *
-            (2 : Rat) ^ Int.ofNat exponentField) *
-          (2 : Rat) ^ (regime * 4))
-      if target < threshold then
-        lower
-      else if threshold < target then
-        lower + 1
-      else if lower % 2 = 0 then
-        lower
-      else
-        lower + 1 := by
+      let lower := DirectDyadicPacking.lowerCandidateFromFields format regime exponentField
+        (jamRemainder quotient remainder) leading
+      Numerics.nearestCodeAt lower (quotientPrefixValue regime exponentField quotient remainder
+        denominator leading) (Model.roundingThreshold format lower) := by
   have hsignificandBounds :=
     jamRemainder_bounds leading quotient remainder hlower hupper
   have hmidpointBound :=
@@ -385,25 +348,68 @@ private theorem roundInteriorCode_eq_quotientMidpointDecision_of_threshold
   apply roundInteriorCode_eq_rationalMidpointDecision
     format regime exponentField (jamRemainder quotient remainder) leading regimeFieldBits
     retained _ hretained (by omega)
-  · rw [hthreshold, Rat.mul_lt_mul_right (zpow_pos (by norm_num) _),
+  · rw [quotientPrefixValue, hthreshold, Rat.mul_lt_mul_right (zpow_pos (by norm_num) _),
       quotientFraction_lt_trailingRat_iff exponentField quotient remainder denominator leading _
         hexponent hlower hupper hremainder hmidpointBound]
     exact quotientTailFraction_lt_midpoint_iff_jammed
       exponentField quotient remainder denominator leading retained
       hleading hlower hremainder hpadding
-  · rw [hthreshold, Rat.mul_lt_mul_right (zpow_pos (by norm_num) _),
+  · rw [quotientPrefixValue, hthreshold, Rat.mul_lt_mul_right (zpow_pos (by norm_num) _),
       trailingRat_lt_quotientFraction_iff exponentField quotient remainder denominator leading _
         hexponent hlower hupper hremainder hmidpointBound]
     exact midpoint_lt_quotientTailFraction_iff_jammed
       exponentField quotient remainder denominator leading retained
       hleading hlower hremainder hpadding
 
-/--
-Interior positive-regime guard/sticky rounding makes the exact quotient threshold decision.
--/
-theorem roundInteriorCode_eq_quotientMidpointDecision_positive
+/-- If the regime run fits, the normalized quotient covers the payload, the exponent field is
+below four and the remainder is below the denominator, guard/sticky rounding makes the exact
+threshold decision for either regime sign. -/
+theorem roundInteriorCode_eq_quotientMidpointDecision_of_run_lt
     (format : Format) (regime : Int)
     (exponentField quotient remainder denominator leading : Nat)
+    (hrun : regimeRunWidth regime < format.payloadBits)
+    (hleadingWidth : format.payloadBits ≤ leading)
+    (hexponent : exponentField < 4)
+    (hlower : 2 ^ leading ≤ quotient)
+    (hupper : quotient < 2 ^ (leading + 1))
+    (hremainder : remainder < denominator) :
+    roundInteriorCode format regime exponentField
+        (jamRemainder quotient remainder) leading
+        (regimeRunWidth regime + 1) =
+      let lower := DirectDyadicPacking.lowerCandidateFromFields format regime exponentField
+        (jamRemainder quotient remainder) leading
+      Numerics.nearestCodeAt lower (quotientPrefixValue regime exponentField quotient remainder
+        denominator leading) (Model.roundingThreshold format lower) := by
+  have hbounds := jamRemainder_bounds leading quotient remainder hlower hupper
+  exact roundInteriorCode_eq_quotientMidpointDecision_of_threshold
+    format regime exponentField quotient remainder denominator leading
+    (regimeRunWidth regime + 1) (format.payloadBits - regimeRunWidth regime - 1)
+    (by omega) (by omega) (lt_of_lt_of_le format.payloadBits_pos hleadingWidth)
+    hexponent hlower hupper hremainder
+    (lowerCandidateThreshold_of_run_lt format regime exponentField _ leading
+      hrun hexponent hbounds.1 hbounds.2)
+
+section
+
+variable (format : Format) (regime : Int)
+  (exponentField quotient remainder denominator leading : Nat)
+
+-- Keep the original let names: arguments must not contain a free `lower`, `threshold` or `target`.
+set_option hygiene false in
+local macro "quotientMidpoint% " fmt:term:arg regime:term:arg exponent:term:arg quotient:term:arg
+    remainder:term:arg denominator:term:arg leading:term:arg : term =>
+  `(let lower := DirectDyadicPacking.lowerCandidateFromFields $fmt $regime $exponent
+      (jamRemainder $quotient $remainder) $leading
+    let threshold := Model.roundingThreshold $fmt lower
+    let target := quotientValue% $regime $exponent $quotient $remainder $denominator $leading
+    dsimp% only [Numerics.nearestCodeAt] Numerics.nearestCodeAt lower target threshold)
+
+/--
+For a nonnegative regime whose run fits, guard/sticky rounding makes the exact threshold
+decision when the normalized quotient covers the payload, the exponent is below four and the
+remainder is below the denominator.
+-/
+theorem roundInteriorCode_eq_quotientMidpointDecision_positive
     (hregime : 0 ≤ regime)
     (hrun : regime.toNat + 1 < format.payloadBits)
     (hleadingWidth : format.payloadBits ≤ leading)
@@ -414,41 +420,19 @@ theorem roundInteriorCode_eq_quotientMidpointDecision_positive
     roundInteriorCode format regime exponentField
         (jamRemainder quotient remainder) leading
         (regime.toNat + 2) =
-      let lower :=
-        DirectDyadicPacking.lowerCandidateFromFields
-          format regime exponentField
-            (jamRemainder quotient remainder) leading
-      let threshold := Model.roundingThreshold format lower
-      let target :=
-        ((((quotient : Rat) +
-                (remainder : Rat) / (denominator : Rat)) /
-              (2 ^ leading : Nat) *
-            (2 : Rat) ^ Int.ofNat exponentField) *
-          (2 : Rat) ^ (regime * 4))
-      if target < threshold then
-        lower
-      else if threshold < target then
-        lower + 1
-      else if lower % 2 = 0 then
-        lower
-      else
-        lower + 1 := by
-  have hsignificandBounds :=
-    jamRemainder_bounds leading quotient remainder hlower hupper
-  exact roundInteriorCode_eq_quotientMidpointDecision_of_threshold
-    format regime exponentField quotient remainder denominator leading
-    (regime.toNat + 2) (format.payloadBits - (regime.toNat + 1) - 1)
-    (by omega) (by omega) (lt_of_lt_of_le format.payloadBits_pos hleadingWidth)
-    hexponent hlower hupper hremainder
-    (lowerCandidateThreshold_positive format regime exponentField _ leading
-      hregime hrun hexponent hsignificandBounds.1 hsignificandBounds.2)
+      quotientMidpoint% format regime exponentField quotient remainder denominator leading := by
+  have hfit : regimeRunWidth regime < format.payloadBits := by
+    simpa only [regimeRunWidth, hregime, ite_true] using hrun
+  simpa only [regimeRunWidth, hregime, ite_true] using
+    roundInteriorCode_eq_quotientMidpointDecision_of_run_lt format regime exponentField
+      quotient remainder denominator leading hfit hleadingWidth hexponent hlower hupper hremainder
 
 /--
-Interior negative-regime guard/sticky rounding makes the exact quotient threshold decision.
+For a negative regime whose run fits, guard/sticky rounding makes the exact threshold decision
+when the normalized quotient covers the payload, the exponent is below four and the remainder
+is below the denominator.
 -/
 theorem roundInteriorCode_eq_quotientMidpointDecision_negative
-    (format : Format) (regime : Int)
-    (exponentField quotient remainder denominator leading : Nat)
     (hregime : regime < 0)
     (hrun : (-regime).toNat < format.payloadBits)
     (hleadingWidth : format.payloadBits ≤ leading)
@@ -459,34 +443,14 @@ theorem roundInteriorCode_eq_quotientMidpointDecision_negative
     roundInteriorCode format regime exponentField
         (jamRemainder quotient remainder) leading
         ((-regime).toNat + 1) =
-      let lower :=
-        DirectDyadicPacking.lowerCandidateFromFields
-          format regime exponentField
-            (jamRemainder quotient remainder) leading
-      let threshold := Model.roundingThreshold format lower
-      let target :=
-        ((((quotient : Rat) +
-                (remainder : Rat) / (denominator : Rat)) /
-              (2 ^ leading : Nat) *
-            (2 : Rat) ^ Int.ofNat exponentField) *
-          (2 : Rat) ^ (regime * 4))
-      if target < threshold then
-        lower
-      else if threshold < target then
-        lower + 1
-      else if lower % 2 = 0 then
-        lower
-      else
-        lower + 1 := by
-  have hsignificandBounds :=
-    jamRemainder_bounds leading quotient remainder hlower hupper
-  exact roundInteriorCode_eq_quotientMidpointDecision_of_threshold
-    format regime exponentField quotient remainder denominator leading
-    ((-regime).toNat + 1) (format.payloadBits - (-regime).toNat - 1)
-    (by omega) (by omega) (lt_of_lt_of_le format.payloadBits_pos hleadingWidth)
-    hexponent hlower hupper hremainder
-    (lowerCandidateThreshold_negative format regime exponentField _ leading
-      hregime hrun hexponent hsignificandBounds.1 hsignificandBounds.2)
+      quotientMidpoint% format regime exponentField quotient remainder denominator leading := by
+  have hfit : regimeRunWidth regime < format.payloadBits := by
+    simpa only [regimeRunWidth, not_le.mpr hregime, ite_false] using hrun
+  simpa only [regimeRunWidth, not_le.mpr hregime, ite_false] using
+    roundInteriorCode_eq_quotientMidpointDecision_of_run_lt format regime exponentField
+      quotient remainder denominator leading hfit hleadingWidth hexponent hlower hupper hremainder
+
+end
 
 /-- A normalized quotient placed at any exponent field and regime scale is positive. -/
 private theorem quotientTarget_pos
@@ -494,11 +458,7 @@ private theorem quotientTarget_pos
     (exponentField quotient remainder denominator leading : Nat)
     (hlower : 2 ^ leading ≤ quotient) :
     0 <
-      ((((quotient : Rat) +
-              (remainder : Rat) / (denominator : Rat)) /
-            (2 ^ leading : Nat) *
-          (2 : Rat) ^ Int.ofNat exponentField) *
-        (2 : Rat) ^ (regime * 4)) := by
+      (quotientPrefixValue regime exponentField quotient remainder denominator leading) := by
   have hquotientPositive : (0 : Rat) < quotient := by
     exact_mod_cast lt_of_lt_of_le (Nat.two_pow_pos leading) hlower
   have hfractionNonnegative : (0 : Rat) ≤ (remainder : Rat) / (denominator : Rat) :=
@@ -526,21 +486,13 @@ theorem roundInteriorCode_eq_roundPositiveCode_positive
     (hupper : quotient < 2 ^ (leading + 1))
     (hremainder : remainder < denominator)
     (hnotUnderflow :
-      ¬(((((quotient : Rat) +
-                  (remainder : Rat) / (denominator : Rat)) /
-                (2 ^ leading : Nat) *
-              (2 : Rat) ^ Int.ofNat exponentField) *
-            (2 : Rat) ^ (regime * 4)) <
+      ¬((quotientValue% regime exponentField quotient remainder denominator leading) <
         Model.minPositiveRat format)) :
     roundInteriorCode format regime exponentField
         (jamRemainder quotient remainder) leading
         (regime.toNat + 2) =
       Model.roundPositiveCode format
-        ((((quotient : Rat) +
-                  (remainder : Rat) / (denominator : Rat)) /
-                (2 ^ leading : Nat) *
-              (2 : Rat) ^ Int.ofNat exponentField) *
-            (2 : Rat) ^ (regime * 4)) := by
+        (quotientValue% regime exponentField quotient remainder denominator leading) := by
   have hsignificandBounds :=
     jamRemainder_bounds leading quotient remainder hlower hupper
   rw [roundInteriorCode_eq_quotientMidpointDecision_positive
@@ -574,21 +526,13 @@ theorem roundInteriorCode_eq_roundPositiveCode_negative
     (hupper : quotient < 2 ^ (leading + 1))
     (hremainder : remainder < denominator)
     (hnotUnderflow :
-      ¬(((((quotient : Rat) +
-                  (remainder : Rat) / (denominator : Rat)) /
-                (2 ^ leading : Nat) *
-              (2 : Rat) ^ Int.ofNat exponentField) *
-            (2 : Rat) ^ (regime * 4)) <
+      ¬((quotientValue% regime exponentField quotient remainder denominator leading) <
         Model.minPositiveRat format)) :
     roundInteriorCode format regime exponentField
         (jamRemainder quotient remainder) leading
         ((-regime).toNat + 1) =
       Model.roundPositiveCode format
-        ((((quotient : Rat) +
-                  (remainder : Rat) / (denominator : Rat)) /
-                (2 ^ leading : Nat) *
-              (2 : Rat) ^ Int.ofNat exponentField) *
-            (2 : Rat) ^ (regime * 4)) := by
+        (quotientValue% regime exponentField quotient remainder denominator leading) := by
   have hsignificandBounds :=
     jamRemainder_bounds leading quotient remainder hlower hupper
   rw [roundInteriorCode_eq_quotientMidpointDecision_negative

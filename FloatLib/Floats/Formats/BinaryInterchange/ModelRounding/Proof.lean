@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.ModelRounding.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.NearestEven
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.NearestEven -- shake: keep (public reexport)
 
 import FloatLib.Numerics.Bitwise
 
@@ -297,13 +297,13 @@ theorem pow2_le_roundMantissaToLeadingBitEven
     rw [← Nat.shiftRight_eq_div_pow] at hdiv
     have hround :=
       shiftRight_le_roundShiftRightEven mantissa (mantissa.log2 - leadingBit)
-    simpa [pow2, Nat.shiftLeft_eq] using hdiv.trans hround
+    simpa only [pow2_eq_two_pow] using hdiv.trans hround
   · have hlogLe : 2 ^ mantissa.log2 ≤ mantissa := Nat.log2_self_le hm
     have hmul := Nat.mul_le_mul_right (2 ^ (leadingBit - mantissa.log2)) hlogLe
     rw [show 2 ^ mantissa.log2 * 2 ^ (leadingBit - mantissa.log2) =
         2 ^ leadingBit by
       rw [Nat.mul_comm, Nat.pow_sub_mul_pow 2 (Nat.le_of_not_ge hle)]] at hmul
-    simpa [pow2, Nat.shiftLeft_eq] using hmul
+    simpa [pow2_eq_two_pow, Nat.shiftLeft_eq] using hmul
 
 /-- Rounding to leading position `p` can produce at most the one-bit carry `2^(p+1)`. -/
 theorem roundMantissaToLeadingBitEven_le_pow2_succ
@@ -324,7 +324,7 @@ theorem roundMantissaToLeadingBitEven_le_pow2_succ
     rw [← Nat.shiftRight_eq_div_pow] at hdiv
     have hround := roundShiftRightEven_le_shiftRight_add1 mantissa
       (mantissa.log2 - leadingBit)
-    simpa [pow2, Nat.shiftLeft_eq] using
+    simpa only [pow2_eq_two_pow] using
       hround.trans (Nat.succ_le_iff.mpr hdiv)
   · have hlt : mantissa < 2 ^ (mantissa.log2 + 1) :=
       Nat.lt_log2_self
@@ -337,7 +337,7 @@ theorem roundMantissaToLeadingBitEven_le_pow2_succ
     rw [show 2 ^ (mantissa.log2 + 1) * 2 ^ (leadingBit - mantissa.log2) =
         2 ^ (leadingBit + 1) by
       rw [← Nat.pow_add, hexponent]] at hmul
-    simpa [pow2, Nat.shiftLeft_eq] using hmul.le
+    simpa [pow2_eq_two_pow, Nat.shiftLeft_eq] using hmul.le
 
 /-- Rounding at the exponent that places the leading bit at `leadingBit` is direct shift-round. -/
 theorem roundMantissaAtExponentEven_eq_roundMantissaToLeadingBitEven
@@ -489,7 +489,7 @@ theorem log2_eq_fracWidth_of_normalized
     (hhigh : mantissa < pow2 (fmt.fracWidth + 1)) :
     mantissa.log2 = fmt.fracWidth := by
   have hm : mantissa ≠ 0 :=
-    Nat.ne_of_gt ((show 0 < pow2 fmt.fracWidth by simp [pow2_eq_two_pow]).trans_le hlow)
+    Nat.ne_of_gt ((pow2_pos fmt.fracWidth).trans_le hlow)
   apply (Nat.log2_eq_iff hm).2
   simpa [pow2_eq_two_pow] using And.intro hlow hhigh
 
@@ -802,11 +802,9 @@ theorem finishRoundedMantissa_normalized
         (mantissa, k - fmt.fracWidth) =
       .finite sign mantissa (k - fmt.fracWidth)
         (Nat.pos_of_ne_zero
-          (Nat.ne_of_gt ((show 0 < pow2 fmt.fracWidth by
-            simp [pow2_eq_two_pow]).trans_le hlow))) := by
+          (Nat.ne_of_gt ((pow2_pos fmt.fracWidth).trans_le hlow))) := by
   have hm : mantissa ≠ 0 :=
-    Nat.ne_of_gt ((show 0 < pow2 fmt.fracWidth by
-      simp [pow2_eq_two_pow]).trans_le hlow)
+    Nat.ne_of_gt ((pow2_pos fmt.fracWidth).trans_le hlow)
   unfold finishRoundedMantissa
   dsimp only [Prod.fst, Prod.snd]
   simp only [shiftToTargetExponent_normalized fmt mantissa k .exact hhigh hk]

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Block.Catalog
-public import FloatLib.Floats.Formats.Block.CodedDot.Reduction
+public import FloatLib.Floats.Formats.Block.CodedDot.Reduction -- shake: keep (public reexport)
 public import FloatLib.Tactic.Roundoff
 
 /-!

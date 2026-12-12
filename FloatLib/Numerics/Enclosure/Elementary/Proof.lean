@@ -111,17 +111,6 @@ theorem contains_logOneSub (x : ℚ) (degree : Nat) (hx : |x| < 1) :
   apply contains_around
   simpa using abs_log_add_logOneSubTaylor_le x degree hx
 
-/-- The logarithm change of variable maps a positive input into `(-1, 1)`. -/
-theorem abs_log_argument_lt_one (x : ℚ) (hx : 0 < x) :
-    |(x - 1) / (x + 1)| < 1 := by
-  have hden : 0 < x + 1 := by positivity
-  rw [abs_lt]
-  constructor
-  · apply (lt_div_iff₀ hden).mpr
-    linarith
-  · apply (div_lt_iff₀ hden).mpr
-    linarith
-
 /-- The transformed logarithms reconstruct the original positive argument. -/
 theorem log_argument_identity (x : ℚ) (hx : 0 < x) :
     Real.log (1 + (((x - 1) / (x + 1) : ℚ) : ℝ)) -

@@ -30,18 +30,6 @@ open FloatLib.Floats.Formats.Flocq FloatLib.Numerics
 
 variable {fmt : FloatFormat}
 
-/-- Finite values with the same real value, and the same sign when it is zero, are equal. -/
-theorem eq_of_toReal_eq {x y : Model fmt} (hx : isFinite x = true)
-    (hy : isFinite y = true) (hvalue : toReal x = toReal y)
-    (hsign : toReal x = 0 → signBit x = signBit y) : x = y := by
-  by_cases hzero : toReal x = 0
-  · have hxzero := (isZero_eq_true_iff_toReal_eq_zero x hx).mpr hzero
-    have hyzero := (isZero_eq_true_iff_toReal_eq_zero y hy).mpr (hvalue ▸ hzero)
-    have hdecode := toDyadic?_eq_zero_of_isZero_eq_true y hyzero
-    rw [← hsign hzero] at hdecode
-    exact eq_of_toDyadic?_eq_some (toDyadic?_eq_zero_of_isZero_eq_true x hxzero) hdecode
-  · exact eq_of_toReal_eq_of_nonzero hvalue hzero
-
 /--
 For an IEEE descriptor, two reals of the same sign that round to the same encoding in the
 direction `mode` enclose only reals that round to it.

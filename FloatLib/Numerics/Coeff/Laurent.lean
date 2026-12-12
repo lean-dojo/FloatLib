@@ -11,6 +11,7 @@ public import FloatLib.Numerics.Packed.Sos
 public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Analysis.Complex.Basic
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Laurent polynomials of integer rows

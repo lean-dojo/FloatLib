@@ -9,12 +9,8 @@ module
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ScaledSqrt.Runtime
 public import FloatLib.Kernels.FixedWord.IntegerSquareRoot.Proof
 
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.Linarith.Frontend
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
-import Mathlib.Tactic.Ring.RingNF
+import FloatLib.Numerics.Bitwise
+
 
 /-!
 # Exact square roots at the rounding scale
@@ -32,25 +28,7 @@ open Float.Model.UnpackedFloat
 
 /-- Dividing a radicand by an integer square commutes with its floor square root. -/
 theorem sqrt_div_square (n d : Nat) : Nat.sqrt (n / (d * d)) = Nat.sqrt n / d := by
-  by_cases hd : d = 0
-  · simp [hd]
-  have hdpos : 0 < d := Nat.pos_of_ne_zero hd
-  have hdd : 0 < d * d := Nat.mul_pos hdpos hdpos
-  symm
-  apply Nat.eq_sqrt.mpr
-  constructor
-  · apply (Nat.le_div_iff_mul_le hdd).mpr
-    have h := Nat.mul_self_le_mul_self (Nat.div_mul_le_self (Nat.sqrt n) d)
-    calc
-      (Nat.sqrt n / d) * (Nat.sqrt n / d) * (d * d) =
-          ((Nat.sqrt n / d) * d) * ((Nat.sqrt n / d) * d) := by ring
-      _ ≤ Nat.sqrt n * Nat.sqrt n := h
-      _ ≤ n := Nat.sqrt_le n
-  · apply (Nat.div_lt_iff_lt_mul hdd).mpr
-    have h : Nat.sqrt n < (Nat.sqrt n / d + 1) * d :=
-      by simpa [Nat.mul_comm] using Nat.lt_mul_div_succ (Nat.sqrt n) hdpos
-    have hn := Nat.sqrt_lt.mp h
-    linarith only [hn]
+  simpa only [sq] using Nat.sqrt_div_sq n d
 
 /-- Discarding twice as many radicand bits gives the shifted floor square root. -/
 theorem sqrt_shift (n k : Nat) : Nat.sqrt (n >>> (2 * k)) = Nat.sqrt n >>> k := by
@@ -156,23 +134,6 @@ theorem shifted_eq (n k : Nat) :
         show ¬ n - Nat.sqrt n * Nat.sqrt n = 0 from hexact, ite_false]
       split <;> simp [ExtendedMantissa.ofMantissaAndAccuracy, hg']
 
-private theorem log2_sqrt (n : Nat) : (Nat.sqrt n).log2 = n.log2 / 2 := by
-  by_cases hn : n = 0
-  · simp [hn]
-  have hsqrtPos : 0 < Nat.sqrt n := Nat.sqrt_pos.mpr (Nat.pos_of_ne_zero hn)
-  apply (Nat.log2_eq_iff (Nat.ne_of_gt hsqrtPos)).mpr
-  constructor
-  · rw [Nat.le_sqrt, ← Nat.pow_add]
-    calc
-      2 ^ (n.log2 / 2 + n.log2 / 2) ≤ 2 ^ n.log2 :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      _ ≤ n := Nat.log2_self_le hn
-  · rw [Nat.sqrt_lt, ← Nat.pow_add]
-    calc
-      n < 2 ^ (n.log2 + 1) := Nat.lt_log2_self
-      _ ≤ 2 ^ ((n.log2 / 2 + 1) + (n.log2 / 2 + 1)) :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-
 /-- Scaling before the root preserves the complete unpacked result, including normalization. -/
 theorem round_eq (spec : Float.Model.Format) (sign : Sign) (n : Nat) (e : Int) :
     round spec sign n e =
@@ -180,7 +141,7 @@ theorem round_eq (spec : Float.Model.Format) (sign : Sign) (n : Nat) (e : Int) :
         (accuracy n (Nat.sqrt n)) := by
   simp only [round, roundWithAccuracy, shiftToTargetExponent, shiftToExponent,
     Float.Model.totalExponent,
-    log2_sqrt, shifted_eq]
+    Nat.log2_sqrt, shifted_eq]
   rfl
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.ScaledSqrt

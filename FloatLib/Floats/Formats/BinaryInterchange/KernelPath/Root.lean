@@ -17,7 +17,8 @@ public import FloatLib.Kernels.IntegerRoot.Proof
 public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Proof
 public import FloatLib.Numerics.Kernel.RootProof
 public import FloatLib.Numerics.Kernel.ZProof
-public meta import FloatLib.Tactic.IeeeExtrema
+public meta import FloatLib.Tactic.IeeeExtrema -- shake: keep (public reexport)
+public import FloatLib.Tactic.IeeeExtrema
 
 /-!
 # `rootn`, `rSqrt` and `hypot` on encodings
@@ -282,17 +283,12 @@ def ratioLog2 (num den : Nat) : Int :=
         initial (Kernel.Z.sub initial (Int.ofNat 1))))
     (Kernel.Z.subNat (Kernel.log2 num) (Kernel.log2 den))
 
-/-- A selection by the recursor of `Bool` is the `if` on its test. -/
-private theorem rec_eq_ite {α : Type} (c : Bool) (e t : α) :
-    Bool.rec (motive := fun _ => α) e t c = if c = true then t else e := by
-  cases c <;> rfl
-
 /-- `ratioLog2` is the reference logarithm of a quotient. -/
 theorem ratioLog2_eq (num den : Nat) : ratioLog2 num den = RationalBinary.floorLog2 num den := by
   rw [RationalBinary.floorLog2_eq_log2]
   unfold ratioLog2
   simp only [Kernel.Z.add_eq, Kernel.Z.sub_eq, Kernel.Z.subNat_eq, Kernel.log2_eq,
-    Int.ofNat_eq_natCast, Nat.cast_one, rec_eq_ite]
+    Int.ofNat_eq_natCast, Nat.cast_one, Kernel.Z.casesOn_eq_ite Iff.rfl]
 
 /--
 Encoding of the `degree`-th root of the reduced fraction `num / den`, rounded to nearest even
@@ -361,7 +357,6 @@ theorem rootRatio_eq (fmt : FloatFormat) (sign : Bool) (r : ℚ) (degree : Nat)
       FloatFormat.minNormalExponent, Nat.add_eq, Nat.succ_eq_add_one, Int.ofNat_eq_natCast]
     push_cast
     congr 1 <;> omega
-  have hdiv : ∀ a b : Nat, Nat.div a b = a / b := fun _ _ => rfl
   have hnot : ¬(degree = 0 ∨ r ≤ 0) := by
     rintro (h | h)
     · exact hdegree h
@@ -369,7 +364,7 @@ theorem rootRatio_eq (fmt : FloatFormat) (sign : Bool) (r : ℚ) (degree : Nat)
   unfold rootRatio
   simp only [hlower, hupper, hexponent]
   simp only [ratioLog2_eq, Kernel.Z.floorDiv_eq, Kernel.Z.neg_eq, Kernel.Z.mul_eq,
-    Kernel.Z.sub_eq, floorRoot_eq, rootQuarter_eq, hdiv, Nat.add_eq, Nat.mul_eq,
+    Kernel.Z.sub_eq, floorRoot_eq, rootQuarter_eq, div_def, Nat.add_eq, Nat.mul_eq,
     Nat.shiftLeft_eq', Int.ofNat_eq_natCast]
   refine casesOn_eq_of _ _ _ _ (fun _ => href) (fun hguard => ?_)
   simp only [Bool.and_eq_true, Kernel.Z.blt'_iff, Nat.ble_eq] at hguard
@@ -392,19 +387,6 @@ theorem rootRatio_eq (fmt : FloatFormat) (sign : Bool) (r : ℚ) (degree : Nat)
 
 
 /-! ## The root of a dyadic and of its reciprocal -/
-
-/-- The reduced fraction of a quotient of natural numbers, by their greatest common divisor. -/
-theorem reduced_of_ratio (q : ℚ) (N D : Nat) (hD : D ≠ 0) (hq : q = (N : ℚ) / (D : ℚ)) :
-    N / Nat.gcd N D = q.num.natAbs ∧ D / Nat.gcd N D = q.den := by
-  obtain ⟨g, hg, hN, hDg, -⟩ := exists_common_factor q N D hD hq
-  have hgcd : Nat.gcd N D = g := by
-    rw [hN, hDg, Nat.gcd_mul_right, Nat.Coprime.gcd_eq_one q.reduced, Nat.one_mul]
-  rw [hgcd]
-  constructor
-  · rw [hN]
-    exact Nat.mul_div_cancel _ hg
-  · rw [hDg]
-    exact Nat.mul_div_cancel _ hg
 
 /-- The magnitude of a dyadic as a quotient of two natural numbers. -/
 theorem abs_toRat_eq_div (d : Numerics.Dyadic) :
@@ -449,7 +431,6 @@ theorem rootOf_eq (fmt : FloatFormat) (sign : Bool) (d : Numerics.Dyadic)
     rootOf fmt sign d reciprocal degree reference =
       (rootRat fmt sign (if reciprocal = true then |d.toRat|⁻¹ else |d.toRat|)
         degree).toNatBits := by
-  have hdiv : ∀ a b : Nat, Nat.div a b = a / b := fun _ _ => rfl
   have hratio := abs_toRat_eq_div d
   have hN : d.significand <<< d.exponent.toNat ≠ 0 := by
     simp [Nat.shiftLeft_eq, hd]
@@ -463,7 +444,7 @@ theorem rootOf_eq (fmt : FloatFormat) (sign : Bool) (d : Numerics.Dyadic)
       exact_mod_cast Nat.pos_of_ne_zero hD
     exact div_pos h1 h2
   unfold rootOf
-  simp only [Kernel.Z.toNat_eq, Kernel.Z.neg_eq, hdiv, Nat.shiftLeft_eq']
+  simp only [Kernel.Z.toNat_eq, Kernel.Z.neg_eq, div_def, Nat.shiftLeft_eq']
   cases reciprocal
   · obtain ⟨hnum, hden⟩ := reduced_of_ratio _ _ _ hD hratio
     rw [hnum, hden]
@@ -526,8 +507,7 @@ theorem rootn_eq_spec {fmt : FloatFormat} (degree : Int) (x : Model fmt) :
     rootn fmt degree x.toNatBits = (Model.rootn x degree).toNatBits := by
   unfold rootn
   rw [Model.ofNatBits_toNatBits, finiteCode_eq, zeroCode_eq, signCode_eq]
-  have hmod : ∀ a b : Nat, Nat.mod a b = a % b := fun _ _ => rfl
-  simp only [Kernel.Z.natAbs_eq, hmod, Int.ofNat_eq_natCast, Nat.cast_zero]
+  simp only [Kernel.Z.natAbs_eq, mod_def, Int.ofNat_eq_natCast, Nat.cast_zero]
   refine casesOn_eq_of _ _ _ _ (fun _ => rfl) (fun hguard => ?_)
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hguard
   obtain ⟨⟨hfinite, hzero⟩, hk, heven⟩ := hguard

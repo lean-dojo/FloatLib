@@ -9,11 +9,6 @@ module
 public import FloatLib.Kernels.FixedWord.LimbRound.Runtime
 public import FloatLib.Kernels.FixedWord.Product.Proof
 
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Four-word subtraction, comparison, and widening

@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public meta import FloatLib.Tactic.KernelOptimize
+public import FloatLib.Tactic.KernelOptimize
 
 /-!
 # `#kernel_rules`

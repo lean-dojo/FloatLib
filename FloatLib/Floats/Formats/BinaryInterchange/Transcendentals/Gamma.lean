@@ -6,13 +6,14 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Limit.Proof
 public import FloatLib.Numerics.Enclosure.Special.Digamma
 public import FloatLib.Numerics.Enclosure.Special.Gamma
 public import FloatLib.Numerics.ErrorBound.Algebra
 public import FloatLib.Numerics.MixedError.Basic
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # The logarithm of the gamma function and the digamma function

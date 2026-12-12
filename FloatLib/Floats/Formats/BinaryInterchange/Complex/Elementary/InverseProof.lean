@@ -393,7 +393,7 @@ theorem asinhCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true) :
   simp only [asinhCore, hx, hy, hw, asinhValue]
   exact ⟨arcoshPart_denotes x y, arcsinPart_denotes x y⟩
 
-/-- At every finite argument the parts of `casinh` before rounding are the exact result. -/
+/-- In an IEEE format the unrounded parts of `casinh` denote `asinhExact` at every finite input. -/
 theorem asinhParts_denotes (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt}
     (hz : isFinite z = true) : (asinhParts z).Denotes (asinhExact z) :=
   Parts.ofQuadrant_denotes hfmt true (fun _ => True) (fun _ _ _ => trivial)
@@ -490,8 +490,8 @@ theorem acos_eq (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFinite 
 /-! ## Conjugation and parity at every argument -/
 
 /--
-`casinh (conj z) = conj (casinh z)` (C23 G.6.3.2), at every argument, a NaN or an infinity included,
-in a rounding direction that negation fixes.
+For an IEEE descriptor, `casinh (conj z) = conj (casinh z)` (C23 G.6.3.2) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem asinh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -499,8 +499,8 @@ theorem asinh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt _ z hmode
 
 /--
-`casinh` is odd (C23 G.6.3.2): `casinh (-z) = -casinh z` at every argument, a NaN or an infinity
-included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `casinh` is odd (C23 G.6.3.2): `casinh (-z) = -casinh z` at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem asinh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -508,8 +508,8 @@ theorem asinh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofQuadrant_neg hfmt asinhCore z hmode
 
 /--
-`casin (conj z) = conj (casin z)` (C23 G.6.1, paragraph 8, from `casinh`), at every argument, a NaN
-or an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `casin (conj z) = conj (casin z)` (C23 G.6.1, paragraph 8, from `casinh`)
+at every argument, including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem asin_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -517,8 +517,9 @@ theorem asin_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_mulNegI_conj hfmt asinhCore z hmode
 
 /--
-`casin` is odd (C23 G.6.1, paragraph 8, from `casinh`): `casin (-z) = -casin z` at every argument, a
-NaN or an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `casin` is odd (C23 G.6.1, paragraph 8, from `casinh`):
+`casin (-z) = -casin z` at every argument, including NaNs and infinities, in a rounding direction
+that negation fixes.
 -/
 theorem asin_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -526,8 +527,8 @@ theorem asin_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_mulNegI_neg hfmt asinhCore z hmode
 
 /--
-`cacosh (conj z) = conj (cacosh z)` (C23 G.6.3.1), at every argument, a NaN or an infinity included,
-in a rounding direction that negation fixes.
+For an IEEE descriptor, `cacosh (conj z) = conj (cacosh z)` (C23 G.6.3.1) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem acosh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -535,8 +536,8 @@ theorem acosh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt acoshCore z hmode
 
 /--
-`cacos (conj z) = conj (cacos z)` (C23 G.6.2.1), at every argument, a NaN or an infinity included,
-in a rounding direction that negation fixes.
+For an IEEE descriptor, `cacos (conj z) = conj (cacos z)` (C23 G.6.2.1) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem acos_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :

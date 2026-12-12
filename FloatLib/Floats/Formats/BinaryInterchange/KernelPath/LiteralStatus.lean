@@ -8,7 +8,6 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.DivStatus
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Literal
-import Mathlib.Tactic.Order
 
 /-!
 # Kernel path: the IEEE status of rounding a rational number
@@ -77,8 +76,8 @@ theorem ratioStatus_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (nega
   simp only [Nat.shiftLeft_eq', Nat.add_eq, Nat.mul_eq, Nat.sub_eq, div_def, mod_def]
   rw [ofRatio_eq_directed, rationalRoundingStatusScaled_sticky fmt mode _ _ _ _ _ _ hden hsticky,
     rationalTernaryScaled_sticky fmt _ _ _ _ _ _ hden hsticky]
-  refine roundStatus_eq fmt mode _ (signNat negative) _ 1 (by unfold signNat; split <;> omega)
-    ?_ _ ?_
+  refine roundStatus_eq fmt mode _ (signNat negative) _ 1
+    (by simpa only [signNat_eq_toNat] using Bool.toNat_le negative) ?_ _ ?_
   · rw [toRat_mk]
     congr 1
     · cases negative <;> simp [signNat]

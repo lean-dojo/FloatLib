@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Runtime
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.TwoWordMul.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
 
 public import FloatLib.Kernels.FixedWord.LimbRound.Runtime
@@ -18,9 +19,9 @@ Binary64 uses the same generic `Model` as every binary-interchange format, but i
 fits in one `UInt64`, so these adapters hand that native storage to the finite kernels and no second
 user-visible value type is needed.
 
-Field extraction, packing, and exact intermediate arithmetic live here. Exceptional IEEE behavior
-stays in the shared dispatcher, and `Core.Proof` proves that the native-word routines agree with the
-generic model.
+This module extracts and packs fields, rounds a supplied two-limb magnitude, and adapts the shared
+finite arithmetic kernels to binary64. Exceptional IEEE behavior stays in the dispatcher.
+`Core.Proof` proves agreement with the generic model.
 -/
 
 @[expose] public section
@@ -110,31 +111,19 @@ Round a normalized two-limb product of significands with biased exponents `xExpo
 /--
 Multiply decoded normal binary64 significands exactly in native limbs, then round the product.
 
-It declines when the leading exponent is below the normal range before rounding, or when rounding
-would overflow, and the caller then uses the generic exact rounder.
+For normal finite inputs it declines when the leading exponent is below the normal range before
+rounding, or when rounding would overflow.
 -/
 @[inline] def roundNormalLimb? (sign : Bool) (xExponent yExponent : UInt64)
     (xMantissa yMantissa : UInt64) : Option Value :=
   let product := FloatLib.Numerics.FixedWord.mul64 xMantissa yMantissa
-  let leading : UInt64 :=
-    if product.hi < ((1 : UInt64) <<< 41) then 104 else 105
-  roundNormalProduct? sign xExponent yExponent product leading
+  roundNormalProduct? sign xExponent yExponent product
+    (NativeTwoWordMul.productLeading FloatFormat.binary64 product)
 
-/-- Decode two binary64 values and try the fixed-limb normal product pipeline. -/
+/-- Try the shared two-word normal product at binary64. A non-normal operand, a product below
+the normal range before rounding, or overflow after rounding gives `none`. -/
 @[inline] def mulNormalLimb? (x y : Value) : Option Value :=
-  let xBits := toUInt64 x
-  let yBits := toUInt64 y
-  let xExponent := expField xBits
-  let yExponent := expField yBits
-  if xExponent == 0 || xExponent == 0x7ff ||
-      yExponent == 0 || yExponent == 0x7ff then
-    none
-  else
-    roundNormalLimb?
-      (Bool.xor (signBit xBits) (signBit yBits))
-      xExponent yExponent
-      (fracField xBits ||| 0x0010000000000000)
-      (fracField yBits ||| 0x0010000000000000)
+  NativeTwoWordMul.mulNormal? x y
 
 /-- Decode binary64 fields with native storage into compact finite components. -/
 @[inline] def decode? (x : Value) : Option FiniteKernel.Components :=
@@ -162,23 +151,9 @@ so calling the compiled kernel by name keeps the exact-dyadic body out of the bi
       some <| FiniteKernel.Internal.addComponents FloatFormat.binary64 dx dy
   | _, _ => none
 
-/-- Finite binary64 multiplication with flat native field decoding. -/
+/-- The shared finite multiplication kernel at binary64. -/
 @[inline] def mulFinite? (x y : Value) : Option Value :=
-  let xBits := toUInt64 x
-  let yBits := toUInt64 y
-  let xExponent := expField xBits
-  let yExponent := expField yBits
-  if xExponent == 0x7ff || yExponent == 0x7ff then
-    none
-  else
-    let xFraction := fracField xBits
-    let yFraction := fracField yBits
-    some <| FiniteProductRound.round FloatFormat.binary64
-      (Bool.xor (signBit xBits) (signBit yBits))
-      ((finiteMantissa xExponent xFraction).toNat *
-        (finiteMantissa yExponent yFraction).toNat)
-      ((FloatLib.Numerics.FixedWord.finiteScale xExponent).toNat +
-        (FloatLib.Numerics.FixedWord.finiteScale yExponent).toNat)
+  FiniteKernel.mulRuntime? x y
 
 /-- Native-storage finite division using the shared exact component kernel. -/
 @[inline] def divFiniteComponents? (x y : Value) : Option Value :=

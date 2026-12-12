@@ -112,8 +112,7 @@ theorem signCode_beq_zero {fmt : FloatFormat} (x : Model fmt) :
 /-- The encoding of the least positive subnormal number is one. -/
 theorem toNatBits_posMinSubnormal (fmt : FloatFormat) :
     (Model.posMinSubnormal fmt).toNatBits = 1 :=
-  Model.toNatBits_ofNatBits_of_lt 1
-    (Nat.one_lt_two_pow (by unfold FloatFormat.bitWidth; omega))
+  Model.toNatBits_posMinSubnormal fmt
 
 /-- `negMinSubnormalWord` is the encoding of the negative subnormal of least magnitude. -/
 theorem negMinSubnormalWord_eq (fmt : FloatFormat) :

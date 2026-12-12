@@ -22,6 +22,19 @@ definitions, and compiled code runs the proved shift formulas.
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace FloatFormat
 
+/-- Right-aligned exponent-field mask; its natural value is `expAllOnesNat` if `expWidth < 64`. -/
+@[inline] def exponentMask64 (fmt : FloatFormat) : UInt64 :=
+  ((1 : UInt64) <<< UInt64.ofNat fmt.expWidth) - 1
+
+/-- The low 64 bits of the subnormal alignment offset used by native adders. -/
+@[inline] def subnormalAlignExp64 (fmt : FloatFormat) : UInt64 :=
+  UInt64.ofNat fmt.subnormalAlignExp
+
+/-- The native alignment offset is lossless when the natural offset fits in a word. -/
+theorem subnormalAlignExp64_toNat (fmt : FloatFormat) (h : fmt.subnormalAlignExp < 2 ^ 64) :
+    fmt.subnormalAlignExp64.toNat = fmt.subnormalAlignExp :=
+  UInt64.toNat_ofNat_of_lt' h
+
 /-- Shift-based compiled implementation of `bias`. -/
 @[inline] def Internal.bias (fmt : FloatFormat) : Nat :=
   Nat.shiftLeft 1 (fmt.expWidth - 1) - 1
@@ -30,10 +43,6 @@ namespace FloatFormat
 @[inline] def Internal.ieeeMinSubnormalExponent (fmt : FloatFormat) : Int :=
   (1 : Int) - Int.ofNat (Internal.bias fmt) - Int.ofNat fmt.fracWidth
 
-/-- Compiled implementation of `normalMantissaExpOffset`. -/
-@[inline] def Internal.normalMantissaExpOffset (fmt : FloatFormat) : Nat :=
-  fmt.exponentBias + fmt.fracWidth
-
 /-- Shift-based compiled implementation of `ieeeMaxNormalExponent`. -/
 @[inline] def Internal.ieeeMaxNormalExponent (fmt : FloatFormat) : Nat :=
   Internal.bias fmt
@@ -41,10 +50,6 @@ namespace FloatFormat
 /-- Shift-based compiled implementation of `ieeeMinNormalExponent`. -/
 @[inline] def Internal.ieeeMinNormalExponent (fmt : FloatFormat) : Int :=
   (1 : Int) - Int.ofNat (Internal.bias fmt)
-
-/-- Compiled implementation of `subnormalAlignExp`. -/
-@[inline] def Internal.subnormalAlignExp (fmt : FloatFormat) : Nat :=
-  fmt.exponentBias + fmt.fracWidth - 1
 
 /-- Shift-based compiled implementation of `expAllOnesNat`. -/
 @[inline] def Internal.expAllOnesNat (fmt : FloatFormat) : Nat :=

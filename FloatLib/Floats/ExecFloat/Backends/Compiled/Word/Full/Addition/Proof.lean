@@ -11,14 +11,11 @@ public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Subtraction.
 /-!
 # Verified equal-exponent binary64 addition
 
-When two binary64 operands are normal and have the same sign and the same exponent, their addition
-never leaves `UInt64`, and their exact 54-bit significand sum is rounded once to nearest even and
-packed. Unequal exponents, opposite signs, subnormals, and overflow boundaries go to the generic
-finite kernel, and the outer operation dispatcher handles exceptional values.
+The standalone equal-exponent kernel rounds the exact 54-bit sum of two same-sign normal
+significands once to nearest even. Each value it returns is the finite component sum.
 
-For subtraction, the dispatcher composes this adder with the signed Sterbenz backend. Same-sign
-nearby operands use exact native subtraction, opposite-sign operands reuse native addition, and
-every declined case falls back to the generic kernel.
+The dispatcher uses the shared one-word adder instead. When that adder declines, signed Sterbenz
+subtraction can still return a subnormal difference; its result also agrees with the finite kernel.
 -/
 
 @[expose] public section
@@ -89,8 +86,7 @@ private theorem packRoundedSum_eq_round
 Every accepted native equal-exponent addition agrees with the finite binary64 path
 `addFiniteComponents?`.
 
-Rejected values fall back to `addFiniteComponents?`, so this theorem is the trust boundary for the
-native specialization.
+Thus an accepted result can be replaced by the component result without changing its bits.
 -/
 theorem addNormalSameExponent_refines (x y result : Value)
     (hfast : addNormalSameExponent? x y = some result) :
@@ -205,16 +201,13 @@ theorem addNormalSameExponent_refines (x y result : Value)
     xFraction, yFraction, xMantissa, yMantissa, hxBits, hyBits,
     hsign, hyExponentEq, FiniteKernel.Internal.addComponents_eq] using hcomponents
 
-/-- Native `addFinite?` is bit-for-bit equal to the exact finite implementation. -/
+/-- `addFinite?` and `addFiniteComponents?` are equal by definition. -/
 theorem addFinite_eq_addFiniteComponents (x y : Value) :
-    addFinite? x y = addFiniteComponents? x y := by
-  unfold addFinite?
-  cases hfast : addNormalSameExponent? x y with
-  | none => rfl
-  | some result =>
-      rw [addNormalSameExponent_refines x y result hfast]
+    addFinite? x y = addFiniteComponents? x y :=
+  rfl
 
-/-- Native `subFinite?` is bit-for-bit equal to exact finite subtraction. -/
+/-- Native finite subtraction returns the same optional model value as component addition with the
+second operand negated. -/
 theorem subFinite_eq_addFiniteComponents_negate (x y : Value) :
     subFinite? x y = addFiniteComponents? x (negate y) := by
   unfold subFinite?

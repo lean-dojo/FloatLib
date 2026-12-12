@@ -58,14 +58,12 @@ theorem add_one_sub_pos (m : Nat) : 0 < Nat.add m (Nat.sub 1 m) := by
   omega
 
 /-- A positive number shifted left is positive. -/
-theorem shiftLeft_pos {d : Nat} (hd : 0 < d) (k : Nat) : 0 < Nat.shiftLeft d k := by
-  change 0 < d <<< k
-  rw [Nat.shiftLeft_eq]
-  exact Nat.mul_pos hd (Nat.two_pow_pos k)
+theorem shiftLeft_pos {d : Nat} (hd : 0 < d) (k : Nat) : 0 < Nat.shiftLeft d k :=
+  Nat.shiftLeft_pos_iff.mpr hd
 
 /-- The quotient of a positive number by its gcd with another number is positive. -/
 theorem div_gcd_pos {d : Nat} (hd : 0 < d) (m : Nat) : 0 < Nat.div d (Nat.gcd m d) :=
-  Nat.div_pos (Nat.le_of_dvd hd (Nat.gcd_dvd_right m d)) (Nat.gcd_pos_of_pos_right m hd)
+  Nat.div_gcd_pos_of_pos_right m hd
 
 /-- The numerator, as a pair. -/
 def num (x : Frac) : Signed := ⟨x.plus, x.minus⟩

@@ -200,6 +200,16 @@ theorem withTwoDyadicWordFieldsValid_toNat
     withTwoDyadicWordFieldsValid_eq_nested]
   simp only [withDyadicWordFieldsValid_toNat]
 
+/-- Reading a packed result returns the natural NaR code or the code of the ordinary result. -/
+theorem toNat_mapWordPair {format : Format} (heligible : Eligible format)
+    (operation : Bool → UInt64 → Int → Bool → UInt64 → Int → UInt64)
+    (left right : UInt64) (hleft : left.toNat < format.modulus)
+    (hright : right.toNat < format.modulus) :
+    (mapWordPair heligible operation left right hleft hright).toNat =
+      withTwoDyadicWordFieldsValid format heligible left hleft right hright format.signMaskNat
+        fun ls lm le rs rm re => (operation ls lm le rs rm re).toNat := by
+  rw [mapWordPair, withTwoDyadicWordFieldsValid_toNat, signMaskWord_toNat format heligible]
+
 /--
 The exact two-word eliminator is definitionally the `Nat` view of native-word
 elimination.

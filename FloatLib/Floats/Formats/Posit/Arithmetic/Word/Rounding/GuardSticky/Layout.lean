@@ -6,9 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Semantics.Positive.Order
+public import FloatLib.Floats.Formats.Posit.Semantics.Positive.Order -- shake: keep (public reexport)
 
-import Mathlib.Tactic.Ring.RingNF
+import Mathlib.Tactic.NormNum.Inv
+import Mathlib.Tactic.NormNum.Pow
 
 /-!
 # Semantics of interior Posit field layouts
@@ -101,6 +102,57 @@ theorem nonnegativeRatAt_maxPositive
   · rw [Model.countLeadingRun_true_eq_fixedComplement _ _ hcode, hmask]
     simp [Model.countLeadingRun_zero_false]
 
+/-- The natural code of an interior regime and its retained tail. -/
+abbrev interiorRegimeCode (payload run tail : Nat) (bit : Bool) : Nat :=
+  if bit then (2 ^ run - 1) * 2 ^ (payload - run) + tail else 2 ^ (payload - run - 1) + tail
+
+/-- An interior regime scales its retained tail by `16^(run-1)` for a leading one and
+by `16^(-run)` for a leading zero. -/
+theorem nonnegativeRatAt_interior (format : Format) (run tail : Nat) (bit : Bool)
+    (hrunPos : 0 < run) (hrun : run < format.payloadBits)
+    (htail : tail < 2 ^ (format.payloadBits - run - 1)) :
+    Model.nonnegativeRatAt format (interiorRegimeCode format.payloadBits run tail bit) =
+      Model.trailingRat (format.payloadBits - run - 1) tail *
+        (2 : Rat) ^ ((if bit then Int.ofNat run - 1 else -Int.ofNat run) * 4) := by
+  have hgapPow :
+      2 ^ (format.payloadBits - run) = 2 ^ (format.payloadBits - run - 1) * 2 :=
+    Nat.two_pow_pred_mul_two (by omega) |>.symm
+  have hgapLe : 2 ^ (format.payloadBits - run) ≤ 2 ^ (format.payloadBits - 1) :=
+    Nat.pow_le_pow_right (by decide) (by omega)
+  let code := interiorRegimeCode format.payloadBits run tail bit
+  let probe := if bit then 2 ^ format.payloadBits - 1 - code else code
+  have htopPow := Nat.two_pow_pred_mul_two format.payloadBits_pos
+  obtain ⟨hpos, hlt, hbit, hlo, hhi⟩ :
+      0 < code ∧ code < 2 ^ format.payloadBits ∧ code.testBit (format.payloadBits - 1) = bit ∧
+        2 ^ (format.payloadBits - run - 1) ≤ probe ∧ probe < 2 ^ (format.payloadBits - run) := by
+    dsimp only [probe, code]
+    cases bit with
+    | false =>
+      simp only [interiorRegimeCode, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨by omega, by omega, Nat.testBit_eq_false_of_lt (by omega), by omega, by omega⟩
+    | true =>
+      have hpowers : 2 ^ run * 2 ^ (format.payloadBits - run) = 2 ^ format.payloadBits := by
+        rw [← Nat.pow_add, Nat.add_sub_cancel' hrun.le]
+      simp only [interiorRegimeCode, ↓reduceIte, Nat.sub_one_mul, hpowers]
+      refine ⟨by omega, by omega, ?_, by omega, by omega⟩
+      exact (Nat.testBit_eq_true_iff_two_pow_le_of_lt (by
+        rw [Nat.sub_add_cancel format.payloadBits_pos]; omega)).2 (by omega)
+  refine nonnegativeRatAt_of_regimeRun format code run tail bit hpos hlt hbit ?_ ?_
+  · have hprobe : Model.countLeadingRun code format.payloadBits bit =
+        Model.countLeadingRun probe format.payloadBits false := by
+      cases bit with
+      | false => rfl
+      | true => exact Model.countLeadingRun_true_eq_fixedComplement _ _ hlt
+    rw [hprobe, countLeadingRun_false_eq_of_two_pow_le_of_lt _ _ (format.payloadBits - run - 1)
+      hlo (by rw [Nat.pow_succ]; omega) (by omega)]
+    omega
+  · dsimp only [code]
+    cases bit with
+    | false => exact (Nat.add_mod_left ..).trans (Nat.mod_eq_of_lt htail)
+    | true =>
+      simp only [interiorRegimeCode, ↓reduceIte, hgapPow, ← Nat.mul_assoc]
+      rw [Nat.mul_right_comm, Nat.mul_add_mod', Nat.mod_eq_of_lt htail]
+
 /--
 Decode an interior positive-regime layout.
 
@@ -117,33 +169,8 @@ theorem nonnegativeRatAt_positiveInterior
       (2 ^ run - 1) * 2 ^ (format.payloadBits - run) + tail
     Model.nonnegativeRatAt format code =
       Model.trailingRat (format.payloadBits - run - 1) tail *
-        (2 : Rat) ^ ((Int.ofNat run - 1) * 4) := by
-  intro code
-  have hcode : code = (2 ^ run - 1) * 2 ^ (format.payloadBits - run) + tail := rfl
-  have hpowers : 2 ^ run * 2 ^ (format.payloadBits - run) = 2 ^ format.payloadBits := by
-    rw [← Nat.pow_add, Nat.add_sub_cancel' hrun.le]
-  have hgapPow :
-      2 ^ (format.payloadBits - run) = 2 ^ (format.payloadBits - run - 1) * 2 :=
-    Nat.two_pow_pred_mul_two (by omega) |>.symm
-  have htopPow : 2 ^ (format.payloadBits - 1) * 2 = 2 ^ format.payloadBits :=
-    Nat.two_pow_pred_mul_two format.payloadBits_pos
-  have hgapLe : 2 ^ (format.payloadBits - run) ≤ 2 ^ (format.payloadBits - 1) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
-  have hcodeSplit :
-      code = 2 ^ format.payloadBits - 2 ^ (format.payloadBits - run) + tail := by
-    rw [hcode, Nat.sub_one_mul, hpowers]
-  have hcodeUpper : code < 2 ^ format.payloadBits := by omega
-  have hcodeLower : 2 ^ (format.payloadBits - 1) ≤ code := by omega
-  refine nonnegativeRatAt_of_regimeRun format code run tail true
-    (by omega) hcodeUpper ?_ ?_ ?_
-  · exact (Nat.testBit_eq_true_iff_two_pow_le_of_lt (by
-      rwa [Nat.sub_add_cancel format.payloadBits_pos])).2 hcodeLower
-  · rw [Model.countLeadingRun_true_eq_fixedComplement code _ hcodeUpper,
-      countLeadingRun_false_eq_of_two_pow_le_of_lt _ _ (format.payloadBits - run - 1)
-        (by omega) (by omega) (by omega)]
-    omega
-  · rw [hcode, hgapPow, ← Nat.mul_assoc, Nat.mul_right_comm, Nat.mul_add_mod',
-      Nat.mod_eq_of_lt htail]
+        (2 : Rat) ^ ((Int.ofNat run - 1) * 4) :=
+  nonnegativeRatAt_interior format run tail true hrunPos hrun htail
 
 /--
 Decode an interior negative-regime layout.
@@ -160,23 +187,8 @@ theorem nonnegativeRatAt_negativeInterior
       2 ^ (format.payloadBits - run - 1) + tail
     Model.nonnegativeRatAt format code =
       Model.trailingRat (format.payloadBits - run - 1) tail *
-        (2 : Rat) ^ (-(Int.ofNat run) * 4) := by
-  intro code
-  have hcode : code = 2 ^ (format.payloadBits - run - 1) + tail := rfl
-  have hgapPow :
-      2 ^ (format.payloadBits - run) = 2 ^ (format.payloadBits - run - 1) * 2 :=
-    Nat.two_pow_pred_mul_two (by omega) |>.symm
-  have hgapLe : 2 ^ (format.payloadBits - run) ≤ 2 ^ (format.payloadBits - 1) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
-  have htopLt : 2 ^ (format.payloadBits - 1) < 2 ^ format.payloadBits :=
-    Nat.pow_lt_pow_right (by decide) (by omega)
-  refine nonnegativeRatAt_of_regimeRun format code run tail false
-    (by omega) (by omega) ?_ ?_ ?_
-  · exact Nat.testBit_eq_false_of_lt (by omega)
-  · rw [countLeadingRun_false_eq_of_two_pow_le_of_lt _ _ (format.payloadBits - run - 1)
-      (by omega) (by omega) (by omega)]
-    omega
-  · rw [hcode, Nat.add_mod_left, Nat.mod_eq_of_lt htail]
+        (2 : Rat) ^ (-(Int.ofNat run) * 4) :=
+  nonnegativeRatAt_interior format run tail false hrunPos hrun htail
 
 /--
 Decode the successor of a code that starts with `run` one bits and whose retained tail is all ones.
@@ -337,11 +349,30 @@ private theorem nextPrecision_tail_facts
   rw [hwidth, Nat.pow_succ]
   omega
 
+/-- Appending a one to an interior code keeps its regime and appends the bit to its tail. -/
+theorem nonnegativeRatAt_interiorThreshold (format : Format) (run tail : Nat) (bit : Bool)
+    (hrunPos : 0 < run) (hrun : run < format.payloadBits)
+    (htail : tail < 2 ^ (format.payloadBits - run - 1)) :
+    Model.nonnegativeRatAt format.nextPrecision
+        (2 * interiorRegimeCode format.payloadBits run tail bit + 1) =
+      Model.trailingRat (format.payloadBits - run - 1 + 1) (2 * tail + 1) *
+        (2 : Rat) ^ ((if bit then Int.ofNat run - 1 else -Int.ofNat run) * 4) := by
+  obtain ⟨hrunNext, htailNext, hwidth⟩ := nextPrecision_tail_facts format run tail hrun htail
+  have hcode : interiorRegimeCode format.nextPrecision.payloadBits run (2 * tail + 1) bit =
+      2 * interiorRegimeCode format.payloadBits run tail bit + 1 := by
+    cases bit <;> simp only [interiorRegimeCode, Bool.false_eq_true, ↓reduceIte]
+    · rw [hwidth, Nat.pow_succ]; omega
+    · rw [Format.nextPrecision_payloadBits, show format.payloadBits + 1 - run =
+          format.payloadBits - run + 1 by omega, Nat.pow_succ, mul_add]
+      ac_rfl
+  simpa only [hcode, hwidth] using
+    nonnegativeRatAt_interior format.nextPrecision run (2 * tail + 1) bit hrunPos hrunNext htailNext
+
 /--
 Decode the standard one-bit-wider boundary above a positive-regime retained code.
 
-Doubling the retained code appends `0`, and adding one changes only that new bit. So the regime
-is unchanged and the trailing field is `2 * tail + 1`.
+This is `nonnegativeRatAt_interiorThreshold` for a run of ones. Appending `1` leaves the regime
+unchanged and makes the trailing field `2 * tail + 1`.
 -/
 theorem nonnegativeRatAt_positiveInteriorThreshold
     (format : Format) (run tail : Nat)
@@ -352,34 +383,14 @@ theorem nonnegativeRatAt_positiveInteriorThreshold
         (2 * ((2 ^ run - 1) * 2 ^ (format.payloadBits - run) + tail) + 1) =
       Model.trailingRat
           (format.payloadBits - run - 1 + 1) (2 * tail + 1) *
-        (2 : Rat) ^ ((Int.ofNat run - 1) * 4) := by
-  obtain ⟨hrunNext, htailNext, hwidth⟩ :=
-    nextPrecision_tail_facts format run tail hrun htail
-  have hsemantic :=
-    nonnegativeRatAt_positiveInterior
-      format.nextPrecision run (2 * tail + 1)
-      hrunPos hrunNext htailNext
-  rw [hwidth] at hsemantic
-  have hcode :
-      (2 ^ run - 1) *
-            2 ^ (format.nextPrecision.payloadBits - run) +
-          (2 * tail + 1) =
-        2 * ((2 ^ run - 1) *
-            2 ^ (format.payloadBits - run) + tail) + 1 := by
-    rw [Format.nextPrecision_payloadBits]
-    rw [show
-      format.payloadBits + 1 - run =
-        (format.payloadBits - run) + 1 by omega]
-    rw [Nat.pow_succ]
-    rw [mul_add]; ac_rfl
-  rw [← hcode]
-  exact hsemantic
+        (2 : Rat) ^ ((Int.ofNat run - 1) * 4) :=
+  nonnegativeRatAt_interiorThreshold format run tail true hrunPos hrun htail
 
 /--
 Decode the standard one-bit-wider boundary above a negative-regime retained code.
 
-As in the positive case, appending `1` preserves the regime and extends the trailing field by one
-bit. The theorem is separated only because the two variable-length regime layouts differ.
+This is `nonnegativeRatAt_interiorThreshold` for a run of zeros. Appending `1` preserves that
+regime and extends its trailing field by one bit.
 -/
 theorem nonnegativeRatAt_negativeInteriorThreshold
     (format : Format) (run tail : Nat)
@@ -390,26 +401,7 @@ theorem nonnegativeRatAt_negativeInteriorThreshold
         (2 * (2 ^ (format.payloadBits - run - 1) + tail) + 1) =
       Model.trailingRat
           (format.payloadBits - run - 1 + 1) (2 * tail + 1) *
-        (2 : Rat) ^ (-(Int.ofNat run) * 4) := by
-  obtain ⟨hrunNext, htailNext, hwidth⟩ :=
-    nextPrecision_tail_facts format run tail hrun htail
-  have hsemantic :=
-    nonnegativeRatAt_negativeInterior
-      format.nextPrecision run (2 * tail + 1)
-      hrunPos hrunNext htailNext
-  dsimp only at hsemantic
-  rw [hwidth] at hsemantic
-  have hcode :
-      2 ^ (format.nextPrecision.payloadBits - run - 1) +
-          (2 * tail + 1) =
-        2 * (2 ^ (format.payloadBits - run - 1) + tail) + 1 := by
-    rw [Format.nextPrecision_payloadBits]
-    rw [show
-      format.payloadBits + 1 - run - 1 =
-        (format.payloadBits - run - 1) + 1 by omega]
-    rw [Nat.pow_succ]
-    omega
-  rw [← hcode, hwidth]
-  exact hsemantic
+        (2 : Rat) ^ (-(Int.ofNat run) * 4) :=
+  nonnegativeRatAt_interiorThreshold format run tail false hrunPos hrun htail
 
 end FloatLib.Floats.Formats.Posit.Model.GuardStickyRounding

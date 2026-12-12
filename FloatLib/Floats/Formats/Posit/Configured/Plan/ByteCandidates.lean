@@ -9,7 +9,7 @@ module
 public import FloatLib.Floats.Formats.Posit.Configured.Backend.FixedWords.Byte.Proof
 public import FloatLib.Floats.Formats.Posit.Configured.ByteTable.Construction
 public import FloatLib.Floats.Formats.Posit.Configured.ByteTable.Proof
-public import FloatLib.Floats.Formats.Posit.Configured.Plan.Core.GeneralCandidates
+public import FloatLib.Floats.Formats.Posit.Configured.Plan.Core.GeneralCandidates -- shake: keep (public reexport)
 
 /-!
 # Certified candidates for byte-sized posits

@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Block.Proof
-public import FloatLib.Floats.Formats.P3109.Block.Root.Proof
+public import FloatLib.Floats.Formats.P3109.Block.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.P3109.Block.Root.Proof -- shake: keep (public reexport)
 public meta import Lean.Elab.Command
 public meta import Lean.Elab.Term
 

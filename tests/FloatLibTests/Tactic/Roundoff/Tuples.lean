@@ -904,6 +904,34 @@ run_meta do
 
 end Exact
 
+/-! ### Tuple projections and conjunctions in the proof builders -/
+
+open Lean Meta FloatLib.Floats.Formats.BinaryInterchange.Roundoff in
+run_meta do
+  unless (← Tuple.tupleType []) == mkConst ``Unit &&
+      (← Tuple.tupleValue []) == mkConst ``Unit.unit do
+    throwError "the empty tuple must use Unit"
+  let loose := mkBVar 0
+  for single in [← Tuple.tupleType [loose], ← Tuple.tupleValue [loose], ← Backward.tuple #[loose],
+      ← Backward.conjunction #[loose]] do
+    unless single == loose do throwError "a singleton must pass through without type inference"
+  let values := #[mkNatLit 2, mkConst ``Nat, mkConst ``Bool.true]
+  let types := [mkConst ``Nat, mkSort (.succ .zero), mkConst ``Bool]
+  let tuple ← Backward.tuple values
+  unless ← isDefEq (← inferType tuple) (← Tuple.tupleType types) do
+    throwError "the mixed-universe tuple has the wrong type"
+  for index in [:values.size] do
+    unless ← isDefEq (← Tuple.tupleGet tuple values.size index) values[index]! do
+      throwError "the tuple projection at {index} does not recover the input"
+  let truth := mkConst ``True
+  let proof := mkConst ``True.intro
+  let given := mkApp (mkLambda `p .default (mkSort .zero) (mkBVar 0)) truth
+  let chain := Tuple.conjunctionProof [(given, proof), (truth, proof), (truth, proof)]
+  unless chain.isAppOfArity ``And.intro 4 && chain.getArg! 0 == given do
+    throwError "the conjunction did not retain the supplied proposition"
+  unless ← isDefEq (← inferType chain) (Tuple.conjunction [given, truth, truth]) do
+    throwError "the conjunction proof has the wrong type"
+
 section Rejected
 
 /-- The same sum gated by a test of a table entry read at an index that rounding chooses. -/

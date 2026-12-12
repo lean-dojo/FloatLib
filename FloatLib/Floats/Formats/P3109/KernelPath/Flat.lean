@@ -8,8 +8,9 @@ module
 
 public meta import FloatLib.Tactic.KernelRefl
 public import FloatLib.Floats.Formats.P3109.KernelPath.Core
-public meta import FloatLib.Tactic.P3109InlineStages
+public meta import FloatLib.Tactic.P3109InlineStages -- shake: keep (public reexport)
 public import FloatLib.Tactic.KernelInline
+public import FloatLib.Tactic.P3109InlineStages
 
 /-!
 # P3109 operations on encodings, one definition each

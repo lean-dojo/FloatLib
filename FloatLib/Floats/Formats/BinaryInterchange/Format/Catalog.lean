@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Format.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Format.Storage
+public import FloatLib.Floats.Formats.BinaryInterchange.Format.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Format.Storage -- shake: keep (public reexport)
 
 /-!
 # Standard and low-precision binary formats

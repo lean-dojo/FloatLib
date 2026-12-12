@@ -7,7 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Logarithm
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Bounds
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Bounds -- shake: keep (public reexport)
+
+import FloatLib.Numerics.Kernel.QProof
 
 /-!
 # Real meaning of square-root exponent selection
@@ -64,10 +66,8 @@ theorem sqrt_scaled_ratio (numerator denominator : Nat) (quantum : Int) :
 /-- A nonnegative rational is represented by the numerator magnitude used by the root kernel. -/
 theorem nonnegative_rat_eq_ratio (radicand : Rat) (h : 0 ≤ radicand) :
     ((radicand.num.natAbs : Nat) : Real) / radicand.den = (radicand : Real) := by
-  have hnum : 0 ≤ radicand.num := Rat.num_nonneg.mpr h
-  have hcast : ((radicand.num.natAbs : Nat) : Real) = (radicand.num : Real) := by
-    rw [Nat.cast_natAbs, abs_of_nonneg hnum]
-  rw [hcast, Rat.cast_def]
+  have ratio := (Kernel.Q.abs_eq_natAbs_div radicand).symm.trans (abs_of_nonneg h)
+  simpa only [Rat.cast_div, Rat.cast_natCast] using congrArg (Rat.cast : ℚ → ℝ) ratio
 
 /--
 At the chosen quantum, the root of the scaled radicand is the actual nonnegative root times

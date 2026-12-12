@@ -7,12 +7,13 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Reduction.Runtime
-public meta import FloatLib.Tactic.IeeeRecommended
+public meta import FloatLib.Tactic.IeeeRecommended -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.MagnitudeExtrema.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Payload.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Augmented.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Magnitude.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.ScaledProduct.Runtime
+public import FloatLib.Tactic.IeeeRecommended
 
 /-!
 # Recommended operations of IEEE 754-2019 clause 9 for configured binary values

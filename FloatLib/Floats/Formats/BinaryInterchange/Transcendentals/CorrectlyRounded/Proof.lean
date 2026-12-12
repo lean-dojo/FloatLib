@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.PowerProof
-public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.DirectedEnclosureProof
+public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.PowerProof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.DirectedEnclosureProof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Certified.Proof

@@ -83,7 +83,8 @@ theorem roundQuotDirected_false_le_roundQuotientEven_le_true
       rcases hnearest with hnearest | hnearest <;>
         simp [hnearest, quotient]
 
-/-- Nearest-even normal-path rounding stays within the normalized mantissa interval. -/
+/-- For a positive quotient, the nearest-even normal-path mantissa lies between `2 ^ fmt.fracWidth`
+and the carry value `2 ^ (fmt.fracWidth + 1)`, inclusive. -/
 theorem roundQuotientEven_normal_bounds
     (fmt : FloatFormat) (numerator denominator : Nat)
     (hnumerator : numerator ≠ 0) (hdenominator : denominator ≠ 0) :
@@ -93,7 +94,6 @@ theorem roundQuotientEven_normal_bounds
         (Int.ofNat fmt.fracWidth - rationalExponent)
     pow2 fmt.fracWidth ≤ roundQuotientEven scaled.1 scaled.2 ∧
       roundQuotientEven scaled.1 scaled.2 ≤ pow2 (fmt.fracWidth + 1) := by
-  dsimp only
   let rationalExponent := Numerics.RationalBinary.floorLog2 numerator denominator
   let scaled :=
     Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator
@@ -216,24 +216,9 @@ theorem roundQuotientEven_scaleByPowerOfTwo_add
       Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator (firstExponent +
         secondExponent)
     roundQuotientEven second.1 second.2 =
-      roundQuotientEven combined.1 combined.2 := by
-  dsimp only
-  apply roundQuotientEven_eq_of_rat_eq
-  · exact Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _
-      (Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero numerator denominator firstExponent
-        hdenominator)
-  · exact Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero
-      numerator denominator (firstExponent + secondExponent) hdenominator
-  · rw [scaleByPowerOfTwo_real, scaleByPowerOfTwo_real]
-    change
-      ((Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator firstExponent).1 : Real) /
-          ((Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator firstExponent).2 :
-            Real) *
-          bpow secondExponent =
-        scaledRatToReal numerator denominator (firstExponent + secondExponent)
-    rw [scaleByPowerOfTwo_real]
-    exact scaledRatToReal_mul_bpow
-      numerator denominator firstExponent secondExponent
+      roundQuotientEven combined.1 combined.2 :=
+  applyScaled_add_of_congr roundQuotientEven roundQuotientEven_eq_of_rat_eq
+    numerator denominator firstExponent secondExponent hdenominator
 
 /-- Scaling a denominator by `2 ^ shift` is exact binary scaling by `2 ^ (-shift)`. -/
 theorem roundQuotientEven_mul_pow2_den (numerator denominator shift : Nat) :

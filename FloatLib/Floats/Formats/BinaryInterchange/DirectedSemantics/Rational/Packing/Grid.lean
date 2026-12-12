@@ -37,19 +37,7 @@ section
 theorem subnormalAlignExp_add_minSubnormalExponent (fmt : FloatFormat) :
     Int.ofNat (FloatFormat.subnormalAlignExp fmt) +
         fmt.minSubnormalExponent = 0 := by
-  have hone : 1 ≤ fmt.exponentBias + fmt.fracWidth := by
-    have hbias := fmt.exponentBias_pos
-    omega
-  have hcast :
-      Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1) =
-        Int.ofNat (fmt.exponentBias + fmt.fracWidth) - 1 := by
-    simpa only [Int.ofNat_eq_natCast, Int.natCast_one] using
-      (Int.ofNat_sub hone)
-  unfold FloatFormat.subnormalAlignExp FloatFormat.minSubnormalExponent
-    FloatFormat.minNormalExponent
-  rw [hcast]
-  simp only [Int.ofNat_eq_natCast, Int.natCast_add]
-  omega
+  simp only [Int.ofNat_eq_natCast, fmt.intCast_subnormalAlignExp, neg_add_cancel]
 
 /-- Rescaling onto the subnormal grid and back is the identity on the exact rational value. -/
 theorem scaledRatToReal_subnormal_grid
@@ -244,7 +232,7 @@ theorem roundQuotDirected_subnormal_bounds
       roundUp scaled.1 scaled.2 0
       (by simpa [pow2_eq_two_pow, scaled, shift] using hbounds.1)
   constructor
-  · simpa [pow2_eq_two_pow, scaled, shift] using hlower
+  · simpa only [pow2_eq_two_pow, pow_zero] using hlower
   · exact roundQuotDirected_le_pow2_of_div_lt
       roundUp scaled.1 scaled.2 fmt.fracWidth
       (by simpa [scaled, shift] using hbounds.2)
@@ -282,6 +270,22 @@ theorem roundQuotDirected_false_normal_lt_pow2_succ
 
 /-! ## Exact real bounds on the packing grids -/
 
+/-- Real value of the directed integer at grid exponent `grid`, after scaling by `shift`. -/
+noncomputable abbrev directedGridValue (up : Bool) (numerator denominator : Nat)
+    (shift grid : Int) : ℝ :=
+  let rounded : Nat :=
+    Numerics.RationalBinary.applyScaled (roundQuotDirected up) numerator denominator shift
+  (rounded : ℝ) * bpow grid
+
+/-- The floor and ceiling enclose the exact quotient after restoring the grid scale. -/
+theorem directedGridValue_bounds (numerator denominator : Nat) (shift grid : Int) {value : ℝ}
+    (hvalue : scaledRatToReal numerator denominator shift * bpow grid = value) :
+    directedGridValue false numerator denominator shift grid ≤ value ∧
+      value ≤ directedGridValue true numerator denominator shift grid := by
+  rw [← hvalue, ← scaleByPowerOfTwo_real]
+  exact ⟨mul_le_mul_of_nonneg_right (natCast_roundQuotDirected_false_le _ _) (bpow_nonneg _),
+    mul_le_mul_of_nonneg_right (le_natCast_roundQuotDirected_true _ _) (bpow_nonneg _)⟩
+
 /-- Downward quotient rounding on the subnormal grid lies below the exact scaled rational. -/
 theorem roundQuotDirected_false_subnormal_value_le
     (fmt : FloatFormat) (numerator denominator : Nat) (exponent : Int) :
@@ -290,12 +294,9 @@ theorem roundQuotDirected_false_subnormal_value_le
         (exponent + Int.ofNat (FloatFormat.subnormalAlignExp fmt))
     (roundQuotDirected false scaled.1 scaled.2 : Real) *
         bpow (fmt.minSubnormalExponent) ≤
-      scaledRatToReal numerator denominator exponent := by
-  rw [← scaledRatToReal_subnormal_grid fmt numerator denominator exponent,
-    ← scaleByPowerOfTwo_real]
-  exact mul_le_mul_of_nonneg_right
-    (natCast_roundQuotDirected_false_le _ _)
-    (bpow_nonneg _)
+      scaledRatToReal numerator denominator exponent :=
+  (directedGridValue_bounds _ _ _ _ (scaledRatToReal_subnormal_grid fmt numerator denominator
+    exponent)).1
 
 /-- The exact scaled rational lies below upward quotient rounding on the subnormal grid. -/
 theorem le_roundQuotDirected_true_subnormal_value
@@ -305,12 +306,9 @@ theorem le_roundQuotDirected_true_subnormal_value
         (exponent + Int.ofNat (FloatFormat.subnormalAlignExp fmt))
     scaledRatToReal numerator denominator exponent ≤
       (roundQuotDirected true scaled.1 scaled.2 : Real) *
-        bpow (fmt.minSubnormalExponent) := by
-  rw [← scaledRatToReal_subnormal_grid fmt numerator denominator exponent,
-    ← scaleByPowerOfTwo_real]
-  exact mul_le_mul_of_nonneg_right
-    (le_natCast_roundQuotDirected_true _ _)
-    (bpow_nonneg _)
+        bpow (fmt.minSubnormalExponent) :=
+  (directedGridValue_bounds _ _ _ _ (scaledRatToReal_subnormal_grid fmt numerator denominator
+    exponent)).2
 
 /-- Downward quotient rounding on the normal grid lies below the exact scaled rational. -/
 theorem roundQuotDirected_false_normal_value_le
@@ -322,12 +320,9 @@ theorem roundQuotDirected_false_normal_value_le
     (roundQuotDirected false scaled.1 scaled.2 : Real) *
         bpow
           (rationalExponent + exponent - Int.ofNat fmt.fracWidth) ≤
-      scaledRatToReal numerator denominator exponent := by
-  rw [← scaledRatToReal_normal_grid fmt numerator denominator
-    (Numerics.RationalBinary.floorLog2 numerator denominator) exponent, ← scaleByPowerOfTwo_real]
-  exact mul_le_mul_of_nonneg_right
-    (natCast_roundQuotDirected_false_le _ _)
-    (bpow_nonneg _)
+      scaledRatToReal numerator denominator exponent :=
+  (directedGridValue_bounds _ _ _ _ (scaledRatToReal_normal_grid fmt numerator denominator
+    (Numerics.RationalBinary.floorLog2 numerator denominator) exponent)).1
 
 /-- The exact scaled rational lies below upward quotient rounding on the normal grid. -/
 theorem le_roundQuotDirected_true_normal_value
@@ -339,12 +334,9 @@ theorem le_roundQuotDirected_true_normal_value
     scaledRatToReal numerator denominator exponent ≤
       (roundQuotDirected true scaled.1 scaled.2 : Real) *
         bpow
-          (rationalExponent + exponent - Int.ofNat fmt.fracWidth) := by
-  rw [← scaledRatToReal_normal_grid fmt numerator denominator
-    (Numerics.RationalBinary.floorLog2 numerator denominator) exponent, ← scaleByPowerOfTwo_real]
-  exact mul_le_mul_of_nonneg_right
-    (le_natCast_roundQuotDirected_true _ _)
-    (bpow_nonneg _)
+          (rationalExponent + exponent - Int.ofNat fmt.fracWidth) :=
+  (directedGridValue_bounds _ _ _ _ (scaledRatToReal_normal_grid fmt numerator denominator
+    (Numerics.RationalBinary.floorLog2 numerator denominator) exponent)).2
 
 end
 

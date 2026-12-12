@@ -8,7 +8,7 @@ module
 
 public meta import Lean.Compiler.NoncomputableAttr
 public meta import Batteries.Tactic.Lint.Misc
-public meta import FloatLib.Util.Declaration
+public meta import FloatLib.Util.Declaration -- shake: keep (public reexport)
 
 public import FloatLib.Kernels.Selection.Portfolio
 public import FloatLib.Util.Provenance
@@ -63,8 +63,11 @@ place. So every form also requires that the candidate's code is the code of its 
 (`Provenance.requireCompiled`): a candidate that reaches an `@[implemented_by]` or `@[extern]`
 replacement outside Lean's own library is refused, unless the replacement has a registered
 proof (`@[replacement_proof]`) or is the read of the constructor tag that Lean generates for
-the constructor index of an inductive type (`Provenance.isGeneratedCtorIdx`). The check reads
-the definition bodies that the tagging module can see.
+the constructor index of an inductive type (`Provenance.isGeneratedCtorIdx`). The check follows
+the targets of visible `@[csimp]` equations too, including earlier equations for the same constant,
+and checks each proof. It reads the bodies and equations visible to the tagging module, not a trace
+of the compiler. The toolchain exemption is by imported module root (`Init`, `Std`, `Lean`), not by
+package authentication; see Note [FloatLib registry trust].
 
 ## How the collection works
 

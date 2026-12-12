@@ -13,6 +13,7 @@ public import FloatLib.Floats.Formats.DecimalInterchange.Cohort.Proof
 public import FloatLib.Floats.Formats.DecimalInterchange.Queries.Proof
 public import FloatLib.Tactic.KernelOptimize
 
+
 /-!
 # The decimal kernel path computes the specified operations
 
@@ -51,12 +52,10 @@ data the first term of the sum that a fused multiply-add rounds.
 
 namespace FloatLib.Floats.Formats.DecimalInterchange.KernelPath
 
-/-! ## Integers as pairs of naturals -/
+open FloatLib.Numerics.Kernel (nat_div_eq nat_mod_eq)
+open FloatLib.Numerics.Kernel.Z (casesOn_eq_ite)
 
-/-- A Boolean case analysis is a conditional. -/
-private theorem casesOn_eq_ite {α : Type} (b : Bool) (x y : α) :
-    Bool.casesOn (motive := fun _ => α) b x y = if b then y else x := by
-  cases b <;> rfl
+/-! ## Integers as pairs of naturals -/
 
 /-- `flag` is one for `true` and zero for `false`. -/
 theorem flag_eq (b : Bool) : flag b = if b then 1 else 0 := by
@@ -93,12 +92,12 @@ theorem quantumAt_eq (offset : Nat) (bias : Int) :
     omega
 
 /-- The kernel's equality test on naturals decides equality. -/
-theorem natBeq_eq (m n : Nat) : Nat.beq m n = decide (m = n) := by
-  rw [show Nat.beq m n = (m == n) from rfl, beq_eq_decide]
+theorem natBeq_eq (m n : Nat) : Nat.beq m n = decide (m = n) :=
+  Numerics.Kernel.natBeq_eq_decide m n
 
 /-- `Nat.ble` decides the order of natural numbers. -/
-theorem natBle_eq (m n : Nat) : Nat.ble m n = decide (m ≤ n) := by
-  rw [Bool.eq_iff_iff, Nat.ble_eq, decide_eq_true_iff]
+theorem natBle_eq (m n : Nat) : Nat.ble m n = decide (m ≤ n) :=
+  Numerics.Kernel.natBle_eq_decide m n
 
 /-- `intBeq` decides equality of integers. -/
 theorem intBeq_eq (x y : Int) : intBeq x y = decide (x = y) := by
@@ -114,7 +113,7 @@ theorem differ_eq (x y : Bool) : differ x y = Bool.xor x y := by
 
 /-- `datumBeq` decides equality of data. -/
 theorem datumBeq_eq (x y : Datum) : datumBeq x y = decide (x = y) := by
-  cases x <;> cases y <;> simp only [datumBeq, casesOn_eq_ite] <;> rw [Bool.eq_iff_iff] <;>
+  cases x <;> cases y <;> simp only [datumBeq, casesOn_eq_ite Iff.rfl] <;> rw [Bool.eq_iff_iff] <;>
     simp [intBeq_eq, boolBeq_eq, natBeq_eq] <;> tauto
 
 /-- An equation between data is a comparison of their fields, which the kernel evaluates on
@@ -131,7 +130,7 @@ with powers of ten prove the count, whatever the estimate from the bit length is
 theorem decimalLength_eq {c : Nat} (hc : c ≠ 0) : decimalLength c = Nat.log 10 c + 1 := by
   unfold decimalLength
   generalize Nat.shiftRight (Nat.mul (Numerics.Kernel.size c) 1233) 12 = d
-  simp only [casesOn_eq_ite, Nat.ble_eq, Nat.pow_eq, Nat.sub_eq, Nat.succ_eq_add_one]
+  simp only [casesOn_eq_ite Iff.rfl, Nat.ble_eq, Nat.pow_eq, Nat.sub_eq, Nat.succ_eq_add_one]
   split_ifs with h1 h2 h3
   · rfl
   · rw [Nat.log_eq_of_pow_le_of_lt_pow h1 (not_le.mp h2)]
@@ -303,14 +302,12 @@ theorem roundMagnitude_natCast_div (mode : RoundingMode) (negative : Bool) (c d 
   dsimp only
   rw [hrem]
   have hr : c % d < d := Nat.mod_lt c hd
-  have hmod : ∀ x y : Nat, Nat.mod x y = x % y := fun _ _ => rfl
-  have hdiv : ∀ x y : Nat, Nat.div x y = x / y := fun _ _ => rfl
   have hnear := div_eq_ite (x := 2 * (c % d) + c / d % 2) (d := d + 1) (by omega)
   have haway := div_eq_ite (x := 2 * (c % d)) (d := d) (by omega)
   cases mode <;>
     simp only [RoundingMode.increment, increment, hlt, heq, hle, hpos, Nat.ble_eq, flag_eq,
-      Nat.mul_eq, Nat.add_eq, hmod, hdiv, Nat.succ_eq_add_one, hnear, haway, casesOn_eq_ite,
-      Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
+      Nat.mul_eq, Nat.add_eq, nat_mod_eq, nat_div_eq, Nat.succ_eq_add_one, hnear, haway,
+      casesOn_eq_ite Iff.rfl, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
       Bool.false_eq_true, ite_false, Nat.add_zero] <;>
     (split_ifs <;> first | rfl | omega | (exfalso; simp_all))
 
@@ -521,7 +518,7 @@ private theorem deliver_eq (f : Format) (mode : RoundingMode) (negative : Bool) 
   have hcohort : preferredCohort f negative coefficient ((shift : Int) - f.bias) e =
       .finite negative coefficient ((shift : Int) - f.bias) := by
     simp [preferredCohort, hfuel, stripTrailing]
-  rw [hcohort, ite_self, deliver, casesOn_eq_ite, quantumAt_eq]
+  rw [hcohort, ite_self, deliver, casesOn_eq_ite Iff.rfl, quantumAt_eq]
   by_cases hover : f.exponentBound ≤ shift
   · rw [ite_eq_left (show f.maxQuantum < (shift : Int) - f.bias by omega),
       ite_eq_left (Nat.ble_eq_true_of_le hover)]
@@ -576,10 +573,8 @@ theorem projectMagnitude_scaled_of_wide (f : Format) (mode : RoundingMode) (nega
     omega
   have hdm := Nat.div_add_mod c (10 ^ (shift + b - a))
   have hlt := Nat.mod_lt c (Nat.pow_pos (n := shift + b - a) (by decide : 0 < 10))
-  have hdivf : ∀ x y : Nat, Nat.div x y = x / y := fun _ _ => rfl
-  have hmodf : ∀ x y : Nat, Nat.mod x y = x % y := fun _ _ => rfl
-  simp only [projectRounded, casesOn_eq_ite, Nat.pow_eq, Nat.add_eq, hdivf, hmodf,
-    Nat.succ_eq_add_one]
+  simp only [projectRounded, casesOn_eq_ite Iff.rfl, Nat.pow_eq, Nat.add_eq, nat_div_eq,
+    nat_mod_eq, Nat.succ_eq_add_one]
   generalize 10 ^ (shift + b - a) = D at hround hpow hdm hlt ⊢
   generalize c / D = lower at hround hdm ⊢
   generalize c % D = rem at hround hdm hlt ⊢
@@ -640,7 +635,8 @@ theorem projectMagnitude_zero_eq (f : Format) (mode : RoundingMode) (negative : 
       else ((0 : Nat) : Int) - f.bias := by
     split_ifs <;> omega
   rw [projectMagnitude_zero, hexponent, projectZero]
-  simp only [casesOn_eq_ite, natBeq_eq, Nat.ble_eq, decide_eq_true_eq, quantumAt_eq, Nat.sub_eq]
+  simp only [casesOn_eq_ite Iff.rfl, natBeq_eq, Nat.ble_eq, decide_eq_true_eq, quantumAt_eq,
+    Nat.sub_eq]
 
 /--
 The kernel projection is the specified one: for an exponent that lies `a` above or `b` below the
@@ -653,7 +649,7 @@ theorem projectAt_eq (f : Format) (mode : RoundingMode) (negative : Bool) (c : N
     projectAt f mode negative c e a b f.exponentBound (10 ^ f.precision) =
       projectMagnitude f mode negative ((c : ℚ) * (10 : ℚ) ^ e) e := by
   unfold projectAt
-  simp only [casesOn_eq_ite, natBeq_eq, Nat.ble_eq, decide_eq_true_eq, Nat.succ_eq_add_one]
+  simp only [casesOn_eq_ite Iff.rfl, natBeq_eq, Nat.ble_eq, decide_eq_true_eq, Nat.succ_eq_add_one]
   by_cases hc : c = 0
   · subst hc
     rw [ite_eq_left rfl, Nat.cast_zero, zero_mul]
@@ -673,8 +669,8 @@ theorem projectAt_eq (f : Format) (mode : RoundingMode) (negative : Bool) (c : N
           have hpos := f.exponentBound_pos
           have hmax : ((f.exponentBound - 1 : Nat) : Int) - f.bias = f.maxQuantum := by omega
           rw [ite_eq_right hrange, ite_eq_left (by omega), projectAbove]
-          simp only [casesOn_eq_ite, Nat.ble_eq, Nat.succ_eq_add_one, Nat.mul_eq, Nat.pow_eq,
-            Nat.sub_eq, quantumAt_eq, hmax]
+          simp only [casesOn_eq_ite Iff.rfl, Nat.ble_eq, Nat.succ_eq_add_one, Nat.mul_eq,
+            Nat.pow_eq, Nat.sub_eq, quantumAt_eq, hmax]
           rfl
       · rw [ite_eq_right hfit]
         exact hwide (Or.inr (by omega))
@@ -742,8 +738,8 @@ private theorem project_sum (f : Format) (mode : RoundingMode) (sx sy : Bool) (a
             (project f mode sy (Nat.sub b a) m)
             (project f mode sx (Nat.sub a b) m))
           (project f mode (isDown mode) 0 m)) := by
-  simp only [casesOn_eq_ite, differ_eq, natBeq_eq, Nat.ble_eq, decide_eq_true_eq, Nat.add_eq,
-    Nat.sub_eq]
+  simp only [casesOn_eq_ite Iff.rfl, differ_eq, natBeq_eq, Nat.ble_eq, decide_eq_true_eq,
+    Nat.add_eq, Nat.sub_eq]
   by_cases hs : sx = sy
   · subst hs
     have hsum : Datum.finiteValue sx a m + Datum.finiteValue sx b m =
@@ -799,7 +795,7 @@ theorem addFinite_eq (f : Format) (mode : RoundingMode) (sx : Bool) (cx : Nat) (
       Arithmetic.add f mode (.finite sx cx qx) (.finite sy cy qy) := by
   have hmin : Bool.casesOn (motive := fun _ => Int) (Nat.beq (qy - qx).toNat 0) qx qy =
       min qx qy := by
-    simp only [casesOn_eq_ite, natBeq_eq, decide_eq_true_eq]
+    simp only [casesOn_eq_ite Iff.rfl, natBeq_eq, decide_eq_true_eq]
     split_ifs <;> omega
   have hax : (qx - min qx qy).toNat = (qx - qy).toNat := by omega
   have hay : (qy - min qx qy).toNat = (qy - qx).toNat := by omega

@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.TinyTable.Table
-public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Backends
-public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Plan.Routes
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.TinyTable.Table -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Backends -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Plan.Routes -- shake: keep (public reexport)
 public import FloatLib.Tactic.CompilerOptimize
 
 /-!

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Configured.Type
+public import FloatLib.Floats.Formats.Posit.Configured.Type -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
 public import FloatLib.Floats.Formats.Posit.Interval
 

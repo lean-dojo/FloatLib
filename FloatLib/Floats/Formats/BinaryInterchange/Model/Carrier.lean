@@ -87,6 +87,11 @@ theorem toNatBits_lt_two_pow {fmt : FloatFormat} (x : Model fmt) :
       rw [BitVec.ofNat_toNat]
       simp
 
+/-- Equal natural encodings identify the same stored word, including signs and NaN payloads. -/
+theorem toNatBits_injective {fmt : FloatFormat} : Function.Injective (toNatBits (fmt := fmt)) := by
+  intro left right heq
+  simpa only [ofNatBits_toNatBits] using congrArg (ofNatBits (fmt := fmt)) heq
+
 /-- An in-range natural-number pattern is not changed by fixed-width encoding. -/
 @[simp] theorem toNatBits_ofNatBits_of_lt {fmt : FloatFormat} (bits : Nat)
     (hbits : bits < 2 ^ fmt.bitWidth) :

@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Descriptor
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Posit words and exceptional encodings
@@ -37,6 +38,10 @@ variable {format : Format}
 /-- Encode the low `format.bits` bits of a natural number. -/
 @[inline] def ofNatBits (bits : Nat) : Model format :=
   ofBits (BitVec.ofNat format.bits bits)
+
+/-- Turn a code-valued operation into a posit-valued operation for the same descriptor. -/
+abbrev packWith {α : Type*} (format : Format) (code : α → Nat) (input : α) : Model format :=
+  ofNatBits (code input)
 
 /-- Read the complete encoded word as a natural number. -/
 @[inline] def toNatBits (value : Model format) : Nat :=
@@ -142,31 +147,30 @@ theorem toNatBits_eq_signMaskNat_iff (value : Model format) :
   value == nar format
 
 /-- The zero predicate recognizes the canonical zero value. -/
-@[simp] theorem isZero_zero (format : Format) : isZero (zero format) = true := by
-  simp [isZero]
+@[simp] theorem isZero_zero (format : Format) : isZero (zero format) = true :=
+  beq_self_eq_true (zero format)
 
 /-- The NaR predicate recognizes the canonical NaR value. -/
-@[simp] theorem isNaR_nar (format : Format) : isNaR (nar format) = true := by
-  simp [isNaR]
+@[simp] theorem isNaR_nar (format : Format) : isNaR (nar format) = true :=
+  beq_self_eq_true (nar format)
 
 /-- The canonical zero value is not NaR. -/
-@[simp] theorem isNaR_zero (format : Format) : isNaR (zero format) = false := by
-  simp [isNaR, zero_ne_nar]
+@[simp] theorem isNaR_zero (format : Format) : isNaR (zero format) = false :=
+  beq_eq_false_iff_ne.mpr (zero_ne_nar format)
 
 /-- The canonical NaR value is not zero. -/
-@[simp] theorem isZero_nar (format : Format) : isZero (nar format) = false := by
-  apply beq_eq_false_iff_ne.mpr
-  exact Ne.symm (zero_ne_nar format)
+@[simp] theorem isZero_nar (format : Format) : isZero (nar format) = false :=
+  beq_eq_false_iff_ne.mpr (zero_ne_nar format).symm
 
 /-- The NaR predicate is true on the standard's unique NaR word and on no other word. -/
 @[simp] theorem isNaR_eq_true_iff (value : Model format) :
-    value.isNaR = true ↔ value = nar format := by
-  simp [isNaR]
+    value.isNaR = true ↔ value = nar format :=
+  beq_iff_eq
 
 /-- The zero predicate is true on the standard's unique zero word and on no other word. -/
 @[simp] theorem isZero_eq_true_iff (value : Model format) :
-    value.isZero = true ↔ value = zero format := by
-  simp [isZero]
+    value.isZero = true ↔ value = zero format :=
+  beq_iff_eq
 
 end Model
 end FloatLib.Floats.Formats.Posit

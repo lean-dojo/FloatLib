@@ -5,9 +5,10 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Neighbors.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Minimal
+public import FloatLib.Floats.Formats.DecimalInterchange.Neighbors.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Minimal -- shake: keep (public reexport)
 import Mathlib.Tactic.Bound
+public import Aesop
 
 /-!
 # Decimal grid gaps

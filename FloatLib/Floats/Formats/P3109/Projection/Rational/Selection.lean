@@ -31,16 +31,9 @@ namespace FloatLib.Floats.Formats.P3109.RationalRounding
 theorem div_eq_quotient_add_fraction (numerator denominator : Nat) (hd : 0 < denominator) :
     (numerator : Rat) / denominator =
       (numerator / denominator : Nat) + (numerator % denominator : Nat) / denominator := by
-  have hcast : (numerator : Rat) =
-      (denominator : Rat) * (numerator / denominator : Nat) + (numerator % denominator : Nat) := by
-    exact_mod_cast (Nat.div_add_mod numerator denominator).symm
-  have hd' : (denominator : Rat) ≠ 0 := by positivity
-  calc
-    (numerator : Rat) / denominator =
-        ((denominator : Rat) * (numerator / denominator : Nat) +
-          (numerator % denominator : Nat)) / denominator :=
-            congrArg (fun x : Rat => x / (denominator : Rat)) hcast
-    _ = _ := by field_simp
+  apply (div_eq_iff (Nat.cast_ne_zero.mpr hd.ne' : (denominator : ℚ) ≠ 0)).mpr
+  rw [add_mul, div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hd.ne'), mul_comm]
+  exact_mod_cast (Nat.div_add_mod numerator denominator).symm
 
 /-- A remainder fraction is below one half if and only if `2 * remainder < denominator`. -/
 theorem fraction_lt_half (remainder denominator : Nat) (hd : 0 < denominator) :

@@ -32,6 +32,19 @@ namespace FloatLibTests.Regression.BinaryInterchange.TwoWordMul
 open Model
 open Harness
 
+private theorem binary64_routes :
+    ¬FloatFormat.IsBinary32 FloatFormat.binary64 ∧ ¬NativePair.Eligible FloatFormat.binary64 ∧
+    ¬NativeSmallWordMul.Eligible FloatFormat.binary64 ∧
+    NativeTwoWordMul.Eligible FloatFormat.binary64 := by decide
+
+example (left right : Model FloatFormat.binary64) : MulBackend.word left right =
+    match NativeTwoWordMul.mulNormal? left right with
+    | some product => product
+    | none => MulBackend.generic left right := by
+  obtain ⟨notNarrow, notPair, notSmall, twoWord⟩ := binary64_routes
+  cases hmul : NativeTwoWordMul.mulNormal? left right <;>
+    simp [MulBackend.word, notNarrow, notPair, notSmall, twoWord, hmul]
+
 abbrev custom41 : FloatFormat :=
   FloatFormat.ieee 8 32
 

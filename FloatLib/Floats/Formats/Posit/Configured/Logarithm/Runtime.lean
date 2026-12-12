@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Logarithm.Runtime
 
 /-!
@@ -34,22 +34,22 @@ local notation "Value" =>
 /-- Posit Standard (2022), §5.5.
 Correctly rounded base-two logarithm. NaR and nonpositive inputs produce NaR. -/
 @[inline] def log2 (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.log2 value
+  Configured.Family.liftUnary Model.log2 value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded base-ten logarithm. NaR and nonpositive inputs produce NaR. -/
 @[inline] def log10 (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.log10 value
+  Configured.Family.liftUnary Model.log10 value
 
 /-- Posit Standard (2022), §5.5.
 Base-two logarithm of exact `1 + x`, with one final rounding. -/
 @[inline] def log2Plus1 (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.log2Plus1 value
+  Configured.Family.liftUnary Model.log2Plus1 value
 
 /-- Posit Standard (2022), §5.5.
 Base-ten logarithm of exact `1 + x`, with one final rounding. -/
 @[inline] def log10Plus1 (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.log10Plus1 value
+  Configured.Family.liftUnary Model.log10Plus1 value
 
 end ExecFloat.Posit
 end FloatLib.Floats

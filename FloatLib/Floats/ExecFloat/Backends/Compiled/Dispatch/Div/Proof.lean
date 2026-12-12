@@ -26,6 +26,8 @@ namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model
 namespace DivBackend
 
+open FiniteKernel (fallback_eq_of_refines eq_spec_of_div?_eq_some)
+
 /-- Compact generic division equals the exact-dyadic `Spec.div` on every input. -/
 theorem generic_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
     generic x y = Spec.div x y := by
@@ -41,26 +43,6 @@ theorem generic_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
           · simp [hyZero]
           by_cases hxZero : dx.significand = 0 <;>
             simp [hyZero, hxZero]
-
-/-- A quotient that the finite kernel accepts is the specification quotient. -/
-private theorem eq_spec_of_finite {fmt : FloatFormat} {x y quotient : Model fmt}
-    (hfinite : FiniteKernel.div? x y = some quotient) : quotient = Spec.div x y := by
-  simpa [generic, FiniteKernel.divRuntime_eq, hfinite] using generic_eq_spec x y
-
-/--
-A kernel whose accepted quotients the finite kernel also returns, backed by a fallback equal to
-`Spec.div` for the inputs it declines, computes `Spec.div`.
--/
-private theorem fallback_eq_spec {fmt : FloatFormat} {x y fallback : Model fmt}
-    {fast : Option (Model fmt)}
-    (hfast : ∀ quotient, fast = some quotient → FiniteKernel.div? x y = some quotient)
-    (hfallback : fallback = Spec.div x y) :
-    (match (generalizing := false) fast with
-      | some quotient => quotient
-      | none => fallback) = Spec.div x y := by
-  cases fast with
-  | none => exact hfallback
-  | some quotient => exact eq_spec_of_finite (hfast quotient rfl)
 
 /--
 Structurally selected specialized dispatch equals `Spec.div` for every descriptor and on every
@@ -88,14 +70,16 @@ theorem word_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
     dsimp only
     split
     · rename_i quotient hquotient
-      exact eq_spec_of_finite (by
+      exact eq_spec_of_div?_eq_some (by
         simpa [NativeBinary64.divFinite_eq_divFiniteComponents,
           NativeBinary64.divFiniteComponents_eq] using hquotient)
     · exact generic_eq_spec x y
   split
-  · exact fallback_eq_spec (NativePair.divNormal_refines ‹_› x y) (generic_eq_spec x y)
+  · exact fallback_eq_of_refines eq_spec_of_div?_eq_some
+      (NativePair.divNormal_refines ‹_› x y) (generic_eq_spec x y)
   split
-  · exact fallback_eq_spec (NativeSmallWordDiv.divNormal_refines_of_storage ‹_› x y)
+  · exact fallback_eq_of_refines eq_spec_of_div?_eq_some
+      (NativeSmallWordDiv.divNormal_refines_of_storage ‹_› x y)
       (generic_eq_spec x y)
   · exact generic_eq_spec x y
 

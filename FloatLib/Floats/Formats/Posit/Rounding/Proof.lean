@@ -32,6 +32,10 @@ namespace FloatLib.Floats.Formats.Posit.Model
 
 variable {format : Format}
 
+/-- The value of code one is strictly positive at every posit width. -/
+theorem minPositiveRat_pos (format : Format) : 0 < minPositiveRat format :=
+  nonnegativeRatAt_pos format (by decide) format.one_lt_signMaskNat
+
 /--
 The fuel and initial interval used by an `n`-bit posit search recover every nonnegative finite
 code when the comparison predicate is the corresponding code prefix.
@@ -112,7 +116,7 @@ theorem roundPositiveCode_eq_maxPositive_of_lowerCode
     roundPositiveCode format target =
       format.signMaskNat - 1 := by
   have hpositive : 0 < target :=
-    (nonnegativeRatAt_pos format (by decide) format.one_lt_signMaskNat).trans_le hminimum
+    (minPositiveRat_pos format).trans_le hminimum
   unfold roundPositiveCode
   rw [ite_eq_right (not_le_of_gt hpositive)]
   rw [ite_eq_right (not_lt_of_ge hminimum)]

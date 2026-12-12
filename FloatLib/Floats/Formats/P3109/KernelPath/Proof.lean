@@ -10,11 +10,11 @@ public import FloatLib.Floats.Formats.P3109.KernelPath.Core
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime
 public import FloatLib.Floats.Formats.P3109.Proof
 public import FloatLib.Floats.Formats.P3109.Projection.Range
-public import FloatLib.Floats.Formats.P3109.Projection.Saturation
-public meta import FloatLib.Tactic.KernelNotation
+public import FloatLib.Floats.Formats.P3109.Projection.Saturation -- shake: keep (public reexport)
+public meta import FloatLib.Tactic.KernelNotation -- shake: keep (public reexport)
 public import FloatLib.Tactic.KernelShape
 public import FloatLib.Numerics.Kernel.ZProof
-import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Literal
+public import FloatLib.Tactic.KernelNotation
 
 /-!
 # The kernel P3109 operations compute the P3109 operations

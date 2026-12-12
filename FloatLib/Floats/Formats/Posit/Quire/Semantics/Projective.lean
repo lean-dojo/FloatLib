@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Quire.Semantics.Real
-public import FloatLib.Floats.Formats.Posit.Semantics.OnePointOption
+public import FloatLib.Floats.Formats.Posit.Semantics.Projective
 
 /-!
 # Explicit projective views of posit quires
@@ -66,7 +66,7 @@ theorem toProjectiveRat_eq_infty_iff (value : Model format) :
 
 /-- Rational projective-line point representing quire NaR. -/
 def projectiveRatNaR : ℙ Rat (Fin 2 → Rat) :=
-  OnePoint.equivProjectivization Rat OnePoint.infty
+  Posit.Model.projectiveRatNaR
 
 /-- The rational projective line reaches its distinguished NaR point exactly for quire NaR. -/
 theorem toProjectiveRatLine_eq_nar_iff (value : Model format) :
@@ -100,7 +100,7 @@ theorem toProjectiveReal_eq_infty_iff (value : Model format) :
 
 /-- Real projective-line point representing quire NaR. -/
 noncomputable def projectiveRealNaR : ℙ ℝ (Fin 2 → ℝ) :=
-  OnePoint.equivProjectivization ℝ OnePoint.infty
+  Posit.Model.projectiveRealNaR
 
 /-- The real projective line reaches its distinguished NaR point exactly for quire NaR. -/
 theorem toProjectiveRealLine_eq_nar_iff (value : Model format) :

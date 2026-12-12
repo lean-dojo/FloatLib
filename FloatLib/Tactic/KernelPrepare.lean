@@ -6,10 +6,12 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.KernelOptimize
+public meta import FloatLib.Tactic.KernelOptimize -- shake: keep (public reexport)
 public meta import Lean.Elab.Term
 public meta import Lean.Elab.SyntheticMVars
 public meta import Lean.Meta.Tactic.Simp.Main
+public import FloatLib.Tactic.KernelOptimize
+public import Lean.Meta.Tactic.Simp
 
 /-!
 # Preparing proved kernel rewrites once

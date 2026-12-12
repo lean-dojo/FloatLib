@@ -70,11 +70,7 @@ theorem isFinite_sub_of_abs_add_le_posMaxFinite
     (hbound : |toReal x| + |toReal y| ≤ toReal (posMaxFinite fmt)) :
     isFinite (sub x y) = true := by
   apply isFinite_sub_of_abs_toReal_sub_le_posMaxFinite x y hfmt hx hy
-  calc
-    |toReal x - toReal y| = |toReal x + -toReal y| := by ring_nf
-    _ ≤ |toReal x| + |-toReal y| := abs_add_le _ _
-    _ = |toReal x| + |toReal y| := by rw [abs_neg]
-    _ ≤ toReal (posMaxFinite fmt) := hbound
+  exact (abs_sub _ _).trans hbound
 
 /--
 Finite subtraction is exact real subtraction followed by one nearest-even format rounding.

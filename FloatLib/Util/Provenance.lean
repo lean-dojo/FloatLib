@@ -6,6 +6,8 @@ Authors: FloatLib Team
 
 module
 
+public meta import Lean.AuxRecursor
+public meta import Lean.Compiler.CSimpAttr
 public meta import Lean.Compiler.ExternAttr
 public meta import Lean.Compiler.ImplementedByAttr
 public meta import Lean.Meta.Basic
@@ -13,6 +15,8 @@ public meta import Lean.Meta.Constructions.CtorIdx
 public meta import Lean.Util.CollectAxioms
 public meta import Lean.Util.Recognizers
 public import Mathlib.Init -- Standard source linters.
+public import Batteries.Util.LibraryNote
+public import Lean.Exception
 
 /-!
 # What a registry requires of a declaration
@@ -32,13 +36,13 @@ implementation only together with its proof. Two checks say what "proof" means.
 axiom beyond `propext`, `Classical.choice` and `Quot.sound`. A declaration that contains `sorry`,
 or that rests on an axiom of its own, is refused with an error that names the axiom.
 
-`requireCompiled` is the check on the code that runs. An equality between Lean definitions says
-nothing about a definition that the compiler replaces: `@[implemented_by f]` and `@[extern]` put
-other code in its place without a proof. The check follows the definitions that the compiled code
-of a declaration calls, through every body this module can read, and refuses a replacement unless
+`requireCompiled` checks the visible Lean sources of a compiled candidate. If `@[implemented_by f]`
+or `@[extern]` replaces a definition at compile time, a theorem about its original body need not
+say anything about the replacement. Starting at the candidate, the check follows constants
+mentioned in the available definition bodies. It refuses either kind of replacement unless
 
-* it is declared in Lean's own library (the modules `Init`, `Std` and `Lean`), whose replacements
-  are the primitives of the compiler, or
+* its declaring module is imported under `Init`, `Std` or `Lean`. We assume those roots belong
+  to the toolchain; the check does not authenticate the package on disk, or
 * it is the implementation `T.ctorIdx._impl` that Lean generates for the constructor index of
   an inductive type `T` with several constructors (since Lean 4.36). `isGeneratedCtorIdx`
   recognizes the pair by both bodies: `T.ctorIdx` is the cases of its argument with the index of
@@ -46,14 +50,24 @@ of a declaration calls, through every body this module can read, and refuses a r
   relates the tag read to `T.ctorIdx`: that the tag of a constructor object is the constructor's
   index is trusted as the rest of code generation is, or
 * it is an `@[implemented_by]` replacement with a registered proof: a theorem tagged
-  `@[replacement_proof]` that states `replacement x₁ … xₙ = definition x₁ … xₙ` for all arguments
-  and no other premise.
+  `@[replacement_proof]` that states `replacement x₁ … xₙ = definition x₁ … xₙ` at every
+  universe instance, for all arguments and with no other premise.
 
-Proofs and types are not followed, because compiled code does not run them. A definition whose
-body the module system does not export to the registering module is not followed either; the
-repository's audit (`tests/FloatLibTests/Conformance/Trust/Axioms.lean`) lists every replacement of
-the library itself. Neither check says anything about the machine code that Lean's compiler and
-the C compiler produce, or about foreign code behind an `@[extern]` of Lean's library.
+For a reached constant, the check also follows the targets of all visible `@[csimp]` equations,
+including shadowed equations. It rejects an unsafe or partial proof and checks the proof's axioms.
+It also examines the constant as it would without those equations: previously compiled callers
+need not have used them.
+This inspects the registering environment, not a record of compilation; local equations no longer
+visible in it cannot be recovered. The bodies of the trusted toolchain are not searched.
+Lean compiles `casesOn` and sparse case splits as branches on a constructor, not as calls to
+their logical bodies. The discriminant and the alternatives occur in the caller.
+
+The traversal does not open theorem bodies or declaration types as implementations. A constant
+mentioned in a type or proof argument inside a definition body can still be visited. A definition
+body unavailable to the registering module cannot be inspected. The repository's audit
+(`tests/FloatLibTests/Conformance/Trust/Axioms.lean`) lists the replacements in the library itself.
+Neither check verifies the machine code that Lean's compiler and the C compiler produce, or the
+foreign code behind an `@[extern]` of Lean's library.
 -/
 
 namespace FloatLib.Numerics.Provenance
@@ -64,6 +78,12 @@ open Lean Meta
 def standardAxioms : List Name :=
   [``propext, ``Classical.choice, ``Quot.sound]
 
+private def disallowedAxiomReason? (declName : Name) : CoreM (Option MessageData) := do
+  let other := (← collectAxioms declName).filter fun name => !standardAxioms.contains name
+  if other.isEmpty then return none
+  if other.contains (Name.mkSimple "sorryAx") then return some m!"its proof contains `sorry`"
+  return some m!"it depends on {other.toList.map MessageData.ofConstName}"
+
 /--
 Fail unless `declName` is proved: it and its dependencies use no axiom beyond the standard three.
 `tag` is the attribute's name and `rule` the sentence that states the registry's rule, both for
@@ -72,24 +92,19 @@ the message.
 def requireProved (tag : Name) (declName : Name)
     (rule : String := "A backend is registered only with a complete proof that it equals the \
       reference operation") : CoreM Unit := do
-  let axioms ← collectAxioms declName
-  let other := axioms.filter fun name => !standardAxioms.contains name
-  unless other.isEmpty do
-    let reason :=
-      if other.contains (Name.mkSimple "sorryAx") then m!"its proof contains `sorry`"
-      else m!"it depends on {other.toList.map MessageData.ofConstName}"
+  if let some reason ← disallowedAxiomReason? declName then
     throwError "`@[{tag}]` cannot register `{.ofConstName declName}`: {reason}. \
       {rule} (no axiom beyond `propext`, `Classical.choice` and `Quot.sound`)."
 
 /--
-Fail unless `proof` is a theorem whose conclusion is `replacement x₁ … xₙ = definition x₁ … xₙ`,
-with `x₁ … xₙ` all its universally quantified arguments in order: equality on every argument,
-with neither extra hypotheses nor restricted inputs.
+Require a safe, total proof of `replacement x₁ … xₙ = definition x₁ … xₙ`, where `x₁ … xₙ`
+are all the universally quantified arguments in order. The two constants must use the
+same list of distinct universe parameters, so the equality specializes to every universe instance.
 -/
 def checkReplacementEquality (definition replacement proof : Name) : MetaM Unit := do
-  let info ← getConstInfo proof
-  unless ← isProp info.type do
-    throwError "replacement proof `{.ofConstName proof}` is not a theorem"
+  let info ← withoutExporting (getConstInfo proof)
+  if info.isPartial || info.isUnsafe || !(← isProp info.type) then
+    throwError "replacement proof `{.ofConstName proof}` must be a safe, total proof"
   forallTelescope info.type fun arguments conclusion => do
     let some (_, lhs, rhs) := conclusion.eq?
       | throwError "replacement proof `{.ofConstName proof}` does not conclude an equality"
@@ -99,6 +114,12 @@ def checkReplacementEquality (definition replacement proof : Name) : MetaM Unit 
       throwError "replacement proof `{.ofConstName proof}` must equate \
         `{.ofConstName replacement}` and `{.ofConstName definition}` on all universally \
         quantified arguments, without additional hypotheses"
+    let levels := lhs.getAppFn.constLevels!
+    let parameters := Std.HashSet.ofList levels
+    unless levels == rhs.getAppFn.constLevels! && parameters.size == levels.length &&
+        parameters.all Level.isParam do
+      throwError "replacement proof `{.ofConstName proof}` must equate the two constants \
+        at the same list of distinct universe parameters"
 
 /-- The registered replacement proofs: the replaced definition and the theorem. -/
 initialize replacementProofExt : SimpleScopedEnvExtension (Name × Name) (NameMap Name) ←
@@ -110,7 +131,7 @@ initialize replacementProofExt : SimpleScopedEnvExtension (Name × Name) (NameMa
 def replacementProof? (env : Environment) (definition : Name) : Option Name :=
   (replacementProofExt.getState env).find? definition
 
-/-- Whether `module` belongs to Lean's own library, whose replacements are compiler primitives. -/
+/-- Whether an imported module name has one of the roots assumed to belong to the toolchain. -/
 def isToolchainModule (module : Name) : Bool :=
   [`Init, `Std, `Lean].contains module.getRoot
 
@@ -157,44 +178,77 @@ structure Replacement where
   /-- The `@[implemented_by]` code, or `none` for an `@[extern]`. -/
   code : Option Name
 
+/-- Runtime replacements and compiler equations reached through the visible definitions. -/
+structure CompiledDependencies where
+  /-- Foreign calls or implementations without a registered proof or an exemption. -/
+  unproved : Array Replacement := #[]
+  /-- Proofs of visible compiler equations on the paths searched, including shadowed equations. -/
+  equations : Array Name := #[]
+  deriving Inhabited
+
+private def compilerEquations (env : Environment) : CoreM (NameMap (Array (Name × Name))) := do
+  let mut index : NameMap (Array (Name × Name)) := {}
+  for proof in (Compiler.CSimp.ext.getState env).thmNames.toList do
+    let some info := env.find? proof | throwError "unknown `@[csimp]` declaration `{proof}`"
+    let some (_, .const lhs _, .const rhs _) := info.type.eq?
+      | throwError "`@[csimp]` declaration `{proof}` is not a constant replacement equation"
+    index := index.insert lhs (((index.find? lhs).getD #[]).push (proof, rhs))
+  return index
+
 /--
-The compiler replacements without a registered proof among the definitions that the compiled code
-of `declName` calls, outside Lean's own library and Lean's generated constructor-index tag reads
-(`isGeneratedCtorIdx`). The search follows the bodies of definitions and of the code that replaces
-them. It does not follow proofs, types, or a body that the environment does not hold.
+Inspect definition bodies and replacement targets visible in the registering environment.
+Follow compiler equations before applying the module-root exemption: a visible equation may
+come from a different module than its left side. The traversal visits each constant once.
 -/
-partial def unprovedReplacements (declName : Name) : CoreM (Array Replacement) := do
+partial def compiledDependencies (declName : Name) : CoreM CompiledDependencies := do
   let env := (← getEnv).setExporting false
-  let rec visit (name : Name) (state : NameSet × Array Replacement) :
-      NameSet × Array Replacement := Id.run do
+  let equations ← compilerEquations env
+  let rec visit (name : Name) (state : NameSet × CompiledDependencies) :
+      NameSet × CompiledDependencies := Id.run do
     let (seen, found) := state
     if seen.contains name then return state
-    let seen := seen.insert name
+    let (seen, found) := ((equations.find? name).getD #[]).foldl (init := (seen.insert name, found))
+      fun (seen, found) (proof, target) ↦
+        visit target (seen, { found with equations := found.equations.push proof })
     if let some index := env.getModuleIdxFor? name then
       if isToolchainModule env.header.moduleNames[index.toNat]! then return (seen, found)
     let body (name : Name) : Array Name :=
-      match env.find? name with
+      if isCasesOnLike env name then #[] else match env.find? name with
       | some (.defnInfo info) => info.value.getUsedConstants
       | some (.opaqueInfo info) => info.value.getUsedConstants
       | _ => #[]
     if let some code := Compiler.getImplementedBy? env name then
       if isGeneratedCtorIdx env name code then return (seen, found)
-      let found :=
-        if (replacementProof? env name).isSome then found
-        else found.push { definition := name, code := some code }
+      let replacement := { definition := name, code := some code : Replacement }
+      let found := if (replacementProof? env name).isSome then found
+        else { found with unproved := found.unproved.push replacement }
       return visit code (seen, found)
-    let found := if isExtern env name then found.push { definition := name, code := none } else
-      found
+    let found := if isExtern env name then
+      { found with unproved := found.unproved.push { definition := name, code := none } } else found
     return (body name).foldl (fun state used => visit used state) (seen, found)
-  return (visit declName ({}, #[])).2
+  return (visit declName ({}, {})).2
+
+/-- Unproved `@[implemented_by]` and `@[extern]` replacements in the visible code paths.
+`requireCompiled` also validates the proofs of the compiler equations on these paths. -/
+def unprovedReplacements (declName : Name) : CoreM (Array Replacement) := do
+  return (← compiledDependencies declName).unproved
 
 /--
-Fail unless the code of `declName` is the code of its definitions: every compiler replacement it
-reaches outside Lean's own library is a constructor-index tag read generated by Lean or has a
-registered proof (`@[replacement_proof]`). `tag` is the attribute's name, for the message.
+Check the visible definition and compiler-equation paths from `declName`. Check each reached
+equation's proof and reject unproved replacements outside the documented toolchain and tag-read
+exceptions. `tag` is the attribute name used in the diagnostic.
 -/
 def requireCompiled (tag : Name) (declName : Name) : CoreM Unit := do
-  let found ← unprovedReplacements declName
+  let dependencies ← compiledDependencies declName
+  for proof in dependencies.equations do
+    let info ← withoutExporting (getConstInfo proof)
+    if info.isUnsafe || info.isPartial then
+      throwError "`@[{tag}]` cannot register `{.ofConstName declName}`: its compiled code may use \
+        the unsafe or partial `@[csimp]` equation `{.ofConstName proof}`"
+    if let some reason ← disallowedAxiomReason? proof then
+      throwError "`@[{tag}]` cannot register `{.ofConstName declName}`: its compiled code may use \
+        the `@[csimp]` equation `{.ofConstName proof}`, but {reason}"
+  let found := dependencies.unproved
   unless found.isEmpty do
     let describe (replacement : Replacement) : MessageData :=
       match replacement.code with

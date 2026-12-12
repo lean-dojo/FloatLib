@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Cast.Widening
-public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact
+public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact -- shake: keep (public reexport)
 public import FloatLib.Tactic.CompilerOptimize
 
 /-!

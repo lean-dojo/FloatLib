@@ -10,6 +10,7 @@ public import FloatLib.Floats.Formats.Flocq.Theory.Analysis.Ulp
 public import FloatLib.Floats.Formats.Flocq.Theory.Error.Relative
 public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Generic
 import Mathlib.Tactic.Bound
+public import Aesop
 
 /-!
 # Error Bounds for General Rounding Modes

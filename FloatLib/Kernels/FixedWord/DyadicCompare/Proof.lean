@@ -11,11 +11,6 @@ public import FloatLib.Kernels.FixedWord.DyadicCompare.Runtime
 public import FloatLib.Numerics.Exact.Dyadic.Order
 
 import Batteries.Data.UInt
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
-import Mathlib.Tactic.NormNum.Pow
 import Mathlib.Tactic.Positivity.Finset
 
 /-!

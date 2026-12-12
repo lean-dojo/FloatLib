@@ -360,8 +360,7 @@ theorem round_eq_dyadic
     (hnegative : radicand.negative = false) :
     round format radicand =
       DyadicSquareRoot.round format radicand := by
-  unfold round DyadicSquareRoot.round
-  rw [roundCode_eq_dyadic format radicand hnegative]
+  exact congrArg Model.ofNatBits (roundCode_eq_dyadic format radicand hnegative)
 
 /-- Direct square-root packing equals exact squared-boundary packing on its mathematical domain. -/
 theorem round_eq_dyadic_of_not_negative
@@ -370,7 +369,7 @@ theorem round_eq_dyadic_of_not_negative
     round format radicand =
       DyadicSquareRoot.round format radicand := by
   by_cases hsignificand : radicand.significand = 0
-  · simp [round, roundCode, DyadicSquareRoot.round,
+  · simp [round, roundCode, DyadicSquareRoot.round, Model.packWith,
       DyadicSquareRoot.roundCode, hsignificand]
   · exact round_eq_dyadic format radicand
       (DyadicSquareRoot.negative_eq_false_of_not_toRat_neg radicand

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Core.Proof
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Quotient.Proof
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Quotient.Proof -- shake: keep (public reexport)
 
 import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Core.Proof
 import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Div.Proof

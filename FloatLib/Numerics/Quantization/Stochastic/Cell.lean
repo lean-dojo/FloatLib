@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import Mathlib.Probability.Distributions.Bernoulli
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Stochastic rounding between two real neighbors

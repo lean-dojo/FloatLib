@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Magnitude
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Magnitude -- shake: keep (public reexport)
 
 /-!
 # Binary total-order correctness

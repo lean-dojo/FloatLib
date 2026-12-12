@@ -7,7 +7,7 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.BID.Proof
 public import FloatLib.Floats.Formats.DecimalInterchange.DPD.Proof
-public import FloatLib.Floats.Formats.DecimalInterchange.DatumProof
+public import FloatLib.Floats.Formats.DecimalInterchange.DatumProof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.DecimalInterchange.Runtime
 
 /-!

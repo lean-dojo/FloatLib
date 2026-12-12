@@ -36,6 +36,7 @@ namespace FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Certified
 
 open FloatLib.Numerics
 open FloatLib.Floats.Certified
+open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (UnaryFunction)
 
 private theorem log_ten_bounds : (2 : ℝ) < Real.log 10 ∧ Real.log 10 < 3 := by
   rw [Real.log_ten_eq]
@@ -176,7 +177,7 @@ private theorem exists_enclosure_of_expm1Rat_eq_some {f : Format}
   · exact ⟨RationalInterval.point 0,
       by simpa [hzero] using RationalInterval.contains_point (0 : ℚ), hround⟩
   · have hexp :
-        (⟨0, expm1TailBound f⟩ : RationalInterval).Contains (Real.exp (argument : ℝ)) :=
+        RationalInterval.Contains ⟨0, expm1TailBound f⟩ (Real.exp (argument : ℝ)) :=
       ⟨by simpa using (Real.exp_pos (argument : ℝ)).le, hsmall⟩
     exact ⟨expm1TailInterval f, by
       simpa [expm1TailInterval] using
@@ -268,47 +269,21 @@ private theorem isFinite_of_toRat?_eq_some {input : Datum} {argument : ℚ}
     (hinput : input.toRat? = some argument) : input.isFinite = true := by
   cases input <;> simp_all [Datum.isFinite, Datum.toRat?]
 
-/-- A successful guarded call (an invalid input fails, a zero is returned unchanged, any other input
-goes to the rational kernel) had a valid input that is either the returned zero or a finite
-argument accepted by the kernel. -/
-private theorem input_cases_of_guarded_eq_some {f : Format} {input result : Datum}
-    {kernel : ℚ → Option Datum}
-    (hresult : (if ¬input.Valid f then none
-      else if input.isZero then some input
-      else
-        match input.toRat? with
-        | none => none
-        | some argument => kernel argument) = some result) :
-    input.Valid f ∧ (input.isZero = true ∧ input = result ∨
-      ∃ argument : ℚ, input.toRat? = some argument ∧ kernel argument = some result) := by
-  split at hresult
-  · simp at hresult
-  · rename_i hvalid
-    refine ⟨of_not_not hvalid, ?_⟩
-    split at hresult
-    · rename_i hzero
-      exact Or.inl ⟨hzero, Option.some.inj hresult⟩
-    · cases hinput : input.toRat? with
-      | none => simp [hinput] at hresult
-      | some argument =>
-          rw [hinput] at hresult
-          exact Or.inr ⟨argument, rfl, hresult⟩
-
 private theorem input_cases_of_expm1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : expm1 f input budget = some result) :
     input.Valid f ∧ (input.isZero = true ∧ input = result ∨
       ∃ argument : ℚ, input.toRat? = some argument ∧
-        expm1Rat f argument budget = some result) :=
-  input_cases_of_guarded_eq_some hresult
+        expm1Rat f argument budget = some result) := by
+  simpa using onFinite_cases hresult
 
 private theorem input_cases_of_logp1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : logp1 f input budget = some result) :
     input.Valid f ∧ (input.isZero = true ∧ input = result ∨
       ∃ argument : ℚ, input.toRat? = some argument ∧
-        logp1Rat f argument budget = some result) :=
-  input_cases_of_guarded_eq_some hresult
+        logp1Rat f argument budget = some result) := by
+  simpa using onFinite_cases hresult
 
 /-- A successful datum-input exponential-minus-one call had a valid input. -/
 theorem valid_input_of_expm1_eq_some {f : Format}
@@ -413,14 +388,46 @@ theorem neg_one_lt_of_logp1_eq_some {f : Format}
   · rw [toReal_of_toRat?_eq_some hinput]
     exact_mod_cast neg_one_lt_of_logp1Rat_eq_some hvalue
 
+/-- In any decimal format and for any budget, a returned unary certificate is valid, finite,
+and denotes the nearest-even rounding of the real target. No success is assumed on other inputs. -/
+theorem applyUnary_spec {f : Format} {function : UnaryFunction} {input result : Datum}
+    {budget : Budget} (h : applyUnary f function input budget = some result) :
+    result.Valid f ∧ result.isFinite = true ∧
+      toReal result = roundAt f (function.real (toReal input)) := by
+  cases function with
+  | recommended member => exact applyExpr_spec (function := .recommended member) h
+  | exp => exact applyExpr_spec (function := .exp) h
+  | log => exact applyExpr_spec (function := .log) h
+  | expm1 =>
+    exact ⟨valid_of_expm1_eq_some h, isFinite_of_expm1_eq_some h, toReal_of_expm1_eq_some h⟩
+  | logp1 =>
+    exact ⟨valid_of_logp1_eq_some h, isFinite_of_logp1_eq_some h, by
+      simpa only [UnaryFunction.real, add_comm (toReal input)] using toReal_of_logp1_eq_some h⟩
+
+/-- A successful unary result is nearest among the representable points of the decimal grid. -/
+theorem nearest_of_applyUnary_eq_some {f : Format} {function : UnaryFunction} {input result : Datum}
+    {budget : Budget} (h : applyUnary f function input budget = some result) :
+    Flocq.RoundNearestPoint (Flocq.GenericRepresentable decimalRadix (fexpOf f))
+      (function.real (toReal input)) (toReal result) := by
+  rw [(applyUnary_spec h).2.2]
+  exact roundAt_nearest f _
+
+/-- A successful unary result is within half a decimal ulp of the exact target. -/
+theorem error_le_half_ulp_of_applyUnary_eq_some {f : Format} {function : UnaryFunction}
+    {input result : Datum} {budget : Budget}
+    (h : applyUnary f function input budget = some result) :
+    |toReal result - function.real (toReal input)| ≤
+      Flocq.ulp decimalRadix (fexpOf f) (function.real (toReal input)) / 2 := by
+  rw [(applyUnary_spec h).2.2]
+  exact roundAt_error_le_half_ulp f _
+
 /-- The exponential-minus-one certificate includes a nearest-point property on the real grid. -/
 theorem nearest_of_expm1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : expm1 f input budget = some result) :
     Flocq.RoundNearestPoint (Flocq.GenericRepresentable decimalRadix (fexpOf f))
-      (Real.exp (toReal input) - 1) (toReal result) := by
-  rw [toReal_of_expm1_eq_some hresult]
-  exact roundAt_nearest f _
+      (Real.exp (toReal input) - 1) (toReal result) :=
+  nearest_of_applyUnary_eq_some (function := .expm1) hresult
 
 /-- The logarithm-plus-one certificate includes a nearest-point property on the real grid. -/
 theorem nearest_of_logp1_eq_some {f : Format}
@@ -428,17 +435,16 @@ theorem nearest_of_logp1_eq_some {f : Format}
     (hresult : logp1 f input budget = some result) :
     Flocq.RoundNearestPoint (Flocq.GenericRepresentable decimalRadix (fexpOf f))
       (Real.log (1 + toReal input)) (toReal result) := by
-  rw [toReal_of_logp1_eq_some hresult]
-  exact roundAt_nearest f _
+  simpa only [UnaryFunction.real, add_comm (toReal input)] using
+    nearest_of_applyUnary_eq_some (function := .logp1) hresult
 
 /-- The accepted exponential-minus-one result differs from its real target by at most half a ULP. -/
 theorem error_le_half_ulp_of_expm1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : expm1 f input budget = some result) :
     |toReal result - (Real.exp (toReal input) - 1)| ≤
-      Flocq.ulp decimalRadix (fexpOf f) (Real.exp (toReal input) - 1) / 2 := by
-  rw [toReal_of_expm1_eq_some hresult]
-  exact roundAt_error_le_half_ulp f _
+      Flocq.ulp decimalRadix (fexpOf f) (Real.exp (toReal input) - 1) / 2 :=
+  error_le_half_ulp_of_applyUnary_eq_some (function := .expm1) hresult
 
 /-- The accepted logarithm-plus-one result differs from its real target by at most half a ULP. -/
 theorem error_le_half_ulp_of_logp1_eq_some {f : Format}
@@ -446,42 +452,42 @@ theorem error_le_half_ulp_of_logp1_eq_some {f : Format}
     (hresult : logp1 f input budget = some result) :
     |toReal result - Real.log (1 + toReal input)| ≤
       Flocq.ulp decimalRadix (fexpOf f) (Real.log (1 + toReal input)) / 2 := by
-  rw [toReal_of_logp1_eq_some hresult]
-  exact roundAt_error_le_half_ulp f _
+  simpa only [UnaryFunction.real, add_comm (toReal input)] using
+    error_le_half_ulp_of_applyUnary_eq_some (function := .logp1) hresult
 
 /-- Either valid signed zero retains its entire datum, independently of the refinement budget. -/
 theorem expm1_of_isZero {f : Format} {input : Datum}
     (hvalid : input.Valid f) (hzero : input.isZero = true) (budget : Budget) :
     expm1 f input budget = some input := by
-  simp [expm1, hvalid, hzero]
+  simp [expm1, onFinite, hvalid, hzero]
 
 /-- Either valid signed zero retains its sign and quantum under logarithm-plus-one. -/
 theorem logp1_of_isZero {f : Format} {input : Datum}
     (hvalid : input.Valid f) (hzero : input.isZero = true) (budget : Budget) :
     logp1 f input budget = some input := by
-  simp [logp1, hvalid, hzero]
+  simp [logp1, onFinite, hvalid, hzero]
 
 /-- Exponential-minus-one rejects invalid decimal representations. -/
 theorem expm1_eq_none_of_not_valid {f : Format} {input : Datum}
     (hvalid : ¬input.Valid f) (budget : Budget) : expm1 f input budget = none := by
-  simp [expm1, hvalid]
+  simp [expm1, onFinite, hvalid]
 
 /-- Logarithm-plus-one rejects invalid decimal representations. -/
 theorem logp1_eq_none_of_not_valid {f : Format} {input : Datum}
     (hvalid : ¬input.Valid f) (budget : Budget) : logp1 f input budget = none := by
-  simp [logp1, hvalid]
+  simp [logp1, onFinite, hvalid]
 
 /-- Exponential-minus-one rejects every infinity and NaN. -/
 theorem expm1_eq_none_of_not_isFinite {f : Format} {input : Datum}
     (hfinite : input.isFinite = false) (budget : Budget) :
     expm1 f input budget = none := by
-  cases input <;> simp_all [Datum.isFinite, expm1, Datum.isZero, Datum.toRat?]
+  cases input <;> simp_all [Datum.isFinite, expm1, onFinite, Datum.isZero, Datum.toRat?]
 
 /-- Logarithm-plus-one rejects every infinity and NaN. -/
 theorem logp1_eq_none_of_not_isFinite {f : Format} {input : Datum}
     (hfinite : input.isFinite = false) (budget : Budget) :
     logp1 f input budget = none := by
-  cases input <;> simp_all [Datum.isFinite, logp1, Datum.isZero, Datum.toRat?]
+  cases input <;> simp_all [Datum.isFinite, logp1, onFinite, Datum.isZero, Datum.toRat?]
 
 /-- The datum logarithm interface rejects the real domain at and below minus one. -/
 theorem logp1_eq_none_of_le_neg_one {f : Format} {input : Datum}

@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Numerics.Kernel.CFixProof
 public import FloatLib.Numerics.Kernel.Multiplicative
-public import FloatLib.Numerics.Kernel.SeqProof
+public import FloatLib.Numerics.Kernel.SeqProof -- shake: keep (public reexport)
 
 /-!
 # The total over a split sums a completely multiplicative function

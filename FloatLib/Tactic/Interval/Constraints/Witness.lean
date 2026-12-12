@@ -6,7 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Interval.Constraints.Slopes
+public meta import FloatLib.Tactic.Interval.Constraints.Slopes -- shake: keep (public reexport)
+public import FloatLib.Tactic.Interval.Constraints.Forms
 
 /-!
 # Existential statements by a witness

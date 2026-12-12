@@ -22,13 +22,6 @@ zero exponents are covered by evaluation.
 
 namespace FloatLib.Numerics.RationalPower
 
-/-- Comparing two rationals is comparing their real casts. -/
-private theorem cmp_ratCast (value target : ℚ) :
-    cmp value target = cmp (value : ℝ) (target : ℝ) := by
-  have hlt : value < target ↔ (value : ℝ) < target := by norm_cast
-  have hgt : target < value ↔ (target : ℝ) < value := by norm_cast
-  simp only [cmp, cmpUsing, hlt, hgt]
-
 /-- `intPow` is the integer power. -/
 theorem intPow_eq_zpow (base : ℚ) (exponent : ℤ) : intPow base exponent = base ^ exponent := by
   unfold intPow
@@ -54,7 +47,8 @@ theorem cmp_intPow_pow (base exponent target : ℚ) (hbase : 0 < base) (htarget 
   have hpower : ((base : ℝ) ^ (exponent : ℝ)) ^ exponent.den = (base : ℝ) ^ exponent.num := by
     rw [← Real.rpow_natCast, ← Real.rpow_mul hbaseReal.le, hscaled, Real.rpow_intCast]
   have hpositive := Real.rpow_pos_of_pos hbaseReal (exponent : ℝ)
-  rw [cmp_ratCast, intPow_eq_zpow, Rat.cast_zpow, Rat.cast_pow, ← hpower]
+  rw [← (Rat.cast_strictMono (K := ℝ)).cmp_map_eq, intPow_eq_zpow,
+    Rat.cast_zpow, Rat.cast_pow, ← hpower]
   simp only [cmp, cmpUsing,
     pow_lt_pow_iff_left₀ hpositive.le htargetReal.le exponent.den_nz,
     pow_lt_pow_iff_left₀ htargetReal.le hpositive.le exponent.den_nz]
@@ -88,7 +82,7 @@ theorem compare_eq_real (base exponent target : ℚ) (hbase : 0 ≤ base) :
   · rename_i hunit
     have hpower : (base : ℝ) ^ (exponent : ℝ) = ((1 : ℚ) : ℝ) := by
       rcases hunit with rfl | rfl <;> simp
-    rw [hpower, cmp_ratCast]
+    rw [hpower, ← (Rat.cast_strictMono (K := ℝ)).cmp_map_eq]
   · rename_i hunit
     split
     · rename_i hpositive
@@ -106,6 +100,7 @@ theorem compare_eq_real (base exponent target : ℚ) (hbase : 0 ≤ base) :
       have hzero : base = 0 := le_antisymm (le_of_not_gt hpositive) hbase
       have hexponent : (exponent : ℝ) ≠ 0 := by
         exact_mod_cast fun h => hunit (Or.inr h)
-      rw [hzero, Rat.cast_zero, Real.zero_rpow hexponent, cmp_ratCast, Rat.cast_zero]
+      rw [hzero, Rat.cast_zero, Real.zero_rpow hexponent,
+        ← (Rat.cast_strictMono (K := ℝ)).cmp_map_eq, Rat.cast_zero]
 
 end FloatLib.Numerics.RationalPower

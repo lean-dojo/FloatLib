@@ -6,10 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Instances
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Operations.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.TotalOrder.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Instances -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Operations.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.TotalOrder.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Value -- shake: keep
 
 /-!

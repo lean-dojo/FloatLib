@@ -7,12 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.OCP.MX.Standard.Runtime
-public import FloatLib.Tactic.KernelInline
-public import FloatLib.Tactic.KernelOptimize
+public import FloatLib.Tactic.KernelInline -- shake: keep (public reexport)
+public import FloatLib.Tactic.KernelOptimize -- shake: keep (public reexport)
 
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith.Frontend
-import Mathlib.Tactic.Ring
 
 /-!
 # Element rounding of OCP MX 1.0 as a scan of codes on natural numbers

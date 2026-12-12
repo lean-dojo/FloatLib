@@ -122,6 +122,26 @@ private theorem round_dyadic_eq_of_scaled_round_eq
       rw [cexp_toReal_eq_targetExponent fmt d hfmt hm]
       rfl
 
+/-- Directed rounding of a signed dyadic on the IEEE grid uses floor when `up = false` and
+ceiling when `up = true`. Both integer rules return zero at zero. -/
+theorem roundAt_directed_dyadic_eq (fmt : FloatFormat) (d : Numerics.Dyadic) (up : Bool)
+    (hfmt : fmt.isIEEE = true) :
+    roundAt fmt d.toReal (if up then .up else .down) =
+      let target := dyadicTargetExponent fmt d.significand d.exponent
+      let align := if up then roundSignedMantissaAtExponentUp else roundSignedMantissaAtExponentDown
+      (align d.negative d.significand d.exponent target : ℝ) *
+        Flocq.bpow Numerics.binaryRadix target := by
+  dsimp only
+  by_cases hm : d.significand = 0
+  · cases up <;> simp [hm, Numerics.Dyadic.toReal, Numerics.Dyadic.signedSignificand,
+      roundSignedMantissaAtExponentDown, roundSignedMantissaAtExponentUp,
+      roundMantissaAtExponentDown, roundMantissaAtExponentUp, Numerics.shiftRightCeil]
+  cases up
+  · exact round_dyadic_eq_of_scaled_round_eq fmt d hfmt hm floorRound _
+      (floor_scaledDyadic d.negative d.significand d.exponent _)
+  · exact round_dyadic_eq_of_scaled_round_eq fmt d hfmt hm ceilRound _
+      (ceil_scaledDyadic d.negative d.significand d.exponent _)
+
 /--
 Rounded-real semantics of downward rounding for a signed dyadic. A zero significand denotes zero
 on both sides.
@@ -133,14 +153,8 @@ theorem roundAt_down_dyadic_eq (fmt : FloatFormat) (d : Numerics.Dyadic)
         (Float.Model.totalExponent d.significand d.exponent)
     roundAt fmt d.toReal .down =
       (roundSignedMantissaAtExponentDown d.negative d.significand d.exponent target : ℝ) *
-        FloatLib.Floats.Formats.Flocq.bpow Numerics.binaryRadix target := by
-  dsimp only
-  by_cases hm : d.significand = 0
-  · simp [hm, Numerics.Dyadic.toReal, Numerics.Dyadic.signedSignificand,
-      roundSignedMantissaAtExponentDown, roundMantissaAtExponentDown, roundMantissaAtExponentUp,
-      Numerics.shiftRightCeil]
-  apply round_dyadic_eq_of_scaled_round_eq fmt d hfmt hm floorRound
-  exact floor_scaledDyadic d.negative d.significand d.exponent _
+        FloatLib.Floats.Formats.Flocq.bpow Numerics.binaryRadix target :=
+  roundAt_directed_dyadic_eq fmt d false hfmt
 
 /--
 Rounded-real semantics of upward rounding for a signed dyadic. A zero significand denotes zero
@@ -153,14 +167,8 @@ theorem roundAt_up_dyadic_eq (fmt : FloatFormat) (d : Numerics.Dyadic)
         (Float.Model.totalExponent d.significand d.exponent)
     roundAt fmt d.toReal .up =
       (roundSignedMantissaAtExponentUp d.negative d.significand d.exponent target : ℝ) *
-        FloatLib.Floats.Formats.Flocq.bpow Numerics.binaryRadix target := by
-  dsimp only
-  by_cases hm : d.significand = 0
-  · simp [hm, Numerics.Dyadic.toReal, Numerics.Dyadic.signedSignificand,
-      roundSignedMantissaAtExponentUp, roundMantissaAtExponentDown, roundMantissaAtExponentUp,
-      Numerics.shiftRightCeil]
-  apply round_dyadic_eq_of_scaled_round_eq fmt d hfmt hm ceilRound
-  exact ceil_scaledDyadic d.negative d.significand d.exponent _
+        FloatLib.Floats.Formats.Flocq.bpow Numerics.binaryRadix target :=
+  roundAt_directed_dyadic_eq fmt d true hfmt
 
 end
 

@@ -118,10 +118,8 @@ theorem SameSide.le_iff {p es : ℕ} {x x' : ℚ} (h : SameSide p es x x') {n : 
 /-- Two numbers on the same side of every boundary have the same rounding. -/
 theorem IsRounded.of_sameSide {p es : ℕ} {x x' : ℚ} {c : ℕ} (hp : 0 < p)
     (hs : SameSide p es x x') (h : IsRounded p es x c) : IsRounded p es x' c := by
-  have : 2 ≤ 2 ^ p := by
-    have := Nat.pow_le_pow_right (show 0 < 2 by decide) hp
-    simpa using this
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ≤ 2 ^ p := Nat.one_lt_two_pow (Nat.ne_of_gt hp)
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hmin : value p es 1 = value (p + 1) es 2 :=
     (value_succ (es := es) hp Nat.one_pos (by omega)).symm
   have hmax : value p es (2 ^ p - 1) = value (p + 1) es (2 * (2 ^ p - 1)) :=

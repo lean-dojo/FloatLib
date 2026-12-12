@@ -32,8 +32,8 @@ theorem compareQuiet_value_of_toEReal? {fmt : FloatFormat}
 theorem compareSignaling_value_of_toEReal? {fmt : FloatFormat}
     (predicate : Numerics.IEEEComparison.Predicate) {x y : Model fmt} {a b : EReal}
     (hx : toEReal? x = some a) (hy : toEReal? y = some b) :
-    (compareSignaling predicate x y).value = predicate.accepts (some (Ord.compare a b)) := by
-  simp [compareSignaling, compare_eq_of_toEReal? hx hy]
+    (compareSignaling predicate x y).value = predicate.accepts (some (Ord.compare a b)) :=
+  compareQuiet_value_of_toEReal? predicate hx hy
 
 /-- NaN operands select the predicate's unordered truth value. -/
 theorem compareQuiet_value_of_nan {fmt : FloatFormat}
@@ -46,8 +46,8 @@ theorem compareQuiet_value_of_nan {fmt : FloatFormat}
 theorem compareSignaling_value_of_nan {fmt : FloatFormat}
     (predicate : Numerics.IEEEComparison.Predicate) (x y : Model fmt)
     (h : isNaN x = true ∨ isNaN y = true) :
-    (compareSignaling predicate x y).value = predicate.accepts none := by
-  simp [compareSignaling, (compare_eq_none_iff x y).2 h]
+    (compareSignaling predicate x y).value = predicate.accepts none :=
+  compareQuiet_value_of_nan predicate x y h
 
 /-- Quiet and signaling comparisons differ only in their exception behavior. -/
 theorem compareQuiet_value_eq_compareSignaling {fmt : FloatFormat}

@@ -14,12 +14,12 @@ public import FloatLib.Floats.Formats.P3109.Projection.Rational.Direction
 
 Most of the work is imported. The rational semantics prove the report's exact quantum, floor,
 parity, and selection formulas, with direction and error theorems for the deterministic modes and
-selection correctness for every supplied stochastic word. This file adds the proof that the result
-always fits the direct encoder's precision grid, and then reuses the saturation-and-encoding
-theorem of dyadic projection.
+selection correctness for every supplied stochastic word. `Projection.Rounding` proves that the
+rational result fits the direct encoder's precision grid. That fact supplies the premise of the
+same saturation-and-encoding theorem used for dyadic projection.
 
-The logarithm bound imported here is a theorem about exact natural-number quotients. The P3109
-runtime doesn't depend on the binary-interchange representation or policy.
+`Projection.Rounding` bounds the floor of the scaled natural-number quotient. Here we apply its
+grid theorem; the runtime needs no binary-interchange representation or policy.
 -/
 
 @[expose] public section
@@ -28,53 +28,6 @@ open FloatLib.Numerics
 
 namespace FloatLib.Floats.Formats.P3109
 namespace Format
-
-/--
-Exact-rational precision rounding always lands on the descriptor's direct-encoding grid.
-
-The proof is uniform in width, precision, signedness, domain, rounding mode, and stochastic bit
-width. Every mode chooses one of the two adjacent integer candidates at the same exact quantum.
--/
-theorem roundFiniteRatToPrecision_fitsPrecisionGrid
-    (format : Format) (mode : RoundingMode) (exact : Rat) :
-    format.FitsPrecisionGrid
-      (format.roundFiniteRatToPrecision mode exact) := by
-  unfold roundFiniteRatToPrecision
-  simp only [beq_iff_eq]
-  split
-  next hzero =>
-    exact Or.inl rfl
-  next hzero =>
-    let numerator := exact.num.natAbs
-    let leadingExponent :=
-      Numerics.RationalBinary.floorLog2 numerator exact.den
-    let quantumExponent :=
-      max leadingExponent format.minimumNormalExponent -
-        Int.ofNat format.precision + 1
-    let scaled :=
-      Numerics.RationalBinary.scaleByPowerOfTwo
-        numerator exact.den (-quantumExponent)
-    let lower := scaled.1 / scaled.2
-    let rounded :=
-      if Internal.roundRationalAway format mode (exact.num < 0)
-          quantumExponent lower (scaled.1 % scaled.2) scaled.2 then
-        lower + 1
-      else
-        lower
-    have hlower :
-        lower < 2 ^ format.precision := by
-      simpa [lower, scaled, quantumExponent, leadingExponent, numerator] using
-        RationalRounding.quotientFloor_lt_precision format.precision
-          format.minimumNormalExponent numerator exact.den exact.den_nz
-    have hrounded :
-        rounded ≤ 2 ^ format.precision := by
-      unfold rounded
-      split <;> omega
-    have hquantum :
-        format.minimumQuantumExponent ≤ quantumExponent := by
-      unfold quantumExponent
-      exact format.quantumExponent_lower leadingExponent
-    exact format.fitsPrecisionGrid_of_rounded (exact.num < 0) hrounded hquantum
 
 /--
 Decoding exact-rational projection returns its round-then-saturate datum.

@@ -158,7 +158,7 @@ theorem ieeeToDyadic?_eq_unpackedToDyadic?_toModel {fmt : FloatFormat} (x : Mode
             (1#1 ++ Float.Model.UnpackedFloat.unpackMantissa
               (spec := FloatFormat.toModel fmt) (toModelBits x)).toNat := by
         rw [hAppended, hMantissaNat]
-        simp [pow2, Nat.shiftLeft_eq]
+        simp [pow2_eq_two_pow]
       simp only [ieeeToDyadic?, hNaN, hInf, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
         beq_iff_eq, hExpFieldZero, Int.ofNat_eq_natCast, FloatFormat.ieeeNormalMantissaExpOffset,
         Nat.cast_add, unpackedToDyadic?, BitVec.toNat_append, BitVec.toNat_ofNat, pow_one,

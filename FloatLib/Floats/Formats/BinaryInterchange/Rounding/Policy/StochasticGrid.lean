@@ -54,13 +54,11 @@ theorem alignedRatio_value (fmt : FloatFormat) (num den : ℕ) :
   split
   · have h := scaledRatToReal_subnormal_grid fmt num den 0
     rw [← scaleByPowerOfTwo_real] at h
-    simpa [FloatFormat.subnormalAlignExp, RationalBinary.scaleByPowerOfTwo,
-      scaledRatToReal] using h
+    simpa [RationalBinary.scaleByPowerOfTwo, scaledRatToReal] using h
   · have h := scaledRatToReal_normal_grid fmt num den
       (RationalBinary.floorLog2 num den) 0
     rw [← scaleByPowerOfTwo_real] at h
-    cases he : (fmt.fracWidth : ℤ) - RationalBinary.floorLog2 num den <;>
-      simpa [RationalBinary.scaleByPowerOfTwo, scaledRatToReal, Int.ofNat_eq_natCast, he] using h
+    simpa [scaledRatToReal] using h
 
 /-- The runtime quotient lies in the packer's closed mantissa interval. -/
 theorem roundQuot_stochastic_bounds (fmt : FloatFormat) (sign : Bool)
@@ -77,14 +75,12 @@ theorem roundQuot_stochastic_bounds (fmt : FloatFormat) (sign : Bool)
   · simp only [hs, ite_true]
     apply roundQuotDirected_le_pow2_of_div_lt
     have h := scaleByPowerOfTwo_subnormal_lt_pow2 fmt num den 0 hn hd (by simpa using hs)
-    simpa [alignedRatio, hs, FloatFormat.subnormalAlignExp,
-      RationalBinary.scaleByPowerOfTwo] using h
+    simpa [alignedRatio, hs, RationalBinary.scaleByPowerOfTwo] using h
   · simp only [hs, ite_false]
     have h := roundQuotDirected_normal_bounds fmt
       (decide (entropy % (alignedRatio fmt num den).2 <
         (alignedRatio fmt num den).1 % (alignedRatio fmt num den).2)) num den hn hd
-    cases he : (fmt.fracWidth : ℤ) - RationalBinary.floorLog2 num den <;>
-      simpa [alignedRatio, hs, RationalBinary.scaleByPowerOfTwo, Int.ofNat_eq_natCast, he] using h
+    simpa only [alignedRatio, hs, ite_false, normalGridMantissa, RationalBinary.applyScaled] using h
 
 /-- Native overflow with gradual underflow leaves the quotient's grid value unchanged
 when the output is finite and its rounded magnitude is within the finite range. -/

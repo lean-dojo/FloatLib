@@ -118,9 +118,7 @@ theorem mulWordsCodeWordValid_toNat
     (mulWordsCodeWordValid heligible left right hleft hright).toNat =
       mulWordsCodeValid heligible left right hleft hright := by
   unfold mulWordsCodeWordValid mulWordsCodeValid
-  rw [NativeWord.withTwoDyadicWordFieldsValid_toNat,
-    NativeWord.signMaskWord_toNat format
-      heligible]
+  rw [NativeWord.toNat_mapWordPair]
   simp only [roundFieldsWord_toNat]
 
 /-- Every packed native product is a complete in-range posit encoding. -/

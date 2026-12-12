@@ -37,7 +37,7 @@ theorem expNeg_lo_nonneg (d : ℚ) (n : ℕ) : 0 ≤ (expNeg d n).lo := by
   unfold expNeg prefixed
   split
   · exact le_rfl
-  · exact le_max_right _ _
+  · exact (clamp_bounds 0 1 _).1
 
 /-- The enclosures `expNeg d` converge to `exp (-d)` for `d ≥ 0`. -/
 theorem converges_expNeg {d : ℚ} (hd : 0 ≤ d) : Converges (expNeg d) (Real.exp (-(d : ℝ))) := by

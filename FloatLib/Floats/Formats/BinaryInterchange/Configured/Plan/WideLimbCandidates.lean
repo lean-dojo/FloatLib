@@ -10,7 +10,7 @@ public import FloatLib.Floats.ExecFloat.Backends.Compiled.WideLimb.Division.Proo
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.WideLimb.Fma.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.WideLimb.Multiplication.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.WideLimb.Sqrt.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Candidates
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Candidates -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Codecs
 
 /-!

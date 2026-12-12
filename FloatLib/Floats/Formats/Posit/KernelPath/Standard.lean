@@ -12,7 +12,7 @@ public import FloatLib.Floats.Formats.Posit.Rounding.RoundTrip
 public import FloatLib.Floats.Formats.Posit.Functions.Basic
 public import FloatLib.Floats.Formats.Posit.Cast.Precision
 public import FloatLib.Numerics.Kernel.RootProof
-public meta import FloatLib.Tactic.KernelNotation
+public meta import FloatLib.Tactic.KernelNotation -- shake: keep (public reexport)
 public import FloatLib.Numerics.Kernel.ZProof
 import FloatLib.Numerics.Exact.Dyadic.Order
 
@@ -114,19 +114,9 @@ theorem modulus_eq (format : Format) : format.modulus = 2 ^ (format.payloadBits 
 /-- The first regime bit of a `p`-bit magnitude is set exactly from `2 ^ (p - 1)` on. -/
 theorem testBit_top {p m : Nat} (hp : 0 < p) (hm : m < 2 ^ p) :
     m.testBit (p - 1) = decide (2 ^ (p - 1) ≤ m) := by
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  have hpow : 2 ^ p = 2 * 2 ^ (p - 1) := by
-    rw [← Nat.pow_succ']
-    congr 1
-    omega
-  have hpos := Nat.two_pow_pos (p - 1)
-  have hq : m / 2 ^ (p - 1) < 2 := (Nat.div_lt_iff_lt_mul hpos).2 (by omega)
-  by_cases h : 2 ^ (p - 1) ≤ m
-  · have : 1 ≤ m / 2 ^ (p - 1) := (Nat.le_div_iff_mul_le hpos).2 (by omega)
-    rw [decide_eq_true h, decide_eq_true (by omega)]
-  · have : m / 2 ^ (p - 1) = 0 := Nat.div_eq_of_lt (by omega)
-    rw [decide_eq_false h, this]
-    rfl
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+  apply Nat.testBit_eq_true_iff_two_pow_le_of_lt
+  rwa [Nat.sub_add_cancel hp]
 
 /--
 The regime run that the reference decoder counts bit by bit is the payload width minus

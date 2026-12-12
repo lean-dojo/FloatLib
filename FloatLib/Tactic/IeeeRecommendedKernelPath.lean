@@ -6,20 +6,20 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Classification.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Comparison.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.KernelPath
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Recommended.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Classification.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Comparison.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.KernelPath -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Recommended.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.TotalOrder.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Adjacent
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Augmented
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Adjacent -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Augmented -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Classification
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Extrema
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.FormatOf
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.LogB
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Payload
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Remainder
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Magnitude
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.LogB -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Payload -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Remainder -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Magnitude -- shake: keep (public reexport)
 public meta import Lean.Elab.Command
 public meta import Lean.Elab.Term
 

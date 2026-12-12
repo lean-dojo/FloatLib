@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Kernels.Execution.Certificate
+import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Backends
 public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Plan.Instances
 public import FloatLib.Floats.Formats.FiniteOnly
@@ -26,6 +27,7 @@ binary execution boundary:
 
 A certificate is more than a test result. Its fields are the `run = spec` equations that the
 operation typeclasses require, so a missing backend refinement stops this module from compiling.
+Two binary16 divisions also check that accepting finite input words need not deliver a finite word.
 -/
 
 @[expose] public section
@@ -38,6 +40,15 @@ open FloatLib.Floats.Formats.BinaryInterchange
 open FloatLib.Floats.Formats.OCP.MX
 
 universe u
+
+/-! A successful finite-input kernel may deliver an exceptional word. In particular, neither
+division by negative zero below is a fallback, and the two branches have different results. -/
+
+example : Model.Spec.div (Model.posZero .binary16) (Model.negZero .binary16) =
+    Model.invalidResult .binary16 := (Model.FiniteKernel.eq_spec_of_div?_eq_some rfl).symm
+
+example : Model.Spec.div (Model.posOne .binary16) (Model.negZero .binary16) =
+    Model.negInf .binary16 := (Model.FiniteKernel.eq_spec_of_div?_eq_some rfl).symm
 
 /-- Every arbitrary binary descriptor has all six certified selected backends. -/
 theorem descriptor

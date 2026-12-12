@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Interval.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Interval.Runtime -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Interval.Runtime
 
 /-!

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Basic
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof -- shake: keep (public reexport)
 
 /-!
 # Symbolic finiteness conditions

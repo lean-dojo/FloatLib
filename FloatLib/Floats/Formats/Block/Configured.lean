@@ -6,12 +6,13 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.ReferencePaths
+public meta import FloatLib.Tactic.ReferencePaths -- shake: keep (public reexport)
 
 public import FloatLib.Numerics.Executable.Packed
 public import FloatLib.Numerics.Executable.Conversion.Finite
 public import FloatLib.Floats.Formats.Block.Codecs
 public import FloatLib.Numerics.Capabilities.BlockScaled
+public import FloatLib.Tactic.ReferencePaths
 
 /-!
 # Block-scaled tensors on the common carrier

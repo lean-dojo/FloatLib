@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Kernels.Execution.Capability
+public import FloatLib.Kernels.Execution.Capability -- shake: keep (public reexport)
 
 /-!
 # The `declare_execfloat_capability` command

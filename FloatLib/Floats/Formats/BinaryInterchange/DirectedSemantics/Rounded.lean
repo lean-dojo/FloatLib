@@ -10,10 +10,8 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Semantics
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Subtraction
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Finite
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.NonNaN
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.NonNaN -- shake: keep (public reexport)
 
-import FloatLib.Floats.Formats.Flocq.Calculation.Round
-import Mathlib.Algebra.Order.Floor.Ring
 
 /-!
 # An operation in a rounding attribute is one rounding of the exact result

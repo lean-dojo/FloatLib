@@ -96,31 +96,13 @@ private theorem roundRatMagnitudeDirectedScaled_pos_up_subnormal_finite_ge
         toReal
           (roundRatMagnitudeDirectedScaled
             fmt true false numerator denominator exponent) := by
-  let shift :=
-    exponent + Int.ofNat (FloatFormat.subnormalAlignExp fmt)
-  let scaled := Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator shift
-  let rounded := roundQuotDirected true scaled.1 scaled.2
-  have hbounds :=
-    roundQuotDirected_subnormal_bounds
-      fmt true numerator denominator exponent
-      hnumerator hdenominator hlow hhigh
-  have hroundedNe : rounded ≠ 0 := by
-    have hone : 1 ≤ rounded := by
-      simpa [rounded, scaled, shift] using hbounds.1
-    omega
-  have hroundedHigh : rounded ≤ pow2 fmt.fracWidth := by
-    simpa [rounded, scaled, shift] using hbounds.2
-  have hround :
-      roundRatMagnitudeDirectedScaled
-          fmt true false numerator denominator exponent =
-        if pow2 fmt.fracWidth ≤ rounded then
-          ofFields fmt false 1 0
-        else
-          ofFields fmt false 0 rounded := by
-    simpa [rounded, scaled, shift] using
-      roundRatMagnitudeDirectedScaled_pos_eq_subnormal_up
-        fmt numerator denominator exponent
-        hnumerator hdenominator hlow hhigh
+  let rounded := subnormalGridMantissa fmt (roundQuotDirected true) numerator denominator exponent
+  have hbounds := roundQuotDirected_subnormal_bounds fmt true numerator denominator exponent
+    hnumerator hdenominator hlow hhigh
+  have hroundedNe : rounded ≠ 0 := Nat.ne_of_gt hbounds.1
+  have hroundedHigh : rounded ≤ pow2 fmt.fracWidth := hbounds.2
+  have hround := roundRatMagnitudeDirectedScaled_pos_eq_subnormal_up fmt numerator denominator
+    exponent hnumerator hdenominator hlow hhigh
   have hvalue :
       toReal
           (if pow2 fmt.fracWidth ≤ rounded then
@@ -139,9 +121,7 @@ private theorem roundRatMagnitudeDirectedScaled_pos_up_subnormal_finite_ge
     · rw [ite_eq_right hnormal]
       exact isFinite_ofFields_subnormal fmt hfmt rounded
   · rw [hround, hvalue]
-    simpa [rounded, scaled, shift] using
-      le_roundQuotDirected_true_subnormal_value
-        fmt numerator denominator exponent
+    exact le_roundQuotDirected_true_subnormal_value fmt numerator denominator exponent
 
 private theorem roundRatMagnitudeDirectedScaled_pos_up_normal_no_carry_finite_ge
     (fmt : FloatFormat) (numerator denominator : Nat) (exponent : Int)
@@ -170,11 +150,9 @@ private theorem roundRatMagnitudeDirectedScaled_pos_up_normal_no_carry_finite_ge
   dsimp only at hcarry
   have hbounds :=
     roundQuotDirected_normal_bounds fmt true numerator denominator hnumerator hdenominator
-  dsimp only at hbounds
   have hround :=
     roundRatMagnitudeDirectedScaled_pos_eq_normal_up_no_carry
       fmt numerator denominator exponent hfmt hnumerator hdenominator hnormal hmax hcarry
-  dsimp only at hround
   rw [hround]
   refine ⟨Directed.Internal.isFinite_ofFields_normalized fmt hfmt _ _ hmax, ?_⟩
   rw [toReal_ofFields_normalized fmt _ _ hbounds.1 (lt_of_le_of_ne hbounds.2 hcarry) hnormal hmax

@@ -257,9 +257,7 @@ theorem addWordsCodeWordValid_toNat
       NativeWordArithmetic.addWordsCodeFlatValid
         heligible left right hleft hright := by
   unfold addWordsCodeWordValid NativeWordArithmetic.addWordsCodeFlatValid
-  rw [NativeWord.withTwoDyadicWordFieldsValid_toNat,
-    NativeWord.signMaskWord_toNat format
-      heligible]
+  rw [NativeWord.toNat_mapWordPair]
   simp only [roundFieldsWord_toNat]
   rfl
 
@@ -274,9 +272,7 @@ theorem subWordsCodeWordValid_toNat
       NativeWordArithmetic.subWordsCodeFlatValid
         heligible left right hleft hright := by
   unfold subWordsCodeWordValid NativeWordArithmetic.subWordsCodeFlatValid
-  rw [NativeWord.withTwoDyadicWordFieldsValid_toNat,
-    NativeWord.signMaskWord_toNat format
-      heligible]
+  rw [NativeWord.toNat_mapWordPair]
   simp only [roundFieldsWord_toNat]
   rfl
 

@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import Mathlib.Algebra.Order.Ring.Abs
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Algebraic propagation of absolute errors

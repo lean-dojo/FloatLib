@@ -85,13 +85,12 @@ theorem normalSpec_eq_roundRatScaled_of_some
       Int.ofNat_eq_natCast, Bool.false_or, decide_eq_true_eq, Option.ite_none_left_eq_some,
       not_lt, Option.some.injEq, rationalExponent, totalExponent] at hresult'
     exact (not_lt_of_ge hresult'.1 hhigh).elim
-  have hbias := (fmt.isIEEE_eq_true_iff.mp hfmt).2
   have hnotUnder :
       ¬totalExponent < -Int.ofNat fmt.normalMantissaExpOffset := by
     have hoffset :
         Int.ofNat fmt.normalMantissaExpOffset =
-          Int.ofNat fmt.bias + Int.ofNat fmt.fracWidth := by
-      simp [FloatFormat.normalMantissaExpOffset, hbias]
+          Int.ofNat fmt.bias + Int.ofNat fmt.fracWidth :=
+      congrArg Int.ofNat (fmt.normalMantissaExpOffset_eq_ieee hfmt)
     have hmin :
         fmt.ieeeMinNormalExponent = 1 - Int.ofNat fmt.bias := rfl
     have hfrac : 0 < Int.ofNat fmt.fracWidth := by

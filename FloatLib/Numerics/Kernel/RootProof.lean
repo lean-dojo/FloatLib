@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Kernel.Bits.Proof.Arithmetic
-public import FloatLib.Numerics.Kernel.Bits.Proof.PopCount
+public import FloatLib.Numerics.Kernel.Bits.Proof.Arithmetic -- shake: keep (public reexport)
+public import FloatLib.Numerics.Kernel.Bits.Proof.PopCount -- shake: keep (public reexport)
 public import FloatLib.Numerics.Kernel.Root
 
 public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas

@@ -6,9 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.PowerProof
+public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.PowerProof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.SqrtProof
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Finite
+public import FloatLib.Numerics.SpecialFunctions.SignedRoot
 
 /-!
 # Real rounding and exceptional policies for binary roots
@@ -94,18 +95,13 @@ theorem toReal_rSqrt_eq_roundAt {fmt : FloatFormat} (value : Model fmt)
 
 namespace Algebraic
 
-/-- Negative integer degrees invert the radicand before taking its nonnegative root. -/
+/-- A real power with reciprocal integer exponent uses the inverse radicand for negative degree.
+The identity uses `Real.rpow` for all rational radicands, including negative ones. -/
 theorem root_radicand_rpow (q : Rat) (degree : Int) :
     ((if degree < 0 then q⁻¹ else q : Rat) : ℝ) ^ (degree.natAbs : ℝ)⁻¹ =
       (q : ℝ) ^ (degree : ℝ)⁻¹ := by
-  by_cases hnegative : degree < 0
-  · have hcast : (degree.natAbs : ℝ) = -(degree : ℝ) := by
-      rw [← Int.cast_natCast, Int.natCast_natAbs, abs_of_neg hnegative, Int.cast_neg]
-    simp only [ite_eq_left hnegative, Rat.cast_inv, hcast, inv_neg,
-      ← Real.rpow_neg_eq_inv_rpow, _root_.neg_neg]
-  · have hcast : (degree.natAbs : ℝ) = (degree : ℝ) := by
-      rw [← Int.cast_natCast, Int.natAbs_of_nonneg (le_of_not_gt hnegative)]
-    simp [hnegative, hcast]
+  simpa only [apply_ite (fun x : ℚ => (x : ℝ)), Rat.cast_inv] using
+    Numerics.rpow_inv_natAbs (q : ℝ) degree
 
 end Algebraic
 

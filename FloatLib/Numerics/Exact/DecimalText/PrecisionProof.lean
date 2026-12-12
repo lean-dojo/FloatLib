@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Exact.DecimalText.Precision
-public import FloatLib.Numerics.Exact.DecimalText.Proof
+public import FloatLib.Numerics.Exact.DecimalText.Proof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Exact.RadixText.PrecisionProof
 
 /-!

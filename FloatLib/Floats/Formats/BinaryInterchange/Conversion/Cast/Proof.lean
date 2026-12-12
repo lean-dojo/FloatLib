@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Basic
 
@@ -480,7 +480,7 @@ theorem toReal_widenExact {src dst : FloatFormat} (x : Model src)
     simp only [Numerics.Dyadic.toReal, Numerics.Dyadic.cast_signedSignificand]
     have hpow :
         pow2 dst.fracWidth = pow2 src.fracWidth * 2 ^ shift := by
-      simp [pow2, ← pow_add, hwidth, Nat.shiftLeft_eq]
+      simp [pow2_eq_two_pow, ← pow_add, hwidth]
     have hmantissa :
         pow2 dst.fracWidth + Nat.shiftLeft (fracField x) shift =
           (pow2 src.fracWidth + fracField x) * 2 ^ shift := by

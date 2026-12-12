@@ -104,8 +104,7 @@ theorem fracHighMask_toNat (h : Eligible fmt) :
 /-- The native all-ones exponent field is the descriptor's all-ones exponent. -/
 theorem expAllOnes_toNat (h : Eligible fmt) :
     (expAllOnes fmt).toNat = fmt.expAllOnesNat := by
-  unfold expAllOnes FloatFormat.expAllOnesNat
-  exact NativeSmallWord.powTwo_sub_one_toNat _ (by have := h.exp_le; omega)
+  exact NativeSmallWord.exponentMask64_toNat (by have := h.exp_le; omega)
 
 /-- The implicit bit sits at high-word position `fracWidth - 64`. -/
 theorem implicitBit_toNat (h : Eligible fmt) :

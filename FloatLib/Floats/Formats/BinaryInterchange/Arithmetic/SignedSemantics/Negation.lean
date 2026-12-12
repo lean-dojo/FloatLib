@@ -7,16 +7,16 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core
-public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Finite
 
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.RoundedReal
 import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.RoundingKernel.Proof
 import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Cast
 import FloatLib.Floats.Formats.BinaryInterchange.Operations.Adjacent.Proof.Encoding
 import FloatLib.Floats.Formats.BinaryInterchange.Operations.Classification.Predicates
+import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
 
 /-!
 # Rounding is odd, word for word

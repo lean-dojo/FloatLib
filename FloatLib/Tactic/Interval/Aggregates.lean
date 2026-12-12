@@ -8,7 +8,7 @@ module
 
 public meta import Mathlib.Tactic.NormNum.BigOperators
 public meta import Mathlib.Util.Qq
-public import FloatLib.Tactic.Interval.Functions
+public import FloatLib.Tactic.Interval.Functions -- shake: keep (public reexport)
 public import Mathlib.Analysis.Matrix.Normed
 
 /-!

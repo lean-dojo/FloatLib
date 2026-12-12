@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Quantization.Saturating
-public import Mathlib.Data.BitVec
+public import Mathlib.Data.BitVec -- shake: keep (public reexport)
 
 /-!
 # Fixed-width signed integers

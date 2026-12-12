@@ -11,7 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Interval.Activations
 public import FloatLib.Floats.Formats.BinaryInterchange.Interval.Arithmetic
 public import FloatLib.Floats.Formats.BinaryInterchange.Interval.Core
 
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 
 /-!
 # Format-generic executable intervals

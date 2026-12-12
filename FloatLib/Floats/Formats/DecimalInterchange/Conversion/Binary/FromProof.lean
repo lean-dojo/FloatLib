@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Binary.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Format.Proof
+public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Format.Proof -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics
 

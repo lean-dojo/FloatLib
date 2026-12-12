@@ -42,9 +42,9 @@ local notation "Value" =>
   simp [ofFixedInt, ofModel, toModel]
 
 /-- Converting a configured posit to an integer is conversion of its exact model value. -/
-theorem toFixedInt_eq_model (width : Nat) (value : Value) (hwidth : 0 < width) :
+@[defeq] theorem toFixedInt_eq_model (width : Nat) (value : Value) (hwidth : 0 < width) :
     toFixedInt width value hwidth = Model.toFixedInt width (toModel value) hwidth :=
-  rfl
+  toFixedInt.eq_def width value hwidth
 
 /-- The reserved integer word becomes the posit NaR encoding through every lawful codec. -/
 theorem toModel_ofFixedInt_minCode {width : Nat} (hwidth : 0 < width) :

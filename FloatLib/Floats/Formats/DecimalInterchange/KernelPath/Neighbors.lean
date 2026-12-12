@@ -30,6 +30,8 @@ datum. `Arithmetic.nextDown` is `nextUp` of the negated datum, negated, and is u
 
 namespace FloatLib.Floats.Formats.DecimalInterchange.KernelPath
 
+open FloatLib.Numerics.Kernel (nat_div_eq)
+
 open FloatLib.Numerics
 
 /--
@@ -65,9 +67,8 @@ theorem neighborAbove_eq (f : Format) (c shift : Nat) :
     neighborAbove f c shift = Arithmetic.neighborAbove f c ((shift : Int) - f.bias) := by
   have hbound : 3 * 2 ^ f.exponentBits = f.exponentBound := rfl
   have hfull : 10 ^ (3 * f.declets + 1) = f.coefficientBound := (Format.coefficientBound_eq f).symm
-  have hdiv : ∀ m n : Nat, Nat.div m n = m / n := fun _ _ => rfl
   unfold neighborAbove Arithmetic.neighborAbove Format.maxQuantum
-  simp only [Nat.add_eq, Nat.mul_eq, Nat.pow_eq, hdiv, Nat.succ_eq_add_one, hbound, hfull,
+  simp only [Nat.add_eq, Nat.mul_eq, Nat.pow_eq, nat_div_eq, Nat.succ_eq_add_one, hbound, hfull,
     coefficientBound_div_ten, quantumAt_eq, natBle_eq, casesOn_decide]
   split_ifs <;> first | rfl | omega | (congr 1; omega)
 
@@ -75,9 +76,8 @@ theorem neighborAbove_eq (f : Format) (c shift : Nat) :
 theorem neighborBelow_eq (f : Format) (c shift : Nat) :
     neighborBelow f c shift = Arithmetic.neighborBelow f c ((shift : Int) - f.bias) := by
   have hfull : 10 ^ (3 * f.declets + 1) = f.coefficientBound := (Format.coefficientBound_eq f).symm
-  have hdiv : ∀ m n : Nat, Nat.div m n = m / n := fun _ _ => rfl
   unfold neighborBelow Arithmetic.neighborBelow Format.minQuantum
-  simp only [Nat.mul_eq, Nat.pow_eq, hdiv, Nat.succ_eq_add_one, Nat.pred_eq_sub_one, hfull,
+  simp only [Nat.mul_eq, Nat.pow_eq, nat_div_eq, Nat.succ_eq_add_one, Nat.pred_eq_sub_one, hfull,
     coefficientBound_div_ten, quantumAt_eq, natBeq_eq, ← decide_not, ← Bool.decide_and,
     casesOn_decide]
   split_ifs <;> first | rfl | omega | (congr 1; omega)

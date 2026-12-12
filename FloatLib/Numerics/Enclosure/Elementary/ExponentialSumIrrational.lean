@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Elementary.ComplexTranscendental
-public import Mathlib.NumberTheory.Real.Irrational
+public import Mathlib.NumberTheory.Real.Irrational -- shake: keep (public reexport)
 public import Mathlib.Analysis.Complex.Trigonometric
 import Mathlib.Basic.Complex.BigOperators
 

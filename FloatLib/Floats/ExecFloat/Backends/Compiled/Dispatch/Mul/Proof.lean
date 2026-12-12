@@ -6,8 +6,10 @@ Authors: FloatLib Team
 
 module
 
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Dispatch.Mul.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.FixedLimb.Pair.Multiplication.Proof
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Core.Proof
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Proof
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Core.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Agreement
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Mul.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.TwoWordMul.Proof
@@ -15,11 +17,9 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Spec.Dyadic
 /-!
 # Correctness of multiplication backends
 
-Every route through the multiplication dispatcher meets `Spec.mul`. Binary32, binary64, fixed-pair,
-parameterized one-word, two-word, and generic implementations differ only in storage and execution
-strategy. Each fast kernel may decline when its structural or finite-input preconditions fail, and
-the proof shows both that accepted results refine `Spec.mul` and that every decline reaches
-`generic`. `Mul.Runtime` loads without these theorems.
+The binary32, fixed-pair, one-word and two-word kernels all refine `Spec.mul` when they accept.
+Binary64 uses the two-word kernel. A decline, or a descriptor outside all four routes, reaches
+`generic`, which agrees with `Spec.mul` on every input. `Mul.Runtime` loads without these proofs.
 -/
 
 @[expose] public section
@@ -27,6 +27,8 @@ the proof shows both that accepted results refine `Spec.mul` and that every decl
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model
 namespace MulBackend
+
+open FiniteKernel (fallback_eq_of_refines eq_spec_of_mul?_eq_some)
 
 /-- Compact generic multiplication equals the exact-dyadic `Spec.mul` on every input. -/
 theorem generic_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
@@ -46,26 +48,6 @@ theorem generic_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
       | some dy =>
           by_cases hzero : dx.significand = 0 ∨ dy.significand = 0 <;>
             simp [hzero]
-
-/-- A product that the finite kernel accepts is the specification product. -/
-private theorem eq_spec_of_finite {fmt : FloatFormat} {x y product : Model fmt}
-    (hfinite : FiniteKernel.mul? x y = some product) : product = Spec.mul x y := by
-  simpa [generic, FiniteKernel.mulRuntime_eq, hfinite] using generic_eq_spec x y
-
-/--
-A kernel whose accepted products the finite kernel also returns, backed by a fallback equal to
-`Spec.mul` for the inputs it declines, computes `Spec.mul`.
--/
-private theorem fallback_eq_spec {fmt : FloatFormat} {x y fallback : Model fmt}
-    {fast : Option (Model fmt)}
-    (hfast : ∀ product, fast = some product → FiniteKernel.mul? x y = some product)
-    (hfallback : fallback = Spec.mul x y) :
-    (match (generalizing := false) fast with
-      | some product => product
-      | none => fallback) = Spec.mul x y := by
-  cases fast with
-  | none => exact hfallback
-  | some product => exact eq_spec_of_finite (hfast product rfl)
 
 /--
 Multiplication through the native fixed-format and parameterized one- and two-word kernels
@@ -93,30 +75,20 @@ theorem word_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
               simp [Spec.mul, NativeBinary32.mulFiniteWord_eq, NativeBinary32.mulFinite_eq,
                 hx, hy, hzero]
   split
-  · rename_i h64
-    have hfmt := FloatFormat.eq_binary64_of_isBinary64 h64
-    subst fmt
-    refine fallback_eq_spec (NativeTwoWordMul.mulNormal_refines (by decide) x y) ?_
-    dsimp only
-    split
-    · rename_i product hproduct
-      exact eq_spec_of_finite (by
-        simpa [NativeBinary64.mulFinite_eq] using
-          NativeBinary64.mulNormalLimb_refines x y product hproduct)
-    · exact generic_eq_spec x y
-  split
-  · exact fallback_eq_spec (NativePair.mulNormalLimb_refines ‹_› x y) (generic_eq_spec x y)
+  · exact fallback_eq_of_refines eq_spec_of_mul?_eq_some
+      (NativePair.mulNormalLimb_refines ‹_› x y) (generic_eq_spec x y)
   split
   · rename_i heligible
     dsimp only
     split
     · exact generic_eq_spec x y
     · rename_i hdecline
-      refine eq_spec_of_finite (NativeSmallWordMul.mulNormal_refines heligible x y _ ?_)
+      refine eq_spec_of_mul?_eq_some (NativeSmallWordMul.mulNormal_refines heligible x y _ ?_)
       rw [← NativeSmallWordMul.mulNormalWord_decode heligible]
       simp [hdecline]
   split
-  · exact fallback_eq_spec (NativeTwoWordMul.mulNormal_refines ‹_› x y) (generic_eq_spec x y)
+  · exact fallback_eq_of_refines eq_spec_of_mul?_eq_some
+      (NativeTwoWordMul.mulNormal_refines ‹_› x y) (generic_eq_spec x y)
   · exact generic_eq_spec x y
 
 end MulBackend

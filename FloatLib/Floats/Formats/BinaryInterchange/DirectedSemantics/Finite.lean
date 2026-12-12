@@ -10,8 +10,8 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics
 
 import FloatLib.Floats.ExecFloat.Backends.Compiled.Dispatch.Sqrt.Proof
-import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal
 import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Encoding
+import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Classification
 
 /-!
 # Finite-operand helpers for directed arithmetic
@@ -214,14 +214,12 @@ theorem sqrt_of_isZero {fmt : FloatFormat} {mode : IEEERoundingMode} {x : Model 
     simp [Spec.sqrt, hchoose, hinf, hzero]
   all_goals simp [sqrt, Internal.Directed.sqrt, hchoose, hinf, hzero]
 
-/--
-On a finite operand with a clear sign bit, downward square root rounds the lower bracket downward.
-Positive zero gives positive zero on both sides.
--/
-theorem sqrt_down_eq_roundDyadicDown_of_toDyadic?_some
-    {fmt : FloatFormat} {x : Model fmt} {d : Numerics.Dyadic}
+/-- For a finite input with clear sign and dyadic value `d`, downward square root rounds the
+lower bracket endpoint down; upward square root rounds the upper endpoint up. -/
+theorem sqrt_down_up_eq_of_toDyadic?_some {fmt : FloatFormat} {x : Model fmt} {d : Numerics.Dyadic}
     (hd : toDyadic? x = some d) (hsign : signBit x = false) :
-    sqrt x (mode := .down) = roundDyadicDown fmt (sqrtDyadicBracket fmt d).lower := by
+    sqrt x (mode := .down) = roundDyadicDown fmt (sqrtDyadicBracket fmt d).lower ∧
+      sqrt x (mode := .up) = roundDyadicUp fmt (sqrtDyadicBracket fmt d).upper := by
   have hfinite := isFinite_eq_true_of_toDyadic?_some hd
   cases hzero : isZero x
   · simp [sqrt, Internal.Directed.sqrt, chooseNaN1_none_of_isFinite x hfinite,
@@ -229,9 +227,19 @@ theorem sqrt_down_eq_roundDyadicDown_of_toDyadic?_some
   · have hdZero := toDyadic?_eq_zero_of_isZero_eq_true x hzero
     rw [hd, hsign] at hdZero
     obtain rfl := Option.some.inj hdZero
-    rw [sqrt_of_isZero hzero]
-    apply eq_of_toDyadic?_eq_some hd
-    simp [sqrtDyadicBracket, roundDyadicDown]
+    rw [sqrt_of_isZero hzero, sqrt_of_isZero hzero]
+    constructor <;> apply eq_of_toDyadic?_eq_some hd <;>
+      simp [sqrtDyadicBracket, roundDyadicDown, roundDyadicUp]
+
+/--
+On a finite operand with a clear sign bit, downward square root rounds the lower bracket downward.
+Positive zero gives positive zero on both sides.
+-/
+theorem sqrt_down_eq_roundDyadicDown_of_toDyadic?_some
+    {fmt : FloatFormat} {x : Model fmt} {d : Numerics.Dyadic}
+    (hd : toDyadic? x = some d) (hsign : signBit x = false) :
+    sqrt x (mode := .down) = roundDyadicDown fmt (sqrtDyadicBracket fmt d).lower :=
+  (sqrt_down_up_eq_of_toDyadic?_some hd hsign).1
 
 /--
 On a finite operand with a clear sign bit, upward square root rounds the upper bracket upward.
@@ -240,17 +248,8 @@ Positive zero gives positive zero on both sides.
 theorem sqrt_up_eq_roundDyadicUp_of_toDyadic?_some
     {fmt : FloatFormat} {x : Model fmt} {d : Numerics.Dyadic}
     (hd : toDyadic? x = some d) (hsign : signBit x = false) :
-    sqrt x (mode := .up) = roundDyadicUp fmt (sqrtDyadicBracket fmt d).upper := by
-  have hfinite := isFinite_eq_true_of_toDyadic?_some hd
-  cases hzero : isZero x
-  · simp [sqrt, Internal.Directed.sqrt, chooseNaN1_none_of_isFinite x hfinite,
-      isInfinite_eq_false_of_isFinite_eq_true x hfinite, hzero, hsign, hd]
-  · have hdZero := toDyadic?_eq_zero_of_isZero_eq_true x hzero
-    rw [hd, hsign] at hdZero
-    obtain rfl := Option.some.inj hdZero
-    rw [sqrt_of_isZero hzero]
-    apply eq_of_toDyadic?_eq_some hd
-    simp [sqrtDyadicBracket, roundDyadicUp]
+    sqrt x (mode := .up) = roundDyadicUp fmt (sqrtDyadicBracket fmt d).upper :=
+  (sqrt_down_up_eq_of_toDyadic?_some hd hsign).2
 
 end Model
 end FloatLib.Floats.Formats.BinaryInterchange

@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Numerics.Quantization.Stochastic.Classification
+public import FloatLib.Numerics.Quantization.Stochastic.Classification -- shake: keep (public reexport)
 public import FloatLib.Numerics.Quantization.Stochastic.Rounder
 
 /-!

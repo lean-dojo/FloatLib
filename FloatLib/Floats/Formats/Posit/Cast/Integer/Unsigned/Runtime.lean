@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.Posit.Cast.Integer.Runtime
+public import FloatLib.Floats.Formats.Posit.Cast.Integer.Runtime -- shake: keep (public reexport)
 public import FloatLib.Numerics.Quantization.Integer.Runtime
 
 /-!

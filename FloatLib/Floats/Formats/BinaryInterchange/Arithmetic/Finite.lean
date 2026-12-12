@@ -10,6 +10,8 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Proof
 
 import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Special
+public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Runtime
+meta import Mathlib.Tactic.DSimpPercent
 
 /-!
 # Executable exact-intermediate finite arithmetic
@@ -43,9 +45,7 @@ open FloatLib.Numerics
 
 /-- Exact dyadic product used before destination-format rounding. -/
 @[inline] def mulDyadic (x y : Numerics.Dyadic) : Numerics.Dyadic :=
-  { negative := Bool.xor x.negative y.negative
-    significand := x.significand * y.significand
-    exponent := x.exponent + y.exponent }
+  dsimp% only [Numerics.Dyadic.mul, Numerics.Dyadic.mulFields] Numerics.Dyadic.mul x y
 
 namespace Policy
 
@@ -175,15 +175,16 @@ private theorem mulFiniteSpec_nearest_eq_mul_of_finite
     exact Model.Proof.mul_eq_spec x y]
   unfold Model.Spec.mul
   rw [hdx, hdy]
+  unfold mulDyadic
   by_cases hxzero : dx.significand = 0
-  · simpa [hxzero, mulDyadic] using
+  · simpa [hxzero] using
       Model.roundDyadic_significand_zero fmt (Bool.xor dx.negative dy.negative)
         (dx.exponent + dy.exponent)
   · by_cases hyzero : dy.significand = 0
-    · simpa [hyzero, mulDyadic] using
+    · simpa [hyzero] using
         Model.roundDyadic_significand_zero fmt (Bool.xor dx.negative dy.negative)
           (dx.exponent + dy.exponent)
-    · simp [hxzero, hyzero, mulDyadic]
+    · simp [hxzero, hyzero]
 
 /--
 Compiled finite multiplication.

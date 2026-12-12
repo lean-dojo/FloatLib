@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Core.Primitive.Word.Runtime
-public import FloatLib.Floats.Formats.Posit.Rounding.Dyadic.Proof
+public import FloatLib.Floats.Formats.Posit.Rounding.Dyadic.Proof -- shake: keep (public reexport)
 public import FloatLib.Kernels.FixedWord.Core.Proof
 
 /-!
@@ -37,17 +37,15 @@ theorem modulus_le_two_pow_64 (format : Format) (heligible : Eligible format) :
 /-- Every fully stored native posit also admits native nonnegative-candidate decoding. -/
 theorem candidateEligible_of_eligible (format : Format)
     (heligible : Eligible format) :
-    CandidateEligible format := by
-  unfold Eligible at heligible
-  unfold CandidateEligible
-  omega
+    CandidateEligible format :=
+  Nat.le_succ_of_le heligible
 
 /-- The native sign mask is exact for every format stored in one machine word. -/
 theorem signMaskWord_toNat (format : Format)
     (heligible : Eligible format) :
     (signMaskWord format).toNat = format.signMaskNat := by
   have hindex : format.signIndex < 64 := by
-    unfold Format.signIndex
+    have := format.signIndex_add_one
     unfold Eligible at heligible
     omega
   unfold signMaskWord
@@ -110,7 +108,7 @@ theorem toNat_twice_add_one_of_lt_signMask
     (code + code + 1).toNat = 2 * code.toNat + 1 := by
   have hsignIndex : format.signIndex ≤ 63 := by
     unfold Eligible at heligible
-    unfold Format.signIndex
+    have := format.signIndex_add_one
     omega
   have hsignMask : format.signMaskNat ≤ 2 ^ 63 := by
     unfold Format.signMaskNat

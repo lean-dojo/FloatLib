@@ -8,10 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Spec.Fields
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Spec.Stream
-public import FloatLib.Floats.Formats.Posit.Semantics.Positive.Order
+public import FloatLib.Floats.Formats.Posit.Semantics.Positive.Order -- shake: keep (public reexport)
 
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Exact semantics of finite guard-and-sticky streams

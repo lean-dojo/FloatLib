@@ -70,7 +70,7 @@ theorem rootBinade_eq_binade (fmt : FloatFormat) (radicand : Rat) (degree : Nat)
     (hlower : Flocq.bpow Numerics.binaryRadix (lowerExponent fmt) ≤ target)
     (hupper : target < Flocq.bpow Numerics.binaryRadix (upperExponent fmt)) :
     rootBinade radicand degree =
-      binade fmt (Posit.Model.RootRounding.compareRoot radicand degree) := by
+      binade fmt (Numerics.compareRoot radicand degree) := by
   have htargetPos : 0 < target := (bpow.pos _ _).trans_le hlower
   have htarget : 0 ≤ target := htargetPos.le
   have hrad : 0 < radicand := by
@@ -78,7 +78,7 @@ theorem rootBinade_eq_binade (fmt : FloatFormat) (radicand : Rat) (degree : Nat)
     exact_mod_cast hreal
   have hfast := rootBinade_bounds radicand degree target hrad hdegree htarget hroot
   have hslow := binade_bounds fmt _ target
-    (Posit.Model.RootRounding.compareRoot_eq_real radicand degree target htarget hdegree hroot)
+    (Numerics.compareRoot_eq_cmp radicand degree target htarget hdegree hroot)
     hlower hupper
   exact bpow_interval_exponent_unique target _ _ hfast.1 hfast.2 hslow.1 hslow.2
 
@@ -202,12 +202,12 @@ theorem rootMantissa_eq_truncatedMantissa (fmt : FloatFormat) (radicand : Rat) (
     (hupper : target / Flocq.bpow Numerics.binaryRadix exponent <
       (2 : ℝ) ^ (fmt.fracWidth + 3)) :
     rootMantissa fmt radicand degree exponent =
-      truncatedMantissa fmt (Posit.Model.RootRounding.compareRoot radicand degree) exponent := by
+      truncatedMantissa fmt (Numerics.compareRoot radicand degree) exponent := by
   have hrad : 0 ≤ radicand := Rat.cast_nonneg.mp (hroot ▸ pow_nonneg htarget degree)
-  let compare := Posit.Model.RootRounding.compareRoot radicand degree
+  let compare := Numerics.compareRoot radicand degree
   have hcompare : ∀ candidate : Rat,
       compare candidate = cmp target (candidate : ℝ) :=
-    Posit.Model.RootRounding.compareRoot_eq_real radicand degree target htarget hdegree hroot
+    Numerics.compareRoot_eq_cmp radicand degree target htarget hdegree hroot
   have hnonneg : 0 ≤ target / Flocq.bpow Numerics.binaryRadix exponent := by
     exact div_nonneg htarget (bpow.pos _ _).le
   have hbisect := truncatedMantissa_bounds fmt compare target exponent
@@ -231,7 +231,7 @@ theorem rootAccuracy_eq_accuracyAt (radicand : Rat) (degree : Nat) (exponent : I
     (htarget : 0 ≤ target) (hroot : target ^ degree = (radicand : ℝ)) :
     rootAccuracy radicand degree exponent mantissa =
       accuracyAt (fun candidate =>
-        Posit.Model.RootRounding.compareRoot radicand degree
+        Numerics.compareRoot radicand degree
           (candidate * powerOfTwo exponent)) mantissa := by
   have hrad : 0 ≤ radicand := Rat.cast_nonneg.mp (hroot ▸ pow_nonneg htarget degree)
   let scaled := rootScale radicand degree exponent
@@ -245,9 +245,9 @@ theorem rootAccuracy_eq_accuracyAt (radicand : Rat) (degree : Nat) (exponent : I
     (rootScale_den_pos radicand degree exponent) hdegree hvalue hscaled
   have hexact : scaled.1 = mantissa ^ degree * scaled.2 ↔ value = (mantissa : ℝ) := by
     rw [← cmp_eq_eq_iff, hinteger, cmp_eq_eq_iff]
-  have hcompare := scaled_compare (Posit.Model.RootRounding.compareRoot radicand degree)
+  have hcompare := scaled_compare (Numerics.compareRoot radicand degree)
     target exponent
-    (Posit.Model.RootRounding.compareRoot_eq_real radicand degree target htarget hdegree hroot)
+    (Numerics.compareRoot_eq_cmp radicand degree target htarget hdegree hroot)
   dsimp only [scaled, value] at hexact hhalf
   simp only [rootAccuracy, scaledRootAccuracy, accuracyAt, hcompare, Rat.cast_natCast,
     Rat.cast_add, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat, cmp_eq_eq_iff, hexact, hhalf]
@@ -266,11 +266,11 @@ theorem rootCertificate_eq_certificate (fmt : FloatFormat) (radicand : Rat) (deg
     (hlower : Flocq.bpow Numerics.binaryRadix (lowerExponent fmt) ≤ target)
     (hupper : target < Flocq.bpow Numerics.binaryRadix (upperExponent fmt)) :
     rootCertificate fmt radicand degree =
-      certificate fmt (Posit.Model.RootRounding.compareRoot radicand degree) := by
+      certificate fmt (Numerics.compareRoot radicand degree) := by
   have htarget : 0 ≤ target := ((bpow.pos _ _).trans_le hlower).le
-  let compare := Posit.Model.RootRounding.compareRoot radicand degree
+  let compare := Numerics.compareRoot radicand degree
   let exponent := certificateExponent fmt (binade fmt compare)
-  have hcompare := Posit.Model.RootRounding.compareRoot_eq_real
+  have hcompare := Numerics.compareRoot_eq_cmp
     radicand degree target htarget hdegree hroot
   have hbinade := rootBinade_eq_binade fmt radicand degree target
     hdegree hroot hlower hupper
@@ -289,7 +289,7 @@ theorem sqrtCertificate_eq_certificate (fmt : FloatFormat) (radicand : Rat)
     (hlower : Flocq.bpow Numerics.binaryRadix (lowerExponent fmt) ≤ Real.sqrt (radicand : ℝ))
     (hupper : Real.sqrt (radicand : ℝ) < Flocq.bpow Numerics.binaryRadix (upperExponent fmt)) :
     sqrtCertificate fmt radicand =
-      certificate fmt (Posit.Model.RootRounding.compareRoot radicand 2) := by
+      certificate fmt (Numerics.compareRoot radicand 2) := by
   have hpositive : 0 < Real.sqrt (radicand : ℝ) := (bpow.pos _ _).trans_le hlower
   have hradPositive : (0 : ℝ) < radicand := Real.sqrt_pos.mp hpositive
   exact rootCertificate_eq_certificate fmt radicand 2 (Real.sqrt (radicand : ℝ))
@@ -309,9 +309,9 @@ theorem rootRat_eq_root (fmt : FloatFormat) (sign : Bool) (radicand : Rat) (degr
     have htarget : 0 ≤ target := Real.rpow_nonneg hreal _
     have hroot : target ^ degree = (radicand : ℝ) :=
       Real.rpow_inv_natCast_pow hreal hdegree
-    let compare := Posit.Model.RootRounding.compareRoot radicand degree
+    let compare := Numerics.compareRoot radicand degree
     let b := rootBinade radicand degree
-    have hcompare := Posit.Model.RootRounding.compareRoot_eq_real
+    have hcompare := Numerics.compareRoot_eq_cmp
       radicand degree target htarget hdegree hroot
     have hb := rootBinade_bounds radicand degree target hrad hdegree htarget hroot
     change

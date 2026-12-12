@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.TotalOrder.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Proof -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.BinaryInterchange.Configured.Value.CoreProof
 

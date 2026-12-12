@@ -6,7 +6,6 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.P3109.Projection.Range
-import Mathlib.Tactic.CasesM
 
 /-!
 # Saturation respects finite numerical equality

@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Elementary.Slopes
-public meta import FloatLib.Tactic.Interval.Constraints.Forms
+public meta import FloatLib.Tactic.Interval.Constraints.Forms -- shake: keep (public reexport)
+public import FloatLib.Tactic.Interval.Constraints.Reify
 
 /-!
 # Introducing bounded slopes into interval constraints

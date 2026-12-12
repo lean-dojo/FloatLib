@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Quantization.Stochastic.Fresh
-public import FloatLib.Numerics.Quantization.Stochastic.Tail
+public import FloatLib.Numerics.Quantization.Stochastic.Tail -- shake: keep (public reexport)
 
 /-!
 # Stateful schedules with fresh finite entropy

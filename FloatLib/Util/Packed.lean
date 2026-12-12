@@ -6,10 +6,11 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Util.KernelReduction
+public meta import FloatLib.Util.KernelReduction -- shake: keep (public reexport)
 public meta import Lean.Compiler.NoncomputableAttr
 
-public import FloatLib.Numerics.Packed.Basic
+public import FloatLib.Numerics.Packed.Basic -- shake: keep (public reexport)
+public import Lean.Exception
 
 /-!
 # Packed literal construction

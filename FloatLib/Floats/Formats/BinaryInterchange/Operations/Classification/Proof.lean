@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.ExactValue
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Classification.Classes
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Classification.Classes -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Classification.Semantics
 
 /-!

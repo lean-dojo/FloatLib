@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Trigonometric.Atan2.Runtime
 
 /-!
@@ -37,13 +37,13 @@ local notation "Value" =>
 Correctly rounded principal argument of `x + i*y` in radians. NaR and the origin are
 invalid. -/
 @[inline] def arcTan2 (x y : Value) : Value :=
-  ModelCodec.liftBinary (Model := Model format) (plan := plan) Model.arcTan2 x y
+  Configured.Family.liftBinary Model.arcTan2 x y
 
 /-- Posit Standard (2022), §5.6.
 Correctly rounded principal argument of `x + i*y` divided by pi. NaR and the origin are
 invalid. -/
 @[inline] def arcTan2Pi (x y : Value) : Value :=
-  ModelCodec.liftBinary (Model := Model format) (plan := plan) Model.arcTan2Pi x y
+  Configured.Family.liftBinary Model.arcTan2Pi x y
 
 end ExecFloat.Posit
 end FloatLib.Floats

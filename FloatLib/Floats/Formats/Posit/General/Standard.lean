@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.General.Comparison
-public import FloatLib.Floats.Formats.Posit.General.Integer
-public import FloatLib.Floats.Formats.Posit.General.SquareRoot
+public import FloatLib.Floats.Formats.Posit.General.Comparison -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.Posit.General.Integer -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.Posit.General.SquareRoot -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.KernelPath.Standard
 
 /-!

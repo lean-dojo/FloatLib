@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Command
+public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Command -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.IntervalSemantics
 public import FloatLib.Tactic.FloatInfo.BinaryInterchange.Profile
 
@@ -27,7 +27,7 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model.Interval.FloatInfo
 open FloatLib.Floats.ExecFloat
 
 /-- Descriptor summary reused by the interval-format inspection report. -/
-meta abbrev BinarySummary :=
+@[reducible] meta alias BinarySummary :=
   FloatLib.Floats.Formats.BinaryInterchange.FloatInfo.Summary
 
 /-- Build the execution and enclosure-proof profile for a binary endpoint interval. -/

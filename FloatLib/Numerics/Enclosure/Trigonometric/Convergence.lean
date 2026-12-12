@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Trigonometric.AtanConvergence
-public import FloatLib.Numerics.Enclosure.Trigonometric.SinCosConvergence
+public import FloatLib.Numerics.Enclosure.Trigonometric.AtanConvergence -- shake: keep (public reexport)
+public import FloatLib.Numerics.Enclosure.Trigonometric.SinCosConvergence -- shake: keep (public reexport)
 
 /-!
 # Arbitrarily accurate rational trigonometric enclosures

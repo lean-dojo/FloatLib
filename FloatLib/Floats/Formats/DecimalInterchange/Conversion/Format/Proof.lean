@@ -73,20 +73,6 @@ theorem convertFormat_valid (f : Format) (mode : RoundingMode) (x : Datum) :
       { value := .finite s 0 (max f.minQuantum (min q f.maxQuantum)) } := by
   simpa [convertFormat, Datum.finiteValue] using project_zero f mode s q
 
-/-- A finite input already representable in the destination retains its exact numerical value. -/
-theorem convertFormat_exact (f : Format) (mode : RoundingMode) (s : Bool)
-    (c : Nat) (q : Int) (h : (Datum.finite s c q).Valid f) :
-    (convertFormat f mode (.finite s c q)).value.toRat? = (Datum.finite s c q).toRat? := by
-  rw [convertFormat_finite]
-  exact projectMagnitude_exact f mode s c q q h
-
-/-- Changing destination width or cohort cannot raise a flag on a representable input. -/
-theorem convertFormat_exact_status (f : Format) (mode : RoundingMode) (s : Bool)
-    (c : Nat) (q : Int) (h : (Datum.finite s c q).Valid f) :
-    (convertFormat f mode (.finite s c q)).status = {} := by
-  rw [convertFormat_finite]
-  exact projectMagnitude_exact_status f mode s c q q h
-
 /-- A source cohort need not itself fit the destination: any valid destination
 representation of the same magnitude makes the conversion exact. -/
 theorem convertFormat_exact_of_representable (f : Format) (mode : RoundingMode) (s : Bool)
@@ -105,6 +91,18 @@ theorem convertFormat_exact_status_of_representable (f : Format) (mode : Roundin
     (convertFormat f mode (.finite s c q)).status = {} := by
   rw [convertFormat_finite, hvalue]
   exact projectMagnitude_exact_status f mode s d r q hd
+
+/-- A finite input whose coefficient and quantum are valid in the destination retains its value. -/
+theorem convertFormat_exact (f : Format) (mode : RoundingMode) (s : Bool)
+    (c : Nat) (q : Int) (h : (Datum.finite s c q).Valid f) :
+    (convertFormat f mode (.finite s c q)).value.toRat? = (Datum.finite s c q).toRat? :=
+  convertFormat_exact_of_representable f mode s c c q q h rfl
+
+/-- A finite input whose coefficient and quantum are valid in the destination raises no flags. -/
+theorem convertFormat_exact_status (f : Format) (mode : RoundingMode) (s : Bool)
+    (c : Nat) (q : Int) (h : (Datum.finite s c q).Valid f) :
+    (convertFormat f mode (.finite s c q)).status = {} :=
+  convertFormat_exact_status_of_representable f mode s c c q q h rfl
 
 /-- Exact conversion selects the quantum closest to the source quantum over the entire cohort. The
 source need not be valid in the destination, so this covers conversion across different widths:

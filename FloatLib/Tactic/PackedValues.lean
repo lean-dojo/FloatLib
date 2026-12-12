@@ -6,8 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Util.Packed
-public import FloatLib.Numerics.Executable.Packed
+public meta import FloatLib.Util.Packed -- shake: keep (public reexport)
+public import FloatLib.Numerics.Executable.Packed -- shake: keep (public reexport)
+public import FloatLib.Util.KernelReduction
 
 /-!
 # Packed rows of exact stored values

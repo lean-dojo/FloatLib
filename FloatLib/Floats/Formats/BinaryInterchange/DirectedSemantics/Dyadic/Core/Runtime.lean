@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Dyadic
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Dyadic -- shake: keep (public reexport)
 
 /-!
 # Executable normalization for directed dyadic rounding

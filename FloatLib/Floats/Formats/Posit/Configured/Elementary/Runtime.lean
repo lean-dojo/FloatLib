@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Elementary.Runtime
 
 /-!
@@ -34,22 +34,22 @@ local notation "Value" =>
 /-- Posit Standard (2022), §5.5.
 Correctly rounded natural exponential. NaR propagates. -/
 @[inline] def exp (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.exp value
+  Configured.Family.liftUnary Model.exp value
 
 /-- Posit Standard (2022), §5.5.
 Exact exponential minus one, with a single final posit rounding. -/
 @[inline] def expMinus1 (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.expMinus1 value
+  Configured.Family.liftUnary Model.expMinus1 value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded natural logarithm. NaR and nonpositive inputs produce NaR. -/
 @[inline] def log (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.log value
+  Configured.Family.liftUnary Model.log value
 
 /-- Posit Standard (2022), §5.5.
 Natural logarithm of exact `1 + x`, with a single final posit rounding. -/
 @[inline] def logPlus1 (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.logPlus1 value
+  Configured.Family.liftUnary Model.logPlus1 value
 
 end ExecFloat.Posit
 end FloatLib.Floats

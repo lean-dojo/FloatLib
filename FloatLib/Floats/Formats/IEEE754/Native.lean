@@ -14,10 +14,12 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Value.Core
 # Lean native floating-point interoperability
 
 Four conversions connect every configured binary format to Lean's runtime `Float32` and `Float`
-types: `toFloat`, `ofFloat`, `toFloat32`, and `ofFloat32`. When the two formats differ they round
-once in a `mode` option, and between `Binary64` and `Float`, or `Binary32` and `Float32`, they move
-the interchange word unchanged. Lean names its IEEE binary64 runtime type `Float`, and there is no
-core type named `Float64`.
+types: `toFloat`, `ofFloat`, `toFloat32`, and `ofFloat32`. Importing `Float32` into binary32 or
+`Float` into binary64 keeps the native packed word. Other destinations use `Model.cast` in the
+chosen rounding mode, even when they have the same width. In the reverse direction `toFloat32` and
+`toFloat` cast a nonmatching source to binary32 and binary64, respectively, before constructing
+the native value. Lean's logical native constructors canonicalize NaNs. Lean names its binary64
+type `Float`, not `Float64`.
 
 At the conversion boundary:
 
@@ -25,20 +27,21 @@ At the conversion boundary:
   inside FloatLib.
 * The native conversions use Lean's public `Float32.ofBits`, `Float32.toBits`, `Float.ofBits`,
   and `Float.toBits` operations.
-* Lean's logical model of `Float32.ofBits` and `Float.ofBits` canonicalizes NaN payloads, and so
-  do the compiled runtime primitives (a compiled `(Float32.ofBits 0x7f800001).toBits` is
-  `0x7fc00000`). Payload-preserving transport therefore stays in the `ofBits32`/`toBits32` and
-  `ofBits64`/`toBits64` APIs.
+* Lean's logical `Float32.ofBits` and `Float.ofBits` normalize NaNs to a single encoding. Use
+  `ofBits32`/`toBits32` or `ofBits64`/`toBits64` to preserve an arbitrary NaN payload. The
+  representation theorems do not verify the compiled runtime primitives.
 
 Choosing an arithmetic backend isn't the conversions' job. Configured binary32 and binary64
 arithmetic uses proved software kernels by default. You can opt into
 `Configured.NativeFPU.Unchecked` for guarded host arithmetic, but those functions sit outside the
 proof-carrying planner and depend on the compiler and host runtime.
 
-Companion modules hold the proofs. `Native.Integer` connects integer conversion to FloatLib's
-rounding specifications, `Native.AddSub` proves agreement for finite operands, and `Native.Sqrt`
-covers every input after NaN canonicalization. Import `FloatLib.Floats.Formats.IEEE754` or
-`FloatLib` to get these proofs along with the conversions.
+Import `FloatLib.Floats.Formats.IEEE754` for the proofs as well as these conversions. Within that
+package, `Native.Representation` and `Native.Compare` cover packed words and comparisons;
+`Native.Integer` and `Native.Literal` cover integer casts and scientific literals. `Native.AddSub`,
+`Native.MulDiv`, `Native.Fma` and `Native.Sqrt` relate arithmetic to the model. `Native.Operations`
+exports the agreements on native inputs, including the extrema from `Native.Extrema` and the
+canonicalized form of subtraction.
 
 ## References
 
@@ -152,8 +155,8 @@ Convert a configured value to Lean's native binary64 `Float`, rounding once in `
 
 A binary64 value crosses as its interchange word, through Lean's public `Float.ofBits`, and every
 other format is first cast to binary64 by `Model.cast`, which is exact for binary32, binary16, and
-bfloat16. `Float.ofBits` canonicalizes NaN payloads, in its logical model and when compiled, so a
-NaN payload doesn't survive this function. Use `toBits64` for payload-preserving serialization.
+bfloat16. In Lean's logical model, `Float.ofBits` canonicalizes NaNs. Use `toBits64` for
+payload-preserving serialization.
 -/
 @[inline] def toFloat (value : Value) (mode : Model.IEEERoundingMode := .nearest) : Float :=
   match plan, value with
@@ -185,8 +188,8 @@ default) when the format has values that binary32 cannot hold.
 
 A binary32 value crosses as its interchange word, through Lean's public `Float32.ofBits`, and
 every other format is first cast to binary32 by `Model.cast`, which is exact for binary16 and
-bfloat16. `Float32.ofBits` canonicalizes NaN payloads, in its logical model and when compiled, so
-a NaN payload doesn't survive this function. Use `toBits32` for payload-preserving serialization.
+bfloat16. In Lean's logical model, `Float32.ofBits` canonicalizes NaNs. Use `toBits32` for
+payload-preserving serialization.
 -/
 @[inline] def toFloat32 (value : Value) (mode : Model.IEEERoundingMode := .nearest) : Float32 :=
   match plan, value with
@@ -200,9 +203,8 @@ Convert Lean's native binary32 `Float32` to a configured value, rounding once in
 (nearest-even by default) when the destination cannot hold every binary32 value.
 
 The expected type selects the destination. A binary32 destination receives the word of Lean's
-public `Float32.toBits`, whose logical model and compiled primitive agree on every finite value
-and infinity. A NaN reaches this function already canonicalized by whichever operation produced
-it. Every other destination receives `Model.cast` of that word.
+public `Float32.toBits`. The logical packed type already contains only canonical NaNs. Every
+other destination receives `Model.cast` of that word.
 -/
 @[inline] def ofFloat32 (value : Float32) (mode : Model.IEEERoundingMode := .nearest) : Value :=
   match plan with

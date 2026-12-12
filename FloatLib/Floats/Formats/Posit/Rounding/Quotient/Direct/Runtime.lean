@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.Posit.Rounding.Direct.Runtime
 public import FloatLib.Floats.Formats.Posit.Rounding.Prefix.Runtime
 public import FloatLib.Floats.Formats.Posit.Rounding.Quotient.Runtime
+import Batteries.Tactic.Alias
 
 /-!
 # Executable direct posit quotient packing
@@ -37,8 +38,7 @@ A Posit has `payloadBits` bits below its sign. Keeping the quotient through that
 leaves enough exponent and fraction stream for every possible guard bit, and the jammed low bit
 records whether any later quotient digit is nonzero.
 -/
-@[inline] def prefixLeading (format : Format) : Nat :=
-  format.payloadBits
+@[inline] alias prefixLeading := Format.payloadBits
 
 /--
 Normalize two positive significands to the same leading position.
@@ -122,8 +122,7 @@ width enters into it.
 @[inline] def roundPositive
     (format : Format) (numerator denominator : FloatLib.Numerics.Dyadic) :
     Model format :=
-  Model.ofNatBits
-    (roundPositiveCode format numerator denominator)
+  Model.packWith format (DirectDyadicQuotient.roundPositiveCode format numerator) denominator
 
 
 /-- Round a signed quotient using the direct positive packer and shared special-value rules. -/

@@ -16,23 +16,18 @@ This module runs arithmetic on the stored words of the `word64` and `pair` plans
 
 On the `word64` plan the code is the encoding itself. Binary64 addition and subtraction run the
 one-word kernel on the stored `UInt64` values and rebuild the proof model only when the kernel
-declines. Rebuilding is worth avoiding, because a binary64 model value with the sign bit set is a
-natural number of at least `2 ^ 63`, which the runtime allocates. Negative operands would
-otherwise pay for several allocations per operation. The direct kernels assume the binary64
-layout and bias, so each direct binary64 operation takes an erased proof
-`FloatFormat.IsBinary64 format`.
+declines. An encoding with its sign bit set is at least `2 ^ 63`; the word path still passes a
+`UInt64`. The kernels require the binary64 layout and bias (`FloatFormat.IsBinary64 format`).
 
 On the `pair` plan the code is the two storage words of the encoding. Formats with the two-word
 layout of `NativePair` add, subtract, multiply, divide, fuse multiply-adds, and take square roots
-through the two-word kernels on those words. Each two-word operation takes an erased proof
-`Model.NativePair.Eligible format`, since the kernels assume that layout and the IEEE bias. Above
-64 bits every model value is an allocated natural number, and splitting and joining it costs far
-more than the arithmetic. When we measured binary128 on the model carrier, a split took 196 ns
-and a join 407 ns, while the 113-bit multiply itself took 18 ns.
+through the two-word kernels on those words. Each two-word operation requires
+`Model.NativePair.Eligible format`, since the kernels assume that layout and the IEEE bias.
+An accepted operation can use the two stored words without joining the whole encoding into a
+natural number and splitting it again.
 
-`Direct.Proof` shows each direct operation equals the word operation it replaces. The plan
-dispatchers already decide eligibility and pass that proof along, so the proofs add no runtime
-branch.
+`Direct.Proof` shows each direct operation equals the corresponding word operation. Eligibility
+proofs are erased. The add and subtract fallbacks themselves still branch on the descriptor.
 -/
 
 @[expose] public section
@@ -51,14 +46,17 @@ namespace Backend
       (Model.NativeSmallWord.storageMask_toNat_lt format)⟩
 
 /--
-The model fallback of `binary64Add`, kept out of line so the word path stays small, and
-specialized on the format so declined inputs run the descriptor-specialized dispatcher.
+The out-of-line model fallback of `binary64Add` calls `AddBackend.binary64Tail` for binary64
+and `wordAdd` for other descriptors.
 -/
 @[noinline, specialize format] def Internal.Fallback.binary64Add {format : FloatFormat}
     (hw : format.bitWidth ≤ 64)
     (left right : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)) :=
-  wordAdd left right
+  if h64 : FloatFormat.IsBinary64 format then
+    ModelCodec.liftBinary (Model := Model format) (plan := StoragePlan.word64 hw)
+      (Model.AddBackend.binary64Tail h64 false) left right
+  else wordAdd left right
 
 /--
 Addition on stored binary64 words, rebuilding the model only when the word kernel declines.
@@ -80,7 +78,10 @@ erased `_h64` restricts this to binary64.
     (hw : format.bitWidth ≤ 64)
     (left right : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)) :=
-  wordSub left right
+  if h64 : FloatFormat.IsBinary64 format then
+    ModelCodec.liftBinary (Model := Model format) (plan := StoragePlan.word64 hw)
+      (Model.AddBackend.binary64Tail h64 true) left right
+  else wordSub left right
 
 /--
 Subtraction on stored binary64 words, with the right operand's sign toggled in the kernel. The
@@ -94,12 +95,13 @@ erased `_h64` restricts this to binary64, as for `binary64Add`.
   | some bits => ofRaw (word64Code hw bits)
   | none => Internal.Fallback.binary64Sub hw left right
 
-/-- Out-of-line model fallback of `binary64Mul`, as for `binary64Add`. -/
+/-- Multiply in the generic model after the stored-word product has declined. -/
 @[noinline, specialize format] def Internal.Fallback.binary64Mul {format : FloatFormat}
     (hw : format.bitWidth ≤ 64)
     (left right : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)) :=
-  wordMul left right
+  ModelCodec.liftBinary (Model := Model format) (plan := StoragePlan.word64 hw)
+    Model.MulBackend.generic left right
 
 /--
 Multiplication on stored binary64 words through the two-word normal-product kernel.

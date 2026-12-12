@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Scaling
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Scaling -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Projection.Correctness
 
 /-!

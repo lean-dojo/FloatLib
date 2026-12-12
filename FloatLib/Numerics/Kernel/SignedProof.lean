@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Kernel.Signed
-public import FloatLib.Numerics.Kernel.ZProof
+public import FloatLib.Numerics.Kernel.ZProof -- shake: keep (public reexport)
 
 /-!
 # `Signed` computes in the integers

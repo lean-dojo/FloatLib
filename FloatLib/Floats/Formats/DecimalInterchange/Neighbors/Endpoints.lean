@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Neighbors.Adjacency
+public import FloatLib.Floats.Formats.DecimalInterchange.Neighbors.Adjacency -- shake: keep (public reexport)
 
 /-!
 # Infinite endpoints of decimal adjacency

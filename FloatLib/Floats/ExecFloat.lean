@@ -6,21 +6,21 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.CompilerBackends
-public meta import FloatLib.Tactic.KernelCost
-public meta import FloatLib.Tactic.KernelRules
+public meta import FloatLib.Tactic.CompilerBackends -- shake: keep (public reexport)
+public meta import FloatLib.Tactic.KernelCost -- shake: keep (public reexport)
+public meta import FloatLib.Tactic.KernelRules -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Plumbing
-public import FloatLib.Numerics.Executable.Conversion.Proof
-public import FloatLib.Numerics.Executable.Packed
+public import FloatLib.Numerics.Executable.Conversion.Proof -- shake: keep (public reexport)
+public import FloatLib.Numerics.Executable.Packed -- shake: keep (public reexport)
 public import FloatLib.Kernels.Execution.Proof
-public import FloatLib.Kernels.Execution.Certificate
+public import FloatLib.Kernels.Execution.Certificate -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Runtime
 public import FloatLib.Kernels.Execution.Spec
-public import FloatLib.Tactic.ExecFloatSpec
-public import FloatLib.Tactic.FloatInfo
-public import FloatLib.Tactic.KernelEval
-public import FloatLib.Tactic.KernelTwin
+public import FloatLib.Tactic.ExecFloatSpec -- shake: keep (public reexport)
+public import FloatLib.Tactic.FloatInfo -- shake: keep (public reexport)
+public import FloatLib.Tactic.KernelEval -- shake: keep (public reexport)
+public import FloatLib.Tactic.KernelTwin -- shake: keep (public reexport)
 
 /-!
 # Executable numerical values

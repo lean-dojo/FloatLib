@@ -6,14 +6,16 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Kernels.Execution.Proof
+
+public import FloatLib.Kernels.Execution.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel.AddSub
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.NativeDispatch
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances
-public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Representation
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Representation -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.IEEE754.Native.Representation
 
 import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Proof
+import FloatLib.Floats.Formats.IEEE754.Native.Width
 
 /-!
 # Native addition and subtraction
@@ -159,102 +161,78 @@ namespace FloatLib.Floats.ExecFloat.Binary
 
 open Formats.BinaryInterchange
 
-/-- Native binary32 addition commutes with the import adapter on finite inputs. -/
-theorem toModel_ofFloat32_add_of_isFinite (x y : Float32)
+native_width_pair
+  /-- Native binary32 addition commutes with the import adapter on finite inputs. -/
+  toModel_ofFloat32_add_of_isFinite and
+  /-- Native binary64 addition commutes with the import adapter on finite inputs. -/
+  toModel_ofFloat_add_of_isFinite where
+theorem nativeLaw (x y : NativeFloat)
     (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    toModel (ofFloat32 (x + y) : Binary32) =
-      Model.add (toModel (ofFloat32 x : Binary32)) (toModel (ofFloat32 y : Binary32)) := by
-  rw [toModel_ofFloat32, toModel_ofFloat32, toModel_ofFloat32]
-  change Model.ofFloat32Model (Float32.Model.add x.toModel y.toModel) = _
-  rw [Float32.Model.add, Model.ofFloat32Model_pack]
-  have h := Model.add_eq_ofModel_add_of_isFinite (fmt := FloatFormat.binary32)
-    (by decide) (Model.ofFloat32Model x.toModel) (Model.ofFloat32Model y.toModel)
-    (isFinite_toModel_ofFloat32Model hx) (isFinite_toModel_ofFloat32Model hy)
-  rw [Model.toModel_ofFloat32Model, Model.toModel_ofFloat32Model] at h
+    toModel (ofNativeFloat (x + y) : ConfiguredBinary) =
+      Model.add (toModel (ofNativeFloat x : ConfiguredBinary))
+        (toModel (ofNativeFloat y : ConfiguredBinary)) := by
+  rw [toModel_ofNativeFloat, toModel_ofNativeFloat, toModel_ofNativeFloat]
+  change Model.ofNativeFloatModel (NativeFloat.Model.add x.toModel y.toModel) = _
+  rw [NativeFloat.Model.add, Model.ofNativeFloatModel_pack]
+  have h := Model.add_eq_ofModel_add_of_isFinite (fmt := FloatFormat.nativeFormat)
+    (by decide) (Model.ofNativeFloatModel x.toModel) (Model.ofNativeFloatModel y.toModel)
+    (isFinite_toModel_ofNativeFloatModel hx) (isFinite_toModel_ofNativeFloatModel hy)
+  rw [Model.toModel_ofNativeFloatModel, Model.toModel_ofNativeFloatModel] at h
   exact h.symm
 
-/-- Native binary32 subtraction commutes with the import adapter, including signed-zero inputs. -/
-theorem toModel_ofFloat32_sub_of_isFinite (x y : Float32)
+native_width_pair
+  /-- Import commutes with native binary32 subtraction on finite inputs, including signed zeros. -/
+  toModel_ofFloat32_sub_of_isFinite and
+  /-- Import commutes with native binary64 subtraction on finite inputs, including signed zeros. -/
+  toModel_ofFloat_sub_of_isFinite where
+theorem nativeLaw (x y : NativeFloat)
     (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    toModel (ofFloat32 (x - y) : Binary32) =
-      Model.sub (toModel (ofFloat32 x : Binary32)) (toModel (ofFloat32 y : Binary32)) := by
-  rw [toModel_ofFloat32, toModel_ofFloat32, toModel_ofFloat32]
-  change Model.ofFloat32Model (Float32.Model.sub x.toModel y.toModel) = _
-  rw [Float32.Model.sub, Model.ofFloat32Model_pack]
-  have h := Model.sub_eq_ofModel_sub_of_isFinite (fmt := FloatFormat.binary32)
-    (by decide) (Model.ofFloat32Model x.toModel) (Model.ofFloat32Model y.toModel)
-    (isFinite_toModel_ofFloat32Model hx) (isFinite_toModel_ofFloat32Model hy)
-  rw [Model.toModel_ofFloat32Model, Model.toModel_ofFloat32Model] at h
+    toModel (ofNativeFloat (x - y) : ConfiguredBinary) =
+      Model.sub (toModel (ofNativeFloat x : ConfiguredBinary))
+        (toModel (ofNativeFloat y : ConfiguredBinary)) := by
+  rw [toModel_ofNativeFloat, toModel_ofNativeFloat, toModel_ofNativeFloat]
+  change Model.ofNativeFloatModel (NativeFloat.Model.sub x.toModel y.toModel) = _
+  rw [NativeFloat.Model.sub, Model.ofNativeFloatModel_pack]
+  have h := Model.sub_eq_ofModel_sub_of_isFinite (fmt := FloatFormat.nativeFormat)
+    (by decide) (Model.ofNativeFloatModel x.toModel) (Model.ofNativeFloatModel y.toModel)
+    (isFinite_toModel_ofNativeFloatModel hx) (isFinite_toModel_ofNativeFloatModel hy)
+  rw [Model.toModel_ofNativeFloatModel, Model.toModel_ofNativeFloatModel] at h
   exact h.symm
 
-/-- Native binary64 addition commutes with the import adapter on finite inputs. -/
-theorem toModel_ofFloat_add_of_isFinite (x y : Float)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    toModel (ofFloat (x + y) : Binary64) =
-      Model.add (toModel (ofFloat x : Binary64)) (toModel (ofFloat y : Binary64)) := by
-  rw [toModel_ofFloat, toModel_ofFloat, toModel_ofFloat]
-  change Model.ofFloatModel (Float.Model.add x.toModel y.toModel) = _
-  rw [Float.Model.add, Model.ofFloatModel_pack]
-  have h := Model.add_eq_ofModel_add_of_isFinite (fmt := FloatFormat.binary64)
-    (by decide) (Model.ofFloatModel x.toModel) (Model.ofFloatModel y.toModel)
-    (isFinite_toModel_ofFloatModel hx) (isFinite_toModel_ofFloatModel hy)
-  rw [Model.toModel_ofFloatModel, Model.toModel_ofFloatModel] at h
-  exact h.symm
-
-/-- Native binary64 subtraction commutes with the import adapter, including signed-zero inputs. -/
-theorem toModel_ofFloat_sub_of_isFinite (x y : Float)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    toModel (ofFloat (x - y) : Binary64) =
-      Model.sub (toModel (ofFloat x : Binary64)) (toModel (ofFloat y : Binary64)) := by
-  rw [toModel_ofFloat, toModel_ofFloat, toModel_ofFloat]
-  change Model.ofFloatModel (Float.Model.sub x.toModel y.toModel) = _
-  rw [Float.Model.sub, Model.ofFloatModel_pack]
-  have h := Model.sub_eq_ofModel_sub_of_isFinite (fmt := FloatFormat.binary64)
-    (by decide) (Model.ofFloatModel x.toModel) (Model.ofFloatModel y.toModel)
-    (isFinite_toModel_ofFloatModel hx) (isFinite_toModel_ofFloatModel hy)
-  rw [Model.toModel_ofFloatModel, Model.toModel_ofFloatModel] at h
-  exact h.symm
-
-/--
+native_width_pair
+  /--
 Importing the native sum equals adding the imported binary32 operands with the installed
 certified software operation. Finite inputs may produce zero, a subnormal, or infinity.
 -/
-theorem ofFloat32_add_of_isFinite (x y : Float32)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    (ofFloat32 (x + y) : Binary32) = ofFloat32 x + ofFloat32 y := by
-  apply Configured.Family.toModel_injective
-  change toModel (ofFloat32 (x + y) : Binary32) = toModel (ofFloat32 x + ofFloat32 y : Binary32)
-  rw [toModel_ofFloat32_add_of_isFinite x y hx hy]
-  simp only [toModel_hAdd]
-
-/-- Importing a native binary32 difference equals certified software subtraction of the imports. -/
-theorem ofFloat32_sub_of_isFinite (x y : Float32)
-    (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    (ofFloat32 (x - y) : Binary32) = ofFloat32 x - ofFloat32 y := by
-  apply Configured.Family.toModel_injective
-  change toModel (ofFloat32 (x - y) : Binary32) = toModel (ofFloat32 x - ofFloat32 y : Binary32)
-  rw [toModel_ofFloat32_sub_of_isFinite x y hx hy]
-  simp only [toModel_hSub]
-
-/--
+  ofFloat32_add_of_isFinite and
+  /--
 Importing the native sum equals adding the imported binary64 operands with the installed
 certified software operation, including cancellation and overflow.
 -/
-theorem ofFloat_add_of_isFinite (x y : Float)
+  ofFloat_add_of_isFinite where
+theorem nativeLaw (x y : NativeFloat)
     (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    (ofFloat (x + y) : Binary64) = ofFloat x + ofFloat y := by
+    (ofNativeFloat (x + y) : ConfiguredBinary) = ofNativeFloat x + ofNativeFloat y := by
   apply Configured.Family.toModel_injective
-  change toModel (ofFloat (x + y) : Binary64) = toModel (ofFloat x + ofFloat y : Binary64)
-  rw [toModel_ofFloat_add_of_isFinite x y hx hy]
+  change toModel (ofNativeFloat (x + y) : ConfiguredBinary) =
+    toModel (ofNativeFloat x + ofNativeFloat y : ConfiguredBinary)
+  rw [toModel_ofNativeFloat_add_of_isFinite x y hx hy]
   simp only [toModel_hAdd]
 
-/-- Importing a native binary64 difference equals certified software subtraction of the imports. -/
-theorem ofFloat_sub_of_isFinite (x y : Float)
+native_width_pair
+  /-- Importing a native binary32 difference equals certified software subtraction of the imports.
+  -/
+  ofFloat32_sub_of_isFinite and
+  /-- Importing a native binary64 difference equals certified software subtraction of the imports.
+  -/
+  ofFloat_sub_of_isFinite where
+theorem nativeLaw (x y : NativeFloat)
     (hx : x.isFinite = true) (hy : y.isFinite = true) :
-    (ofFloat (x - y) : Binary64) = ofFloat x - ofFloat y := by
+    (ofNativeFloat (x - y) : ConfiguredBinary) = ofNativeFloat x - ofNativeFloat y := by
   apply Configured.Family.toModel_injective
-  change toModel (ofFloat (x - y) : Binary64) = toModel (ofFloat x - ofFloat y : Binary64)
-  rw [toModel_ofFloat_sub_of_isFinite x y hx hy]
+  change toModel (ofNativeFloat (x - y) : ConfiguredBinary) =
+    toModel (ofNativeFloat x - ofNativeFloat y : ConfiguredBinary)
+  rw [toModel_ofNativeFloat_sub_of_isFinite x y hx hy]
   simp only [toModel_hSub]
 
 end FloatLib.Floats.ExecFloat.Binary

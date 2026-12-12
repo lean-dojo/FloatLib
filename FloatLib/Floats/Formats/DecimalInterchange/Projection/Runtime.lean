@@ -10,6 +10,7 @@ public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Scale
 public import FloatLib.Numerics.Exact.RadixText.Precision
 public import FloatLib.Numerics.IEEEStatus
 
+
 /-!
 # Cohort-aware rational projection
 
@@ -34,6 +35,10 @@ structure Outcome where
   status : Numerics.IEEEStatus := {}
   deriving DecidableEq, Repr
 
+/-- Default result of an invalid operation without an input NaN. -/
+def Arithmetic.invalidResult : Outcome :=
+  { value := .nan false false 0, status := { invalid := true } }
+
 /-- Least positive normal value, independent of the chosen cohort. -/
 def Format.minNormal (f : Format) : ℚ :=
   (10 : ℚ) ^ (f.precision - 1) * (10 : ℚ) ^ f.minQuantum
@@ -50,13 +55,21 @@ def roundedPair (f : Format) (mode : RoundingMode) (negative : Bool) (magnitude 
   let c := mode.roundAt negative magnitude q
   Numerics.RadixText.carry 10 ⟨f.precision, f.precision_pos⟩ c q
 
-/-- Whether overflow delivers an infinity rather than the greatest finite value. -/
+local macro "overflowFor% " mode:term:arg sign:term:arg : term =>
+  `(dsimp% only [RoundingMode.toIEEE,
+      BinaryInterchange.Model.IEEERoundingMode.overflowRoundsMagnitudeUp,
+      BinaryInterchange.Model.IEEERoundingMode.roundsAwayFromZero]
+      (RoundingMode.toIEEE $mode).overflowRoundsMagnitudeUp $sign)
+
+/-- Whether overflow delivers an infinity rather than the greatest finite value.
+Each equation specializes the binary policy to the corresponding decimal direction. -/
 def RoundingMode.overflowToInfinity (mode : RoundingMode) (negative : Bool) : Bool :=
   match mode with
-  | .nearest | .nearestAway => true
-  | .towardZero => false
-  | .up => !negative
-  | .down => negative
+  | .nearest => overflowFor% .nearest negative
+  | .nearestAway => overflowFor% .nearestAway negative
+  | .towardZero => overflowFor% .towardZero negative
+  | .up => overflowFor% .up negative
+  | .down => overflowFor% .down negative
 
 /-- Project a nonnegative rational magnitude, retaining the supplied sign even at zero.
 Exact zero selects its cohort without forming the powers used for rounding or tininess. -/

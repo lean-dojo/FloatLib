@@ -6,7 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Numerics.Attribute
+public meta import FloatLib.Tactic.Numerics.Attribute -- shake: keep (public reexport)
+public import FloatLib.Tactic.Numerics.Attribute
 
 /-!
 # Static format reduction attribute

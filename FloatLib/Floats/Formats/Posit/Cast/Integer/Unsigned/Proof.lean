@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.Posit.Cast.Integer.Proof
+public import FloatLib.Floats.Formats.Posit.Cast.Integer.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Cast.Integer.Unsigned.Runtime
 public import FloatLib.Floats.Formats.Posit.Rounding.RoundTrip
 public import FloatLib.Numerics.Quantization.Integer.Proof

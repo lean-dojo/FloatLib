@@ -115,7 +115,7 @@ theorem isFinite_roundRatGeneral_nearest_of_lt_min (fmt : FloatFormat)
   · simpa [roundRatGeneralOfDenNeZero, applyUnderflow, hn, he, hs, ht] using
       isFinite_packRoundedSubnormal fmt sign
         (roundQuot .nearest sign entropy
-          (Nat.shiftLeft num (fmt.exponentBias + fmt.fracWidth - 1)) den)
+          (Nat.shiftLeft num fmt.subnormalAlignExp) den)
 
 /-- The rational rounder returns a finite word or exactly its selected overflow endpoint. -/
 theorem isFinite_roundRatGeneral_nearest_or_eq_overflow (fmt : FloatFormat)

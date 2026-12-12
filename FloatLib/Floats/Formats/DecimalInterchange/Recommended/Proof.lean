@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Recommended.Runtime
 public import FloatLib.Floats.Formats.DecimalInterchange.Comparison.Proof
-public import FloatLib.Floats.Formats.DecimalInterchange.TotalOrder.Proof
+public import FloatLib.Floats.Formats.DecimalInterchange.TotalOrder.Proof -- shake: keep (public reexport)
 
 /-!
 # Contracts of the decimal quantum, minimum and maximum, and payload operations

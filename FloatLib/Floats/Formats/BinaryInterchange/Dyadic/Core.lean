@@ -9,7 +9,8 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Optimized
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Lean
 public import FloatLib.Numerics.Exact.Dyadic.Comparison.Runtime
-public import FloatLib.Numerics.Quantization.Deterministic
+public import FloatLib.Numerics.Quantization.Deterministic -- shake: keep (public reexport)
+public import FloatLib.Numerics.Kernel.Bits
 
 /-!
 # Exact dyadic decoding primitives
@@ -49,43 +50,32 @@ def unpackedToDyadic? : Float.Model.UnpackedFloat → Option Numerics.Dyadic
           exponent }
 
 /-- `2^k` as a `Nat`. -/
-@[inline] def pow2 (k : Nat) : Nat :=
-  Nat.shiftLeft 1 k
+@[inline] alias pow2 := FloatLib.Numerics.Kernel.singleBit
 
 /-- The executable shift definition of a power of two agrees with natural exponentiation. -/
-theorem pow2_eq_two_pow (k : Nat) : pow2 k = 2 ^ k := by
-  simp [pow2, Nat.shiftLeft_eq]
+theorem pow2_eq_two_pow : ∀ k : Nat, Model.pow2 k = 2 ^ k := Kernel.singleBit_eq_two_pow
+
+/-- Natural powers of two are positive. -/
+theorem pow2_pos (exponent : Nat) : 0 < pow2 exponent := by
+  simp [pow2_eq_two_pow]
 
 /--
-Exact comparison of two dyadics by aligning their exponents and comparing signed mantissas.
-
-The alignment shift is the full exponent difference, so in the kernel this form is only cheap when
-the exponents are close. `cmpDyadic` decides every other case first and uses this form only when
-the leading bit positions coincide. Compiled code runs `Numerics.Dyadic.compare` in its place
-(`cmpDyadicAligned_eq_compare`), which shifts by at most a significand width.
+`Numerics.Dyadic.compare` at the model boundary. Its kernel definition aligns the exponents
+before comparing signed significands. In compiled code,
+`Numerics.Dyadic.compareFields_eq_compareScalableFields` replaces the aligned comparison with
+one that checks the leading bit positions first.
 -/
 def cmpDyadicAligned (a b : Numerics.Dyadic) : Ordering :=
-  if a.significand == 0 && b.significand == 0 then
-    .eq
-  else
-    let e : Int := if a.exponent ≤ b.exponent then a.exponent else b.exponent
-    let shA : Nat := Int.toNat (a.exponent - e)
-    let shB : Nat := Int.toNat (b.exponent - e)
-    let aNat : Nat := Nat.shiftLeft a.significand shA
-    let bNat : Nat := Nat.shiftLeft b.significand shB
-    let aInt : Int := if a.negative then -(Int.ofNat aNat) else Int.ofNat aNat
-    let bInt : Int := if b.negative then -(Int.ofNat bNat) else Int.ofNat bNat
-    compare aInt bInt
+  Numerics.Dyadic.compare a b
 
 /--
-Compiled calls of `cmpDyadicAligned` run `Numerics.Dyadic.compare`: the two functions have the same
-body.
+`cmpDyadicAligned` is `Numerics.Dyadic.compare` by definition; compiled callers invoke the latter.
 -/
 @[csimp] theorem cmpDyadicAligned_eq_compare : @cmpDyadicAligned = @Numerics.Dyadic.compare :=
   rfl
 
 /--
-Exact comparison of two dyadics.
+Exact comparison by `Numerics.Dyadic.Internal.compareScalable`.
 
 Zero operands and opposite signs are decided at once. For nonzero operands of one sign, the
 leading bit positions `log2 significand + exponent` decide the magnitude order unless they
@@ -96,111 +86,19 @@ This lives with the decoding primitives because finite-value comparison does not
 rounding operation.
 -/
 def cmpDyadic (a b : Numerics.Dyadic) : Ordering :=
-  if a.significand == 0 && b.significand == 0 then
-    .eq
-  else if a.significand == 0 then
-    if b.negative then .gt else .lt
-  else if b.significand == 0 then
-    if a.negative then .lt else .gt
-  else if a.negative != b.negative then
-    if a.negative then .lt else .gt
-  else
-    let leadingA : Int := (a.significand.log2 : Int) + a.exponent
-    let leadingB : Int := (b.significand.log2 : Int) + b.exponent
-    if leadingA < leadingB then
-      if a.negative then .gt else .lt
-    else if leadingB < leadingA then
-      if a.negative then .lt else .gt
-    else
-      cmpDyadicAligned a b
+  Numerics.Dyadic.Internal.compareScalable a b
 
-/-- A shifted significand lies strictly below the power of two after its leading bit. -/
-private theorem shiftLeft_lt_two_pow_log2 (m k : Nat) :
-    Nat.shiftLeft m k < 2 ^ (m.log2 + 1 + k) := by
-  change m <<< k < _
-  rw [Nat.shiftLeft_eq, Nat.pow_add]
-  exact Nat.mul_lt_mul_of_pos_right Nat.lt_log2_self (Nat.two_pow_pos k)
-
-/-- A shifted nonzero significand is at least the power of two at its leading bit. -/
-private theorem two_pow_log2_le_shiftLeft {m : Nat} (hm : m ≠ 0) (k : Nat) :
-    2 ^ (m.log2 + k) ≤ Nat.shiftLeft m k := by
-  change _ ≤ m <<< k
-  rw [Nat.shiftLeft_eq, Nat.pow_add]
-  exact Nat.mul_le_mul_right _ (Nat.log2_self_le hm)
-
-/-- Aligned magnitudes are ordered by leading bit position when those positions differ. -/
-private theorem shiftLeft_lt_of_leading_lt {a b : Nat} (hb : b ≠ 0) {i j : Nat}
-    (hlead : a.log2 + i < b.log2 + j) :
-    Nat.shiftLeft a i < Nat.shiftLeft b j := by
-  have h1 := shiftLeft_lt_two_pow_log2 a i
-  have h2 := two_pow_log2_le_shiftLeft hb j
-  have h3 : 2 ^ (a.log2 + 1 + i) ≤ 2 ^ (b.log2 + j) :=
-    Nat.pow_le_pow_right (by decide) (by omega)
-  omega
-
-/-- Shifting a zero significand leaves zero. -/
-private theorem zero_shiftLeft' (k : Nat) : Nat.shiftLeft 0 k = 0 := by
-  change 0 <<< k = 0
-  simp
-
-/-- Shifting a nonzero significand leaves it nonzero. -/
-private theorem shiftLeft_pos {m : Nat} (hm : m ≠ 0) (k : Nat) : 0 < Nat.shiftLeft m k := by
-  change 0 < m <<< k
-  rw [Nat.shiftLeft_eq]
-  exact Nat.mul_pos (Nat.pos_of_ne_zero hm) (Nat.two_pow_pos k)
+/-- Two zero significands compare equal, independently of their signs and exponents. -/
+theorem cmpDyadic_eq_eq_of_significand_eq_zero {left right : Numerics.Dyadic}
+    (hleft : left.significand = 0) (hright : right.significand = 0) :
+    cmpDyadic left right = .eq := by
+  simp [cmpDyadic, Numerics.Dyadic.Internal.compareScalable,
+    Numerics.Dyadic.Internal.compareScalableFields, hleft, hright]
 
 /-- The leading-position comparison agrees with exponent alignment for every operand pair. -/
 theorem cmpDyadic_eq_cmpDyadicAligned (a b : Numerics.Dyadic) :
-    cmpDyadic a b = cmpDyadicAligned a b := by
-  obtain ⟨an, sa, ea⟩ := a
-  obtain ⟨bn, sb, eb⟩ := b
-  simp only [cmpDyadic, cmpDyadicAligned]
-  generalize he : (if ea ≤ eb then ea else eb) = e
-  have hea : e ≤ ea := by
-    subst he; split <;> omega
-  have heb : e ≤ eb := by
-    subst he; split <;> omega
-  have hlt : ∀ (x y : Nat) (ex ey : Int), y ≠ 0 → e ≤ ex → e ≤ ey →
-      (x.log2 : Int) + ex < (y.log2 : Int) + ey →
-      Nat.shiftLeft x (ex - e).toNat < Nat.shiftLeft y (ey - e).toNat := by
-    intro x y ex ey hy hx' hy' hxy
-    exact shiftLeft_lt_of_leading_lt hy (by omega)
-  have hA0 : sa = 0 → Nat.shiftLeft sa (ea - e).toNat = 0 := fun h => h ▸ zero_shiftLeft' _
-  have hB0 : sb = 0 → Nat.shiftLeft sb (eb - e).toNat = 0 := fun h => h ▸ zero_shiftLeft' _
-  have hA := fun h => shiftLeft_pos (m := sa) h (ea - e).toNat
-  have hB := fun h => shiftLeft_pos (m := sb) h (eb - e).toNat
-  have hAB := hlt sa sb ea eb
-  have hBA := hlt sb sa eb ea
-  generalize Nat.shiftLeft sa (ea - e).toNat = A at *
-  generalize Nat.shiftLeft sb (eb - e).toNat = B at *
-  by_cases ha : sa = 0 <;> by_cases hb : sb = 0
-  · simp [ha, hb]
-  · have := hA0 ha
-    have := hB hb
-    cases an <;> cases bn <;> simp only [ha, BEq.rfl, Bool.true_and, beq_iff_eq, hb, ↓reduceIte,
-      Bool.false_eq_true,
-      compare, compareOfLessAndEq, Int.ofNat_eq_natCast, Nat.cast_lt, Nat.cast_inj,
-      left_eq_ite_iff, not_lt, Nat.cast_eq_neg_cast, Nat.neg_cast_eq_cast, neg_lt_neg_iff,
-      neg_inj] <;>
-      split_ifs <;> first | rfl | omega
-  · have := hB0 hb
-    have := hA ha
-    cases an <;> cases bn <;> simp only [hb, BEq.rfl, Bool.and_true, beq_iff_eq, ha, ↓reduceIte,
-      Bool.false_eq_true,
-      compare, compareOfLessAndEq, Int.ofNat_eq_natCast, Nat.cast_lt, Nat.cast_inj,
-      Nat.cast_eq_neg_cast, Nat.neg_cast_eq_cast, left_eq_ite_iff, not_lt, neg_lt_neg_iff,
-      neg_inj] <;>
-      split_ifs <;> first | rfl | omega
-  · have := hA ha
-    have := hB hb
-    have hAB := hAB hb hea heb
-    have hBA := hBA ha heb hea
-    cases an <;> cases bn <;>
-      simp only [Bool.and_eq_true, beq_iff_eq, ha, hb, and_self, ↓reduceIte, bne_self_eq_false,
-        Bool.false_eq_true, compare, compareOfLessAndEq, Int.ofNat_eq_natCast, Nat.cast_lt,
-        Nat.cast_inj, Bool.bne_true, Bool.not_false, Nat.cast_eq_neg_cast, Bool.bne_false,
-        Nat.neg_cast_eq_cast, left_eq_ite_iff, not_lt, neg_lt_neg_iff, neg_inj] <;>
-      split_ifs <;> first | rfl | omega
+    cmpDyadic a b = cmpDyadicAligned a b :=
+  Numerics.Dyadic.Internal.compareScalable_eq_compare a b
 
 /--
 Exchanging the operands of the exact comparison reverses its result.
@@ -210,7 +108,7 @@ form reduces this to `Int.compare_swap`.
 -/
 theorem cmpDyadic_swap (a b : Numerics.Dyadic) : (cmpDyadic a b).swap = cmpDyadic b a := by
   rw [cmpDyadic_eq_cmpDyadicAligned, cmpDyadic_eq_cmpDyadicAligned]
-  unfold cmpDyadicAligned
+  unfold cmpDyadicAligned Numerics.Dyadic.compare Numerics.Dyadic.compareFields
   have hexponent : (if b.exponent ≤ a.exponent then b.exponent else a.exponent) =
       (if a.exponent ≤ b.exponent then a.exponent else b.exponent) := by
     split <;> split <;> omega

@@ -26,8 +26,6 @@ namespace FloatLib.Numerics
 
 universe u v w
 
--- The code and the scalar type have a universe each, so the structure lives in their maximum.
-set_option linter.checkUnivs false in
 /-- A representation together with its complete mathematical interpretation. -/
 structure NumericalSystem where
   /-- Stored or executable values of the system. -/

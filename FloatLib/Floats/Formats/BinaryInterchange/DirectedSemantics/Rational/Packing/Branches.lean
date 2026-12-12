@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Internal
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Internal -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Packing.Grid
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Runtime
 
@@ -119,6 +119,34 @@ theorem roundRatMagnitudeDirectedScaled_pos_eq_underflow
     hnumerator hdenominator]
   simp only [ite_eq_right (not_lt_of_ge hmax), ite_eq_left hunderflow]
 
+/-- In the subnormal exponent range, directed rounding of a positive scaled quotient stores
+the rounded subnormal mantissa, or the smallest normal when it reaches `2 ^ fmt.fracWidth`. -/
+theorem roundRatMagnitudeDirectedScaled_pos_eq_subnormal
+    (fmt : FloatFormat) (roundUp : Bool) (numerator denominator : Nat) (exponent : Int)
+    (hnumerator : numerator ≠ 0) (hdenominator : denominator ≠ 0)
+    (hlow :
+      fmt.minSubnormalExponent ≤
+        Numerics.RationalBinary.floorLog2 numerator denominator + exponent)
+    (hhigh :
+      Numerics.RationalBinary.floorLog2 numerator denominator + exponent <
+        fmt.minNormalExponent) :
+    let rounded :=
+      subnormalGridMantissa fmt (roundQuotDirected roundUp) numerator denominator exponent
+    roundRatMagnitudeDirectedScaled fmt roundUp false numerator denominator exponent =
+      if pow2 fmt.fracWidth ≤ rounded then ofFields fmt false 1 0
+      else ofFields fmt false 0 rounded := by
+  have hmax :
+      Numerics.RationalBinary.floorLog2 numerator denominator + exponent ≤
+        fmt.maxNormalExponent :=
+    hhigh.le.trans (minNormalExponent_le_maxNormalExponent fmt)
+  have hpos :=
+    (roundQuotDirected_subnormal_bounds fmt roundUp numerator denominator exponent
+      hnumerator hdenominator hlow hhigh).1
+  rw [roundRatMagnitudeDirectedScaled_pos_eq fmt roundUp numerator denominator exponent
+    hnumerator hdenominator]
+  simp only [ite_eq_right (not_lt_of_ge hmax), ite_eq_right (not_lt_of_ge hlow), ite_eq_left hhigh,
+    ite_eq_right (Nat.one_le_iff_ne_zero.mp hpos)]
+
 /-- In the subnormal range, positive downward packing stores the truncated quotient as a
 subnormal. -/
 theorem roundRatMagnitudeDirectedScaled_pos_eq_subnormal_down
@@ -137,21 +165,10 @@ theorem roundRatMagnitudeDirectedScaled_pos_eq_subnormal_down
     roundRatMagnitudeDirectedScaled
         fmt false false numerator denominator exponent =
       ofFields fmt false 0 rounded := by
-  dsimp only
-  have hmax :
-      Numerics.RationalBinary.floorLog2 numerator denominator + exponent ≤
-        fmt.maxNormalExponent :=
-    hhigh.le.trans (minNormalExponent_le_maxNormalExponent fmt)
-  have hpos :=
-    (roundQuotDirected_subnormal_bounds fmt false numerator denominator exponent
-      hnumerator hdenominator hlow hhigh).1
-  have hlt :=
-    roundQuotDirected_false_subnormal_lt_pow2
-      fmt numerator denominator exponent hnumerator hdenominator hhigh
-  rw [roundRatMagnitudeDirectedScaled_pos_eq fmt false numerator denominator exponent
-    hnumerator hdenominator]
-  simp only [ite_eq_right (not_lt_of_ge hmax), ite_eq_right (not_lt_of_ge hlow), ite_eq_left hhigh,
-    ite_eq_right (Nat.one_le_iff_ne_zero.mp hpos), ite_eq_right (not_le_of_gt hlt)]
+  rw [roundRatMagnitudeDirectedScaled_pos_eq_subnormal fmt false numerator denominator exponent
+    hnumerator hdenominator hlow hhigh]
+  simp only [not_le_of_gt (roundQuotDirected_false_subnormal_lt_pow2 fmt numerator denominator
+    exponent hnumerator hdenominator hhigh), ↓reduceIte]
 
 /--
 In the subnormal range, positive upward packing stores the ceiling quotient as a subnormal, or the
@@ -175,19 +192,9 @@ theorem roundRatMagnitudeDirectedScaled_pos_eq_subnormal_up
       if pow2 fmt.fracWidth ≤ rounded then
         ofFields fmt false 1 0
       else
-        ofFields fmt false 0 rounded := by
-  dsimp only
-  have hmax :
-      Numerics.RationalBinary.floorLog2 numerator denominator + exponent ≤
-        fmt.maxNormalExponent :=
-    hhigh.le.trans (minNormalExponent_le_maxNormalExponent fmt)
-  have hpos :=
-    (roundQuotDirected_subnormal_bounds fmt true numerator denominator exponent
-      hnumerator hdenominator hlow hhigh).1
-  rw [roundRatMagnitudeDirectedScaled_pos_eq fmt true numerator denominator exponent
-    hnumerator hdenominator]
-  simp only [ite_eq_right (not_lt_of_ge hmax), ite_eq_right (not_lt_of_ge hlow), ite_eq_left hhigh,
-    ite_eq_right (Nat.one_le_iff_ne_zero.mp hpos)]
+        ofFields fmt false 0 rounded :=
+  roundRatMagnitudeDirectedScaled_pos_eq_subnormal fmt true numerator denominator exponent
+    hnumerator hdenominator hlow hhigh
 
 /--
 In the normal range of an IEEE descriptor, positive downward packing stores the truncated

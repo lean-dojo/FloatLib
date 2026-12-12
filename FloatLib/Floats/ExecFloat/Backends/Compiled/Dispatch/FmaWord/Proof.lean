@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Dispatch.FmaWord.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Classification
+public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Classification -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Spec.Dyadic
 
 import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Fma.Proof
@@ -27,6 +27,8 @@ results and the generic fallback all agree with `Spec.fma`, exceptional-value po
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model
 namespace FmaBackend
+
+open FiniteKernel (fallback_eq_of_refines eq_spec_of_fma?_eq_some)
 
 /-- Compact generic FMA equals the exact-dyadic `Spec.fma` on every input. -/
 theorem generic_eq_spec {fmt : FloatFormat}
@@ -62,11 +64,11 @@ theorem generic_eq_spec {fmt : FloatFormat}
         simp [chooseNaN3, hxNaN, hyNaN, hzNaN, hxSNaN, hySNaN,
           hzSNaN, hxInf, hyInf, hzInf]
 
-/-- A result that the finite kernel accepts is the specification result. -/
+/-- The dispatch spelling of `FiniteKernel.eq_spec_of_fma?_eq_some`: an accepted result is the
+specified FMA, with no finiteness assumption on the output. -/
 theorem eq_spec_of_finite {fmt : FloatFormat} {x y z result : Model fmt}
-    (hfinite : FiniteKernel.fma? x y z = some result) : result = Spec.fma x y z := by
-  rw [← generic_eq_spec]
-  simp [generic, FiniteKernel.fmaRuntimeFlat_eq, FiniteKernel.fmaRuntime_eq, hfinite]
+    (hfinite : FiniteKernel.fma? x y z = some result) : result = Spec.fma x y z :=
+  eq_spec_of_fma?_eq_some hfinite
 
 /--
 The binary32 finite kernel agrees with the generic finite kernel `FiniteKernel.fma?`.
@@ -79,21 +81,6 @@ private theorem binary32_fmaFiniteWord_eq_kernel
   rw [NativeBinary32.fmaFiniteWord_eq, NativeBinary32.fmaFinite_eq,
     FiniteKernel.fma_eq_spec]
   rfl
-
-/--
-A kernel whose accepted results the finite kernel also returns, backed by a fallback equal to
-`Spec.fma` for the inputs it declines, computes `Spec.fma`.
--/
-private theorem fallback_eq_spec {fmt : FloatFormat} {x y z fallback : Model fmt}
-    {fast : Option (Model fmt)}
-    (hfast : ∀ result, fast = some result → FiniteKernel.fma? x y z = some result)
-    (hfallback : fallback = Spec.fma x y z) :
-    (match (generalizing := false) fast with
-      | some result => result
-      | none => fallback) = Spec.fma x y z := by
-  cases fast with
-  | none => exact hfallback
-  | some result => exact eq_spec_of_finite (hfast result rfl)
 
 /--
 Word-specialized fused multiply-add equals `Spec.fma` for every descriptor and on every input,
@@ -124,12 +111,13 @@ theorem word_eq_spec {fmt : FloatFormat} (x y z : Model fmt) :
   split
   · rename_i hsmall
     have hstorage : NativeSmallWord.StorageEligible fmt := ⟨hsmall.1, hsmall.2.1⟩
-    exact fallback_eq_spec (NativeSmallWordFma.fmaFinite_refines hsmall x y z)
-      (fallback_eq_spec
+    exact fallback_eq_of_refines eq_spec_of_fma?_eq_some
+        (NativeSmallWordFma.fmaFinite_refines hsmall x y z)
+      (fallback_eq_of_refines eq_spec_of_fma?_eq_some
         (fun result hresult => by rwa [NativeSmallWordFinite.fmaFinite_eq hstorage] at hresult)
         (generic_eq_spec x y z))
   split
-  · exact fallback_eq_spec
+  · exact fallback_eq_of_refines eq_spec_of_fma?_eq_some
       (fun result hresult => by rwa [NativeSmallWordFinite.fmaFinite_eq ‹_›] at hresult)
       (generic_eq_spec x y z)
   · exact generic_eq_spec x y z

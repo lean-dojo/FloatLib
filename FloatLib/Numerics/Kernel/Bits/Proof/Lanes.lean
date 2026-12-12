@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Numerics.Kernel.Bits
 public import FloatLib.Numerics.Packed.Proof.Digits
-public import Mathlib.Data.Nat.Bitwise
+public import Mathlib.Data.Nat.Bitwise -- shake: keep (public reexport)
 
 /-!
 # Natural numbers with fixed-width digits

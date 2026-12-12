@@ -61,4 +61,16 @@ instance (mode : IEEERoundingMode) : ValidRnd (roundingFunction mode) := by
   | down => change ValidRnd floorRound; infer_instance
   | away => change ValidRnd awayRound; exact awayRoundValid
 
+/-- Conjugating the integer rule of a direction by negation gives the rule of the mirrored
+direction. -/
+theorem negRound_roundingFunction (mode : IEEERoundingMode) :
+    negRound (roundingFunction mode) = roundingFunction mode.negate := by
+  cases mode with
+  | nearest => exact negRound_nearestEven
+  | nearestAway => exact negRound_nearestChoice_tieAway
+  | towardZero => exact negRound_truncRound
+  | up => exact negRound_ceilRound
+  | down => exact negRound_floorRound
+  | away => exact negRound_awayRound
+
 end FloatLib.Floats.Formats.Flocq

@@ -87,7 +87,7 @@ def coshTaylorSmallWith {fmt : FloatFormat}
       roundDyadicDivNat fmt numerator denominator
 
 /-- Extra bits carried by the integer square root in the small-argument `tanh` branch. -/
-def tanhGuardBits : Nat := 32
+alias tanhGuardBits := defaultGuardBits
 
 /--
 Approximate `tanh` for small arguments from a truncated `sinh` series.

@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Root.Semantics
+public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Root.Semantics -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Special
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Direction
 public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Direction
@@ -346,7 +346,8 @@ private theorem sqrtMagnitude_value_lt_of_overflow (f : Format) (mode : Rounding
       (value : ℝ) < Real.sqrt (x : ℝ) := by
   have hq := (sqrtMagnitude_overflow_iff f mode x preferred).mp hfinite
   have hlt := maxFinite_lt_sqrt_of_overflow f mode hx hq
-  simp only [sqrtMagnitude, hq, ↓reduceIte] at hv ⊢
+  change f.maxQuantum < (rootPair f mode false 2 x).2 at hq
+  simp only [sqrtMagnitude, rootMagnitude, hq, ↓reduceIte] at hv ⊢
   refine ⟨by simp, ?_⟩
   split at hv
   · simp [Datum.toRat?_eq] at hv

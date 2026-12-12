@@ -71,7 +71,7 @@ private theorem IsRoundedSqrt.not_lt {p es : ℕ} {x : ℚ} {c c' : ℕ}
   obtain ⟨h1', -, h3'⟩ := h'.between hlo hhi
   have := h.pos
   have := h'.lt
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hv1 := (value_pos (p + 1) es (2 * c + 1)).le
   have hv2 := (value_pos (p + 1) es (2 * c' - 1)).le
   have hle : value (p + 1) es (2 * c + 1) ^ 2 ≤ value (p + 1) es (2 * c' - 1) ^ 2 :=
@@ -113,10 +113,8 @@ def SameSideSqrt (p es : ℕ) (X x' : ℚ) : Prop :=
 root. -/
 theorem IsRounded.sqrt_of_sameSide {p es : ℕ} {X x' : ℚ} {c : ℕ} (hp : 0 < p)
     (hs : SameSideSqrt p es X x') (h : IsRounded p es x' c) : IsRoundedSqrt p es X c := by
-  have : 2 ≤ 2 ^ p := by
-    have := Nat.pow_le_pow_right (show 0 < 2 by decide) hp
-    simpa using this
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ≤ 2 ^ p := Nat.one_lt_two_pow (Nat.ne_of_gt hp)
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hmin : value p es 1 = value (p + 1) es 2 :=
     (value_succ (es := es) hp Nat.one_pos (by omega)).symm
   have hmax : value p es (2 ^ p - 1) = value (p + 1) es (2 * (2 ^ p - 1)) :=

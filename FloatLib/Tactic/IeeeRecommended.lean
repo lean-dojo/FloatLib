@@ -6,12 +6,12 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Reduction.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.MagnitudeExtrema.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Payload.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Augmented.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Magnitude.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.ScaledProduct.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Reduction.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.MagnitudeExtrema.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Payload.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Augmented.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Magnitude.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.ScaledProduct.Runtime -- shake: keep (public reexport)
 public meta import Lean.Elab.Command
 public meta import Lean.Elab.Term
 

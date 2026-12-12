@@ -11,15 +11,42 @@ public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Neighbors
 /-!
 # Exact meanings of P3109 value queries
 
-Each executable value query is tied to the exact decoder, with no approximate host conversion in
-between. The statements hold for every valid descriptor, precision one included.
+Strict monotonicity of the magnitude decoder identifies the first normal code and puts the
+positive subnormal codes strictly below it. These bounds relate the classification queries to
+exact decoding; the other value queries are related to decoding or order. The statements hold
+for every valid descriptor, precision one included.
 
-Reference: P3109 Interim Report v4.1 (unapproved draft), §§4.13.
+Reference: P3109 Interim Report v4.1 (unapproved draft), §4.13.
 -/
 
 @[expose] public section
 
 open FloatLib.Numerics
+
+namespace FloatLib.Floats.Formats.P3109.Format
+
+/-- A magnitude code denotes a strictly positive rational exactly when the code is nonzero. -/
+theorem decodePositiveFinite_toRat_pos_iff (format : Format) (bits : Nat) :
+    0 < (format.decodePositiveFinite bits).toRat ↔ 0 < bits := by
+  simpa using format.decodePositiveFinite_strictMono.lt_iff_lt (a := 0) (b := bits)
+
+/-- A positive finite code denotes a value at or above the first normal value if and only if it is a
+normal magnitude code. -/
+theorem minNormal_le_decodePositiveFinite_iff (format : Format) (bits : Nat) :
+    (format.decodePositiveFinite (2 ^ format.trailingBits)).toRat ≤
+      (format.decodePositiveFinite bits).toRat ↔ 2 ^ format.trailingBits ≤ bits :=
+  format.decodePositiveFinite_strictMono.le_iff_le
+
+/-- A positive code is subnormal if and only if it denotes a nonzero value below the first normal
+value. -/
+theorem decodePositiveFinite_subnormal_iff (format : Format) (bits : Nat) :
+    (0 < (format.decodePositiveFinite bits).toRat ∧
+      (format.decodePositiveFinite bits).toRat <
+        (format.decodePositiveFinite (2 ^ format.trailingBits)).toRat) ↔
+      0 < bits ∧ bits < 2 ^ format.trailingBits := by
+  rw [decodePositiveFinite_toRat_pos_iff, format.decodePositiveFinite_strictMono.lt_iff_lt]
+
+end FloatLib.Floats.Formats.P3109.Format
 
 namespace FloatLib.Floats.ExecFloat.P3109
 
@@ -131,7 +158,7 @@ theorem isNormal_iff_decode (value : ExecFloat.P3109 format) :
   simp only [IsNormal, Bool.and_eq_true, decide_eq_true_eq]
   exact isFinite_and_iff_decode value (2 ^ format.trailingBits ≤ ·)
     ((format.decodePositiveFinite (2 ^ format.trailingBits)).toRat ≤ ·)
-    fun _ => format.decodePositiveFinite_strictMono.le_iff_le.symm
+    fun bits => (format.minNormal_le_decodePositiveFinite_iff bits).symm
 
 /-- Subnormality is an exact nonzero absolute-value bound below the first normal value. -/
 theorem isSubnormal_iff_decode (value : ExecFloat.P3109 format) :
@@ -141,9 +168,7 @@ theorem isSubnormal_iff_decode (value : ExecFloat.P3109 format) :
   simp only [IsSubnormal, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
   exact isFinite_and_iff_decode value (fun bits => 0 < bits ∧ bits < 2 ^ format.trailingBits)
     (fun x => 0 < x ∧ x < (format.decodePositiveFinite (2 ^ format.trailingBits)).toRat)
-    fun bits => and_congr
-      (by simpa using (format.decodePositiveFinite_strictMono.lt_iff_lt (a := 0) (b := bits)).symm)
-      format.decodePositiveFinite_strictMono.lt_iff_lt.symm
+    fun bits => (format.decodePositiveFinite_subnormal_iff bits).symm
 
 /-- The zero code is the only datum whose exact rational observation is zero. -/
 theorem isZero_iff_toClosedRat (value : ExecFloat.P3109 format) :
@@ -162,20 +187,9 @@ theorem isZero_iff_toClosedRat (value : ExecFloat.P3109 format) :
     cases hdecode : value.decode with
     | finite exact =>
         simp only [hdecode, Arithmetic.toRat, NumericalValue.finite.injEq] at hzero
-        have habs := abs_toRat_of_decode_finite value exact hdecode
-        have hmagnitude : value.magnitudeBits = 0 :=
-          format.decodePositiveFinite_strictMono.injective (by simpa [hzero] using habs.symm)
-        have hnan : value.toNatBits ≠ format.nanBits := by
-          intro hbits
-          have hquery : value.IsNaN = true := by simpa [IsNaN] using hbits
-          have := (isNaN_iff_decode value).mp hquery
-          rw [hdecode] at this
-          cases this
-        cases hs : format.signedness <;>
-          simp only [magnitudeBits, hs, BEq.rfl, Bool.true_and, decide_eq_true_eq, Format.nanBits,
-            ne_eq, Bool.and_eq_true, beq_iff_eq, reduceCtorEq, false_and,
-            ↓reduceIte] at hmagnitude hnan <;>
-          (try split_ifs at hmagnitude) <;> omega
+        rw [decode_eq_format_decode] at hdecode
+        exact (format.significand_eq_zero_iff_of_decode_eq_finite _ exact hdecode).mp
+          ((Numerics.Dyadic.toRat_eq_zero_iff exact).mp hzero)
     | infinity negative => simp only [hdecode, Arithmetic.toRat, reduceCtorEq] at hzero
     | exceptional exception =>
         simp only [hdecode, Arithmetic.toRat, Arithmetic.nan, reduceCtorEq] at hzero

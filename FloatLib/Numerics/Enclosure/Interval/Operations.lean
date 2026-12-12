@@ -36,6 +36,13 @@ def squareBounds (I : Interval β) : Interval β :=
   let a := absBounds I
   ⟨a.lo * a.lo, a.hi * a.hi⟩
 
+/-- Binary exponentiation computes the monoid power. -/
+theorem binaryPow_eq_pow {M : Type*} [Monoid M] (x : M) (n : ℕ) :
+    npowBinRec n x = x ^ n := by
+  induction n with
+  | zero => simp [npowBinRec_zero]
+  | succ n ih => rw [npowBinRec_succ, ih, pow_succ]
+
 /--
 Exact natural-power bounds for an ordered interval, evaluated by repeated squaring.
 

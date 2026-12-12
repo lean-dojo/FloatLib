@@ -76,18 +76,18 @@ theorem zero_ne_nar (format : Format) : zero format ≠ nar format := by
 
 /-- The quire NaR predicate recognizes the canonical NaR value. -/
 @[simp] theorem isNaR_nar (format : Format) :
-    isNaR (nar format) = true := by
-  simp [isNaR]
+    isNaR (nar format) = true :=
+  beq_self_eq_true (nar format)
 
 /-- The canonical zero quire is not NaR. -/
 @[simp] theorem isNaR_zero (format : Format) :
-    isNaR (zero format) = false := by
-  simp [isNaR, zero_ne_nar]
+    isNaR (zero format) = false :=
+  beq_eq_false_iff_ne.mpr (zero_ne_nar format)
 
 /-- The executable NaR test recognizes exactly the reserved word. -/
 @[simp] theorem isNaR_eq_true_iff (value : Model format) :
-    value.isNaR = true ↔ value = nar format := by
-  simp [isNaR]
+    value.isNaR = true ↔ value = nar format :=
+  beq_iff_eq
 
 /-- A quire word equals NaR exactly when its signed coefficient is the reserved minimum. -/
 theorem eq_nar_iff_coefficient_eq_min (value : Model format) :

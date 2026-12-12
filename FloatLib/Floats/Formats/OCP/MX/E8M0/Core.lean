@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Decode
+public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Decode -- shake: keep (public reexport)
 public import FloatLib.Numerics.Quantization.Saturating
 
 /-!

@@ -23,8 +23,11 @@ public section
 
 namespace FloatLib.Numerics.TrigonometricComparison
 
-private theorem cmp_ratCast (a b : ℚ) : cmp a b = cmp (a : ℝ) (b : ℝ) :=
-  ((Rat.cast_strictMono (K := ℝ)).cmp_map_eq a b).symm
+private theorem compare_direct_eq_cmp {target : ℝ} (value boundary : ℚ) (h : target = value) :
+    (Enclosure.Comparison.Prepared.direct (fun q => cmp value q)).compare boundary =
+      cmp target (boundary : ℝ) := by
+  rw [h]
+  exact ((Rat.cast_strictMono (K := ℝ)).cmp_map_eq value boundary).symm
 
 /-- Prepared pi-scaled sine comparisons agree with the exact real ordering at every cache size. -/
 theorem prepareSinPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ) :
@@ -35,13 +38,12 @@ theorem prepareSinPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ) :
   dsimp only
   split
   · rename_i value hvalue
-    rw [Enclosure.Comparison.Prepared.compare,
-      sinPiExact_eq_real (Enclosure.piReduced argument) value hvalue]
-    exact cmp_ratCast value boundary
+    exact compare_direct_eq_cmp value boundary
+      (sinPiExact_eq_real (Enclosure.piReduced argument) value hvalue)
   · exact Enclosure.Comparison.Prepared.compare_enclosed_cacheIntervals _ _ _ _ _
       fun n => Enclosure.contains_sinPi (Enclosure.piReduced argument) (2 ^ n)
 
-/-- Prepared pi-scaled cosine comparisons include all classified rational special values. -/
+/-- At every cache size the prepared comparison orders `cos (argument * π)` against the boundary. -/
 theorem prepareCosPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ) :
     (prepareCosPi argument levels).compare boundary =
       cmp (Real.cos ((argument : ℝ) * Real.pi)) (boundary : ℝ) := by
@@ -50,9 +52,8 @@ theorem prepareCosPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ) :
   dsimp only
   split
   · rename_i value hvalue
-    rw [Enclosure.Comparison.Prepared.compare,
-      cosPiExact_eq_real (Enclosure.piReduced argument) value hvalue]
-    exact cmp_ratCast value boundary
+    exact compare_direct_eq_cmp value boundary
+      (cosPiExact_eq_real (Enclosure.piReduced argument) value hvalue)
   · exact Enclosure.Comparison.Prepared.compare_enclosed_cacheIntervals _ _ _ _ _
       fun n => Enclosure.contains_cosPi (Enclosure.piReduced argument) (2 ^ n)
 
@@ -63,14 +64,13 @@ theorem prepareTanPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ) :
   unfold prepareTanPi
   split
   · rename_i hpole
-    rw [Enclosure.Comparison.Prepared.compare, Real.tan_eq_sin_div_cos,
-      cosPi_eq_zero_of_fract_half argument hpole, div_zero]
-    simpa using cmp_ratCast 0 boundary
+    apply compare_direct_eq_cmp 0 boundary
+    rw [Real.tan_eq_sin_div_cos, cosPi_eq_zero_of_fract_half argument hpole, div_zero,
+      Rat.cast_zero]
   · rename_i hpole
     split
     · rename_i value hvalue
-      rw [Enclosure.Comparison.Prepared.compare, tanPiExact_eq_real argument value hvalue]
-      exact cmp_ratCast value boundary
+      exact compare_direct_eq_cmp value boundary (tanPiExact_eq_real argument value hvalue)
     · rename_i hvalue
       rw [Enclosure.Comparison.Prepared.compare]
       have hr := Enclosure.Comparison.compare_eq_real
@@ -146,9 +146,8 @@ theorem prepareArcsinPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ)
       cmp (Real.arcsin (argument : ℝ) / Real.pi) (boundary : ℝ) := by
   cases hvalue : arcsinPiExact argument with
   | some value =>
-    rw [prepareArcsinPi, hvalue, Enclosure.Comparison.Prepared.compare,
-      arcsinPiExact_eq_real argument value hvalue]
-    exact cmp_ratCast value boundary
+    rw [prepareArcsinPi, hvalue]
+    exact compare_direct_eq_cmp value boundary (arcsinPiExact_eq_real argument value hvalue)
   | none =>
     rw [prepareArcsinPi, hvalue, Enclosure.Comparison.Prepared.compare]
     have hrange := arcsin_div_pi_mem (argument : ℝ)
@@ -171,16 +170,16 @@ theorem prepareArcsinPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ)
         simp only [cmp, cmpUsing, Real.arcsin_lt_iff_lt_sin ha hb,
           Real.lt_arcsin_iff_sin_lt hb ha]
 
-/-- Inverse cosine divided by pi uses the decreasing principal branch, including both endpoints. -/
+/-- For `argument ∈ [-1, 1]`, the prepared comparison orders `arccos argument / π`
+against the boundary, including at both endpoints. -/
 theorem prepareArccosPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ)
     (hlower : -1 ≤ argument) (hupper : argument ≤ 1) :
     (prepareArccosPi argument levels).compare boundary =
       cmp (Real.arccos (argument : ℝ) / Real.pi) (boundary : ℝ) := by
   cases hvalue : arccosPiExact argument with
   | some value =>
-    rw [prepareArccosPi, hvalue, Enclosure.Comparison.Prepared.compare,
-      arccosPiExact_eq_real argument value hvalue]
-    exact cmp_ratCast value boundary
+    rw [prepareArccosPi, hvalue]
+    exact compare_direct_eq_cmp value boundary (arccosPiExact_eq_real argument value hvalue)
   | none =>
     rw [prepareArccosPi, hvalue, Enclosure.Comparison.Prepared.compare]
     have hrange := arccos_div_pi_mem (argument : ℝ)
@@ -207,15 +206,14 @@ theorem prepareArccosPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ)
         rw [cmp_div_pi, prepareCosPi_eq_real, ← Real.strictAntiOn_cos.cmp_map_eq hb ha,
           Real.cos_arccos hlo hhi]
 
-/-- Inverse tangent divided by pi uses the increasing open principal branch. -/
+/-- The prepared comparison orders `arctan argument / π` against the boundary for every argument. -/
 theorem prepareArctanPi_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ) :
     (prepareArctanPi argument levels).compare boundary =
       cmp (Real.arctan (argument : ℝ) / Real.pi) (boundary : ℝ) := by
   cases hvalue : arctanPiExact argument with
   | some value =>
-    rw [prepareArctanPi, hvalue, Enclosure.Comparison.Prepared.compare,
-      arctanPiExact_eq_real argument value hvalue]
-    exact cmp_ratCast value boundary
+    rw [prepareArctanPi, hvalue]
+    exact compare_direct_eq_cmp value boundary (arctanPiExact_eq_real argument value hvalue)
   | none =>
     rw [prepareArctanPi, hvalue, Enclosure.Comparison.Prepared.compare]
     have hrange := arctan_div_pi_mem (argument : ℝ)

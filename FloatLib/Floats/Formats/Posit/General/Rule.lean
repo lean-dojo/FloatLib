@@ -104,9 +104,7 @@ theorem pos_interior {p es : ℕ} {k : ℤ} {a : ℚ} (hlo : -(p : ℤ) < k) (hh
 /-- `encode` returns a positive magnitude code: it is never zero and never NaR. -/
 theorem encode_range {p es bK M E : ℕ} (hp : 0 < p) (hM : M ≠ 0) :
     0 < encode p es bK M E ∧ encode p es bK M E < 2 ^ p := by
-  have hone : 2 ≤ 2 ^ p := by
-    have := Nat.pow_le_pow_right (show 0 < 2 by decide) hp
-    simpa using this
+  have hone : 2 ≤ 2 ^ p := Nat.one_lt_two_pow (Nat.ne_of_gt hp)
   rcases le_or_gt (regime es bK M E) (-(p : ℤ)) with hlo | hlo
   · rw [encode_of_le hp hlo]
     omega
@@ -169,9 +167,7 @@ below the least positive value is encoded as the least positive code.
 theorem encode_of_le_value_one {p es bK M E : ℕ} (hp : 0 < p) (hM : M ≠ 0)
     (hx : (M : ℚ) * 2 ^ ((E : ℤ) - (bK : ℤ) * 2 ^ es) ≤ value p es 1) :
     encode p es bK M E = 1 := by
-  have hone : 2 ≤ 2 ^ p := by
-    have := Nat.pow_le_pow_right (show 0 < 2 by decide) hp
-    simpa using this
+  have hone : 2 ≤ 2 ^ p := Nat.one_lt_two_pow (Nat.ne_of_gt hp)
   have hpos : pos p es (regime es bK M E) (tail es M E) ≤ 1 := by
     have h := (pos_lt_pos_iff (p := p) (fieldTail_nonneg es 1 (tailLength p 1))
       (fieldTail_lt es 1 (tailLength p 1)) (tail_nonneg es M E) (tail_lt hM es E)).not.mpr
@@ -200,9 +196,7 @@ above the greatest value is encoded as the greatest code.
 theorem encode_of_value_max_le {p es bK M E : ℕ} (hp : 0 < p) (hM : M ≠ 0)
     (hx : value p es (2 ^ p - 1) ≤ (M : ℚ) * 2 ^ ((E : ℤ) - (bK : ℤ) * 2 ^ es)) :
     encode p es bK M E = 2 ^ p - 1 := by
-  have hone : 2 ≤ 2 ^ p := by
-    have := Nat.pow_le_pow_right (show 0 < 2 by decide) hp
-    simpa using this
+  have hone : 2 ≤ 2 ^ p := Nat.one_lt_two_pow (Nat.ne_of_gt hp)
   have hpos : (2 : ℚ) ^ p - 1 ≤ pos p es (regime es bK M E) (tail es M E) := by
     have h := (pos_lt_pos_iff (p := p) (tail_nonneg es M E) (tail_lt hM es E)
       (fieldTail_nonneg es (2 ^ p - 1) (tailLength p (2 ^ p - 1)))

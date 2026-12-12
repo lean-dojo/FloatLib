@@ -445,4 +445,31 @@ with no rounding guarantee (TRUST.md).
 roundoff mixed theorem hostExp_mixedError :=
   fun (x : Float32) => (single (hostExp x)).toReal
 
+/-! ## Downstream format bounds -/
+
+/-- The smallest normal binary32 value is two to its minimum normal exponent. This is
+TorchLean's field calculation with the public `Model.pow2_eq_two_pow` equation. -/
+private theorem torch_minNormal_binary32 :
+    Model.toReal (Model.ofFields FloatFormat.binary32 false 1 0) =
+      2 ^ FloatFormat.binary32.minNormalExponent := by
+  rw [Model.toReal_ofFields_normal _ _ _ _ (by decide) (by decide) (by decide)]
+  have hfrac : FloatFormat.binary32.fracWidth = 23 := rfl
+  have hbias : FloatFormat.binary32.exponentBias = 127 := rfl
+  norm_num [hfrac, hbias, FloatFormat.minNormalExponent, Model.pow2_eq_two_pow, Formats.Flocq.bpow,
+    FloatLib.Numerics.binaryRadix, FloatLib.Numerics.Radix.toReal]
+
+/-- Two to the hundredth power fits below the largest finite binary32 value. TorchLean's
+online-softmax bound uses the public `Model.pow2_eq_two_pow` equation here too. -/
+private theorem torch_maxFinite_binary32 : (2 : ℝ) ^ 100 ≤
+    Model.toReal (Model.posMaxFinite FloatFormat.binary32) := by
+  rw [Model.toReal_posMaxFinite]
+  have hexp : FloatFormat.binary32.maxFiniteExpField = 254 := by decide
+  have hmask : FloatFormat.binary32.fracMaskNat = 8388607 := by decide
+  have hfrac : FloatFormat.binary32.fracWidth = 23 := rfl
+  have hbias : FloatFormat.binary32.exponentBias = 127 := rfl
+  have henc : FloatFormat.binary32.encoding = FloatFormat.Encoding.ieee := rfl
+  norm_num [hfrac, hbias, henc, Model.bpow, FloatFormat.maxNormalExponent,
+    FloatFormat.maxFiniteFracField, Model.pow2_eq_two_pow, hexp, hmask, Formats.Flocq.bpow,
+    FloatLib.Numerics.binaryRadix, FloatLib.Numerics.Radix.toReal]
+
 end FloatLibTests.Conformance.IEEE754.RoundoffNative

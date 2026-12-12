@@ -7,8 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
-public import FloatLib.Floats.Formats.OCP.MX.E8M0.Core
-public import FloatLib.Numerics.Core.Representation
+public import FloatLib.Floats.Formats.OCP.MX.E8M0.Core -- shake: keep (public reexport)
+public import FloatLib.Numerics.Core.Representation -- shake: keep (public reexport)
 public import FloatLib.Numerics.Exact.SignedRat
 
 /-!

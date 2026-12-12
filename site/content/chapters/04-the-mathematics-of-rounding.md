@@ -49,7 +49,7 @@ The rounding directions we can ask for are the six constructors of [[FloatLib.Fl
 
 A rounded value doesn't remember which side of the exact result it fell on. The inexact flag says the result was rounded, and the ternary value, named for its three possible answers and returned by MPFR with every operation [@fousseMpfr2007], says which way: `Ordering.lt` when the delivered value is below the exact result, `Ordering.eq` when it's equal, `Ordering.gt` when it's above. With `(status := true)` an operation returns an [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEEOutcome]] holding the value, the five IEEE status flags of [chapter 03](#/chapter/the-numerical-models/exception-flags) and the ternary value, which comes from one exact comparison ([[FloatLib.Floats.Formats.BinaryInterchange.Model.dyadicTernary]] for operations that round an exact dyadic, a fraction with a power-of-two denominator). NaN, infinite, overflowed and saturated results follow fixed conventions, which the docstring of `IEEEOutcome.ternary` lists case by case.
 
-We can distinguish three rounding modes with one sum. Adding half a gap to one in binary32 puts the exact result at a midpoint.
+We can compare three rounding modes on one sum. Adding half a gap to one in binary32 puts the exact result at a midpoint.
 
 ```lean
 def halfGap : Binary32 := ExecFloat.Binary.ofBits32 0x33800000
@@ -248,7 +248,7 @@ $$
 x = 1 + 2^{-24} + 2^{-53}.
 $$
 
-Rounded straight to binary32, $x$ sits just above the midpoint between $1$ and $1 + 2^{-23}$, so it goes up. Rounded to binary64 first, its $2^{-53}$ term is exactly half the binary64 spacing at one, and the tie to even drops it. That leaves the binary32 midpoint $1 + 2^{-24}$, and this second tie goes to $1$. Since $x$ isn't a binary64 value, the code builds it as the exact fused multiply-add $2^{-29}\cdot 2^{-24} + (1 + 2^{-24})$ (`fma` computes $ab + c$ with one rounding).
+Rounded straight to binary32, $x$ sits just above the midpoint between $1$ and $1 + 2^{-23}$, so it goes up. Rounded to binary64 first, its $2^{-53}$ term is exactly half the binary64 spacing at one, and the tie to even drops it. That leaves the binary32 midpoint $1 + 2^{-24}$, and this second tie goes to $1$. Since $x$ isn't a binary64 value, we give `fma` three representable operands whose exact expression is $2^{-29}\cdot 2^{-24} + (1 + 2^{-24})$ (`fma` computes $ab + c$ with one rounding).
 
 ```lean
 def a : Binary64 := 1 / 536870912
@@ -311,7 +311,7 @@ def values : List Binary32 := [16777216, 1, -16777216]
 -- Except.error (FloatLib.Numerics.ReductionError.lengthMismatch 3 2)
 ```
 
-`sumList` gets the exact one, and its empty status and `Ordering.eq` say it was representable. [[FloatLib.Floats.ExecFloat.Binary.dot]] keeps every product exact too, so $1.5 \cdot 2 + 2 \cdot 3 + 4 \cdot 4 = 25$ gets one rounding at the end. Lists of different lengths give an `Except.error` carrying both lengths before any arithmetic runs, as `dot_status_lengthMismatch` proves. `dot` has no initial-addend argument, since `fma` covers one product plus an addend and the [round-once expressions](#/chapter/ieee-binary-formats/expressions-with-a-single-final-rounding) cover anything larger.
+`sumList` gets the exact one, and its empty status and `Ordering.eq` say it was representable. [[FloatLib.Floats.ExecFloat.Binary.dot]] keeps every product exact too, so $1.5 \cdot 2 + 2 \cdot 3 + 4 \cdot 4 = 25$ gets one rounding at the end. The `dotList` call gives an `Except.error` carrying both lengths. The list interface passes its inputs to the array operation. For arrays of unequal size, `dot_status_lengthMismatch` proves this error equation with status reporting enabled. `dot` has no initial-addend argument, since `fma` covers one product plus an addend and the [round-once expressions](#/chapter/ieee-binary-formats/expressions-with-a-single-final-rounding) cover anything larger.
 
 These sum and dot-product operations accumulate finite inputs exactly and round once at the end. That's a guarantee we chose, since IEEE 754-2019 §9.4 permits implementation-defined reduction approximations and evaluation orders [@ieee754_2019]. [[FloatLib.Floats.Formats.BinaryInterchange.Model.Reduction.sum_status_value_toReal_eq_roundAt_of_finite]] and [[FloatLib.Floats.Formats.BinaryInterchange.Model.Reduction.dot_status_value_toReal_eq_roundAt_of_finite]] identify a sum, or a dot product of equal-length arrays, with one nearest-even rounding of the exact result when the inputs and the result are finite and the destination is a conventional IEEE format. That covers empty input and cancellation to zero, whose stored zero sign has its own theorems, but since the result must be finite, neither theorem covers overflow. A cast rounds the value it receives ([[FloatLib.Floats.Formats.BinaryInterchange.Model.cast_eq_roundAt]]), so casting a rounded result rounds twice.
 

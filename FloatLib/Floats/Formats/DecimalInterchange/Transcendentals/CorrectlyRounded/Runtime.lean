@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Rounding.Comparison.Runtime
 public import FloatLib.Floats.Formats.DecimalInterchange.Queries.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Directed.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Directed.Runtime -- shake: keep (public reexport)
 public meta import FloatLib.Tactic.IEEENames
 
 /-!
@@ -27,8 +27,8 @@ with its exception flags, in each of the five rounding directions of §4.3.
 
 `rSqrt`, `hypot`, `pown` and `rootn` are in `Arithmetic`.
 
-A function is the rule table of the binary formats (`Function.rule`, `powrRule`, `powRule`,
-`compoundRule`, `angleRule`, `Directed.expRule`, `expm1Rule`, `logRule`), which says what it
+A function is the rule table of the binary formats (`UnaryFunction.rule`, `powrRule`, `powRule`,
+`compoundRule`, `angleRule`), which says what it
 delivers at a finite operand and at an infinity and does not depend on the radix, applied by
 the decimal `ComparisonRounding.unary` and `binary`. A real result is located by an exact
 comparator of `Numerics.Exact` and rounded once by `ComparisonRounding.round`. The special
@@ -59,9 +59,9 @@ namespace FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRo
 
 open FloatLib.Numerics
 open BinaryInterchange.Model.ComparisonRounding (Rule Operand)
-open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (Function powrRule powRule
-  compoundRule angleRule powerExpr powerEnclosable angleExpr)
-open BinaryInterchange.Model.Transcendentals.Directed (expRule expm1Rule logRule expExpr)
+open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (Function UnaryFunction powrRule
+  powRule compoundRule angleRule powerExpr powerEnclosable angleExpr)
+open BinaryInterchange.Model.Transcendentals.Directed (expExpr logExpr)
 
 /-- Number of cached enclosure depths of a prepared comparator, from the width of the format. -/
 def levels (f : Format) : Nat :=
@@ -217,21 +217,6 @@ def enclosure (f : Format) (function : Function) : Operand → Unit → Option R
   | .infinite _, _ => none
 
 /--
-A recommended function of one argument on a decimal datum, rounded once in `mode`: the datum
-with its flags. A zero operand of a function that is zero at zero is returned with its sign and
-quantum exponent, a NaN gives that NaN quieted, and every other operand the outcome of the rule
-of the function.
--/
-def apply (f : Format) (function : Function) (mode : RoundingMode) (x : Datum) : Outcome :=
-  if x.isZero = true ∧ function.vanishesAtZero = true then keepZero f mode x
-  else ComparisonRounding.unary f (function.rule (levels f)) mode x (enclosure f function)
-
-ieee_recommended apply (f : Format) (mode : RoundingMode) (x : Datum) : Outcome :=
-  fun function => apply f function mode x
-
-/-! ## `exp`, `expm1`, `log` and `logp1` -/
-
-/--
 The enclosure of `exp` or `expm1` at a finite operand of magnitude at most `2 ^ 16`: `encloseExp`
 for `exp`, and for `expm1` at an operand of magnitude above one, with the one subtracted from
 the ends.
@@ -248,8 +233,37 @@ def expEnclosure (f : Format) (minusOne : Bool) : Operand → Unit → Option Ra
 /-- The enclosure of the logarithm of `x + offset` at a finite operand inside the domain. -/
 def logEnclosure (f : Format) (offset : ℚ) : Operand → Unit → Option RationalInterval
   | .finite _ q, _ =>
-      if 0 < q + offset then enclose f (.unary .log (.const (q + offset))) true else none
+      if 0 < q + offset then enclose f (logExpr (q + offset)) true else none
   | .infinite _, _ => none
+
+/-- The optional decimal enclosure for a unary function at an exact operand. -/
+def unaryEnclosure (f : Format) : UnaryFunction → Operand → Unit → Option RationalInterval
+  | .recommended member => enclosure f member
+  | .exp => expEnclosure f false
+  | .expm1 => expEnclosure f true
+  | .log => logEnclosure f 0
+  | .logp1 => logEnclosure f 1
+
+/-- Round the unary function in `mode`, retaining a zero's sign and clamped quantum when
+the function preserves signed zero. The comparator decides any comparison the enclosure does not. -/
+def applyUnary (f : Format) (function : UnaryFunction) (mode : RoundingMode) (x : Datum) :
+    Outcome :=
+  if x.isZero = true ∧ function.vanishesAtZero = true then keepZero f mode x
+  else ComparisonRounding.unary f (function.rule (levels f)) mode x (unaryEnclosure f function)
+
+/--
+A recommended function of one argument on a decimal datum, rounded once in `mode`: the datum
+with its flags. A zero operand of a function that is zero at zero is returned with its sign and
+its quantum clamped to the format range. A NaN gives that NaN quieted; every other operand gives
+the outcome of the function's rule.
+-/
+def apply (f : Format) (function : Function) (mode : RoundingMode) (x : Datum) : Outcome :=
+  applyUnary f (.recommended function) mode x
+
+ieee_recommended apply (f : Format) (mode : RoundingMode) (x : Datum) : Outcome :=
+  fun function => apply f function mode x
+
+/-! ## `exp`, `expm1`, `log` and `logp1` -/
 
 /--
 IEEE 754-2019 §9.2 `exp` (ISO/IEC 9899:2024 7.12.6.1, F.10.3.1) on a decimal datum: `e ^ x`
@@ -257,16 +271,15 @@ with one rounding in `mode`, the datum with its flags. `exp (±0)` is 1, `exp (-
 `exp (+∞)` is `+∞`.
 -/
 def exp (f : Format) (mode : RoundingMode) (x : Datum) : Outcome :=
-  ComparisonRounding.unary f (expRule (levels f)) mode x (expEnclosure f false)
+  applyUnary f .exp mode x
 
 /--
 IEEE 754-2019 §9.2 `expm1` (ISO/IEC 9899:2024 7.12.6.6, F.10.3.6) on a decimal datum:
 `e ^ x - 1` with one rounding in `mode`, the datum with its flags. A zero operand is returned
-with its sign and quantum exponent, `expm1 (-∞)` is -1 and `expm1 (+∞)` is `+∞`.
+with its sign and clamped quantum exponent, `expm1 (-∞)` is -1 and `expm1 (+∞)` is `+∞`.
 -/
 def expm1 (f : Format) (mode : RoundingMode) (x : Datum) : Outcome :=
-  if x.isZero = true then keepZero f mode x
-  else ComparisonRounding.unary f (expm1Rule (levels f)) mode x (expEnclosure f true)
+  applyUnary f .expm1 mode x
 
 /--
 IEEE 754-2019 §9.2 `log` (ISO/IEC 9899:2024 7.12.6.11, F.10.3.11) on a decimal datum: the
@@ -274,17 +287,16 @@ natural logarithm with one rounding in `mode`, the datum with its flags. `log (�
 with `divideByZero`, `log 1` is `+0`, a negative operand is invalid and `log (+∞)` is `+∞`.
 -/
 def log (f : Format) (mode : RoundingMode) (x : Datum) : Outcome :=
-  ComparisonRounding.unary f (logRule (levels f) 0) mode x (logEnclosure f 0)
+  applyUnary f .log mode x
 
 /--
 IEEE 754-2019 §9.2 `logp1` (ISO/IEC 9899:2024 `log1p`, 7.12.6.14, F.10.3.14) on a decimal
 datum: the natural logarithm of the exact `1 + x` with one rounding in `mode`, the datum with
-its flags. A zero operand is returned with its sign and quantum exponent, `logp1 (-1)` is `-∞`
-with `divideByZero`, an operand below -1 is invalid and `logp1 (+∞)` is `+∞`.
+its flags. A zero operand keeps its sign and clamped quantum exponent. `logp1 (-1)` is `-∞` with
+`divideByZero`, an operand below -1 is invalid and `logp1 (+∞)` is `+∞`.
 -/
 def logp1 (f : Format) (mode : RoundingMode) (x : Datum) : Outcome :=
-  if x.isZero = true then keepZero f mode x
-  else ComparisonRounding.unary f (logRule (levels f) 1) mode x (logEnclosure f 1)
+  applyUnary f .logp1 mode x
 
 /-! ## Functions of two arguments -/
 

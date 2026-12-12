@@ -8,14 +8,13 @@ module
 
 public import FloatLib.Numerics.Kernel.SeqProof
 public import FloatLib.Numerics.Packed.Dot
-public import FloatLib.Numerics.Packed.Proof.Products
-public import FloatLib.Numerics.Packed.Proof.Sums
+public import FloatLib.Numerics.Packed.Proof.Products -- shake: keep (public reexport)
+public import FloatLib.Numerics.Packed.Proof.Sums -- shake: keep (public reexport)
 public import FloatLib.Numerics.Packed.Proof.Unsigned
 public import Mathlib.Algebra.BigOperators.Intervals
 
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Ring
 
 /-!
 # The dot product of two packed rows, proved

@@ -6,18 +6,20 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Kernels.Execution.Proof
+
+public import FloatLib.Kernels.Execution.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.NativeDispatch
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel.Compare
 public import FloatLib.Floats.Formats.IEEE754.Native.Representation
 
 import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Proof
+import FloatLib.Floats.Formats.IEEE754.Native.Width
 
 /-!
 # Square-root agreement with Lean's floating-point model
 
-Square root is the one native bridge that holds on every input. FloatLib's square root matches
+For every input of an IEEE descriptor, FloatLib's square root matches
 the Lean logical model under the native floating-point types once NaNs are canonicalized, and
 canonicalization forgets only NaN payloads and signs. It keeps all numeric bits, the sign of zero
 included, so `sqrt (-0)` is `-0` in both. This model equality doesn't verify the machine
@@ -75,30 +77,6 @@ private theorem canonicalizeModel_quietNaN {fmt : FloatFormat} (hfmt : fmt.isIEE
   exact unpack_nan_or (FloatFormat.toModel fmt) (toModelBits x) (FloatFormat.quietBit fmt)
     (toModel_of_isNaN hfmt x hx)
 
-private theorem toModel_canonicalNaN (fmt : FloatFormat) :
-    toModel (canonicalNaN fmt) = .notANumber := by
-  have he : unpackExponent (toModelBits (posInf fmt)) = -1#_ := by
-    rw [posInf_eq_ofModel_infinity]
-    change unpackExponent (pack _ (.infinity .positive)) = -1#_
-    simp [pack, packedInfinity]
-  have hq : unpackMantissa (spec := FloatFormat.toModel fmt) (FloatFormat.quietBit fmt) ≠
-      0#_ := by
-    apply ne_of_apply_ne BitVec.toNat
-    change ((2 ^ (fmt.fracWidth - 1) % 2 ^ fmt.bitWidth) >>> 0) %
-      2 ^ fmt.fracWidth ≠ 0
-    have hw : fmt.fracWidth - 1 < fmt.bitWidth := by
-      unfold FloatFormat.bitWidth
-      omega
-    have hf : fmt.fracWidth - 1 < fmt.fracWidth := by
-      have := fmt.fracWidth_pos
-      omega
-    rw [Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) hw), Nat.shiftRight_zero,
-      Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) hf)]
-    exact Nat.ne_of_gt (Nat.two_pow_pos _)
-  change unpack (FloatFormat.toModel fmt)
-    ((posInf fmt).bits ||| FloatFormat.quietBit fmt) = .notANumber
-  exact unpack_or_eq_notANumber _ he (Or.inr hq)
-
 /--
 Square root agrees with Lean's model on every input of an IEEE format after NaN
 canonicalization. The equality keeps signed zeros and covers negative arguments, infinities, and
@@ -152,25 +130,19 @@ theorem canonicalizeModel_sqrt_eq_model {fmt : FloatFormat} (hfmt : fmt.isIEEE =
                   simp [Spec.sqrt, chooseNaN1, hnan, hinf, hzero, hsign, hm, hs,
                     modelSign, UnpackedFloat.sqrt, hcanonical]
 
-/-- Exporting a binary32 square root gives the square root of the exported Lean model. -/
-theorem toFloat32Model_sqrt (x : Model FloatFormat.binary32) :
-    toFloat32Model (sqrt x) = (toFloat32Model x).sqrt := by
-  have h := congrArg toFloat32Model (canonicalizeModel_sqrt_eq_model (by decide) x)
-  have hc : toFloat32Model (canonicalizeModel (sqrt x)) = toFloat32Model (sqrt x) :=
-    congrArg Float32.Model.pack (toModel_canonicalizeModel _)
-  rw [hc, toFloat32Model_ofModel] at h
-  rw [show FloatFormat.binary32.toModel = Format.binary32 from rfl] at h
-  simpa only [Float32.Model.sqrt, unpack_toFloat32Model] using h
-
-/-- Exporting a binary64 square root gives the square root of the exported Lean model. -/
-theorem toFloatModel_sqrt (x : Model FloatFormat.binary64) :
-    toFloatModel (sqrt x) = (toFloatModel x).sqrt := by
-  have h := congrArg toFloatModel (canonicalizeModel_sqrt_eq_model (by decide) x)
-  have hc : toFloatModel (canonicalizeModel (sqrt x)) = toFloatModel (sqrt x) :=
-    congrArg Float.Model.pack (toModel_canonicalizeModel _)
-  rw [hc, toFloatModel_ofModel] at h
-  rw [show FloatFormat.binary64.toModel = Format.binary64 from rfl] at h
-  simpa only [Float.Model.sqrt, unpack_toFloatModel] using h
+native_width_pair
+  /-- Exporting a binary32 square root gives the square root of the exported Lean model. -/
+  toFloat32Model_sqrt and
+  /-- Exporting a binary64 square root gives the square root of the exported Lean model. -/
+  toFloatModel_sqrt where
+theorem nativeLaw (x : Model FloatFormat.nativeFormat) :
+    toNativeFloatModel (sqrt x) = (toNativeFloatModel x).sqrt := by
+  have h := congrArg toNativeFloatModel (canonicalizeModel_sqrt_eq_model (by decide) x)
+  have hc : toNativeFloatModel (canonicalizeModel (sqrt x)) = toNativeFloatModel (sqrt x) :=
+    congrArg NativeFloat.Model.pack (toModel_canonicalizeModel _)
+  rw [hc, toNativeFloatModel_ofModel] at h
+  rw [show FloatFormat.nativeFormat.toModel = Format.nativeFormat from rfl] at h
+  simpa only [NativeFloat.Model.sqrt, unpack_toNativeFloatModel] using h
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model
 
@@ -178,60 +150,46 @@ namespace FloatLib.Floats.ExecFloat.Binary
 
 open Formats.BinaryInterchange
 
-/--
+native_width_pair
+  /--
 Lean binary32 square root agrees with FloatLib square root through the native adapter.
 Canonicalization discards only NaN signs and payloads.
 -/
-theorem toModel_ofFloat32_sqrt (x : Float32) :
-    toModel (ofFloat32 x.sqrt : Binary32) =
-      Model.canonicalizeModel (Model.sqrt (toModel (ofFloat32 x : Binary32))) := by
-  rw [toModel_ofFloat32, toModel_ofFloat32]
-  change Model.ofFloat32Model (Float32.Model.sqrt x.toModel) = _
-  rw [Float32.Model.sqrt, Model.ofFloat32Model_pack]
-  have h := (Model.canonicalizeModel_sqrt_eq_model
-    (fmt := FloatFormat.binary32) (by decide) (Model.ofFloat32Model x.toModel)).symm
-  rw [Model.toModel_ofFloat32Model] at h
-  exact h
-
-/--
+  toModel_ofFloat32_sqrt and
+  /--
 Lean binary64 square root agrees with FloatLib square root through the native adapter,
 including signed zeros and exceptional results.
 -/
-theorem toModel_ofFloat_sqrt (x : Float) :
-    toModel (ofFloat x.sqrt : Binary64) =
-      Model.canonicalizeModel (Model.sqrt (toModel (ofFloat x : Binary64))) := by
-  rw [toModel_ofFloat, toModel_ofFloat]
-  change Model.ofFloatModel (Float.Model.sqrt x.toModel) = _
-  rw [Float.Model.sqrt, Model.ofFloatModel_pack]
+  toModel_ofFloat_sqrt where
+theorem nativeLaw (x : NativeFloat) :
+    toModel (ofNativeFloat x.sqrt : ConfiguredBinary) =
+      Model.canonicalizeModel (Model.sqrt (toModel (ofNativeFloat x : ConfiguredBinary))) := by
+  rw [toModel_ofNativeFloat, toModel_ofNativeFloat]
+  change Model.ofNativeFloatModel (NativeFloat.Model.sqrt x.toModel) = _
+  rw [NativeFloat.Model.sqrt, Model.ofNativeFloatModel_pack]
   have h := (Model.canonicalizeModel_sqrt_eq_model
-    (fmt := FloatFormat.binary64) (by decide) (Model.ofFloatModel x.toModel)).symm
-  rw [Model.toModel_ofFloatModel] at h
+    (fmt := FloatFormat.nativeFormat) (by decide) (Model.ofNativeFloatModel x.toModel)).symm
+  rw [Model.toModel_ofNativeFloatModel] at h
   exact h
 
-/--
+native_width_pair
+  /--
 Configured binary32 square root commutes with export to Lean's native `Float32`, for every
 input word. This uses the installed certified software operation.
 -/
-theorem toFloat32_sqrt (x : Binary32) :
-    toFloat32 (ExecFloat.sqrt x) = (toFloat32 x).sqrt := by
-  apply (show Function.Injective Float32.toModel from
-    fun ⟨a⟩ ⟨b⟩ h => congrArg Float32.ofModel h)
-  change (toFloat32 (ExecFloat.sqrt x)).toModel = (toFloat32 x).toModel.sqrt
-  rw [toModel_toFloat32_eq, toModel_toFloat32_eq]
-  rw [← Model.toFloat32Model_sqrt]
-  exact congrArg Model.toFloat32Model (toModel_execFloat_sqrt x)
-
-/--
+  toFloat32_sqrt and
+  /--
 Configured binary64 square root commutes with export to Lean's native `Float`, including
 signed zeros, infinities, and NaNs under Lean's canonical representation.
 -/
-theorem toFloat_sqrt (x : Binary64) :
-    toFloat (ExecFloat.sqrt x) = (toFloat x).sqrt := by
-  apply (show Function.Injective Float.toModel from
-    fun ⟨a⟩ ⟨b⟩ h => congrArg Float.ofModel h)
-  change (toFloat (ExecFloat.sqrt x)).toModel = (toFloat x).toModel.sqrt
-  rw [toModel_toFloat_eq, toModel_toFloat_eq]
-  rw [← Model.toFloatModel_sqrt]
-  exact congrArg Model.toFloatModel (toModel_execFloat_sqrt x)
+  toFloat_sqrt where
+theorem nativeLaw (x : ConfiguredBinary) :
+    toNativeFloat (ExecFloat.sqrt x) = (toNativeFloat x).sqrt := by
+  apply (show Function.Injective NativeFloat.toModel from
+    fun ⟨a⟩ ⟨b⟩ h => congrArg NativeFloat.ofModel h)
+  change (toNativeFloat (ExecFloat.sqrt x)).toModel = (toNativeFloat x).toModel.sqrt
+  rw [toModel_toNativeFloat_eq, toModel_toNativeFloat_eq]
+  rw [← Model.toNativeFloatModel_sqrt]
+  exact congrArg Model.toNativeFloatModel (toModel_execFloat_sqrt x)
 
 end FloatLib.Floats.ExecFloat.Binary

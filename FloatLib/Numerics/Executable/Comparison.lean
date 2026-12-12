@@ -88,6 +88,14 @@ This is the Boolean complement of `compareEqual`, so unordered pairs compare une
   | some .lt | some .eq => true
   | none | some .gt => false
 
+/-- Weak comparison accepts exactly the ordered results at or below equality. -/
+theorem compareLessEqual_eq_any_isLE [Comparison F] (left right : ExecFloat F) :
+    compareLessEqual left right = (compare left right).any Ordering.isLE := by
+  unfold compareLessEqual
+  cases compare left right with
+  | none => rfl
+  | some order => cases order <;> rfl
+
 /-- Strict greater-than. Unordered comparisons return `false`. -/
 @[inline] def compareGreater [Comparison F]
     (left right : ExecFloat F) : Bool :=
@@ -99,6 +107,14 @@ This is the Boolean complement of `compareEqual`, so unordered pairs compare une
   match compare left right with
   | some .eq | some .gt => true
   | none | some .lt => false
+
+/-- Reverse weak comparison accepts exactly the ordered results at or above equality. -/
+theorem compareGreaterEqual_eq_any_isGE [Comparison F] (left right : ExecFloat F) :
+    compareGreaterEqual left right = (compare left right).any Ordering.isGE := by
+  unfold compareGreaterEqual
+  cases compare left right with
+  | none => rfl
+  | some order => cases order <;> rfl
 
 end ExecFloat
 end FloatLib.Floats

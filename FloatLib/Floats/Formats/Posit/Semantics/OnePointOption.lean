@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import Mathlib.Topology.Compactification.OnePoint.ProjectiveLine
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # One-point views of optional values

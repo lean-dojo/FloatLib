@@ -223,7 +223,7 @@ def exact500 : FloatLib.Numerics.Dyadic :=
 -- 7
 ```
 
-Native overflow gives 127, the NaN word, and saturation 126, which is 448, while E2M1 has no NaN and saturates either way, to 6. The `0` is entropy, random input for stochastic rounding, which picks a neighbour at random. It is unbiased per step when the entropy is uniform modulo the denominator of the discarded fraction, but not over a whole quantization with saturation or flush to zero, since those only move results toward zero. Flush to zero sends a result that rounds to a subnormal to the zero of the same sign. Here's the smallest E4M3 subnormal both ways:
+Native overflow gives 127, the NaN word, and saturation 126, which is 448, while E2M1 has no NaN and saturates either way, to 6. The `0` supplies the entropy argument for stochastic rounding. To see what uniform entropy would mean, suppose the supplied residue is uniform modulo the denominator of the discarded fraction. Then rounding the magnitude up with probability equal to that fraction preserves its mean. Restoring the sign gives the signed input back in expectation. The API takes a natural number, not a random source. This expectation holds before overflow, saturation or flush to zero changes the result. Flush to zero sends a result that rounds to a subnormal to the zero of the same sign. Here's the smallest E4M3 subnormal both ways:
 
 ```lean
 def minE4M3Subnormal : FloatLib.Numerics.Dyadic :=
@@ -566,7 +566,7 @@ NaN stays at 128. With $P = K$ the unsigned format turns into fixed point, evenl
 -- 127 / 64
 ```
 
-So `0x80` is exactly one, and the top value is 127/64. We prove these readings for every valid descriptor, with [[FloatLib.Floats.Formats.P3109.Format.decode_nanBits]] for NaN and infinity theorems that assume an extended domain and, for negative infinity, a signed format. By [[FloatLib.Floats.Formats.P3109.Format.decodePositiveFinite_strictMono]] a larger positive finite code has a larger value, at $P = 1$ too, which proves that an in-range value never lands on a reserved code.
+So `0x80` is exactly one, and the top value is 127/64. We prove these readings for every valid descriptor, with [[FloatLib.Floats.Formats.P3109.Format.decode_nanBits]] for NaN and infinity theorems that assume an extended domain and, for negative infinity, a signed format. By [[FloatLib.Floats.Formats.P3109.Format.decodePositiveFinite_strictMono]] a larger positive finite code has a larger value, even at $P = 1$. To bound an *encoding*, [[FloatLib.Floats.Formats.P3109.Format.encodePositiveFinite_le_maxFiniteBits]] starts with a nonnegative dyadic whose significand is at most $2^P$, exponent is at least the minimum quantum exponent, and value is at most `maxFinite`. Its code is at most `maxFiniteBits`. The round-trip theorem is [[FloatLib.Floats.Formats.P3109.Format.sameDatum_decode_encodeFinite]]: if a finite dyadic fits the precision grid and lies between `minFinite` and `maxFinite`, encoding it and then decoding its bits gives a finite dyadic with the same rational value.
 
 ## Quantization to a P3109 format
 
@@ -819,7 +819,7 @@ example : StrictMono (fun bits => (binary8p4se.decodePositiveFinite bits).toRat)
 
 In order: the round trip, `decode_project` and its rational twin, and the ordering of positive codes.
 
-The [direction and error proofs](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Projection/Direction.lean) say which multiple of $2^Q$ the six deterministic modes of the dyadic kernel pick before saturation. Directed modes never cross the input and stay within one quantum. Nearest modes stay within half a quantum, by [[FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_nearest_abs_sub_le]] and its ties-away twin, with ties going to the larger magnitude or the even code, $P = 1$ included. Round-to-odd stays within one quantum and gives an inexact result an odd significand. Three of them in Lean:
+The [direction and error proofs](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Projection/Direction.lean) say which multiple of $2^Q$ the six deterministic modes of the dyadic kernel pick before saturation. Directed modes never cross the input and stay within one quantum. Nearest modes stay within half a quantum, by [[FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_nearest_abs_sub_le]] and its ties-away twin, with ties going to the larger magnitude or the even code, $P = 1$ included. Round-to-odd stays within one quantum. For $P > 1$ an inexact result has an odd significand; at $P = 1$ the rule uses code parity instead. Three of them in Lean:
 
 ```lean
 example (format : P3109.Format) (value : Numerics.Dyadic) :
@@ -842,7 +842,7 @@ example (format : P3109.Format) (value : Numerics.Dyadic) (hprecision : 1 < form
 
 The truncation and nearest-even bounds hold for every valid descriptor and dyadic input, and the parity theorem needs precision above one and an inexact result.
 
-For the stochastic modes, [[FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_report_spec]] proves that the dyadic kernel follows the report's formula for every random word, and we prove that formula for all nine modes on the rational path, code parity and exact ties included. [[FloatLib.Floats.ExecFloat.P3109.Conversion.status_overflow_implies_outside]] proves that a raised overflow flag means the exact input is outside the finite range. Small descriptors, such as $3 \le K \le 10$, can be tested code by code, and our [independent comparison](#/chapter/external-validation) checks the bit layout against the working group's value tables. That tests our reading of the report, while the theorems establish the rounding formulas.
+The dyadic kernel discards bits; the rational kernel takes a floor and compares the remaining fraction. [[FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_eq_rational]] proves that on a dyadic input they return the same sign, significand and exponent, before saturation or encoding. This holds for each supplied random word, not just on average. Both kernels discard even the stored sign and exponent of a zero input. [[FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_report_spec]] relates the bit decision to the report’s formula for all nine modes. [[FloatLib.Floats.ExecFloat.P3109.Conversion.status_overflow_implies_outside]] proves that a raised overflow flag means the exact input is outside the finite range. Small descriptors, such as $3 \le K \le 10$, can be tested code by code, and our [independent comparison](#/chapter/external-validation) checks the bit layout against the working group's value tables. That tests our reading of the report, while the theorems establish the rounding formulas.
 
 ## Rounding in P3109 arithmetic
 

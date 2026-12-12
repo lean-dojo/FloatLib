@@ -61,14 +61,28 @@ and infinity policy.
           else
             invalidResult fmt
 
+/-- After a binary64 word kernel declines, try `NativeBinary64.addFinite?` or, for subtraction,
+`NativeBinary64.subFinite?`. If that also declines, add with `generic x y` or subtract with
+`generic x (neg y)`. -/
+@[inline] def binary64Tail {fmt : FloatFormat} (h64 : FloatFormat.IsBinary64 fmt)
+    (subtract : Bool) (x y : Model fmt) : Model fmt :=
+  let hcarrier := congrArg Model (FloatFormat.eq_binary64_of_isBinary64 h64)
+  let x64 := Eq.mp hcarrier x
+  let y64 := Eq.mp hcarrier y
+  let finite := if subtract then NativeBinary64.subFinite? x64 y64
+    else NativeBinary64.addFinite? x64 y64
+  match finite with
+  | some result => Eq.mpr hcarrier result
+  | none => generic x (if subtract then neg y else y)
+
 /--
 The non-table implementation of addition, with the kernel picked by the format's structural
 capabilities:
 
 * Binary32 finite operands use the checked native-word backend.
 * Binary64 first tries the one-word `UInt64` kernel of `NativeSmallWordAdd`, whose capacity contract
-  admits its 53-bit significands, and falls back to its fixed-format chain for wide alignment shifts
-  and boundary results.
+  admits its 53-bit significands. On a decline it decodes native binary64 fields for the finite
+  component kernel.
 * Eligible two-word layouts use their fixed-limb and width-generic finite chain.
 * Every other IEEE format with at most 30 exponent and 61 fraction bits adds entirely in `UInt64`
   through `NativeSmallWordAdd`.
@@ -89,14 +103,7 @@ Every decline and every exceptional case falls back to `generic`.
   else if h64 : FloatFormat.IsBinary64 fmt then
     match NativeSmallWordAdd.addFinite? x y false with
     | some sum => sum
-    | none =>
-        let hfmt := FloatFormat.eq_binary64_of_isBinary64 h64
-        let hcarrier := congrArg Model hfmt
-        let x64 : NativeBinary64.Value := Eq.mp hcarrier x
-        let y64 : NativeBinary64.Value := Eq.mp hcarrier y
-        match NativeBinary64.addFinite? x64 y64 with
-        | some sum => Eq.mpr hcarrier sum
-        | none => generic x y
+    | none => binary64Tail h64 false x y
   else if _hpair : NativePair.Eligible fmt then
     match NativePair.addFinite? x y with
     | some sum => sum
@@ -117,7 +124,8 @@ The non-table implementation of subtraction:
 
 * Binary32 adds the negated right operand in its checked native backend.
 * Binary64 first tries the one-word `UInt64` kernel with the right sign toggled in the storage word,
-  then its fixed-format chain.
+  then signed Sterbenz subtraction and the finite component kernel. Sterbenz can deliver an exact
+  subnormal difference when the one-word rounder declines.
 * Eligible two-word layouts use their fixed-limb and width-generic finite subtraction chain.
 * Every other one-word IEEE format with at most 30 exponent and 61 fraction bits subtracts through
   `NativeSmallWordAdd`.
@@ -137,14 +145,7 @@ Exceptional cases enter exact generic addition with the negated right operand.
   else if h64 : FloatFormat.IsBinary64 fmt then
     match NativeSmallWordAdd.addFinite? x y true with
     | some difference => difference
-    | none =>
-        let hfmt := FloatFormat.eq_binary64_of_isBinary64 h64
-        let hcarrier := congrArg Model hfmt
-        let x64 : NativeBinary64.Value := Eq.mp hcarrier x
-        let y64 : NativeBinary64.Value := Eq.mp hcarrier y
-        match NativeBinary64.subFinite? x64 y64 with
-        | some difference => Eq.mpr hcarrier difference
-        | none => generic x (neg y)
+    | none => binary64Tail h64 true x y
   else if _hpair : NativePair.Eligible fmt then
     match NativePair.subFinite? x y with
     | some difference => difference

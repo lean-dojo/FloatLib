@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Exponential
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Logarithm
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Semantics
@@ -15,6 +15,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Finit
 public import FloatLib.Numerics.Reduction.Running
 public import Mathlib.Analysis.Real.Pi.Irrational
 public import Mathlib.Analysis.SpecialFunctions.Complex.Log
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # The shifted logarithm of a sum of exponentials of complex numbers

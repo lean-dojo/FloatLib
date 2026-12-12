@@ -7,13 +7,13 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Recommended.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Reduction.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Reduction.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Real
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.MagnitudeExtrema.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Payload.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Payload.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Augmented.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Magnitude.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.ScaledProduct.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Magnitude.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.ScaledProduct.Proof -- shake: keep (public reexport)
 
 /-!
 # Packing correctness of the recommended operations on configured values

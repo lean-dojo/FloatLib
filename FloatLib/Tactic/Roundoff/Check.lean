@@ -10,7 +10,7 @@ public meta import Lean.Elab.Command
 public meta import Lean.Meta.Eval
 public meta import FloatLib.Numerics.Enclosure.Expression.ElementaryTable
 public import FloatLib.Floats.Formats.Flocq.Theory.Special.FTZ
-public import FloatLib.Tactic.Roundoff.Backward
+public import FloatLib.Tactic.Roundoff.Backward -- shake: keep (public reexport)
 
 /-!
 # Is a generated bound useful at an input?
@@ -134,15 +134,16 @@ def sqrt (a : Range) : Range :=
   trim (ofInterval (Interval.Total.sqrt a.toInterval gridBits))
 
 /-- An enclosure of `exp q` on the grid of `gridBits` fractional bits, with Taylor degree 60
-(`Interval.gridExpBounds`). -/
+(`Enclosure.BinaryGrid.exp`). -/
 def expSmall (q : ℚ) : Range :=
-  ofInterval (Interval.gridExpBounds (.point q) 60 gridBits)
+  ofInterval (Enclosure.BinaryGrid.exp q 60 gridBits)
 
 /-- An enclosure of `exp q`. -/
 def expPoint (q : ℚ) : Range := expSmall q
 
 /-- An enclosure of the exponential of an enclosure. -/
-def exp (a : Range) : Range := ⟨(expPoint a.lower).lower, (expPoint a.upper).upper⟩
+def exp (a : Range) : Range :=
+  ofInterval (Interval.monotoneBounds (fun q => (expPoint q).toInterval) a.toInterval)
 
 /-- An enclosure of `2 * artanh z` for `|z| < 1`: the logarithm of `(1 + z) / (1 - z)` on the
 grid of `gridBits` fractional bits, with series degree 160 (`Interval.gridLogBounds?`). -/
@@ -151,12 +152,17 @@ def twoArtanh (z : ℚ) : Range :=
   | some I => ofInterval I
   | none => point 0
 
-/-- An enclosure of `log q` for `0 < q`, which is `2 * artanh ((q - 1) / (q + 1))`. -/
-def logPoint (q : ℚ) : Range := twoArtanh ((q - 1) / (q + 1))
+/-- The grid enclosure of `log q` for `0 < q`. Outside that domain the report keeps the
+totalized `twoArtanh` convention, which evaluates the logarithm at `1` when `q = -1`. -/
+def logPoint (q : ℚ) : Range :=
+  if 0 < q then ofInterval (Enclosure.BinaryGrid.log q 160 gridBits)
+  else twoArtanh ((q - 1) / (q + 1))
 
 /-- An enclosure of the logarithm of an enclosure above zero. -/
 def log? (a : Range) : Option Range :=
-  if 0 < a.lower then some ⟨(logPoint a.lower).lower, (logPoint a.upper).upper⟩ else none
+  if 0 < a.lower then
+    some (ofInterval (Interval.monotoneBounds (fun q => (logPoint q).toInterval) a.toInterval))
+  else none
 
 end Range
 

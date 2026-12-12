@@ -279,7 +279,7 @@ When an enclosure decides the output word, the function can also return a roundi
 
 ### Elementary functions
 
-A proof of *correct rounding* gives a more direct route to an error bound. If a finite nearest-even result is the rounding of $v$, its absolute error is at most half a local ulp. Directed rounding gives one-sided bounds. For finite inputs in the relevant real domain, FloatLib proves single rounding for the following families in the binary descriptor model.
+A proof of *correct rounding* gives a more direct route to an error bound. If a finite nearest-even result is the rounding of $v$, its absolute error is at most half a local ulp. Directed rounding gives one-sided bounds. The table lists rounding theorems in the binary descriptor model. Their domain conditions differ. For example, the unary theorem identifies the rounded value for finite inputs in the domain with nonzero real result, including overflow; when the real result is zero, a separate theorem proves that the word represents a zero.
 
 | Family | Functions |
 | --- | --- |
@@ -356,7 +356,7 @@ Then the kernel checks the certificate in one evaluation of [[FloatLib.Numerics.
 
 ### Constraints with zero margin
 
-Then no box separates it from zero and cutting never ends. The standard case is an equilibrium: a Lyapunov function whose derivative along the flow is negative everywhere except at the origin, where it is zero. Here is the claim that it is never nonnegative away from the origin:
+What if the expression vanishes at an excluded point, but the allowed points come arbitrarily close? A closed box containing that point cannot give a strict sign there, however often we cut it. The standard case is an equilibrium: a Lyapunov function whose derivative along the flow is negative everywhere except at the origin, where it is zero. Here is the claim that it is never nonnegative away from the origin:
 
 ```lean
 example (x y : ℝ) (hx : -1 ≤ x) (hx' : x ≤ 1) (hy : -1 ≤ y) (hy' : y ≤ 1)
@@ -407,7 +407,7 @@ example {x y : ℝ} (hx : x ≤ -2) (hy : 3 ≤ y) : 16 ≤ x ^ 4 ∧ x ^ 3 ≤ 
 
 ### Equality at an endpoint
 
-Then no box separates them there, and often no form does either: $1 + x \le e^x$ holds with equality at $0$, and so does every bound that was made to be sharp there. What decides such a comparison is a derivative. The difference of the two sides is zero at the end, and if its derivative is nonnegative beyond, the difference is nonnegative too. So when everything above has failed and the goal is one comparison in one variable, with bounds that have no variables, the tactic differentiates the difference by the rules for the elementary functions, proves its sign at the end of the range, and hands the sign of the derivative to itself as a new goal. That goal may need the next derivative in the same way, up to five in a row, and the goals of one call together have one and a half times the heartbeats of `maxHeartbeats`, so a larger `(maxHeartbeats := 80000)` lets a long chain end.
+When the two sides of an inequality agree at an endpoint, bounds on their ranges need not separate them there: $1 + x \le e^x$ holds with equality at $0$, and so does every bound that was made to be sharp there. What decides such a comparison is a derivative. The difference of the two sides is zero at the end, and if its derivative is nonnegative beyond, the difference is nonnegative too. So when everything above has failed and the goal is one comparison in one variable, with bounds that have no variables, the tactic differentiates the difference by the rules for the elementary functions, proves its sign at the end of the range, and hands the sign of the derivative to itself as a new goal. That goal may need the next derivative in the same way, up to five in a row, and the goals of one call together have one and a half times the heartbeats of `maxHeartbeats`, so a larger `(maxHeartbeats := 80000)` lets a long chain end.
 
 ```lean
 example (x : ℝ) (hx : 0 ≤ x) : (x + 4) ^ 4 / 256 ≤ Real.exp x := by
@@ -1351,11 +1351,12 @@ change the format, swap the rounder: `.dpd` (densely packed decimal) instead of 
 integer decimal) picks the other IEEE decimal encoding, and a custom endpoint type needs its own
 `OutwardRounding` implementation and proof.
 
-Interval operations that take an `OutwardRounding` return `Option`. A `some` result comes with an
-enclosure theorem, and `none` means the call couldn't produce finite endpoints that enclose the
-answer, as when a denominator interval crosses zero or a posit calculation overflows. Clamping
-an upper endpoint to the largest finite value would violate containment when the exact result
-is larger than that value. The
+Interval operations that take an `OutwardRounding` return `Option`. The enclosure theorems apply
+when a call returns `some`. For example, `Interval.hull?` rejects reversed
+bounds, `Interval.intersect?` rejects disjoint intervals, and division rejects
+a denominator interval containing zero, even at an endpoint. If an exact result exceeds the largest
+posit, rounding the upper endpoint returns `none`: clamping it to the largest posit would leave the
+result outside the interval. The
 [binary-specific API in the getting-started chapter](#/chapter/using-the-library/interval-arithmetic)
 supports infinite endpoints and keeps its whole-range fallback.
 
@@ -1402,6 +1403,13 @@ quotients, and one for the elementary functions, plus a table of elementary encl
 [[FloatLib.Numerics.Interval.Backend.ofRoundings_sound]] proves the expression contract when the
 three decode endpoints alike and the table's enclosures are sound. `Backend.ofRounding` is the
 case of one rounding with the table that `interval` uses.
+
+`RationalInterval` is another name for `Interval ℚ`. With [[FloatLib.Numerics.OutwardRounding.exact]],
+the input $1/3$ gives the point interval $[1/3,1/3]$. No integer divided by a power of two equals
+$1/3$, so rounding it onto a binary grid gives a wider interval. If `I : RationalInterval`,
+`I.Contains x` says its rational endpoints bracket the real number `x`. For an endpoint literal,
+write `RationalInterval.Contains ⟨a, b⟩ x`: Lean can otherwise select the generic
+`Interval.Contains`, which also takes an endpoint decoder.
 
 For rational endpoints we have three roundings onto binary grids. `OutwardRounding.grid bits`
 rounds to multiples of $2^{-\mathrm{bits}}$, `OutwardRounding.relative bits` keeps about `bits`
@@ -1706,11 +1714,10 @@ that rule out a lane overflowing. A complex factor $p + iq$ adds three more prod
 reversal. `Packed.sosCheck_sound` says what a passing check means for the lists of integers, and
 `Coeff.laurent_sosCheck` turns it into the inequality on the circle.
 
-In our measurements on Lean v4.36.0, a two-sided bound on a cosine polynomial with 200 integer
-coefficients below $2^{80}$ takes about 0.13 s of kernel time, most of it the link between the 200
-coefficients of the goal and their row, and the tactic call about as long. The certified
-bound is within $4 \cdot 10^{-7}$ of the maximum, relative to its size, while the $\ell^1$ bound is
-3.45 times larger.
+The [`row_bound` example](https://github.com/lean-dojo/FloatLib/blob/main/tests/FloatLibTests/Tactic/Interval/Coeff.lean)
+uses 200 integer cosine coefficients below $2^{80}$. Its certificates prove an absolute bound of
+$4.7255286 \cdot 10^{24}$. That is within $4 \cdot 10^{-7}$ of the estimated maximum in relative
+terms; summing the absolute coefficients gives a bound 3.45 times the estimated maximum.
 
 ### Construction of certificates
 

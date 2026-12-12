@@ -72,7 +72,7 @@ theorem magnitude_eq_ite (p a : ℕ) :
 /-- The magnitude of an encoding that is neither zero nor NaR is a positive magnitude code. -/
 theorem magnitude_bounds {p a : ℕ} (ha : a < 2 ^ (p + 1)) (ha0 : a ≠ 0) (hnar : a ≠ 2 ^ p) :
     0 < magnitude p a ∧ magnitude p a < 2 ^ p := by
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   rw [magnitude_eq_ite]
   split_ifs <;> omega
 
@@ -93,7 +93,7 @@ theorem toRat?_eq_dyadic {p es a : ℕ} (hp : 0 < p) (ha : a < 2 ^ (p + 1)) (ha0
       some (dyadic es (regimeBias p) (a / 2 ^ p)
         (significand es (magnitude p a) (tailLength p (magnitude p a)))
         (exponent p es (magnitude p a) (tailLength p (magnitude p a)))) := by
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   rw [div_two_pow_eq ha, magnitude_eq_ite]
   unfold dyadic signFactor
   rcases Nat.lt_or_gt_of_ne hnar with hlt | hgt
@@ -213,7 +213,7 @@ theorem neg_lt {p a : ℕ} (ha : a < 2 ^ (p + 1)) : neg p a < 2 ^ (p + 1) := by
 /-- The negation of NaR is NaR. -/
 theorem neg_nar (p : ℕ) : neg p (2 ^ p) = 2 ^ p := by
   have := Nat.two_pow_pos p
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   rw [neg_eq_ite (by omega), ite_eq_right (by omega)]
   omega
 
@@ -221,7 +221,7 @@ theorem neg_nar (p : ℕ) : neg p (2 ^ p) = 2 ^ p := by
 bits (Posit Standard (2022), §5.2). -/
 theorem toRat?_neg {p es a : ℕ} {x : ℚ} (ha : a < 2 ^ (p + 1)) (h : toRat? p es a = some x) :
     toRat? p es (neg p a) = some (-x) := by
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hnar := ne_nar_of_toRat? h
   rw [neg_eq_ite ha]
   by_cases ha0 : a = 0

@@ -106,6 +106,12 @@ theorem magnitude_signedScaledRatToReal
   · rw [abs_signedScaledRatToReal]
     exact hbounds.2
 
+/-- Target grid exponent computed from the binary order of a scaled quotient. It equals
+the canonical exponent when both numerator and denominator are nonzero. -/
+abbrev scaledRatTargetExponent (fmt : FloatFormat) (numerator denominator : Nat)
+    (exponent : Int) : Int :=
+  fexpOf fmt (Numerics.RationalBinary.floorLog2 numerator denominator + exponent + 1)
+
 /-- The rounded-real model and rational implementation choose the same target exponent. -/
 theorem cexp_signedScaledRatToReal
     (fmt : FloatFormat) (sign : Bool) (numerator denominator : Nat)
@@ -137,8 +143,7 @@ theorem scaledMantissa_signedScaledRatToReal
       else
         (scaled.1 : Real) / (scaled.2 : Real) := by
   dsimp only
-  let target := fexpOf fmt
-    (Numerics.RationalBinary.floorLog2 numerator denominator + exponent + 1)
+  let target := scaledRatTargetExponent fmt numerator denominator exponent
   let scaled := Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator (exponent - target)
   by_cases hdegenerate : numerator = 0 ∨ denominator = 0
   · have hzero (shift : Int) : scaledRatToReal numerator denominator shift = 0 := by
@@ -188,9 +193,7 @@ theorem nearestEven_scaledRat
         -Int.ofNat (roundQuotientEven scaled.1 scaled.2)
       else
         Int.ofNat (roundQuotientEven scaled.1 scaled.2) := by
-  dsimp only
-  let target := fexpOf fmt
-    (Numerics.RationalBinary.floorLog2 numerator denominator + exponent + 1)
+  let target := scaledRatTargetExponent fmt numerator denominator exponent
   let scaled := Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator (exponent - target)
   rw [scaledMantissa_signedScaledRatToReal
     fmt sign numerator denominator exponent]
@@ -228,8 +231,7 @@ theorem roundAt_scaledRat_eq
       ((if sign then -Int.ofNat rounded else Int.ofNat rounded) : Int) *
         bpow target := by
   dsimp only
-  let target := fexpOf fmt
-    (Numerics.RationalBinary.floorLog2 numerator denominator + exponent + 1)
+  let target := scaledRatTargetExponent fmt numerator denominator exponent
   let scaled := Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator (exponent - target)
   let rounded := roundQuotientEven scaled.1 scaled.2
   by_cases hnumerator : numerator = 0
@@ -257,7 +259,35 @@ theorem roundAt_scaledRat_eq
   · rw [cexp_signedScaledRatToReal
       fmt sign numerator denominator exponent hnumerator hdenominator]
     rfl
-  · simpa [target, scaled, rounded] using hround
+  · exact hround
+
+/-- For a nonnegative scaled quotient with nonzero denominator on the normal grid, a carry
+out of the nearest-even mantissa rounds the value to the next power of two, irrespective
+of the descriptor's upper packing bound. -/
+theorem roundAt_scaledRat_eq_bpow_of_carry (fmt : FloatFormat) (num den : Nat) (exponent : Int)
+    (hden : den ≠ 0)
+    (hnormal : fmt.minNormalExponent ≤ Numerics.RationalBinary.floorLog2 num den + exponent)
+    (hcarry : normalGridMantissa fmt roundQuotientEven num den = pow2 (fmt.fracWidth + 1)) :
+    roundAt fmt (signedScaledRatToReal false num den exponent) =
+      bpow (Numerics.RationalBinary.floorLog2 num den + exponent + 1) := by
+  let order := Numerics.RationalBinary.floorLog2 num den
+  let target := scaledRatTargetExponent fmt num den exponent
+  have ht : target = order + exponent - Int.ofNat fmt.fracWidth :=
+    fexpOf_total_eq_normal fmt _ hnormal
+  have hs : exponent - target = Int.ofNat fmt.fracWidth - order := by omega
+  have hround := roundAt_scaledRat_eq fmt false num den exponent hden
+  change roundAt fmt _ = (Int.ofNat (Numerics.RationalBinary.applyScaled roundQuotientEven
+    num den (exponent - target)) : ℝ) * bpow target at hround
+  rw [hs] at hround
+  change roundAt fmt _ = (Int.ofNat (normalGridMantissa fmt roundQuotientEven num den) : ℝ) *
+    bpow target at hround
+  rw [hround, hcarry, ht]
+  change (pow2 (fmt.fracWidth + 1) : ℝ) * bpow (order + exponent - Int.ofNat fmt.fracWidth) =
+    bpow (order + exponent + 1)
+  rw [← bpow_ofNat (fmt.fracWidth + 1), ← bpow_add]
+  congr 1
+  simp only [Int.ofNat_eq_natCast, Int.natCast_add]
+  omega
 
 private theorem scaledRatLeadingExponent_le_maxNormal
     (fmt : FloatFormat) (numerator denominator : Nat) (exponent : Int)
@@ -295,48 +325,10 @@ private theorem roundQuotientEven_ne_top_of_bound_at_max
     roundQuotientEven scaled.1 scaled.2 ≠ pow2 (fmt.fracWidth + 1) := by
   dsimp only
   intro hcarry
-  have hround :=
-    roundAt_scaledRat_eq
-      fmt false numerator denominator exponent hdenominator
-  have hnormal :
-      fmt.minNormalExponent ≤
-        fmt.maxNormalExponent :=
-    minNormalExponent_le_maxNormalExponent fmt
-  have htarget :
-      fexpOf fmt
-          (Numerics.RationalBinary.floorLog2 numerator denominator + exponent + 1) =
-        fmt.maxNormalExponent -
-          Int.ofNat fmt.fracWidth := by
-    rw [hmax]
-    exact fexpOf_total_eq_normal
-      fmt (fmt.maxNormalExponent) hnormal
-  have hroundValue :
-      roundAt fmt
-          (signedScaledRatToReal false numerator denominator exponent) =
-        bpow (fmt.maxNormalExponent + 1) := by
-    simp only [Bool.false_eq_true, ite_false] at hround
-    rw [htarget] at hround
-    have hscaled :
-        Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator
-            (exponent -
-              (fmt.maxNormalExponent -
-                Int.ofNat fmt.fracWidth)) =
-          Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator
-            (Int.ofNat fmt.fracWidth -
-              Numerics.RationalBinary.floorLog2 numerator denominator) := by
-      congr 1
-      omega
-    rw [hscaled, hcarry] at hround
-    rw [hround]
-    change
-      (pow2 (fmt.fracWidth + 1) : Real) *
-          bpow (fmt.maxNormalExponent -
-            Int.ofNat fmt.fracWidth) =
-        bpow (fmt.maxNormalExponent + 1)
-    rw [← bpow_ofNat (fmt.fracWidth + 1), ← bpow_add]
-    congr 1
-    simp only [Int.ofNat_eq_natCast, Int.natCast_add]
-    omega
+  have hnormal := (minNormalExponent_le_maxNormalExponent fmt).trans_eq hmax.symm
+  have hroundValue := roundAt_scaledRat_eq_bpow_of_carry fmt numerator denominator exponent
+    hdenominator hnormal hcarry
+  rw [hmax] at hroundValue
   have hmono :
       roundAt fmt
           (signedScaledRatToReal false numerator denominator exponent) ≤

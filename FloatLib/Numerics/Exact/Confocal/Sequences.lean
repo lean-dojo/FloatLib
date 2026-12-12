@@ -31,8 +31,7 @@ open RationalInterval
 
 /-- Enclosures of `√x` between neighbours of the grid of `32 * 2 ^ n` fractional bits. -/
 def sqrtLadder (x : ℚ) (n : Nat) : RationalInterval :=
-  let bounds := Interval.sqrtPointBounds x (32 * 2 ^ n)
-  ⟨bounds.lo, bounds.hi⟩
+  Interval.sqrtPointBounds x (32 * 2 ^ n)
 
 /-- Enclosures of the half sum of the distances of `(p, q)` to the foci `(0, -1)` and `(0, 1)`. -/
 def majorLadder (p q : ℚ) (n : Nat) : RationalInterval :=

@@ -5,15 +5,15 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Operations
-public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Status
-public import FloatLib.Floats.Formats.DecimalInterchange.Inspection.Basic
-public import FloatLib.Floats.Formats.DecimalInterchange.Integral.Proof
-public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Direction
+public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Operations -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Status -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.DecimalInterchange.Inspection.Basic -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.DecimalInterchange.Integral.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Direction -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Minimal
 public import FloatLib.Floats.Formats.DecimalInterchange.Quantize.Proof
-public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Direction
-public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Minimal
+public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Direction -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Minimal -- shake: keep (public reexport)
 
 /-!
 # Decimal interchange arithmetic and its numerical guarantees

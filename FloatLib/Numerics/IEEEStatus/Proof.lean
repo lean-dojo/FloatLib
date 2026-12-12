@@ -7,8 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.IEEEStatus
-public import Mathlib.Data.Bool.Basic
-public import Mathlib.Tactic.Ext
+public import Mathlib.Data.Bool.Basic -- shake: keep (public reexport)
+public import Mathlib.Tactic.Ext -- shake: keep (public reexport)
+public import Std.Data.DTreeMap.Internal.Operations
 
 /-!
 # Laws for shared IEEE exception flags

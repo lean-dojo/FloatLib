@@ -152,11 +152,7 @@ theorem Converges.log {intervals : Nat → RationalInterval} {x : ℝ} (h : Conv
   have hx : 0 < x := lt_of_lt_of_le (by exact_mod_cast hpos 0) (h.contains 0).1
   have hhi : ∀ n, 0 < (intervals n).hi := fun n => by
     exact_mod_cast hx.trans_le (h.contains n).2
-  have hpow : Tendsto (fun n : Nat => (1 : ℝ) / 2 ^ n) atTop (𝓝 0) := by
-    have hhalf := tendsto_pow_atTop_nhds_zero_of_lt_one (r := (1 / 2 : ℝ)) (by norm_num)
-      (by norm_num)
-    refine hhalf.congr fun n => ?_
-    rw [one_div_pow]
+  have hpow := tendsto_const_div_two_pow 1
   have hlo := (Real.continuousAt_log hx.ne').tendsto.comp h.lo
   have hhigh := (Real.continuousAt_log hx.ne').tendsto.comp h.hi
   refine ⟨fun n => Enclosure.contains_logInterval (hpos n) (h.contains n) n, ?_, ?_⟩

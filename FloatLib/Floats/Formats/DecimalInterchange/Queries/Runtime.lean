@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Sign.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Sign.Runtime -- shake: keep (public reexport)
 public import FloatLib.Numerics.IEEEClass
 
 /-!

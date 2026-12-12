@@ -311,8 +311,12 @@ theorem sqrtPositiveDyadic_bits (fmt : FloatFormat) (m scale : Nat) (hm : m ≠ 
   rw [hnumInt] at key
   have hshiftEq : (Int.ofNat scale - Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1) -
       2 * (Int.ofNat (num / 2) - Int.ofNat fmt.exponentBias - fmt.fracWidth)).toNat = shift := by
-    simp only [Int.ofNat_eq_natCast]
-    lia
+    have h := FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic.shift_amount m.log2 scale
+      (fmt.exponentBias + fmt.fracWidth - 1) (fmt.exponentBias + 1 - fmt.fracWidth)
+      fmt.exponentBias fmt.fracWidth (by omega)
+    dsimp only at h
+    rw [show m.log2 + scale + (fmt.exponentBias + 1 - fmt.fracWidth) = num by omega] at h
+    exact h.trans (by omega)
   have hpow2 : Model.pow2 fmt.fracWidth = 2 ^ fmt.fracWidth := Model.pow2_eq_two_pow _
   have hpow2' : Model.pow2 (fmt.fracWidth + 1) = 2 ^ (fmt.fracWidth + 1) :=
     Model.pow2_eq_two_pow _
@@ -336,7 +340,7 @@ theorem sqrtPositiveDyadic_bits (fmt : FloatFormat) (m scale : Nat) (hm : m ≠ 
               ((Float.Model.totalExponent m
                 (Int.ofNat scale - Int.ofNat (fmt.bias + fmt.fracWidth - 1)) + 1).ediv 2)) =
           Int.ofNat (num / 2) - Int.ofNat fmt.bias - fmt.fracWidth := by
-      rw [Model.NativeSmallWordSqrt.target_exponent_eq fmt hbias m scale hleading,
+      rw [Model.min_targetExponent_sqrt_of_scale fmt hbias m scale hleading,
         show (m.log2 + scale + (fmt.bias + 1 - fmt.fracWidth)) / 2 = num / 2 by lia]
     have hfields := Model.ofModel_sqrt_finite_positive_eq_ofFields fmt m shift (num / 2)
       (Int.ofNat scale - Int.ofNat (fmt.bias + fmt.fracWidth - 1)) (Nat.pos_of_ne_zero hm)

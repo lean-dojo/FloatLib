@@ -18,24 +18,25 @@ public import FloatLib.Numerics.Order.Bisection.Proof
 # Decimal rounding by exact comparisons is correct rounding in every direction
 
 `Transcendentals.roundTo f mode x` is the rounding of the real `x` in the direction `mode` on
-the grid of the decimal format `f` with an unbounded exponent range: Flocq's `round` at radix
-ten with the precision and the least quantum exponent of `f` (clause 4.3 of IEEE 754-2019).
+a decimal grid with gradual underflow and no upper exponent bound. It uses Flocq's `round` at
+radix ten with the precision and the least quantum exponent of `f` (clause 4.3 of IEEE 754-2019).
 To nearest-even it is `Transcendentals.roundAt`.
 
 `RoundsTo f mode x negative outcome` says that an outcome is the rounding of `x` with its
-flags. When `roundTo f mode x` is at most the largest finite magnitude, the value is a valid
-finite datum with the sign `negative` that denotes `roundTo f mode x`, `inexact` is raised
-exactly when that value is not `x`, `underflow` exactly when moreover `|x|` is below the least
-normal magnitude, and no other flag is raised. Otherwise the outcome is the overflow result of
-the direction with `overflow` and `inexact` (clause 7.4).
+flags. When `|roundTo f mode x|` is at most the largest finite magnitude, the value is a valid
+finite datum with the sign `negative` that denotes `roundTo f mode x`. In this case `inexact`
+is raised exactly when the rounding differs from `x`; `underflow` is raised exactly when the
+rounding is inexact and `|x|` is below the least normal magnitude. No other flag is raised.
+Otherwise the outcome is the overflow result for the direction, with `overflow` and `inexact`
+(clause 7.4).
 
-For a comparator that orders a real number against every rational, `ComparisonRounding.round`
-meets this contract in each of the five directions, for every decimal format
-(`round_roundsTo`), and gives `+0` for a comparator of zero (`round_of_eq_zero`). No premise
-limits the number of comparisons or the distance of the number from a rounding boundary.
-`within_eq` shows that asking through an enclosure of the number does not change a comparator,
-and `deliver_roundsTo`, `unary_roundsTo` and `binary_roundsTo` carry the contract through the
-rules and the operand tables.
+If a comparator orders a nonzero real number against every rational, `ComparisonRounding.round`
+meets this contract in each of the five directions, for every decimal format (`round_roundsTo`).
+A comparator of zero gives `+0` with the least quantum exponent and no flags (`round_of_eq_zero`).
+No premise limits the number of comparisons or the distance of the number from a rounding boundary.
+`within_eq` shows that asking through an enclosure of the number does not change a comparator.
+`deliver_roundsTo` and `deliver_of_eq_zero` treat the delivery of nonzero and zero results.
+`unary_finite` and `binary_finite` reduce the operand tables to delivery on finite inputs.
 
 The proof locates the magnitude: `locate_spec` shows that the two bisections find the
 canonical exponent and the integer part of the scaled significand, with the guard and sticky
@@ -49,41 +50,17 @@ namespace FloatLib.Floats.Formats.DecimalInterchange
 
 open FloatLib.Numerics FloatLib.Floats.Formats
 
-namespace Transcendentals
-
-/--
-Rounding of a real number onto the decimal grid of `f`, with its precision and gradual
-underflow and no upper bound on the exponent, in the direction `mode`.
--/
-noncomputable def roundTo (f : Format) (mode : RoundingMode) (x : ℝ) : ℝ :=
-  Flocq.round (β := decimalRadix) (fexp := fexpOf f) (Flocq.roundingFunction mode.toIEEE) x
-
-/-- To nearest-even the rounding in a direction is `roundAt`. -/
-theorem roundTo_nearest (f : Format) (x : ℝ) : roundTo f .nearest x = roundAt f x :=
-  rfl
-
-/-- Every direction fixes zero. -/
-@[simp] theorem roundTo_zero (f : Format) (mode : RoundingMode) : roundTo f mode 0 = 0 :=
-  Flocq.round_preserves_generic _ 0 Flocq.genericRepresentable_zero
-
-/-- Every direction is monotone. -/
-theorem roundTo_mono (f : Format) (mode : RoundingMode) {x y : ℝ} (hxy : x ≤ y) :
-    roundTo f mode x ≤ roundTo f mode y :=
-  Flocq.round_mono (Flocq.roundingFunction mode.toIEEE) hxy
-
-end Transcendentals
-
 open Transcendentals (fexpOf toReal roundTo)
 
 /--
 `outcome` is the rounding of the real `x` in the direction `mode`, with the sign `negative` and
 with its flags.
 
-`roundTo f mode x` rounds on the grid of `f` with an unbounded exponent range. When that value
-is at most the largest finite magnitude, the outcome is a valid finite datum of the given sign
-that denotes it, with `inexact` when it is not `x` and `underflow` when moreover `|x|` is below
-the least normal magnitude. Otherwise the outcome is the overflow result of IEEE 754-2019,
-clause 7.4.
+`roundTo f mode x` rounds on the grid of `f` with gradual underflow and no upper exponent bound.
+When its magnitude fits, the outcome is a valid finite datum of the given sign that denotes the
+rounding. In this case `inexact` means that the rounding differs from `x`, and `underflow` means
+that the rounding is inexact and `|x|` is below the least normal magnitude. Otherwise the
+outcome is the overflow result of IEEE 754-2019, clause 7.4.
 -/
 structure RoundsTo (f : Format) (mode : RoundingMode) (x : ℝ) (negative : Bool)
     (outcome : Outcome) : Prop where
@@ -526,8 +503,8 @@ open BinaryInterchange.Model.ComparisonRounding in
 **Decimal rounding by exact comparisons is correct rounding in every direction.** For a
 comparator of the nonzero real number `target`, every decimal format and each of the five
 rounding directions, `round` meets the contract `RoundsTo`: a valid finite datum that denotes
-`roundTo f mode target` with its `inexact` and `underflow` flags when that value is at most the
-largest finite magnitude, the overflow result of the direction otherwise, and the sign of
+`roundTo f mode target` with its `inexact` and `underflow` flags when the magnitude of that
+rounding fits in the format, the overflow result of the direction otherwise, and the sign of
 `target`.
 -/
 theorem round_roundsTo (f : Format) (mode : RoundingMode) {compare : ℚ → Ordering} {target : ℝ}

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.LeanModel -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core
 

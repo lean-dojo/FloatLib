@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Representations.FixedInt.Core
-public import Mathlib.Algebra.Field.Rat
+public import Mathlib.Algebra.Field.Rat -- shake: keep (public reexport)
 
 /-!
 # Integer destination ranges

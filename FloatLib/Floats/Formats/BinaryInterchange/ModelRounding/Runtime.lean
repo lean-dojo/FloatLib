@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational
+public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational -- shake: keep (public reexport)
 
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 

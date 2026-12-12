@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rounded
 
 /-!

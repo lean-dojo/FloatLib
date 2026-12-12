@@ -39,6 +39,7 @@ public import FloatLibTests.Conformance.BinaryInterchange.Expm1x
 public import FloatLibTests.Conformance.BinaryInterchange.KernelCoverage
 public import FloatLibTests.Conformance.BinaryInterchange.KernelDirected
 public import FloatLibTests.Conformance.BinaryInterchange.MixedError
+public import FloatLibTests.Conformance.BinaryInterchange.NativeBridge
 public import FloatLibTests.Conformance.BinaryInterchange.NativeLiteral
 public import FloatLibTests.Conformance.BinaryInterchange.NativeModel
 public import FloatLibTests.Conformance.BinaryInterchange.NativeOperations

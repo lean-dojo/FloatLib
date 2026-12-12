@@ -40,9 +40,10 @@ private theorem modulus_mul_width (source target : Format) (hw : source.bits ≤
 
 private theorem signMask_mul_width (source target : Format) (hw : source.bits ≤ target.bits) :
     target.signMaskNat = source.signMaskNat * 2 ^ (target.bits - source.bits) := by
-  simp only [Format.signMaskNat, Format.signIndex, ← pow_add]
+  simp only [Format.signMaskNat, ← pow_add]
   congr 1
-  have := source.bits_ge_two
+  have := source.signIndex_add_one
+  have := target.signIndex_add_one
   omega
 
 /-- The posit format with `extra` more bits than `source`. -/

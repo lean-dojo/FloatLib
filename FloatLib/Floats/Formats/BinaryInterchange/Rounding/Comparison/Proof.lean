@@ -11,7 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.Direc
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.RealSemantics
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
-import FloatLib.Numerics.Order.Comparison
+import FloatLib.Numerics.Order.RealComparison
 import Mathlib.Order.Compare
 
 /-!
@@ -53,8 +53,8 @@ variable {fmt : FloatFormat}
 /-- The comparator that `round` uses for a negative number orders its magnitude. -/
 theorem magnitude_compare {compare : ℚ → Ordering} {target : ℝ}
     (hcompare : ∀ candidate : ℚ, compare candidate = cmp target (candidate : ℝ))
-    (candidate : ℚ) : (compare (-candidate)).swap = cmp (-target) (candidate : ℝ) := by
-  rw [hcompare, cmp_swap, Rat.cast_neg, Numerics.cmp_neg_left]
+    (candidate : ℚ) : (compare (-candidate)).swap = cmp (-target) (candidate : ℝ) :=
+  Numerics.swap_compare_neg_eq_cmp hcompare candidate
 
 /--
 **Rounding by exact comparisons is nearest-even rounding.** For a conventional IEEE descriptor
@@ -104,14 +104,6 @@ theorem representative_negative (sign : Bool) (compare : ℚ → Ordering) (away
   · split
     · rfl
     · split <;> rfl
-
-/-- The real value of a dyadic number is its magnitude with its sign. -/
-private theorem toReal_of_negative (d : Numerics.Dyadic) :
-    d.toReal = (if d.negative then -1 else 1) *
-      ((d.significand : ℝ) * Flocq.bpow Numerics.binaryRadix d.exponent) := by
-  cases h : d.negative <;>
-    simp [Numerics.Dyadic.toReal, Numerics.Dyadic.signedSignificand, h, Flocq.bpow,
-      Numerics.binaryRadix, Numerics.Radix.toReal]
 
 /--
 For a conventional IEEE descriptor and a comparator of the positive real number `target`, the

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Payload.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.RoundToIntegral.Real
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.RoundToIntegral.Real -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Proof
 import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 

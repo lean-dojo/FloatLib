@@ -87,14 +87,42 @@ theorem div_two_pow_le_shiftRightJam (x j : Nat) : x / 2 ^ j ≤ shiftRightJam x
   · rw [or_one_eq]
     split <;> omega
 
+/-- A sticky-bit shift is nonzero exactly when its input is, even if every set bit is discarded. -/
+theorem shiftRightJam_ne_zero_iff (value shift : Nat) :
+    shiftRightJam value shift ≠ 0 ↔ value ≠ 0 := by
+  constructor
+  · rintro h rfl
+    simp [shiftRightJam] at h
+  · intro hvalue hjam
+    by_cases hexact : value % 2 ^ shift = 0
+    · rw [shiftRightJam_eq_of_mod_eq_zero value shift hexact] at hjam
+      exact hvalue <| by simpa [hexact, hjam] using (Nat.mod_add_div value (2 ^ shift)).symm
+    · have hodd := shiftRightJam_mod_two_eq_one value shift hexact
+      simp [hjam] at hodd
+
 /-- Jamming a value with a set bit at or above the jam position gives a nonzero result. -/
-theorem shiftRightJam_ne_zero (x j : Nat) (hx : 2 ^ j ≤ x) : shiftRightJam x j ≠ 0 := by
-  have hpos : 0 < 2 ^ j := Nat.two_pow_pos j
-  have hquotient : 1 ≤ x / 2 ^ j := by
-    rw [Nat.le_div_iff_mul_le hpos]
+theorem shiftRightJam_ne_zero (x j : Nat) (hx : 2 ^ j ≤ x) : shiftRightJam x j ≠ 0 :=
+  (shiftRightJam_ne_zero_iff x j).2 ((Nat.two_pow_pos _).trans_le hx).ne'
+
+/-- Suppose `width + gap > 0`, `high ≥ 2 ^ width` and `low ≤ 2 ^ (width + gap - 1)`.
+Then `low` is strictly below the aligned operand `high * 2 ^ gap`, and adding or subtracting
+`low` leaves a magnitude of at least `2 ^ (width + gap - 1)`. -/
+theorem aligned_magnitude_bounds (width high low gap : Nat) (sameSign : Bool)
+    (hhighLower : 2 ^ width ≤ high) (hlow : low ≤ 2 ^ (width + gap - 1))
+    (hpos : 0 < width + gap) :
+    low < high * 2 ^ gap ∧ 2 ^ (width + gap - 1) ≤
+      (if sameSign then high * 2 ^ gap + low else high * 2 ^ gap - low) := by
+  have hpowGap : 2 ^ (width + gap) = 2 ^ width * 2 ^ gap := Nat.pow_add _ _ _
+  have hhighGap : 2 ^ (width + gap) ≤ high * 2 ^ gap := by
+    rw [hpowGap]
+    exact Nat.mul_le_mul_right _ hhighLower
+  have hhalf : 2 ^ (width + gap) = 2 ^ (width + gap - 1) * 2 := by
+    rw [← Nat.pow_succ]
+    congr 1
     omega
-  have := div_two_pow_le_shiftRightJam x j
-  omega
+  have hpositive : 0 < 2 ^ (width + gap - 1) := Nat.two_pow_pos _
+  refine ⟨by omega, ?_⟩
+  split <;> omega
 
 /--
 Rounding after a sticky-bit jam agrees with rounding the original value under every rule,

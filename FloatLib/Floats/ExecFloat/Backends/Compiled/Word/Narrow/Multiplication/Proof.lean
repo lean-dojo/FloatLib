@@ -10,10 +10,6 @@ public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Finite.Pro
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Multiplication.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Rounding.Proof
 
-import Mathlib.Tactic.Linarith.Frontend
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
 
 /-!
 # Correctness of native-word finite multiplication for generic binary32

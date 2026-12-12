@@ -9,8 +9,8 @@ module
 public import FloatLib.Numerics.Enclosure.Expression.Backends
 public import FloatLib.Numerics.Enclosure.Expression.Real
 public import FloatLib.Numerics.Enclosure.Interval.FusedProof
-public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof
-public import FloatLib.Numerics.Enclosure.Interval.InverseTrigProof
+public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof -- shake: keep (public reexport)
+public import FloatLib.Numerics.Enclosure.Interval.InverseTrigProof -- shake: keep (public reexport)
 
 import FloatLib.Numerics.Enclosure.Expression.ElementaryTableProof
 
@@ -154,7 +154,7 @@ theorem binaryGrid_sound (config : Config := {}) : (binaryGrid config).Sound whe
     | exp | log | sin | cos | tan | asin | acos | atan | sinh | cosh | tanh | sqrt =>
       apply (ofRounding_sound (BinaryGrid.rounding config.precision) config).unary _ hx
       simpa [ofRounding, ofRoundings, binaryGrid, decode?, BinaryGrid.decode,
-        BinaryGrid.rounding, encloseInterval?, map] using h
+        BinaryGrid.rounding, encloseInterval?, gridOfRational, map] using h
   binary := by
     intro op I J K x y h hx hy
     simp only [binaryGrid] at hx hy ⊢

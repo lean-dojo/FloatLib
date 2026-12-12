@@ -6,11 +6,11 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.FloatInfo.Posit.Quire
+public meta import FloatLib.Tactic.FloatInfo.Posit.Quire -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Configured.Instances
-public import FloatLib.Floats.Formats.Posit.Quire.Configured.Conversion.Proof
+public import FloatLib.Floats.Formats.Posit.Quire.Configured.Conversion.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Quire.Configured.Proof
-public import FloatLib.Floats.Formats.Posit.Quire.Configured.Views
+public import FloatLib.Floats.Formats.Posit.Quire.Configured.Views -- shake: keep (public reexport)
 public import FloatLib.Numerics.Reduction
 
 /-!

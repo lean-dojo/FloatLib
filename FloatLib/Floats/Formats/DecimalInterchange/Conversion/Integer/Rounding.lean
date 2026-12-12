@@ -7,7 +7,6 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Integer.Runtime
 public import FloatLib.Floats.Formats.DecimalInterchange.Rounding.Proof
-import Mathlib.Tactic.Abel
 
 /-!
 # Integer-grid rounding guarantees

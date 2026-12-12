@@ -22,7 +22,7 @@ a ratio of natural numbers on the power of the least quantum: the number of digi
 integer part of the ratio gives the rounding quantum, `Numerics.IntegerRoot.newton` the integer
 root of the ratio at the power of that quantum, and comparisons of natural numbers the increment
 (`rootIncrement`), the `inexact` flag and the tininess. `rootRatio_eq` proves it equal to
-`rootMagnitude` for every format, rounding direction, sign, nonzero degree, numerator, nonzero
+`rootMagnitude` for every format, rounding direction, sign, natural degree, numerator, nonzero
 denominator and preferred exponent.
 
 `rootn` is the kernel form of `Arithmetic.rootn`, and `rootn_eq`, tagged `@[kernel_optimize]`,
@@ -35,6 +35,8 @@ are left to the specification.
 @[expose] public section
 
 namespace FloatLib.Floats.Formats.DecimalInterchange.KernelPath
+
+open FloatLib.Numerics.Kernel (nat_div_eq nat_mod_eq)
 
 open FloatLib.Numerics
 
@@ -78,13 +80,93 @@ theorem rootIncrement_eq (mode : RoundingMode) (negative : Bool) (degree lower n
   have hup : (lower : ℚ) ^ degree < (n : ℚ) / (scale : ℚ) ↔ lower ^ degree * scale < n := by
     rw [lt_div_iff₀ hS]
     norm_cast
-  have hmodf : ∀ m k : Nat, Nat.mod m k = m % k := fun _ _ => rfl
   cases mode <;> cases negative <;>
     simp only [RoundingMode.rootIncrement, rootIncrement, flag_eq, hlt, heq, hle, hup, natBle_eq,
-      natBeq_eq, hmodf, casesOn_decide, decide_eq_true_eq, Nat.mul_eq, Nat.pow_eq,
+      natBeq_eq, nat_mod_eq, casesOn_decide, decide_eq_true_eq, Nat.mul_eq, Nat.pow_eq,
       Nat.succ_eq_add_one, Bool.false_eq_true, ↓reduceIte, Nat.add_zero, Bool.not_true,
       Bool.not_false, Bool.true_and, Bool.false_and] <;>
     split_ifs <;> omega
+
+/-- A common positive factor in the numerator and scale leaves all root rounding comparisons
+unchanged. This integer identity also covers a zero scale. -/
+theorem rootIncrement_mul (mode : RoundingMode) (negative : Bool) (degree lower n scale : Nat)
+    {k : Nat} (hk : 0 < k) :
+    rootIncrement mode negative degree lower (n * k) (scale * k) =
+      rootIncrement mode negative degree lower n scale := by
+  simp only [rootIncrement, Nat.mul_eq, ← Nat.mul_assoc, natBle_eq, natBeq_eq, Nat.succ_le_iff,
+    Nat.mul_lt_mul_right hk, Nat.mul_le_mul_right_iff hk, Nat.mul_left_inj hk.ne']
+
+/-- Round a scaled ratio with the supplied floor root. `shiftOffset` counts omitted numerator
+factors of `10 ^ degree`. By default `tiny` tests the supplied ratio against the least normal
+threshold. An override is not checked; `rootRatioWith_cancel` justifies using `false`. -/
+def rootRatioWith (floorRoot : Nat → Nat) (f : Format) (mode : RoundingMode) (negative : Bool)
+    (degree num den : Nat) (preferred : Int) (shiftOffset : Nat := 0)
+    (tiny : Bool := Nat.ble (Nat.succ num)
+      (Nat.mul den (Nat.pow (Nat.pow 10 degree) (Nat.mul 3 f.declets)))) : Outcome :=
+  (fun shift =>
+    (fun scale =>
+      (fun lower =>
+        (fun rounded =>
+          deliverRounded f mode negative rounded (Nat.add shift shiftOffset)
+            (Bool.not (Nat.beq (Nat.mul (Nat.pow rounded degree) scale) num)) tiny preferred)
+          (Nat.add lower (rootIncrement mode negative degree lower num scale)))
+        (floorRoot (Nat.div num scale)))
+      (Nat.mul den (Nat.pow (Nat.pow 10 degree) shift)))
+    (Nat.sub (Nat.succ (Nat.div (Nat.pred (decimalLength (Nat.div num den))) degree))
+      (Nat.succ (Nat.mul 3 f.declets)))
+
+/-- At positive degree and denominator, if the retained quotient is at least
+`(10 ^ degree) ^ (3 * f.declets)`, each omitted factor of `10 ^ degree` adds one to the shift
+on the least-quantum grid. The full ratio is not tiny, and the complete outcomes coincide for
+any choice of floor-root function. -/
+theorem rootRatioWith_cancel (floorRoot : Nat → Nat) (f : Format) (mode : RoundingMode)
+    (negative : Bool) {degree scaled den : Nat} (hdegree : 0 < degree) (hden : 0 < den)
+    (hq : (10 ^ degree) ^ (3 * f.declets) ≤ scaled / den) (cancelled : Nat) (preferred : Int) :
+    rootRatioWith floorRoot f mode negative degree scaled den preferred cancelled false =
+      rootRatioWith floorRoot f mode negative degree (scaled * (10 ^ degree) ^ cancelled) den
+        preferred := by
+  let base := (10 : Nat) ^ degree
+  have hbase : 0 < base := Nat.pow_pos (by decide)
+  have hpow : 0 < base ^ cancelled := Nat.pow_pos hbase
+  have hpos : 0 < scaled / den := (Nat.pow_pos hbase).trans_le hq
+  have hlength : decimalLength (scaled * base ^ cancelled / den) =
+      decimalLength (scaled / den) + degree * cancelled := by
+    rw [show base ^ cancelled = 10 ^ (degree * cancelled) from (Nat.pow_mul ..).symm]
+    exact decimalLength_mul_pow_div hden hpos _
+  have hdigits : degree * (3 * f.declets) ≤ decimalLength (scaled / den) - 1 := by
+    rw [decimalLength_eq_log, Nat.add_sub_cancel]
+    exact Nat.le_log_of_pow_le (by decide) (by rwa [Nat.pow_mul])
+  have hfloor : 3 * f.declets ≤ (decimalLength (scaled / den) - 1) / degree :=
+    (Nat.le_div_iff_mul_le hdegree).2 ((Nat.mul_comm ..).le.trans hdigits)
+  have hlen : 0 < decimalLength (scaled / den) := by rw [decimalLength_eq_log]; omega
+  unfold rootRatioWith
+  simp only [Nat.add_eq, Nat.mul_eq, Nat.pow_eq, Nat.sub_eq, Nat.succ_eq_add_one,
+    Nat.pred_eq_sub_one, nat_div_eq, Nat.add_zero]
+  rw [hlength]
+  generalize hshift :
+    (decimalLength (scaled / den) - 1) / degree + 1 - (3 * f.declets + 1) = shift
+  have hsum : (decimalLength (scaled / den) + degree * cancelled - 1) / degree + 1 -
+      (3 * f.declets + 1) = shift + cancelled := by
+    rw [show decimalLength (scaled / den) + degree * cancelled - 1 =
+      (decimalLength (scaled / den) - 1) + degree * cancelled by omega,
+      Nat.add_mul_div_left _ _ hdegree]
+    omega
+  have hscale : den * base ^ (shift + cancelled) = den * base ^ shift * base ^ cancelled := by
+    rw [Nat.pow_add, Nat.mul_assoc]
+  have htiny : Nat.ble (scaled * base ^ cancelled + 1) (den * base ^ (3 * f.declets)) = false := by
+    have hle : den * base ^ (3 * f.declets) ≤ scaled :=
+      (Nat.mul_comm ..).le.trans ((Nat.le_div_iff_mul_le hden).1 hq)
+    have hfull := Nat.le_mul_of_pos_right scaled hpow
+    apply Bool.eq_false_iff.mpr
+    intro ht
+    have := Nat.le_of_ble_eq_true ht
+    omega
+  have hexact (coeff : Nat) :
+      Nat.beq (coeff * (den * base ^ shift * base ^ cancelled)) (scaled * base ^ cancelled) =
+        Nat.beq (coeff * (den * base ^ shift)) scaled := by
+    simp only [natBeq_eq, ← Nat.mul_assoc, Nat.mul_left_inj hpow.ne']
+  rw [hsum, hscale, Nat.mul_div_mul_right _ _ hpow,
+    rootIncrement_mul mode negative degree _ _ _ hpow, hexact, htiny]
 
 /--
 The outcome of the root of degree `degree` of the radicand
@@ -93,24 +175,11 @@ The outcome of the root of degree `degree` of the radicand
 -/
 def rootRatio (f : Format) (mode : RoundingMode) (negative : Bool) (degree num den : Nat)
     (preferred : Int) : Outcome :=
-  (fun shift =>
-    (fun scale =>
-      (fun lower =>
-        (fun rounded =>
-          deliverRounded f mode negative rounded shift
-            (Bool.not (Nat.beq (Nat.mul (Nat.pow rounded degree) scale) num))
-            (Nat.ble (Nat.succ num)
-              (Nat.mul den (Nat.pow (Nat.pow 10 degree) (Nat.mul 3 f.declets))))
-            preferred)
-          (Nat.add lower (rootIncrement mode negative degree lower num scale)))
-        (IntegerRoot.newton degree (Nat.div num scale)))
-      (Nat.mul den (Nat.pow (Nat.pow 10 degree) shift)))
-    (Nat.sub (Nat.succ (Nat.div (Nat.pred (decimalLength (Nat.div num den))) degree))
-      (Nat.succ (Nat.mul 3 f.declets)))
+  rootRatioWith (IntegerRoot.newton degree) f mode negative degree num den preferred
 
 /--
 `rootRatio` is the specified root of the radicand `(num / den) × 10 ^ (degree × minQuantum)`:
-the same datum and the same flags, for every format, rounding direction, sign, nonzero degree,
+the same datum and the same flags, for every format, rounding direction, sign, natural degree,
 numerator, nonzero denominator and preferred exponent.
 -/
 theorem rootRatio_eq (f : Format) (mode : RoundingMode) (negative : Bool) (degree num : Nat)
@@ -121,11 +190,10 @@ theorem rootRatio_eq (f : Format) (mode : RoundingMode) (negative : Bool) (degre
   have hten : (10 : ℚ) ≠ 0 := by norm_num
   have hdenq : (0 : ℚ) < (den : ℚ) := Nat.cast_pos.2 (Nat.pos_of_ne_zero hden)
   have hmin : (0 : ℚ) < (10 : ℚ) ^ ((degree : Int) * f.minQuantum) := zpow_pos (by norm_num) _
-  have hdivf : ∀ m k : Nat, Nat.div m k = m / k := fun _ _ => rfl
   have hprecision : 3 * f.declets + 1 = f.precision := rfl
-  unfold rootRatio
+  unfold rootRatio rootRatioWith
   simp only [Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one,
-    Nat.pred_eq_sub_one, hdivf, decimalLength_eq_log, Nat.add_sub_cancel, hprecision,
+    Nat.pred_eq_sub_one, nat_div_eq, decimalLength_eq_log, Nat.add_sub_cancel, hprecision,
     IntegerRoot.newton_eq_nthRoot]
   obtain ⟨r, hr⟩ : ∃ r : ℚ,
       r = (num : ℚ) / (den : ℚ) * (10 : ℚ) ^ ((degree : Int) * f.minQuantum) := ⟨_, rfl⟩

@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.RoundToIntegral.Real
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.RoundToIntegral.Real -- shake: keep (public reexport)
 
 /-!
 # Shared integer rounding at the native boundary

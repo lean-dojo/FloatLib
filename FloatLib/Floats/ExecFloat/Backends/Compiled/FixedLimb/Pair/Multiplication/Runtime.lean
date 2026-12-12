@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.FixedLimb.Pair.Core.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Optimized
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Optimized -- shake: keep (public reexport)
 public import FloatLib.Kernels.FixedWord.LimbRound.Runtime
 
 /-!
@@ -27,27 +27,11 @@ open FloatLib.Numerics.FixedWord
 /--
 Multiply two two-word values into four limbs.
 
-Keeping each column sum and carry as a native word avoids boxing the polymorphic `AddResult`
-values used by `mul128`. The four output words are those of `mul128`.
+`mul128_eq_internal` directs the compiler to `Internal.mul128`, whose intermediate sums and
+carries are native words rather than `AddResult` records.
 -/
 @[inline] def multiplyLimbs (x y : UInt128) : UInt256 :=
-  let p00 := mul64 x.lo y.lo
-  let p01 := mul64 x.lo y.hi
-  let p10 := mul64 x.hi y.lo
-  let p11 := mul64 x.hi y.hi
-  let first1 := p00.hi + p01.lo
-  let second1 := first1 + p10.lo
-  let carry1 :=
-    (if first1 < p00.hi then (1 : UInt64) else 0) +
-      (if second1 < first1 then 1 else 0)
-  let first2 := p01.hi + p10.hi
-  let second2 := first2 + p11.lo
-  let third2 := second2 + carry1
-  let carry2 :=
-    (if first2 < p01.hi then (1 : UInt64) else 0) +
-      (if second2 < first2 then 1 else 0) +
-      (if third2 < second2 then 1 else 0)
-  ⟨p11.hi + carry2, third2, second1, p00.lo⟩
+  FloatLib.Numerics.FixedWord.mul128 x y
 
 /--
 Round like `UInt256.roundShiftRightEven128`, keeping the increment and its carry as scalar

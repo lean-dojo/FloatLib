@@ -8,6 +8,7 @@ module
 
 public meta import Batteries.Tactic.Lint.Misc
 public import FloatLib.Kernels.Selection.Certified
+public import Batteries.Tactic.Lint
 
 /-!
 # Certified backend portfolios

@@ -11,9 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Semantics
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Error
 public import FloatLib.Floats.Formats.BinaryInterchange.Status.Proof
-import FloatLib.Floats.Formats.BinaryInterchange.Analysis.DyadicOrder
 import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Finite
 
 /-!
 # Contracts of the augmented arithmetic operations

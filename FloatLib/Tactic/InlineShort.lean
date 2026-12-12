@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fast.Multiplication
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fast.ShortAddition
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fast.Multiplication -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fast.ShortAddition -- shake: keep (public reexport)
 public import FloatLib.Tactic.KernelInline
 
 /-!

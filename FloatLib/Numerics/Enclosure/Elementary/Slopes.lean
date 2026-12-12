@@ -61,6 +61,10 @@ theorem hasDerivAt_tanh (x : ℝ) : HasDerivAt Real.tanh (1 - Real.tanh x ^ 2) x
   rw [Real.tanh_eq_sinh_div_cosh]
   field_simp
 
+/-- The hyperbolic tangent is monotone. -/
+theorem tanh_monotone : Monotone Real.tanh :=
+  monotone_of_hasDerivAt_nonneg hasDerivAt_tanh fun x => sub_nonneg.mpr (Real.tanh_sq_lt_one x).le
+
 /-- For `0 ≤ u`, the hyperbolic tangent is at most `u`. -/
 theorem tanh_le_self {u : ℝ} (hu : 0 ≤ u) : Real.tanh u ≤ u := by
   have hderiv : ∀ x : ℝ, HasDerivAt (fun x => x - Real.tanh x) (1 - (1 - Real.tanh x ^ 2)) x :=

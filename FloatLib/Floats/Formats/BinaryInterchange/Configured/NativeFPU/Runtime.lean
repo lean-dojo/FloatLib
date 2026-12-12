@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Core.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Codecs
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Core.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Codecs -- shake: keep (public reexport)
 
 /-!
 # Direct-carrier software FMA for binary32 and binary64

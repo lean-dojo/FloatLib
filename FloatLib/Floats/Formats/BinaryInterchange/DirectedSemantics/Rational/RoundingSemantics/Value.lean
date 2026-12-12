@@ -6,11 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.Executable
-
-import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SqrtSemantics
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.Executable -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact -- shake: keep (reexports eq_of_toReal_eq)
 
 /-!
 # Nearest-even rounding of a rational, by its value
@@ -78,27 +75,10 @@ private theorem roundRatScaled_false_isFinite_or
   · refine Or.inr ⟨rfl, le_of_eq ?_⟩
     have hmax : Numerics.RationalBinary.floorLog2 num den + exponent = fmt.maxNormalExponent := by
       omega
-    have hround := roundAt_scaledRat_eq fmt false num den exponent hden
-    have htarget : fexpOf fmt (Numerics.RationalBinary.floorLog2 num den + exponent + 1) =
-        fmt.maxNormalExponent - Int.ofNat fmt.fracWidth := by
-      rw [hmax]
-      exact fexpOf_total_eq_normal fmt _ (minNormalExponent_le_maxNormalExponent fmt)
-    have hscaled : Numerics.RationalBinary.scaleByPowerOfTwo num den
-          (exponent - (fmt.maxNormalExponent - Int.ofNat fmt.fracWidth)) =
-        Numerics.RationalBinary.scaleByPowerOfTwo num den
-          (Int.ofNat fmt.fracWidth - Numerics.RationalBinary.floorLog2 num den) := by
-      congr 1
-      omega
-    simp only [Bool.false_eq_true, ite_false] at hround
-    rw [htarget, hscaled, hcarry] at hround
-    change _ = roundAt fmt (signedScaledRatToReal false num den exponent)
-    rw [hround]
-    change bpow (fmt.maxNormalExponent + 1) =
-      (pow2 (fmt.fracWidth + 1) : Real) * bpow (fmt.maxNormalExponent - Int.ofNat fmt.fracWidth)
-    rw [← bpow_ofNat (fmt.fracWidth + 1), ← bpow_add]
-    congr 1
-    simp only [Int.ofNat_eq_natCast, Int.natCast_add]
-    omega
+    have hnormal := (minNormalExponent_le_maxNormalExponent fmt).trans_eq hmax.symm
+    have hround := roundAt_scaledRat_eq_bpow_of_carry fmt num den exponent hden hnormal hcarry
+    rw [hmax] at hround
+    exact hround.symm
   · exact Or.inl (isFinite_ofFields_ieee fmt hfmt false _ 0
       (Directed.Internal.encodedExponent_lt_expAllOnes_ieee fmt hfmt _ (by omega)))
   · exact Or.inl (isFinite_ofFields_ieee fmt hfmt false _ _
@@ -231,18 +211,6 @@ theorem roundRatScaled_isFinite_or {fmt : FloatFormat} (hfmt : fmt.isIEEE = true
     · refine ⟨by simp [roundRatScaled_true_eq_neg_false fmt num den exponent hfmt hden, h,
         nativeOverflow_eq_signedInf_of_isIEEE fmt hfmt], ?_⟩
       simpa [signedScaledRatToReal, abs_of_nonneg hnonneg] using hb
-
-/-- Finite values with the same real value, and the same sign when it is zero, are equal. -/
-theorem eq_of_toReal_eq {fmt : FloatFormat} {x y : Model fmt} (hx : isFinite x = true)
-    (hy : isFinite y = true) (hvalue : toReal x = toReal y)
-    (hsign : toReal x = 0 → signBit x = signBit y) : x = y := by
-  by_cases hzero : toReal x = 0
-  · have hxzero := (isZero_eq_true_iff_toReal_eq_zero x hx).mpr hzero
-    have hyzero := (isZero_eq_true_iff_toReal_eq_zero y hy).mpr (hvalue ▸ hzero)
-    have hdecode := toDyadic?_eq_zero_of_isZero_eq_true y hyzero
-    rw [← hsign hzero] at hdecode
-    exact eq_of_toDyadic?_eq_some (toDyadic?_eq_zero_of_isZero_eq_true x hxzero) hdecode
-  · exact eq_of_toReal_eq_of_nonzero hvalue hzero
 
 /--
 **Nearest-even rounding of a rational depends on its sign and its value only.** For an IEEE

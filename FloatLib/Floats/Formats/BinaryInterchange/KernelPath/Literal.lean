@@ -218,39 +218,18 @@ theorem roundRat_mul_right (fmt : FloatFormat) (negative : Bool) (n d c : Nat) (
 theorem exists_common_factor (q : ℚ) (num den : Nat) (hden : den ≠ 0)
     (hq : q = (num : ℚ) / (den : ℚ)) :
     ∃ g : Nat, 0 < g ∧ num = q.num.natAbs * g ∧ den = q.den * g ∧ ¬ q.num < 0 := by
-  have hdenQ : (den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hden
-  have hqdenQ : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
-  have hnonneg : 0 ≤ q := by
-    rw [hq]
-    positivity
-  have hnum : 0 ≤ q.num := Rat.num_nonneg.mpr hnonneg
-  have hcrossQ : (num : ℚ) * q.den = q.num * den := by
-    have h : (q.num : ℚ) / q.den = (num : ℚ) / den := by
-      rw [Rat.num_div_den]
-      exact hq
-    exact ((div_eq_div_iff hqdenQ hdenQ).mp h).symm
-  have hcross : num * q.den = q.num.natAbs * den := by
-    have hInt : (num : ℤ) * q.den = q.num * den := by exact_mod_cast hcrossQ
-    have : ((num * q.den : ℕ) : ℤ) = ((q.num.natAbs * den : ℕ) : ℤ) := by
-      push_cast
-      rw [abs_of_nonneg hnum]
-      exact hInt
-    exact_mod_cast this
-  have hdvd : q.den ∣ den := by
-    have hcoprime : Nat.Coprime q.den q.num.natAbs := q.reduced.symm
-    refine hcoprime.dvd_of_dvd_mul_left ?_
-    exact ⟨num, by rw [← hcross, Nat.mul_comm]⟩
-  obtain ⟨g, hg⟩ := hdvd
-  have hgpos : 0 < g := by
-    rcases Nat.eq_zero_or_pos g with h0 | hpos
-    · rw [h0, Nat.mul_zero] at hg
-      exact absurd hg hden
-    · exact hpos
-  refine ⟨g, hgpos, ?_, hg, by omega⟩
-  have hdenpos : 0 < q.den := q.den_pos
-  rw [hg, ← Nat.mul_assoc, Nat.mul_comm (q.num.natAbs) q.den, Nat.mul_assoc,
-    Nat.mul_comm num q.den] at hcross
-  exact Nat.eq_of_mul_eq_mul_left hdenpos hcross
+  obtain ⟨g, hg, hnum, hden'⟩ := RationalBinary.exists_pos_factor_num_den (num : ℤ) den hden
+  subst q
+  refine ⟨g, hg, ?_, ?_, not_lt.mpr (Rat.num_nonneg.mpr (by positivity))⟩
+  · simpa using hnum
+  · simpa using hden'
+
+/-- The reduced fraction of a quotient of natural numbers, by their greatest common divisor. -/
+theorem reduced_of_ratio (q : ℚ) (N D : Nat) (hD : D ≠ 0) (hq : q = (N : ℚ) / (D : ℚ)) :
+    N / Nat.gcd N D = q.num.natAbs ∧ D / Nat.gcd N D = q.den := by
+  have hmk : mkRat (N : ℤ) D = q := by simpa only [Rat.mkRat_eq_div, Int.cast_natCast] using hq.symm
+  simp only [← hmk, Rat.num_mkRat, Rat.den_mkRat, ite_eq_right hD, Int.natAbs_natCast,
+    ← Int.natCast_ediv, Nat.gcd_comm D N, and_self, eq_self]
 
 /--
 `ofRatio` with a positive sign computes the encoding of `Model.ofRat` of the quotient, for every

@@ -52,15 +52,6 @@ direction.
 namespace FloatLib.Floats.Formats.DecimalInterchange
 
 open FloatLib.Numerics
-open BinaryInterchange.Model (IEEERoundingMode)
-
-/-- The member of the binary type of rounding directions with the same direction. -/
-def RoundingMode.toIEEE : RoundingMode → IEEERoundingMode
-  | .nearest => .nearest
-  | .nearestAway => .nearestAway
-  | .towardZero => .towardZero
-  | .up => .up
-  | .down => .down
 
 namespace ComparisonRounding
 

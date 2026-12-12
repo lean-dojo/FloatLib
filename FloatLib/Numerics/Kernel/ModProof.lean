@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Kernel.Bits.Proof.Arithmetic
-public import FloatLib.Numerics.Kernel.Bits.Proof.PopCount
+public import FloatLib.Numerics.Kernel.Bits.Proof.Arithmetic -- shake: keep (public reexport)
+public import FloatLib.Numerics.Kernel.Bits.Proof.PopCount -- shake: keep (public reexport)
 public import FloatLib.Numerics.Kernel.Mod
 
 import Mathlib.Algebra.Ring.Divisibility.Basic
@@ -183,20 +183,21 @@ theorem invMod_spec {a n : Nat} (h : Nat.Coprime a n) : a * invMod a n % n = 1 %
 /-! ### Compiled code
 
 The kernel loops count down a literal with `Nat.rec`, which compiled code would unfold in full
-before the first step. Compiled code runs the loops below, by pattern matching.
+before the first step. Compiled code uses pattern matching on the exponent or the
+remaining Euclidean steps instead.
 -/
 
 namespace Compiled
 
-/-- Square and multiply, one bit of the exponent per step: `acc * base ^ e % n` for a reduced
-`acc`. -/
+/-- Square and multiply from a given accumulator. The result is `acc * base ^ e % n`
+for reduced `acc`; at exponent zero this returns `acc` unchanged even if not reduced. -/
 def powLoop (n : Nat) : Nat → Nat → Nat → Nat
   | 0, _, acc => acc
   | e + 1, base, acc =>
     powLoop n ((e + 1) / 2) (base * base % n) (if (e + 1) % 2 = 1 then acc * base % n else acc)
 decreasing_by omega
 
-/-- Compiled form of `powMod`. -/
+/-- Compiled modular power by square and multiply, starting at the residue of one. -/
 def powMod (a e n : Nat) : Nat := powLoop n e (a % n) (1 % n)
 
 /-- Compiled form of `powModWindow`: the window does not change the value. -/
@@ -237,10 +238,14 @@ theorem powLoop_eq (n : Nat) : ∀ e base acc : Nat, acc % n = acc →
           ring
         rw [ih _ hhalf _ _ hacc, Nat.mul_mod, ← Nat.pow_mod, ← Nat.mul_mod, hpow]
 
+/-- The compiled `powMod` agrees with `Nat.powMod` for every modulus, including zero. -/
+theorem powMod_eq_nat_powMod (a e n : Nat) : powMod a e n = Nat.powMod a e n := by
+  rw [powMod, Nat.powMod_def, powLoop_eq n e _ _ (Nat.mod_mod 1 n), Nat.mul_mod, Nat.mod_mod,
+    ← Nat.pow_mod, ← Nat.mul_mod, Nat.one_mul]
+
 /-- The compiled power is `a ^ e % n`. -/
-theorem powMod_eq (a e n : Nat) : powMod a e n = a ^ e % n := by
-  rw [powMod, powLoop_eq n e _ _ (Nat.mod_mod 1 n), Nat.mul_mod, Nat.mod_mod, ← Nat.pow_mod,
-    ← Nat.mul_mod, Nat.one_mul]
+theorem powMod_eq (a e n : Nat) : powMod a e n = a ^ e % n :=
+  (powMod_eq_nat_powMod a e n).trans (Nat.powMod_def a e n)
 
 end Compiled
 

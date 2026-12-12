@@ -153,6 +153,6 @@ theorem converges_betainc {a b x : ℚ} (ha : 0 < a) (hb : 0 < b) (hx0 : 0 < x) 
 theorem betainc_bounds (a b x : ℚ) (ha : 0 < a) (hb : 0 < b) (hx0 : 0 < x) (hx1 : x < 1)
     (n : ℕ) :
     0 ≤ (betainc a b x ha hb hx0 hx1 n).lo ∧ (betainc a b x ha hb hx0 hx1 n).hi ≤ 1 :=
-  ⟨le_max_right _ _, min_le_right _ _⟩
+  clamp_bounds 0 1 _
 
 end FloatLib.Numerics.Enclosure

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Kernels.Selection.Metadata
-public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Proof
+public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Proof -- shake: keep (public reexport)
 
 /-!
 # Cost estimates for configured posit execution

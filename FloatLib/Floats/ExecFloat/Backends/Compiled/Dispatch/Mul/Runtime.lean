@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.FixedLimb.Pair.Multiplication.Runtime
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Core.Runtime
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Runtime
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Core.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Multiplication.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Mul.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.TwoWordMul.Runtime
@@ -16,7 +17,7 @@ public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.TwoWordMul.Runtim
 # Executable multiplication backends
 
 A generic path rounds exact finite products and handles every exceptional value, but when their
-structural capabilities apply, the dispatcher uses native binary32 or binary64, fixed-pair limbs,
+structural capabilities apply, the dispatcher uses native binary32, fixed-pair limbs,
 and parameterized one- or two-word kernels instead. Any specialized routine may decline, and a
 declined case goes to `generic`. `Mul.Proof` shows that the accepted fast-path results and `generic`
 all implement the same public specification.
@@ -60,14 +61,13 @@ The word-specialized compiled implementation of `mul`. A structural capability s
 and every kernel may decline:
 
 * Binary32 uses the checked narrow backend.
-* Binary64 first tries the parameterized two-word normal-product kernel, whose `64 x 64 -> 128`
-  product and machine-word finishing stage suit its 53-bit significands, and then its fixed
-  multiword kernel.
+* Binary64 uses the same two-word kernel as other eligible formats. Its 53-bit significands
+  use a `64 x 64 -> 128` product and a machine-word rounding step.
 * Eligible pair layouts use the four-limb product kernel.
 * Other conventional IEEE formats use parameterized one- and two-word normal-product kernels.
 
-Every declined route, the end of the binary64 chain included, falls back to `generic`. The
-dispatcher is specialized on the descriptor, as described in `Dispatch.Add.Runtime`.
+Every declined route falls back to `generic`. The dispatcher is specialized on the descriptor,
+as described in `Dispatch.Add.Runtime`.
 -/
 @[specialize fmt] def word {fmt : FloatFormat} (x y : Model fmt) : Model fmt :=
   if h32 : FloatFormat.IsBinary32 fmt then
@@ -78,17 +78,6 @@ dispatcher is specialized on the descriptor, as described in `Dispatch.Add.Runti
     match NativeBinary32.mulFiniteWord? x32 y32 with
     | some product => Eq.mpr hcarrier product
     | none => generic x y
-  else if h64 : FloatFormat.IsBinary64 fmt then
-    match NativeTwoWordMul.mulNormal? x y with
-    | some product => product
-    | none =>
-        let hfmt := FloatFormat.eq_binary64_of_isBinary64 h64
-        let hcarrier := congrArg Model hfmt
-        let x64 : NativeBinary64.Value := Eq.mp hcarrier x
-        let y64 : NativeBinary64.Value := Eq.mp hcarrier y
-        match NativeBinary64.mulNormalLimb? x64 y64 with
-        | some product => Eq.mpr hcarrier product
-        | none => generic x y
   else if _hpair : NativePair.Eligible fmt then
     match NativePair.mulNormalLimb? x y with
     | some product => product

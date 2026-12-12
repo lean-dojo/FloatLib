@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.WideLimb.Core.Runtime
-public import FloatLib.Kernels.LimbArray.Shift.Proof
+public import FloatLib.Kernels.LimbArray.Shift.Proof -- shake: keep (public reexport)
 
 /-!
 # Wide-limb storage
@@ -42,9 +42,14 @@ theorem Eligible.width_gt (h : Eligible fmt) : 128 < fmt.bitWidth := h.2.1
 /-- An eligible exponent field has at most 32 bits. -/
 theorem Eligible.exp_le (h : Eligible fmt) : fmt.expWidth ≤ 32 := h.2.2
 
+/-- The bit width is the sign bit plus the exponent and fraction widths. -/
+theorem bitWidth_eq (fmt : FloatFormat) : fmt.bitWidth = fmt.expWidth + fmt.fracWidth + 1 := by
+  unfold FloatFormat.bitWidth
+  omega
+
 /-- Every descriptor has at least three encoded bits. -/
 theorem three_le_bitWidth (fmt : FloatFormat) : 3 ≤ fmt.bitWidth := by
-  unfold FloatFormat.bitWidth
+  rw [bitWidth_eq]
   have := fmt.expWidth_ge_two
   have := fmt.fracWidth_pos
   omega
@@ -73,28 +78,21 @@ theorem two_pow_bitWidth_le (fmt : FloatFormat) :
   exact Nat.pow_le_pow_right (by decide) (bitWidth_le_limbBits fmt)
 
 /--
-The limb holding bit `fracWidth`, the lowest exponent bit, is a valid limb: its index
-`fracWidth / 32` is below `limbCount fmt`.
--/
-theorem fracWidth_div_lt (fmt : FloatFormat) : fmt.fracWidth / 32 + 1 ≤ limbCount fmt := by
-  have hw := bitWidth_le_limbBits fmt
-  unfold FloatFormat.bitWidth at hw
-  omega
-
-/--
 The limb holding the sign bit `expWidth + fracWidth` is a valid limb: its index
 `(expWidth + fracWidth) / 32` is below `limbCount fmt`.
 -/
 theorem signIndex_div_lt (fmt : FloatFormat) :
     (fmt.expWidth + fmt.fracWidth) / 32 + 1 ≤ limbCount fmt := by
   have hw := bitWidth_le_limbBits fmt
-  unfold FloatFormat.bitWidth at hw
+  rw [bitWidth_eq] at hw
   omega
 
-/-- The bit width is the sign bit plus the exponent and fraction widths. -/
-theorem bitWidth_eq (fmt : FloatFormat) : fmt.bitWidth = fmt.expWidth + fmt.fracWidth + 1 := by
-  unfold FloatFormat.bitWidth
-  omega
+/--
+The limb holding bit `fracWidth`, the lowest exponent bit, is a valid limb: its index
+`fracWidth / 32` is below `limbCount fmt`.
+-/
+theorem fracWidth_div_lt (fmt : FloatFormat) : fmt.fracWidth / 32 + 1 ≤ limbCount fmt :=
+  (Nat.succ_le_succ (Nat.div_le_div_right (Nat.le_add_left _ _))).trans (signIndex_div_lt fmt)
 
 /-! ## The storage invariant -/
 
@@ -120,13 +118,13 @@ theorem topLimbFits_iff (v : LimbArray) (hsize : v.size = limbCount fmt) :
     apply Nat.mod_eq_of_lt
     have := LimbArray.limb_toNat_lt v (L - 1)
     have hdiv := Nat.div_le_self (v.limb (L - 1)).toNat (2 ^ k)
-    unfold LimbArray.radix at this
+    rw [LimbArray.radix_eq] at this
     omega
   unfold topLimbFits
   rw [← hL, ← hk, hshift, beq_iff_eq]
   have hdivFits : (v.limb (L - 1)).toNat / 2 ^ k < 2 ^ 64 := by
     have := LimbArray.limb_toNat_lt v (L - 1)
-    unfold LimbArray.radix at this
+    rw [LimbArray.radix_eq] at this
     calc
       (v.limb (L - 1)).toNat / 2 ^ k ≤ (v.limb (L - 1)).toNat := Nat.div_le_self _ _
       _ < 2 ^ 64 := by omega

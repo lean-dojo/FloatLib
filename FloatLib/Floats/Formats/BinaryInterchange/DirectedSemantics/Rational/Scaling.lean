@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Power
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.RealSemantics
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.RealSemantics -- shake: keep (public reexport)
 
 /-!
 # Exact real semantics of scaled natural rationals
@@ -27,6 +27,18 @@ open FloatLib.Floats
 open FloatLib.Floats.Formats.Flocq
 
 section
+
+/-- Mantissa on the normal grid, with the exact quotient passed to the supplied rounder. -/
+abbrev normalGridMantissa (fmt : FloatFormat) (rounder : Nat → Nat → Nat)
+    (numerator denominator : Nat) : Nat :=
+  Numerics.RationalBinary.applyScaled rounder numerator denominator
+    (Int.ofNat fmt.fracWidth - Numerics.RationalBinary.floorLog2 numerator denominator)
+
+/-- Apply the supplied integer rounder to the quotient scaled onto the fixed subnormal grid. -/
+abbrev subnormalGridMantissa (fmt : FloatFormat) (rounder : Nat → Nat → Nat)
+    (numerator denominator : Nat) (exponent : Int) : Nat :=
+  Numerics.RationalBinary.applyScaled rounder numerator denominator
+    (exponent + Int.ofNat (FloatFormat.subnormalAlignExp fmt))
 
 /-- Exact nonnegative real value represented by a scaled natural rational. -/
 noncomputable def scaledRatToReal (numerator denominator : Nat) (exponent : Int) : Real :=
@@ -62,26 +74,14 @@ theorem signedScaledRatToReal_eq_div_toReal (dx dy : Numerics.Dyadic) :
 /-- Shifting the numerator realizes multiplication by a nonnegative binary power. -/
 theorem div_mul_bpow_ofNat (numerator denominator shift : Nat) :
     (numerator : Real) / (denominator : Real) * bpow (Int.ofNat shift) =
-      (Nat.shiftLeft numerator shift : Nat) / (denominator : Real) := by
-  rw [bpow_ofNat]
-  simp only [pow2_eq_two_pow, Nat.cast_pow, Nat.cast_ofNat]
-  rw [div_mul_eq_mul_div]
-  congr 1
-  simp [Nat.shiftLeft_eq]
+      (Nat.shiftLeft numerator shift : Nat) / (denominator : Real) :=
+  (Numerics.RationalBinary.div_scaleByPowerOfTwo numerator denominator (Int.ofNat shift)).symm
 
 /-- Shifting the denominator realizes multiplication by a negative binary power. -/
 theorem div_mul_bpow_negSucc (numerator denominator shift : Nat) :
     (numerator : Real) / (denominator : Real) * bpow (Int.negSucc shift) =
-      (numerator : Real) / (Nat.shiftLeft denominator (shift + 1) : Nat) := by
-  rw [bpow_negSucc]
-  simp only [pow2_eq_two_pow, Nat.cast_pow, Nat.cast_ofNat]
-  calc
-    (numerator : Real) / denominator * ((2 : Real) ^ (shift + 1))⁻¹ =
-        numerator / (denominator * (2 : Real) ^ (shift + 1)) := by
-      field_simp
-    _ = numerator / (Nat.shiftLeft denominator (shift + 1) : Nat) := by
-      congr 1
-      simp [Nat.shiftLeft_eq]
+      (numerator : Real) / (Nat.shiftLeft denominator (shift + 1) : Nat) :=
+  (Numerics.RationalBinary.div_scaleByPowerOfTwo numerator denominator (Int.negSucc shift)).symm
 
 /--
 Moving a binary exponent into the numerator or denominator preserves the represented real ratio.
@@ -90,14 +90,8 @@ theorem scaleByPowerOfTwo_real (numerator denominator : Nat) (exponent : Int) :
     ((Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator exponent).1 : Real) /
         ((Numerics.RationalBinary.scaleByPowerOfTwo
           numerator denominator exponent).2 : Real) =
-      scaledRatToReal numerator denominator exponent := by
-  cases exponent with
-  | ofNat shift =>
-      simpa [scaledRatToReal, Numerics.RationalBinary.scaleByPowerOfTwo] using
-        (div_mul_bpow_ofNat numerator denominator shift).symm
-  | negSucc shift =>
-      simpa [scaledRatToReal, Numerics.RationalBinary.scaleByPowerOfTwo] using
-        (div_mul_bpow_negSucc numerator denominator shift).symm
+      scaledRatToReal numerator denominator exponent :=
+  Numerics.RationalBinary.div_scaleByPowerOfTwo numerator denominator exponent
 
 /-- The unsigned scaled rational is nonnegative. -/
 theorem scaledRatToReal_nonneg

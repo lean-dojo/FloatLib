@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Properties
+public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Properties -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Generic
 

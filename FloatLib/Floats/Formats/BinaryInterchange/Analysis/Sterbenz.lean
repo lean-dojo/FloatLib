@@ -9,7 +9,6 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Subtraction
 public import FloatLib.Floats.Formats.Flocq.Theory.Analysis.SterbenzFLT
 public import Mathlib.Algebra.Order.Algebra
-import Mathlib.Tactic.Bound
 
 /-!
 # Sterbenz exact subtraction

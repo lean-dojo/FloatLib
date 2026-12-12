@@ -14,10 +14,10 @@ Lean's kernel computes `Nat.add`, `Nat.sub`, `Nat.mul`, `Nat.div`, `Nat.mod`, `N
 `Nat.pow` on literals with GMP, and it interprets everything else one step at a time (Lean v4.36.0).
 `Nat.log2` costs it about eight microseconds per bit and `Nat.testBit` fifty-five microseconds,
 because they are unfolded through instances and recursion. This module computes the same values
-from the fast operations alone. Large powers of two are written as shifts of one: the kernel
-computes both, and Lean's elaborator, which a tactic may use to evaluate the same definitions,
-refuses `Nat.pow` with an exponent above 256. It imports nothing beyond core Lean, so a module
-that only checks numbers can import it without loading Mathlib or Lean's own elaborator.
+from the fast operations alone. In `singleBit` and in the lane masks, a shift of one represents
+a power of two: the kernel computes both, but Lean's elaborator, which a tactic may use to
+evaluate the same definitions, refuses `Nat.pow` with an exponent above 256. This module imports
+only core Lean: a numerical check need not load Mathlib or Lean's elaborator.
 
 `compiled_as f := g by lemma` (`FloatLib.Tactic.CompiledAs`) is the command by which the proof
 modules give a kernel-shaped definition the compiled code of the ordinary function it equals.
@@ -58,13 +58,30 @@ this adds neighbouring lanes of 1, 2, 4, … bits with two masks and one additio
 (`pairSum`), and adds the lanes of the last level with one remainder. A number of 64 bits takes
 three levels and one of 100,000 bits five. `factorial n` is `n !` by `Nat.rec`.
 
-The theorems are in `FloatLib.Numerics.Kernel.BitsProof`: `size_eq` (`size n = Nat.size n`),
+`singleBit_eq_two_pow` identifies the one-bit mask with `2 ^ k`. `natBeq_eq_decide` and
+`natBle_eq_decide` relate the kernel comparisons to their propositions.
+The modules under `FloatLib.Numerics.Kernel.Bits.Proof` prove `size_eq` (`size n = Nat.size n`),
 `bitLength_eq`, `testBit_eq`, `ceilShift_eq`, `popCount_eq`, `factorial_eq` and their siblings.
 -/
 
 @[expose] public section
 
 namespace FloatLib.Numerics.Kernel
+
+/-- The natural with bit `k` set and every other bit clear. -/
+@[inline] def singleBit (k : Nat) : Nat := Nat.shiftLeft 1 k
+
+/-- Setting bit `k` of zero gives the corresponding power of two. -/
+theorem singleBit_eq_two_pow (k : Nat) : singleBit k = 2 ^ k := by
+  simp [singleBit, Nat.shiftLeft_eq]
+
+/-- Kernel equality on naturals decides propositional equality. -/
+theorem natBeq_eq_decide (left right : Nat) : Nat.beq left right = decide (left = right) :=
+  Bool.beq_eq_decide_eq left right
+
+/-- Kernel order on naturals decides the usual weak order. -/
+theorem natBle_eq_decide (left right : Nat) : Nat.ble left right = decide (left ≤ right) := by
+  rw [Bool.eq_iff_iff, Nat.ble_eq, decide_eq_true_eq]
 
 /-- `∑ j < B, 2 ^ (j * (B + 1))`: a one in bit zero of each of `B` lanes of `B + 1` bits. -/
 def laneOnes (B : Nat) : Nat :=

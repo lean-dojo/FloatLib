@@ -6,6 +6,7 @@ Authors: FloatLib Team
 
 module
 
+import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Core
 import FloatLib.Numerics.Exact.Dyadic.Comparison.Runtime
 
 meta import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Decode
@@ -44,6 +45,16 @@ example : Dyadic.compareFields false 3 2 false 5 1 = .gt ∧
     Dyadic.compareFields false 0 7 true 0 (-7) = .eq ∧
     Dyadic.compare ⟨true, 1, 40⟩ ⟨false, 1, -40⟩ = .lt ∧
     Dyadic.compareNonnegativeFields 3 (-1) 6 (-2) = .eq := by
+  decide +kernel
+
+/-! ### The model shares the leading-position comparison, including at large exponent gaps -/
+
+example (left right : FloatLib.Numerics.Dyadic) :
+    Model.cmpDyadic left right = Dyadic.Internal.compareScalable left right := rfl
+
+example : Model.cmpDyadic ⟨false, 1, 262144⟩ ⟨false, 3, 0⟩ = .gt ∧
+    Model.cmpDyadic ⟨true, 7, -1⟩ ⟨true, 3, 0⟩ = .lt ∧
+    Model.cmpDyadic ⟨true, 0, 37⟩ ⟨false, 0, -21⟩ = .eq := by
   decide +kernel
 
 /-! ### Small gaps: the ordering of the rational values -/

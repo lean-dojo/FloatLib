@@ -185,7 +185,6 @@ theorem fma_eq_spec {fmt : FloatFormat} (mode : Model.IEEERoundingMode) (x y z :
         rw [← Nat.pow_add]; congr 1; omega
       rw [hsplit]
       exact Nat.mul_lt_mul'' hmx hmy
-    have hbiasPos := fmt.exponentBias_pos
     have hfracPos := fmt.fracWidth_pos
     refine sumAligned_eq fmt mode (fmaGap fmt) (fmaBits fmt) fmt.subnormalAlignExp _ dz
       _ _ _ _ _ _ _ (by unfold fmaGap; omega) ?_ ?_ ?_ rfl rfl rfl rfl ?_ ?_ ?_ ?_
@@ -211,10 +210,7 @@ theorem fma_eq_spec {fmt : FloatFormat} (mode : Model.IEEERoundingMode) (x y z :
       have hone : 1 - (1 - dx.significand * dy.significand) = 1 := by omega
       change dx.exponent + dy.exponent = _
       rw [hex hx0, hey hy0, hone, Nat.mul_one]
-      simp only [FloatFormat.subnormalAlignExp, FloatFormat.minSubnormalExponent,
-        FloatFormat.minNormalExponent,
-        Int.ofNat_eq_natCast]
-      push_cast
+      have := fmt.intCast_subnormalAlignExp
       omega
     · intro hne
       have hone : 1 - (1 - dz.significand) = 1 := by omega

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.OCP.MX.Standard.Runtime
+public import FloatLib.Floats.Formats.OCP.MX.Standard.Runtime -- shake: keep (public reexport)
 
 /-!
 # Exponent range of E8M0 scales

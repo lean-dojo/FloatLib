@@ -39,7 +39,8 @@ structure LimbArray where
 namespace LimbArray
 
 /-- Limb radix `2^32`. -/
-abbrev radix : Nat := 4294967296
+abbrev radix : Nat :=
+  UInt32.size
 
 /-- Number of stored limbs. -/
 @[inline] def size (v : LimbArray) : Nat :=

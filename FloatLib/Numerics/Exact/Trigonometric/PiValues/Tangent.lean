@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Exact.Trigonometric.PiValues.Proof
+public import FloatLib.Numerics.Exact.Trigonometric.PiValues.Proof -- shake: keep (public reexport)
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Arctan
 
 /-!

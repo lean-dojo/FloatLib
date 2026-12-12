@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Expression.Range
-public import FloatLib.Numerics.Enclosure.Expression.BackendsProof
+public import FloatLib.Numerics.Enclosure.Expression.BackendsProof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Expression.ConstraintProof
 public import FloatLib.Numerics.Enclosure.Expression.ExtensionsProof
 

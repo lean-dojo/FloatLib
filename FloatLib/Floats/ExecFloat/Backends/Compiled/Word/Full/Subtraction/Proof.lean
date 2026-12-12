@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Core.Proof
-public import Std.Tactic.BVDecide
+public import Std.Tactic.BVDecide -- shake: keep (public reexport)
 
 /-!
 # Verified exact subtraction for nearby binary64 values
@@ -630,12 +630,87 @@ private theorem adjacentDifference_facts (upper lower : UInt64)
     omega
 
 /--
+`subSterbenz?` returns a result exactly when both operands are positive and normal and their
+exponent fields are equal, or adjacent with the larger-exponent operand's significand no greater
+than the other's. For `x = m_x * 2 ^ (e + 1)` and `y = m_y * 2 ^ e`, the adjacent test `m_x ≤ m_y`
+is `x ≤ 2 * y`, the factor-two condition of Sterbenz's lemma.
+
+`subFinite?` reaches it through `subSignedSterbenz?`, which negates and swaps two negative operands,
+and falls back to `addFinite? x (negate y)` when `subSignedSterbenz?` declines.
+-/
+theorem subSterbenz?_isSome_iff (x y : Value) :
+    (subSterbenz? x y).isSome = true ↔
+      signBit (toUInt64 x) = false ∧ signBit (toUInt64 y) = false ∧
+        expField (toUInt64 x) ≠ 0 ∧ expField (toUInt64 y) ≠ 0 ∧
+        expField (toUInt64 x) ≠ 0x7ff ∧ expField (toUInt64 y) ≠ 0x7ff ∧
+        (expField (toUInt64 x) = expField (toUInt64 y) ∨
+          expField (toUInt64 x) = expField (toUInt64 y) + 1 ∧
+            finiteMantissa (expField (toUInt64 x)) (fracField (toUInt64 x)) ≤
+              finiteMantissa (expField (toUInt64 y)) (fracField (toUInt64 y)) ∨
+          expField (toUInt64 y) = expField (toUInt64 x) + 1 ∧
+            finiteMantissa (expField (toUInt64 y)) (fracField (toUInt64 y)) ≤
+              finiteMantissa (expField (toUInt64 x)) (fracField (toUInt64 x))) := by
+  unfold subSterbenz?
+  dsimp only
+  generalize signBit (toUInt64 x) = xSign
+  generalize signBit (toUInt64 y) = ySign
+  generalize expField (toUInt64 x) = xExponent
+  generalize expField (toUInt64 y) = yExponent
+  generalize finiteMantissa xExponent (fracField (toUInt64 x)) = xMantissa
+  generalize finiteMantissa yExponent (fracField (toUInt64 y)) = yMantissa
+  by_cases hguard : (xSign || ySign || xExponent == 0 || yExponent == 0 ||
+      xExponent == 0x7ff || yExponent == 0x7ff) = true
+  · rw [ite_eq_left hguard]
+    simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+    simp only [Bool.or_eq_true, beq_iff_eq] at hguard
+    rintro ⟨hxSign, hySign, hxZero, hyZero, hxAll, hyAll, -⟩
+    rcases hguard with (((((h | h) | h) | h) | h) | h)
+    · rw [hxSign] at h; exact Bool.false_ne_true h
+    · rw [hySign] at h; exact Bool.false_ne_true h
+    · exact hxZero h
+    · exact hyZero h
+    · exact hxAll h
+    · exact hyAll h
+  · rw [ite_eq_right hguard]
+    simp only [Bool.or_eq_true, beq_iff_eq, not_or, Bool.not_eq_true] at hguard
+    obtain ⟨⟨⟨⟨⟨hxSign, hySign⟩, hxZero⟩, hyZero⟩, hxAll⟩, hyAll⟩ := hguard
+    simp only [hxSign, hySign, true_and]
+    refine ⟨fun h => ⟨hxZero, hyZero, hxAll, hyAll, ?_⟩, fun h => ?_⟩
+    · by_cases hsame : xExponent = yExponent
+      · exact Or.inl hsame
+      · rw [ite_eq_right (by simpa using hsame)] at h
+        by_cases hleft : (xExponent == yExponent + 1 && xMantissa ≤ yMantissa) = true
+        · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hleft
+          exact Or.inr (Or.inl hleft)
+        · rw [ite_eq_right hleft] at h
+          by_cases hright : (yExponent == xExponent + 1 && yMantissa ≤ xMantissa) = true
+          · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hright
+            exact Or.inr (Or.inr hright)
+          · rw [ite_eq_right hright] at h
+            simp at h
+    · obtain ⟨-, -, -, -, h⟩ := h
+      by_cases hsame : xExponent = yExponent
+      · rw [ite_eq_left (by simpa using hsame)]
+        split <;> rfl
+      rw [ite_eq_right (by simpa using hsame)]
+      by_cases hleft : (xExponent == yExponent + 1 && xMantissa ≤ yMantissa) = true
+      · rw [ite_eq_left hleft]
+        rfl
+      rw [ite_eq_right hleft]
+      rcases h with h | h | h
+      · exact absurd h hsame
+      · exact absurd (by simpa using h) hleft
+      · rw [ite_eq_left (by simpa using h)]
+        rfl
+
+/--
 Every result of `subSterbenz?` is also the result of the finite binary64 subtraction path
 `addFiniteComponents? x (negate y)`, which handles the rejected inputs.
 -/
 theorem subSterbenz_refines (x y result : Value)
     (hfast : subSterbenz? x y = some result) :
     addFiniteComponents? x (negate y) = some result := by
+  have haccepted := (subSterbenz?_isSome_iff x y).mp (by simp [hfast])
   unfold subSterbenz? at hfast
   dsimp only at hfast
   set xBits := toUInt64 x with hxBits
@@ -646,22 +721,9 @@ theorem subSterbenz_refines (x y result : Value)
   set yFraction := fracField yBits with hyFraction
   set xMantissa := finiteMantissa xExponent xFraction with hxMantissa
   set yMantissa := finiteMantissa yExponent yFraction with hyMantissa
-  by_cases hxSign : signBit xBits = true
-  · simp [hxSign] at hfast
-  have hxSignFalse : signBit xBits = false := by
-    cases h : signBit xBits <;> simp_all
-  by_cases hySign : signBit yBits = true
-  · simp [hxSignFalse, hySign] at hfast
-  have hySignFalse : signBit yBits = false := by
-    cases h : signBit yBits <;> simp_all
-  by_cases hxExponentZero : xExponent = 0
-  · simp [hxSignFalse, hySignFalse, hxExponentZero] at hfast
-  by_cases hyExponentZero : yExponent = 0
-  · simp [hxSignFalse, hySignFalse, hyExponentZero] at hfast
-  by_cases hxExponentExceptional : xExponent = 0x7ff
-  · simp [hxSignFalse, hySignFalse, hxExponentExceptional] at hfast
-  by_cases hyExponentExceptional : yExponent = 0x7ff
-  · simp [hxSignFalse, hySignFalse, hyExponentExceptional] at hfast
+  obtain ⟨hxSignFalse, hySignFalse, hxExponentZero, hyExponentZero, hxExponentExceptional,
+    hyExponentExceptional, _⟩ : signBit xBits = false ∧ signBit yBits = false ∧
+      xExponent ≠ 0 ∧ yExponent ≠ 0 ∧ xExponent ≠ 0x7ff ∧ yExponent ≠ 0x7ff ∧ _ := haccepted
   obtain ⟨⟨hxExponentPositive, hxExponentFinite⟩, hxMantissaBounds⟩ :
       (0 < xExponent.toNat ∧ xExponent.toNat < 2047) ∧
         (2 ^ 52 ≤ xMantissa.toNat ∧ xMantissa.toNat < 2 ^ 53) :=
@@ -772,80 +834,6 @@ theorem subSterbenz_refines (x y result : Value)
           hxExponentPositive hxExponentFinite]
         rw [hdifferenceNat]
       · simp [hsame, hleft, hright] at hfast
-
-/--
-`subSterbenz?` returns a result exactly when both operands are positive and normal and their
-exponent fields are equal, or adjacent with the larger-exponent operand's significand no greater
-than the other's. For `x = m_x * 2 ^ (e + 1)` and `y = m_y * 2 ^ e`, the adjacent test `m_x ≤ m_y`
-is `x ≤ 2 * y`, the factor-two condition of Sterbenz's lemma.
-
-`subFinite?` reaches it through `subSignedSterbenz?`, which negates and swaps two negative operands,
-and falls back to `addFinite? x (negate y)` when `subSignedSterbenz?` declines.
--/
-theorem subSterbenz?_isSome_iff (x y : Value) :
-    (subSterbenz? x y).isSome = true ↔
-      signBit (toUInt64 x) = false ∧ signBit (toUInt64 y) = false ∧
-        expField (toUInt64 x) ≠ 0 ∧ expField (toUInt64 y) ≠ 0 ∧
-        expField (toUInt64 x) ≠ 0x7ff ∧ expField (toUInt64 y) ≠ 0x7ff ∧
-        (expField (toUInt64 x) = expField (toUInt64 y) ∨
-          expField (toUInt64 x) = expField (toUInt64 y) + 1 ∧
-            finiteMantissa (expField (toUInt64 x)) (fracField (toUInt64 x)) ≤
-              finiteMantissa (expField (toUInt64 y)) (fracField (toUInt64 y)) ∨
-          expField (toUInt64 y) = expField (toUInt64 x) + 1 ∧
-            finiteMantissa (expField (toUInt64 y)) (fracField (toUInt64 y)) ≤
-              finiteMantissa (expField (toUInt64 x)) (fracField (toUInt64 x))) := by
-  unfold subSterbenz?
-  dsimp only
-  generalize signBit (toUInt64 x) = xSign
-  generalize signBit (toUInt64 y) = ySign
-  generalize expField (toUInt64 x) = xExponent
-  generalize expField (toUInt64 y) = yExponent
-  generalize finiteMantissa xExponent (fracField (toUInt64 x)) = xMantissa
-  generalize finiteMantissa yExponent (fracField (toUInt64 y)) = yMantissa
-  by_cases hguard : (xSign || ySign || xExponent == 0 || yExponent == 0 ||
-      xExponent == 0x7ff || yExponent == 0x7ff) = true
-  · rw [ite_eq_left hguard]
-    simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
-    simp only [Bool.or_eq_true, beq_iff_eq] at hguard
-    rintro ⟨hxSign, hySign, hxZero, hyZero, hxAll, hyAll, -⟩
-    rcases hguard with (((((h | h) | h) | h) | h) | h)
-    · rw [hxSign] at h; exact Bool.false_ne_true h
-    · rw [hySign] at h; exact Bool.false_ne_true h
-    · exact hxZero h
-    · exact hyZero h
-    · exact hxAll h
-    · exact hyAll h
-  · rw [ite_eq_right hguard]
-    simp only [Bool.or_eq_true, beq_iff_eq, not_or, Bool.not_eq_true] at hguard
-    obtain ⟨⟨⟨⟨⟨hxSign, hySign⟩, hxZero⟩, hyZero⟩, hxAll⟩, hyAll⟩ := hguard
-    simp only [hxSign, hySign, true_and]
-    refine ⟨fun h => ⟨hxZero, hyZero, hxAll, hyAll, ?_⟩, fun h => ?_⟩
-    · by_cases hsame : xExponent = yExponent
-      · exact Or.inl hsame
-      · rw [ite_eq_right (by simpa using hsame)] at h
-        by_cases hleft : (xExponent == yExponent + 1 && xMantissa ≤ yMantissa) = true
-        · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hleft
-          exact Or.inr (Or.inl hleft)
-        · rw [ite_eq_right hleft] at h
-          by_cases hright : (yExponent == xExponent + 1 && yMantissa ≤ xMantissa) = true
-          · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hright
-            exact Or.inr (Or.inr hright)
-          · rw [ite_eq_right hright] at h
-            simp at h
-    · obtain ⟨-, -, -, -, h⟩ := h
-      by_cases hsame : xExponent = yExponent
-      · rw [ite_eq_left (by simpa using hsame)]
-        split <;> rfl
-      rw [ite_eq_right (by simpa using hsame)]
-      by_cases hleft : (xExponent == yExponent + 1 && xMantissa ≤ yMantissa) = true
-      · rw [ite_eq_left hleft]
-        rfl
-      rw [ite_eq_right hleft]
-      rcases h with h | h | h
-      · exact absurd h hsame
-      · exact absurd (by simpa using h) hleft
-      · rw [ite_eq_left (by simpa using h)]
-        rfl
 
 /--
 Every result of `subSignedSterbenz?` is also the result of `addFiniteComponents? x (negate y)`.

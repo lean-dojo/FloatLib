@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Mixed.Runtime
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Proof
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Proof -- shake: keep (public reexport)
 
 /-!
 # Semantics of mixed and scaled P3109 arithmetic

@@ -41,27 +41,6 @@ def guardStickyLocation (guard sticky : Bool) : Location :=
   | true, false => .inexact .eq
   | true, true => .inexact .gt
 
-/-- Nearest-even integer rounding commutes with negation. -/
-theorem negRound_nearestEven : negRound nearestEven = nearestEven := by
-  have heven : nearestEven = nearestChoice nearestEvenChoice :=
-    funext fun x => (nearestChoice_even_eq x).symm
-  rw [heven, negRound_nearestChoice]
-  congr 1
-  funext f
-  by_cases hf : Even f <;> simp [nearestEvenChoice, hf]
-
-/-- Conjugating the integer rule of a direction by negation gives the rule of the mirrored
-direction. -/
-theorem negRound_roundingFunction (mode : IEEERoundingMode) :
-    negRound (roundingFunction mode) = roundingFunction mode.negate := by
-  cases mode with
-  | nearest => exact negRound_nearestEven
-  | nearestAway => exact negRound_nearestChoice_tieAway
-  | towardZero => exact negRound_truncRound
-  | up => exact negRound_ceilRound
-  | down => exact negRound_floorRound
-  | away => exact negRound_awayRound
-
 /--
 A real strictly inside the unit bracket above the natural number `m` is located by its
 ordering against the midpoint: the guard bit says that it is not below the midpoint, and the

@@ -465,4 +465,7 @@ theorem error_bound_ulp (rnd : ℝ → ℤ) [ValidRndToNearest rnd] (x : ℝ) :
     have hmul := mul_le_mul_of_nonneg_right h hbnonneg
     simpa [div_eq_mul_inv, mul_assoc, mul_comm, mul_left_comm, mul_right_comm] using hmul
 
+/-- Conjugate a rounding rule by negation. -/
+def negRound (rnd : ℝ → ℤ) : ℝ → ℤ := fun x => -rnd (-x)
+
 end FloatLib.Floats.Formats.Flocq

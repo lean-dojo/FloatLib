@@ -77,7 +77,7 @@ Arithmetic callers reject negative radicands before calling this helper.
 
 /-- Pack the code selected by exact dyadic square-root rounding. -/
 @[inline] def round (format : Format) (radicand : FloatLib.Numerics.Dyadic) : Model format :=
-  Model.ofNatBits (roundCode format radicand)
+  Model.packWith format (DyadicSquareRoot.roundCode format) radicand
 
 
 end FloatLib.Floats.Formats.Posit.Model.DyadicSquareRoot

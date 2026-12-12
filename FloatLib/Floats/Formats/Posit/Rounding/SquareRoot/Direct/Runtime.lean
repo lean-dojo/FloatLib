@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.Posit.Rounding.Direct.Runtime
 public import FloatLib.Floats.Formats.Posit.Rounding.Prefix.Runtime
+import Batteries.Tactic.Alias
 
 /-!
 # Executable direct posit square-root packing
@@ -34,8 +35,7 @@ A Posit has `payloadBits` bits below its sign. Generating the root to that preci
 exponent and fraction stream for every possible guard bit, and the jammed low bit records whether
 the exact root has any later nonzero digit.
 -/
-@[inline] def prefixPrecision (format : Format) : Nat :=
-  format.payloadBits
+@[inline] alias prefixPrecision := Format.payloadBits
 
 /-- Parity of the source dyadic exponent, represented as zero or one. -/
 @[inline] def exponentParity
@@ -106,7 +106,7 @@ selects the final code. Zero or negative inputs return zero.
 /-- Pack the code selected by direct prefix square-root rounding. -/
 @[inline] def round
     (format : Format) (radicand : FloatLib.Numerics.Dyadic) : Model format :=
-  Model.ofNatBits (roundCode format radicand)
+  Model.packWith format (DirectDyadicSquareRoot.roundCode format) radicand
 
 
 end FloatLib.Floats.Formats.Posit.Model.DirectDyadicSquareRoot

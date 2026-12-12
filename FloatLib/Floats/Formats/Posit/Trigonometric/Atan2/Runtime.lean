@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Trigonometric.Runtime
+public import FloatLib.Floats.Formats.Posit.Trigonometric.Runtime -- shake: keep (public reexport)
 public import FloatLib.Numerics.Exact.Trigonometric.Atan2.Runtime
 
 /-!

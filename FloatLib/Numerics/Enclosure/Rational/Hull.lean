@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Numerics.Enclosure.Interval.RoundingProof
 public import FloatLib.Numerics.Enclosure.Rational.Converges
-public import Mathlib.Analysis.SpecificLimits.Basic
+public import Mathlib.Analysis.SpecificLimits.Basic -- shake: keep (public reexport)
 
 /-!
 # Rational enclosures with short endpoints
@@ -19,11 +19,12 @@ significant bits with `Interval.roundDownRel` and `Interval.roundUpRel`, so the 
 works on short numbers.
 
 * `contains_relativeHull`: the hull contains every real of the interval.
-* `sub_le_roundDownRel`, `roundUpRel_le_add`: each endpoint moves by less than `2 ^ (1 - bits)`
+* `sub_le_roundDownRel`, `roundUpRel_le_add`: each endpoint moves by at most `2 ^ (1 - bits)`
   times its magnitude.
 * `sub_le_dyadicDown`, `dyadicUp_le_add`: rounding to a multiple of `2 ^ -n` moves a rational by
   at most `1 / 2 ^ n`.
-* `relativeHull_lo_pos`: a positive lower end stays positive from two bits on.
+* `half_le_relativeHull_lo`: from two bits on, the hull retains at least half of a positive
+  lower endpoint.
 * `RationalInterval.dyadicHull`, `Converges.dyadicHull`: enclosures that converge, each rounded
   outward to multiples of `2 ^ -(n + shift)`, still converge.
 -/
@@ -113,18 +114,13 @@ namespace RationalInterval
 
 /-- The interval with both endpoints rounded outward to about `bits` significant bits. -/
 def relativeHull (interval : RationalInterval) (bits : ℕ) : RationalInterval :=
-  ⟨roundDownRel bits interval.lo, roundUpRel bits interval.hi⟩
+  Interval.relativeHull bits interval
 
 /-- The hull contains every real of the interval. -/
 theorem contains_relativeHull {interval : RationalInterval} {x : ℝ} (h : interval.Contains x)
-    (bits : ℕ) : (interval.relativeHull bits).Contains x := by
-  constructor
-  · have hle : ((roundDownRel bits interval.lo : ℚ) : ℝ) ≤ interval.lo := by
-      exact_mod_cast roundDownRel_le bits interval.lo
-    exact hle.trans h.1
-  · have hle : (interval.hi : ℝ) ≤ ((roundUpRel bits interval.hi : ℚ) : ℝ) := by
-      exact_mod_cast le_roundUpRel bits interval.hi
-    exact h.2.trans hle
+    (bits : ℕ) : (interval.relativeHull bits).Contains x :=
+  (contains_iff_containsReal _ _).2
+    (Interval.containsReal_relativeHull bits ((contains_iff_containsReal _ _).1 h))
 
 /-- From two bits on, the hull of an interval with a positive lower end has a lower end of at
 least half of it. -/
@@ -143,19 +139,15 @@ theorem half_le_relativeHull_lo {interval : RationalInterval} (hlo : 0 < interva
 
 /-- The interval with both endpoints rounded outward to multiples of `2 ^ -n`. -/
 def dyadicHull (interval : RationalInterval) (n : ℕ) : RationalInterval :=
-  ⟨dyadicDown n interval.lo, dyadicUp n interval.hi⟩
+  Interval.dyadicHull n interval
 
 /-- The hulls of enclosures that converge to `x`, the enclosure `n` rounded to multiples of
 `2 ^ -(n + shift)`, converge to `x`: the endpoints stay short and move by less and less. -/
 theorem Converges.dyadicHull {intervals : ℕ → RationalInterval} {x : ℝ}
     (h : Converges intervals x) (shift : ℕ) :
     Converges (fun n => (intervals n).dyadicHull (n + shift)) x := by
-  have hpow : Filter.Tendsto (fun n : ℕ => (1 : ℝ) / 2 ^ (n + shift)) Filter.atTop (nhds 0) := by
-    have hhalf := tendsto_pow_atTop_nhds_zero_of_lt_one (r := (1 / 2 : ℝ)) (by norm_num)
-      (by norm_num)
-    refine (hhalf.comp (Filter.tendsto_add_atTop_nat shift)).congr fun n => ?_
-    simp only [Function.comp_apply]
-    rw [one_div_pow]
+  have hpow : Filter.Tendsto (fun n : ℕ => (1 : ℝ) / 2 ^ (n + shift)) Filter.atTop (nhds 0) :=
+    (tendsto_const_div_two_pow 1).comp (Filter.tendsto_add_atTop_nat shift)
   have hdown : ∀ n : ℕ, ((intervals n).lo : ℝ) - 1 / 2 ^ (n + shift) ≤
       ((dyadicDown (n + shift : ℕ) (intervals n).lo : ℚ) : ℝ) := fun n => by
     have hrational := sub_le_dyadicDown (n + shift) (intervals n).lo

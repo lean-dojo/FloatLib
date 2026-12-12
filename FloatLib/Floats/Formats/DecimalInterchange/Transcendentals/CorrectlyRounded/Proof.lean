@@ -14,19 +14,21 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Directed
 /-!
 # The decimal recommended functions are correctly rounded in every direction
 
-For every decimal format, a finite operand in the domain and each of the five rounding
-directions, a function of `Transcendentals.CorrectlyRounded` meets the contract `RoundsTo` for
-the real function at the operand's exact value. With `roundTo f mode r` the rounding of `r` in
-the direction `mode` on the grid of the format with an unbounded exponent range, the result is
-a valid finite datum that denotes `roundTo f mode r` when that value is at most the largest
-finite magnitude, with `inexact` exactly when it is not `r` and `underflow` exactly when
-moreover `|r|` is below the least normal magnitude; otherwise it is the overflow result of the
-direction with `overflow` and `inexact`. The result has the sign of `r`.
+For every decimal format and each of the five rounding directions, the unary functions of
+`Transcendentals.CorrectlyRounded` meet `RoundsTo` at finite operands in their domain when the
+exact real result `r` is nonzero. `roundTo f mode r` rounds `r` on the decimal
+grid of `f`, with gradual underflow and no upper exponent bound. When the magnitude of that
+rounding is at most the largest finite magnitude, the result is a valid finite datum that
+denotes `roundTo f mode r`. In this case `inexact` means that the rounding differs from `r`, and
+`underflow` means it is inexact and `|r|` is below the least normal magnitude. Out of range the
+operation returns the overflow result for the direction, with `overflow` and `inexact`. The
+result has the sign of `r`.
 
-* `apply_roundsTo`: one theorem for the 26 functions of one argument, at an operand whose exact
-  value `q` is in `Function.Domain` with a real value that is not zero. Each named function
-  (`exp2`, `sin`, `atanh`, ...) is `apply` at its member by definition.
-* `exp_roundsTo`, `expm1_roundsTo`, `log_roundsTo`, `logp1_roundsTo`.
+* `applyUnary_roundsTo`: one theorem for all 30 unary functions at a finite argument in
+  `UnaryFunction.Domain` whose exact result is nonzero. `apply_roundsTo` specializes it to
+  `Function`; `exp_roundsTo`, `expm1_roundsTo`, `log_roundsTo` and `logp1_roundsTo` give
+  input-based hypotheses for the four natural functions. `applyUnary_zero` treats signed zero
+  separately for functions that preserve it.
 * `powr_roundsTo`, `pow_roundsTo_of_pos`, `pow_roundsTo_of_neg`, `compound_roundsTo`,
   `atan2_roundsTo`, `atan2Pi_roundsTo`.
 
@@ -35,9 +37,9 @@ boundary. The enclosures only make the comparisons cheaper: `contains_of_enclose
 `contains_enclosePower`, `contains_encloseExp` and `contains_enclosure` show that an enclosure
 contains the number it is for, and `ComparisonRounding.within_eq` that asking through it does
 not change a comparator. The rules and what they locate are those of
-the binary formats (`Function.locates`, `locates_powr`, `locates_pow_of_pos` and their
-siblings). The special cases at zeros, infinities and NaNs are definitions and are not
-theorems.
+the binary formats (`UnaryFunction.locates`, `locates_powr`, `locates_pow_of_pos` and their
+siblings). `applyUnary_zero` covers the sign-preserving zero cases; the remaining special-value
+rows are given by the definitions.
 -/
 
 @[expose] public section
@@ -47,9 +49,9 @@ namespace FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRo
 open FloatLib.Numerics
 open DecimalInterchange.ComparisonRounding
 open BinaryInterchange.Model.ComparisonRounding (Rule Operand)
-open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (Function powrRule powRule
-  compoundRule angleRule powerExpr powerEnclosable angleExpr)
-open BinaryInterchange.Model.Transcendentals.Directed (expRule expm1Rule logRule expExpr)
+open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (Function UnaryFunction powrRule
+  powRule compoundRule angleRule powerExpr powerEnclosable angleExpr)
+open BinaryInterchange.Model.Transcendentals.Directed (expExpr)
 open BinaryInterchange.Model.Transcendentals
 
 /-- An enclosure on one grid contains the number that its expression denotes. -/
@@ -299,6 +301,42 @@ theorem contains_enclosure {f : Format} {function : Function} {negative : Bool} 
     · exact htanh h
     · exact contains_of_enclose (function.eval_expr hdomain _) h
 
+/-- The enclosure of a logarithm contains it. -/
+private theorem contains_logEnclosure {f : Format} {offset : ℚ} {negative : Bool} {q : ℚ}
+    {interval : RationalInterval}
+    (h : logEnclosure f offset (.finite negative q) () = some interval) :
+    interval.Contains (Real.log ((q : ℝ) + (offset : ℝ))) := by
+  simp only [logEnclosure] at h
+  split_ifs at h
+  apply contains_of_enclose _ h
+  simpa only [Rat.cast_add] using Directed.eval_logExpr (q + offset) (fun _ => 0)
+
+/-- Each successful unary enclosure at a finite argument in the domain contains the target. -/
+theorem contains_unaryEnclosure {f : Format} {function : UnaryFunction} {negative : Bool} {q : ℚ}
+    (hdomain : function.Domain q) {interval : RationalInterval}
+    (h : unaryEnclosure f function (.finite negative q) () = some interval) :
+    interval.Contains (function.real q) := by
+  cases function with
+  | recommended member =>
+    exact contains_enclosure (function := member) (negative := negative) hdomain h
+  | exp =>
+    simp only [unaryEnclosure, expEnclosure, ↓reduceIte] at h
+    split_ifs at h
+    exact contains_encloseExp h
+  | expm1 =>
+    simp only [unaryEnclosure, expEnclosure, Bool.true_eq_false, ↓reduceIte] at h
+    split_ifs at h
+    · exact contains_of_enclose (Directed.eval_expExpr true _ _) h
+    · obtain ⟨found, hfound, rfl⟩ := Option.map_eq_some_iff.mp h
+      simpa [UnaryFunction.real, sub_eq_add_neg] using
+        contains_shift (contains_encloseExp hfound) (-1)
+  | log =>
+    simpa only [UnaryFunction.real, Rat.cast_zero, add_zero] using
+      contains_logEnclosure (offset := 0) (negative := negative) h
+  | logp1 =>
+    simpa only [UnaryFunction.real, Rat.cast_one, add_comm (1 : ℝ)] using
+      contains_logEnclosure (offset := 1) (negative := negative) h
+
 /-- The rule of the exact value one is rounded as the real number one. -/
 private theorem deliver_one_roundsTo (f : Format) (mode : RoundingMode) :
     RoundsTo f mode 1 false (deliver f mode (fun _ => none) (Rule.rational 1)) := by
@@ -307,6 +345,37 @@ private theorem deliver_one_roundsTo (f : Format) (mode : RoundingMode) :
     (enclosure := fun _ => none) (fun _ h => absurd h (by simp))
   simp only [Rat.cast_one] at h
   rwa [decide_eq_false (by norm_num : ¬(1 : ℝ) < 0)] at h
+
+/--
+**The decimal unary functions are correctly rounded in every
+direction.** For every decimal format, a member of `UnaryFunction`, a finite operand whose exact
+value `q` is in the function's domain with a real value that is not zero, and each rounding
+direction `mode`, the outcome meets the contract `RoundsTo` for the real function at `q`.
+-/
+theorem applyUnary_roundsTo (f : Format) (function : UnaryFunction) (mode : RoundingMode)
+    {x : Datum} {q : ℚ} (hx : x.toRat? = some q) (hdomain : function.Domain q)
+    (hne : function.real q ≠ 0) :
+    RoundsTo f mode (function.real q) (decide (function.real q < 0))
+      (applyUnary f function mode x) := by
+  obtain ⟨negative, coefficient, quantum, rfl, rfl⟩ := eq_finite_of_toRat? hx
+  have hspecial : ¬((Datum.finite negative coefficient quantum).isZero = true ∧
+      function.vanishesAtZero = true) := by
+    rintro ⟨hzero, hvanish⟩
+    apply hne
+    rw [finiteValue_of_isZero hzero, Rat.cast_zero]
+    exact UnaryFunction.real_zero_of_vanishesAtZero hvanish
+  unfold applyUnary
+  rw [ite_eq_right hspecial, unary_finite]
+  refine deliver_roundsTo f mode (function.locates _ _ hdomain) hne fun interval h => ?_
+  exact contains_unaryEnclosure hdomain h
+
+/-- A zero operand of a function that is zero at zero is returned with its sign and with its
+quantum exponent brought into the range of the format, without a flag. -/
+theorem applyUnary_zero (f : Format) (function : UnaryFunction) (mode : RoundingMode)
+    (negative : Bool) (quantum : ℤ) (hvanish : function.vanishesAtZero = true) :
+    applyUnary f function mode (.finite negative 0 quantum) =
+      { value := .finite negative 0 (max f.minQuantum (min quantum f.maxQuantum)) } := by
+  simp [applyUnary, hvanish, Datum.isZero, keepZero, projectMagnitude_zero]
 
 /--
 **The decimal recommended functions of one argument are correctly rounded in every
@@ -318,125 +387,46 @@ theorem apply_roundsTo (f : Format) (function : Function) (mode : RoundingMode) 
     {q : ℚ} (hx : x.toRat? = some q) (hdomain : function.Domain q)
     (hne : function.real q ≠ 0) :
     RoundsTo f mode (function.real q) (decide (function.real q < 0))
-      (apply f function mode x) := by
-  obtain ⟨negative, coefficient, quantum, rfl, rfl⟩ := eq_finite_of_toRat? hx
-  have hspecial : ¬((Datum.finite negative coefficient quantum).isZero = true ∧
-      function.vanishesAtZero = true) := by
-    rintro ⟨hzero, hvanish⟩
-    apply hne
-    rw [finiteValue_of_isZero hzero, Rat.cast_zero]
-    exact Function.real_zero_of_vanishesAtZero hvanish
-  unfold apply
-  rw [ite_eq_right hspecial, unary_finite]
-  refine deliver_roundsTo f mode (function.locates _ _ hdomain) hne fun interval h => ?_
-  exact contains_enclosure hdomain h
+      (apply f function mode x) :=
+  applyUnary_roundsTo f (.recommended function) mode hx hdomain hne
 
 /-- A zero operand of a function that is zero at zero is returned with its sign and with its
 quantum exponent brought into the range of the format, without a flag. -/
 theorem apply_zero (f : Format) (function : Function) (mode : RoundingMode) (negative : Bool)
     (quantum : ℤ) (hvanish : function.vanishesAtZero = true) :
     apply f function mode (.finite negative 0 quantum) =
-      { value := .finite negative 0 (max f.minQuantum (min quantum f.maxQuantum)) } := by
-  simp [apply, hvanish, Datum.isZero, keepZero, projectMagnitude_zero]
+      { value := .finite negative 0 (max f.minQuantum (min quantum f.maxQuantum)) } :=
+  applyUnary_zero f (.recommended function) mode negative quantum hvanish
 
 /-! ## `exp`, `expm1`, `log` and `logp1` -/
 
 /-- **Decimal `exp` is correctly rounded in every direction.** -/
 theorem exp_roundsTo (f : Format) (mode : RoundingMode) {x : Datum} {q : ℚ}
     (hx : x.toRat? = some q) : RoundsTo f mode (Real.exp q) false (exp f mode x) := by
-  obtain ⟨negative, coefficient, quantum, rfl, rfl⟩ := eq_finite_of_toRat? hx
-  have hpos := Real.exp_pos ((Datum.finiteValue negative coefficient quantum : ℚ) : ℝ)
-  unfold exp
-  rw [unary_finite]
-  have h := deliver_roundsTo f mode (Directed.locates_exp (levels f) negative _) hpos.ne'
-    (enclosure := expEnclosure f false (.finite negative _)) fun interval h => by
-      simp only [expEnclosure, ↓reduceIte] at h
-      split_ifs at h
-      exact contains_encloseExp h
-  rwa [decide_eq_false (not_lt.mpr hpos.le)] at h
+  have h := applyUnary_roundsTo f .exp mode hx trivial (Real.exp_pos _).ne'
+  change RoundsTo f mode (Real.exp q) (decide (Real.exp q < 0)) (exp f mode x) at h
+  rwa [decide_eq_false (not_lt.mpr (Real.exp_pos (q : ℝ)).le)] at h
 
 /-- **Decimal `expm1` is correctly rounded in every direction**, at a nonzero operand. -/
 theorem expm1_roundsTo (f : Format) (mode : RoundingMode) {x : Datum} {q : ℚ}
     (hx : x.toRat? = some q) (hne : q ≠ 0) :
-    RoundsTo f mode (Real.exp q - 1) (decide (Real.exp q - 1 < 0)) (expm1 f mode x) := by
-  obtain ⟨negative, coefficient, quantum, rfl, rfl⟩ := eq_finite_of_toRat? hx
-  have hvalue : Real.exp ((Datum.finiteValue negative coefficient quantum : ℚ) : ℝ) - 1 ≠ 0 := by
-    intro h
-    exact hne (by exact_mod_cast (Real.exp_eq_one_iff _).mp (sub_eq_zero.mp h))
-  have hzero : ¬(Datum.finite negative coefficient quantum).isZero = true :=
-    fun h => hne (finiteValue_of_isZero h)
-  unfold expm1
-  rw [ite_eq_right hzero, unary_finite]
-  refine deliver_roundsTo f mode (Directed.locates_expm1 (levels f) negative _) hvalue
-    fun interval h => ?_
-  simp only [expEnclosure, Bool.true_eq_false, ↓reduceIte] at h
-  split_ifs at h
-  · exact contains_of_enclose (Directed.eval_expExpr true _ _) h
-  · obtain ⟨found, hfound, rfl⟩ := Option.map_eq_some_iff.mp h
-    have hshift := contains_shift (contains_encloseExp hfound) (-1)
-    simpa [sub_eq_add_neg] using hshift
-
-/-- The enclosure of a logarithm contains it. -/
-private theorem contains_logEnclosure {f : Format} {offset : ℚ} {negative : Bool} {q : ℚ}
-    {interval : RationalInterval}
-    (h : logEnclosure f offset (.finite negative q) () = some interval) :
-    interval.Contains (Real.log ((q : ℝ) + (offset : ℝ))) := by
-  simp only [logEnclosure] at h
-  split_ifs at h
-  exact contains_of_enclose (by simp [Interval.Expr.eval, Interval.UnaryOp.eval]) h
+    RoundsTo f mode (Real.exp q - 1) (decide (Real.exp q - 1 < 0)) (expm1 f mode x) :=
+  applyUnary_roundsTo f .expm1 mode hx trivial (Directed.exp_sub_one_ne_zero hne)
 
 /-- **Decimal `log` is correctly rounded in every direction**, at a positive operand other
 than 1. -/
 theorem log_roundsTo (f : Format) (mode : RoundingMode) {x : Datum} {q : ℚ}
     (hx : x.toRat? = some q) (hpos : 0 < q) (hne : q ≠ 1) :
-    RoundsTo f mode (Real.log q) (decide (Real.log q < 0)) (log f mode x) := by
-  obtain ⟨negative, coefficient, quantum, rfl, rfl⟩ := eq_finite_of_toRat? hx
-  have hreal : (0 : ℝ) < (Datum.finiteValue negative coefficient quantum : ℚ) := by
-    exact_mod_cast hpos
-  have hvalue : Real.log ((Datum.finiteValue negative coefficient quantum : ℚ) : ℝ) ≠ 0 := by
-    intro h
-    rcases Real.log_eq_zero.mp h with h0 | h1 | h1
-    · exact hreal.ne' h0
-    · exact hne (by exact_mod_cast h1)
-    · linarith
-  unfold log
-  rw [unary_finite]
-  have h := deliver_roundsTo f mode
-    (Directed.locates_log (offset := 0) (.inl rfl) (levels f) negative (by simpa using hpos))
-    (by simpa using hvalue) (enclosure := logEnclosure f 0 (.finite negative _))
-    fun interval h => contains_logEnclosure h
-  simp only [Rat.cast_zero, add_zero] at h
-  exact h
+    RoundsTo f mode (Real.log q) (decide (Real.log q < 0)) (log f mode x) :=
+  applyUnary_roundsTo f .log mode hx hpos (Directed.log_cast_ne_zero hpos hne)
 
 /-- **Decimal `logp1` is correctly rounded in every direction**, at a nonzero operand
 above -1. -/
 theorem logp1_roundsTo (f : Format) (mode : RoundingMode) {x : Datum} {q : ℚ}
     (hx : x.toRat? = some q) (hdomain : -1 < q) (hne : q ≠ 0) :
     RoundsTo f mode (Real.log ((q : ℝ) + 1)) (decide (Real.log ((q : ℝ) + 1) < 0))
-      (logp1 f mode x) := by
-  obtain ⟨negative, coefficient, quantum, rfl, rfl⟩ := eq_finite_of_toRat? hx
-  have hreal : (0 : ℝ) < ((Datum.finiteValue negative coefficient quantum : ℚ) : ℝ) + 1 := by
-    have : (-1 : ℝ) < (Datum.finiteValue negative coefficient quantum : ℚ) := by
-      exact_mod_cast hdomain
-    linarith
-  have hvalue :
-      Real.log (((Datum.finiteValue negative coefficient quantum : ℚ) : ℝ) + 1) ≠ 0 := by
-    intro h
-    rcases Real.log_eq_zero.mp h with h0 | h1 | h1
-    · exact hreal.ne' h0
-    · exact hne (by exact_mod_cast (by linarith :
-        ((Datum.finiteValue negative coefficient quantum : ℚ) : ℝ) = 0))
-    · linarith
-  have hzero : ¬(Datum.finite negative coefficient quantum).isZero = true :=
-    fun h => hne (finiteValue_of_isZero h)
-  unfold logp1
-  rw [ite_eq_right hzero, unary_finite]
-  have h := deliver_roundsTo f mode
-    (Directed.locates_log (offset := 1) (.inr rfl) (levels f) negative (by linarith))
-    (by simpa using hvalue) (enclosure := logEnclosure f 1 (.finite negative _))
-    fun interval h => contains_logEnclosure h
-  simp only [Rat.cast_one] at h
-  exact h
+      (logp1 f mode x) :=
+  applyUnary_roundsTo f .logp1 mode hx hdomain (Directed.log_cast_add_one_ne_zero hdomain hne)
 
 /-! ## Functions of two arguments -/
 

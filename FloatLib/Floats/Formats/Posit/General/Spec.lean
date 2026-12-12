@@ -184,7 +184,7 @@ private theorem IsRounded.not_lt {p es : ℕ} {x : ℚ} {c c' : ℕ}
   obtain ⟨h1', -, h3'⟩ := h'.between hlo hhi
   have := h.pos
   have := h'.lt
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hle : value (p + 1) es (2 * c + 1) ≤ value (p + 1) es (2 * c' - 1) :=
     (value_le_value_iff (Nat.succ_pos p) (by omega) (by omega) (by omega) (by omega)).mpr
       (by omega)
@@ -215,10 +215,8 @@ theorem IsRounded.unique {p es : ℕ} {x : ℚ} {c c' : ℕ} (h : IsRounded p es
 magnitude code is rounded to that code. -/
 theorem isRounded_value {p es m : ℕ} (hp : 0 < p) (hm0 : 0 < m) (hm : m < 2 ^ p) :
     IsRounded p es (value p es m) m := by
-  have : 2 ≤ 2 ^ p := by
-    have := Nat.pow_le_pow_right (show 0 < 2 by decide) hp
-    simpa using this
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ≤ 2 ^ p := Nat.one_lt_two_pow (Nat.ne_of_gt hp)
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   refine ⟨hm0, hm, fun h => ?_, fun h => ?_, fun _ _ => ?_⟩
   · have := (value_le_value_iff hp hm0 hm Nat.one_pos (by omega)).mp h
     omega
@@ -235,9 +233,7 @@ theorem isRounded_value {p es m : ℕ} (hp : 0 < p) (hm0 : 0 < m) (hm : m < 2 ^ 
 number of payload bits, every number of exponent bits and every input. -/
 theorem encode_isRounded {p es bK M E : ℕ} (hp : 0 < p) (hM : M ≠ 0) :
     IsRounded p es ((M : ℚ) * 2 ^ ((E : ℤ) - (bK : ℤ) * 2 ^ es)) (encode p es bK M E) := by
-  have : 2 ≤ 2 ^ p := by
-    have := Nat.pow_le_pow_right (show 0 < 2 by decide) hp
-    simpa using this
+  have : 2 ≤ 2 ^ p := Nat.one_lt_two_pow (Nat.ne_of_gt hp)
   obtain ⟨hpos, hlt⟩ := encode_range (es := es) (bK := bK) (E := E) hp hM
   have ht0 := tail_nonneg es M E
   have ht := tail_lt hM es E
@@ -304,7 +300,7 @@ theorem isRoundedTo_of_neg {p es : ℕ} {q : ℚ} {c : ℕ} (hq : q < 0) (h : Is
 every representable value unchanged, for every sign. -/
 theorem isRoundedTo_toRat? {p es a : ℕ} {x : ℚ} (hp : 0 < p) (ha : a < 2 ^ (p + 1))
     (h : toRat? p es a = some x) : IsRoundedTo p es x a := by
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hnar := ne_nar_of_toRat? h
   by_cases ha0 : a = 0
   · subst ha0
@@ -363,7 +359,7 @@ theorem withSign_encode_isRoundedTo {p es bK M E : ℕ} (s : ℕ) (hp : 0 < p) (
 theorem IsRoundedTo.lt {p es : ℕ} {q : ℚ} {a : ℕ} (h : IsRoundedTo p es q a) :
     a < 2 ^ (p + 1) := by
   have := Nat.two_pow_pos p
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   rcases lt_trichotomy q 0 with hq | hq | hq
   · obtain ⟨c, hc, rfl⟩ := h.2.2 hq
     have := hc.pos
@@ -377,7 +373,7 @@ theorem IsRoundedTo.lt {p es : ℕ} {q : ℚ} {a : ℕ} (h : IsRoundedTo p es q 
 theorem IsRoundedTo.ne_nar {p es : ℕ} {q : ℚ} {a : ℕ} (h : IsRoundedTo p es q a) :
     a ≠ 2 ^ p := by
   have := Nat.two_pow_pos p
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   rcases lt_trichotomy q 0 with hq | hq | hq
   · obtain ⟨c, hc, rfl⟩ := h.2.2 hq
     have := hc.pos

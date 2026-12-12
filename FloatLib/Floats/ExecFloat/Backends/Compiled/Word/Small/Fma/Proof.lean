@@ -226,7 +226,8 @@ theorem fmaFinite_refines {fmt : FloatFormat}
   have h := fmaFields_refines fmt hwidth hfracWidth _ _ _ _ _ _
     (by rw [hproduct]; exact hproductLt) hzMantissa
     (by rw [hproductScale]; norm_num at hxScale hyScale ⊢; omega)
-    (by rw [haddendScale]; unfold FiniteKernel.finiteScaleOffset
+    (by rw [haddendScale]; change _ + fmt.subnormalAlignExp < _
+        have := fmt.subnormalAlignExp_add_one
         norm_num at hzScale hbias ⊢; omega)
     result hresult
   rw [hproduct, hproductScale, haddendScale] at h

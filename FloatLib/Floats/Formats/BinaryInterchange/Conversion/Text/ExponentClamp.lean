@@ -107,9 +107,7 @@ private theorem compare_gt_of_lead {n d : Nat} {e : Int} (v : Numerics.Dyadic)
     (hn : n ≠ 0) (hd : d ≠ 0) (hv : v.negative = false)
     (h : dyadicLeadingExponent v + 1 ≤ RationalBinary.floorLog2 n d + e) :
     RationalBinary.compareDyadicScaled? false n d e v = some .gt := by
-  rw [compareDyadicScaled?_false_eq_compare _ _ _ _ hd]
-  congr 1
-  apply compare_gt_iff_gt.mpr
+  apply (compareDyadicScaled?_false_eq_gt_iff n d e v hd).2
   calc v.toReal < bpow (dyadicLeadingExponent v + 1) := toReal_lt_bpow_lead v hv
     _ ≤ bpow (RationalBinary.floorLog2 n d + e) := bpow_le_bpow_of_le h
     _ ≤ scaledRatToReal n d e := (scaledRatToReal_floorLog2_bounds n d e hn hd).1
@@ -121,9 +119,7 @@ private theorem compare_lt_of_lead {n d : Nat} {e : Int} (v : Numerics.Dyadic)
   by_cases hn : n = 0
   · subst n
     simp [RationalBinary.compareDyadicScaled?, hd, hv, hs]
-  rw [compareDyadicScaled?_false_eq_compare _ _ _ _ hd]
-  congr 1
-  apply compare_lt_iff_lt.mpr
+  apply (compareDyadicScaled?_false_eq_lt_iff n d e v hd).2
   calc scaledRatToReal n d e < bpow (RationalBinary.floorLog2 n d + e + 1) :=
         (scaledRatToReal_floorLog2_bounds n d e hn hd).2
     _ ≤ bpow (dyadicLeadingExponent v) := bpow_le_bpow_of_le h
@@ -137,22 +133,19 @@ private theorem overflowLimit_significand_ne_zero (fmt : FloatFormat) :
     (overflowLimit fmt).significand ≠ 0 := by
   simp [overflowLimit]
 
-private theorem pow2_pos' (k : Nat) : 0 < pow2 k := by
-  simp [pow2, Nat.shiftLeft_eq]
-
 private theorem underflowMidpoint_significand_ne_zero (fmt : FloatFormat) :
     (underflowMidpoint fmt).significand ≠ 0 := by
-  have := pow2_pos' fmt.fracWidth
+  have := pow2_pos fmt.fracWidth
   simp only [underflowMidpoint]
   omega
 
 private theorem minNormalDyadic_significand_ne_zero (fmt : FloatFormat) :
     (minNormalDyadic fmt).significand ≠ 0 := by
-  simpa [minNormalDyadic] using (pow2_pos' fmt.fracWidth).ne'
+  simpa [minNormalDyadic] using (pow2_pos fmt.fracWidth).ne'
 
 private theorem underflowPredecessor_significand_ne_zero (fmt : FloatFormat) :
     (underflowPredecessor fmt).significand ≠ 0 := by
-  have := pow2_pos' fmt.fracWidth
+  have := pow2_pos fmt.fracWidth
   simp only [underflowPredecessor]
   omega
 

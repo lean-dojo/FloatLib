@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Hyperbolic.Runtime
 
 /-!
@@ -34,32 +34,32 @@ local notation "Value" =>
 /-- Posit Standard (2022), §5.5.
 Correctly rounded hyperbolic tangent. NaR propagates. -/
 @[inline] def tanH (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.tanH value
+  Configured.Family.liftUnary Model.tanH value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded inverse hyperbolic tangent, with real domain `-1 < x < 1`. -/
 @[inline] def arcTanH (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcTanH value
+  Configured.Family.liftUnary Model.arcTanH value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded hyperbolic sine. NaR propagates. -/
 @[inline] def sinH (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.sinH value
+  Configured.Family.liftUnary Model.sinH value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded hyperbolic cosine. NaR propagates. -/
 @[inline] def cosH (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.cosH value
+  Configured.Family.liftUnary Model.cosH value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded inverse hyperbolic sine. NaR propagates. -/
 @[inline] def arcSinH (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcSinH value
+  Configured.Family.liftUnary Model.arcSinH value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded inverse hyperbolic cosine. Inputs below `1` produce NaR. -/
 @[inline] def arcCosH (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcCosH value
+  Configured.Family.liftUnary Model.arcCosH value
 
 end ExecFloat.Posit
 end FloatLib.Floats

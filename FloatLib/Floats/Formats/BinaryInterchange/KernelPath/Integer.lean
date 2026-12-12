@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Special
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Sum
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.RoundToIntegral.Real
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.RoundToIntegral.Real -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.NearestAwayAgreement
 import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.ScaledDyadic

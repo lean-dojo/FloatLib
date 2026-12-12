@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.ErrorBound.Loop
+public import FloatLib.Numerics.ErrorBound.Loop -- shake: keep (public reexport)
 
 /-!
 # Container identities for error propagation

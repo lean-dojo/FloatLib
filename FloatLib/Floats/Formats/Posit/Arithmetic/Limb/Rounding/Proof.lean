@@ -262,7 +262,8 @@ theorem GuardSticky.roundPositiveCodeWord_lt_signMask
     calc
       _ < 2 ^ 128 := FixedWord.UInt128.toNat_lt _
       _ ≤ format.signMaskNat := by
-        unfold Format.signMaskNat Format.signIndex
+        have := format.signIndex_add_one
+        unfold Format.signMaskNat
         exact Nat.pow_le_pow_right (by decide) (by omega)
 
 /-- Signed carrier-returning rounding is the general two-limb exact round code. -/

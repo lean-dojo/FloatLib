@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.CorrectlyRounded.Expm1x
 
 /-!

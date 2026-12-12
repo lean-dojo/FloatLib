@@ -109,6 +109,18 @@ theorem rootQuantum_le (f : Format) {degree : Nat} (hn : 0 < degree) {x : ℚ} (
   unfold rootQuantum
   omega
 
+/-- The grid for an exact positive-degree root is no coarser than any valid representation
+of its magnitude. -/
+theorem rootQuantum_le_of_valid (f : Format) {degree : Nat} (hn : degree ≠ 0)
+    {s : Bool} {c : Nat} {q : Int} (hvalid : (Datum.finite s c q).Valid f) :
+    rootQuantum f degree (((c : ℚ) * (10 : ℚ) ^ q) ^ degree) ≤ q := by
+  obtain ⟨hc, hmin, _⟩ := (Datum.valid_quantum_iff ..).mp hvalid
+  have hpos : 0 < (10 : ℚ) ^ q := zpow_pos (by norm_num) _
+  have hmag := mul_nonneg (Nat.cast_nonneg (α := ℚ) c) hpos.le
+  refine rootQuantum_le f (Nat.pos_of_ne_zero hn) (pow_nonneg hmag _) hmin ?_
+  rw [mul_comm (degree : Int) q, zpow_mul, zpow_natCast, ← mul_pow]
+  exact pow_lt_pow_left₀ (mul_lt_mul_of_pos_right (by exact_mod_cast hc) hpos) hmag hn
+
 /-- Above the subnormal grid, the scaled radicand is at least the `degree`-th power of a full
 leading digit. -/
 theorem payloadBound_pow_le_div_rootQuantum (f : Format) {degree : Nat} {x : ℚ}

@@ -8,6 +8,9 @@ module
 
 public import Mathlib.Order.Basic
 
+import Mathlib.Tactic.Simps.Basic
+public import Mathlib.Tactic.TypeStar
+
 /-!
 # Intervals with arbitrary endpoint representations
 
@@ -33,8 +36,10 @@ namespace Interval
 
 variable {α β γ : Type*}
 
-/-- A point interval preserves its endpoint representation exactly. -/
-def point (x : α) : Interval α := ⟨x, x⟩
+/-- Both endpoints of the point interval at `x` are `x`, with the same representation. -/
+@[simps] def point (x : α) : Interval α := ⟨x, x⟩
+
+attribute [inherit_doc point] point_lo point_hi
 
 /-- Change both endpoint representations by the same function. -/
 def map (f : α → β) (I : Interval α) : Interval β := ⟨f I.lo, f I.hi⟩
@@ -45,9 +50,12 @@ def decode? (decode : α → Option β) (I : Interval α) : Option (Interval β)
   let hi ← decode I.hi
   pure ⟨lo, hi⟩
 
+/-- The scalar endpoints bracket `x`. This imposes no order laws on `≤`. -/
+@[simp] abbrev Brackets [LE β] (lo hi x : β) : Prop := lo ≤ x ∧ x ≤ hi
+
 /-- Scalar membership requires successful decoding and both endpoint inequalities. -/
 def Contains [LE β] (decode : α → Option β) (I : Interval α) (x : β) : Prop :=
-  ∃ lo hi, decode I.lo = some lo ∧ decode I.hi = some hi ∧ lo ≤ x ∧ x ≤ hi
+  ∃ lo hi, decode I.lo = some lo ∧ decode I.hi = some hi ∧ Brackets lo hi x
 
 /-- Keep finite ordered bounds. Special values and reversed bounds return `none`. -/
 def ofBounds? [LinearOrder β] (decode : α → Option β) (lo hi : α) : Option (Interval α) :=
@@ -70,5 +78,19 @@ structure OutwardRounding (α β : Type*) [LE β] where
   enclose? : β → Option (Interval α)
   /-- Every successful result encloses the exact scalar. -/
   sound : ∀ {x I}, enclose? x = some I → I.Contains decode x
+
+/-- Exact endpoints enclose each scalar by the point interval at that scalar. -/
+def OutwardRounding.exact {α : Type*} [LE α] [Std.Refl (α := α) (· ≤ ·)] :
+    OutwardRounding α α where
+  decode := some
+  enclose? x := some (Interval.point x)
+  sound := by
+    intro x I h
+    cases Option.some.inj h
+    exact ⟨x, x, rfl, rfl, Std.Refl.refl x, Std.Refl.refl x⟩
+
+/-- Exact outward rounding decodes every scalar unchanged. -/
+@[simp] theorem OutwardRounding.decode_exact {α : Type*} [LE α] [Std.Refl (α := α) (· ≤ ·)] :
+    (exact : OutwardRounding α α).decode = some := rfl
 
 end FloatLib.Numerics

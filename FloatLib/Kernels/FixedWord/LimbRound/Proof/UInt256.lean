@@ -8,14 +8,7 @@ module
 
 public import FloatLib.Kernels.FixedWord.LimbRound.Proof.UInt128
 
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.Linarith.Frontend
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
 import Mathlib.Tactic.Positivity.Finset
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Verified four-limb rounding

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.KernelRefl
+public meta import FloatLib.Tactic.KernelRefl -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Proof
 public import FloatLib.Tactic.KernelInline
 public import FloatLib.Tactic.KernelOptimize

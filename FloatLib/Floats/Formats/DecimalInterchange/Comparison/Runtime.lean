@@ -7,7 +7,8 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Queries.Runtime
 public import FloatLib.Numerics.IEEEComparison
-public meta import FloatLib.Tactic.IEEENames
+public meta import FloatLib.Tactic.IEEENames -- shake: keep (public reexport)
+public import FloatLib.Tactic.IEEENames
 
 /-!
 # Exact decimal comparisons

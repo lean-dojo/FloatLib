@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import Mathlib.Data.Nat.Basic
+public import Mathlib.Data.Nat.Basic -- shake: keep (public reexport)
 
 /-!
 # Posit format descriptors
@@ -55,7 +55,7 @@ namespace Format
 
 /-- Index of the sign bit in least-significant-bit numbering. -/
 @[inline] def signIndex (format : Format) : Nat :=
-  format.bits - 1
+  format.payloadBits
 
 /-- Natural-number bit mask containing only the sign bit. -/
 @[inline] def signMaskNat (format : Format) : Nat :=
@@ -125,11 +125,8 @@ theorem signMaskNat_pos (format : Format) :
 
 /-- At least the codes zero and one lie below the sign-bit boundary. -/
 theorem one_lt_signMaskNat (format : Format) :
-    1 < format.signMaskNat := by
-  apply Nat.one_lt_two_pow
-  unfold signIndex
-  have hbits := format.bits_ge_two
-  omega
+    1 < format.signMaskNat :=
+  Nat.one_lt_two_pow (Nat.ne_of_gt format.payloadBits_pos)
 
 /-- The exact-one encoding is nonzero. -/
 theorem oneCodeNat_pos (format : Format) :
@@ -138,33 +135,24 @@ theorem oneCodeNat_pos (format : Format) :
 
 /-- The exact-one encoding lies in the positive finite half of the word space. -/
 theorem oneCodeNat_lt_signMaskNat (format : Format) :
-    format.oneCodeNat < format.signMaskNat := by
-  unfold oneCodeNat signMaskNat signIndex
-  have hpayload : 0 < format.payloadBits :=
-    format.payloadBits_pos
-  have hsame : format.payloadBits = format.bits - 1 := rfl
-  rw [← hsame]
-  exact Nat.pow_lt_pow_right (by decide)
-    (Nat.sub_one_lt (Nat.ne_of_gt hpayload))
+    format.oneCodeNat < format.signMaskNat :=
+  Nat.pow_lt_pow_right (by decide : 1 < 2) (Nat.sub_one_lt (Nat.ne_of_gt format.payloadBits_pos))
+
+/-- Counting the sign bit as well as the payload gives the full word width. -/
+theorem signIndex_add_one (format : Format) : format.signIndex + 1 = format.bits :=
+  Nat.sub_add_cancel (Nat.le_trans (by decide : 1 ≤ 2) format.bits_ge_two)
 
 /-- The sign bit is strictly below the exact-width modulus. -/
 theorem signMaskNat_lt_modulus (format : Format) :
     format.signMaskNat < format.modulus := by
-  unfold signMaskNat signIndex modulus
-  have hbits : 0 < format.bits := lt_of_lt_of_le (by decide) format.bits_ge_two
-  exact Nat.pow_lt_pow_right (by decide) (Nat.sub_one_lt (Nat.ne_of_gt hbits))
+  apply Nat.pow_lt_pow_right (by decide : 1 < 2)
+  exact Nat.lt_of_succ_le (Nat.le_of_eq format.signIndex_add_one)
 
 /-- The complete unsigned modulus is twice the mask containing the sign bit. -/
 theorem modulus_eq_two_mul_signMaskNat (format : Format) :
     format.modulus = 2 * format.signMaskNat := by
-  have hbits : 0 < format.bits :=
-    lt_of_lt_of_le (by decide) format.bits_ge_two
-  have hindex : format.signIndex + 1 = format.bits := by
-    simp [signIndex,
-      Nat.sub_add_cancel
-        (Nat.one_le_iff_ne_zero.mpr (Nat.ne_of_gt hbits))]
   unfold modulus signMaskNat
-  rw [← hindex, Nat.pow_succ]
+  rw [← format.signIndex_add_one, Nat.pow_succ]
   omega
 
 end Format

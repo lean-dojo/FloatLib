@@ -137,7 +137,6 @@ private theorem roundRatMagnitudeDirectedScaled_pos_down_subnormal_finite_le
   have hround :=
     roundRatMagnitudeDirectedScaled_pos_eq_subnormal_down
       fmt numerator denominator exponent hnumerator hdenominator hlow hhigh
-  dsimp only at hpos hlt hround
   have hvalue := toReal_roundSubnormalDown fmt _ hlt
   rw [ite_eq_right (Nat.one_le_iff_ne_zero.mp hpos)] at hvalue
   rw [hround]

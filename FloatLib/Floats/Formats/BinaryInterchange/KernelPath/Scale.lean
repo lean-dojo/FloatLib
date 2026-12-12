@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Cast
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Cast -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Compare
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Lift
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.Exponent
@@ -79,9 +79,8 @@ theorem not_finite_cases {fmt : FloatFormat} (x : Model fmt)
   cases hnan : Model.isNaN x <;> cases hinf : Model.isInfinite x <;> simp_all
 
 /-- The kernel test of a nonzero natural number against zero is `false`. -/
-theorem beq_zero_eq_false {m : Nat} (hm : m ≠ 0) : Nat.beq m 0 = false := by
-  rw [← Bool.not_eq_true, Nat.beq_eq]
-  exact hm
+theorem beq_zero_eq_false {m : Nat} (hm : m ≠ 0) : Nat.beq m 0 = false :=
+  beq_zero_of_ne hm
 
 /--
 `scale` computes the encoding of `Model.scale x n mode`, for every format descriptor, every

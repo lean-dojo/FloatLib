@@ -210,14 +210,12 @@ theorem ofModel_finite_normalized_eq_ofFields
     ofModel fmt
         (.finite (modelSign negative) mantissa (exponent - fmt.fracWidth)
           (Nat.pos_of_ne_zero
-            (Nat.ne_of_gt ((show 0 < pow2 fmt.fracWidth by
-              simp [pow2_eq_two_pow]).trans_le hlow)))) =
+            (Nat.ne_of_gt ((pow2_pos fmt.fracWidth).trans_le hlow)))) =
       ofFields fmt negative
         (Int.toNat (exponent + Int.ofNat fmt.bias))
         (mantissa - pow2 fmt.fracWidth) := by
   have hm : mantissa ≠ 0 :=
-    Nat.ne_of_gt ((show 0 < pow2 fmt.fracWidth by
-      simp [pow2_eq_two_pow]).trans_le hlow)
+    Nat.ne_of_gt ((pow2_pos fmt.fracWidth).trans_le hlow)
   have hbits :
       mantissa.log2 + 1 = (FloatFormat.toModel fmt).mantissaBits := by
     change mantissa.log2 + 1 = 1 + fmt.fracWidth
@@ -380,8 +378,7 @@ private theorem ieeeRoundDyadic_eq_internal_of_subnormal
         fmt (modelSign d.negative) (pow2 fmt.fracWidth)
         (by simp [pow2_eq_two_pow]) le_rfl]
       rw [ofModel_finite_minNormal_eq_ofFields]
-      have hpow : pow2 fmt.fracWidth ≠ 0 := by
-        simp [pow2_eq_two_pow]
+      have hpow : pow2 fmt.fracWidth ≠ 0 := (pow2_pos fmt.fracWidth).ne'
       simp [hpow]
     · have hroundedLt : rounded < pow2 fmt.fracWidth :=
         lt_of_le_of_ne hroundedLe hcarry
@@ -590,7 +587,7 @@ private theorem roundDyadicGeneral_eq_internal_ieeeRoundDyadic_of_isIEEE
         · simp [hzero, zero_eq_signedZero_of_isIEEE fmt hfmt]
         · by_cases hcarry : fraction = pow2 fmt.fracWidth
           · have hpow : pow2 fmt.fracWidth ≠ 0 :=
-              Nat.ne_of_gt (by simp [pow2_eq_two_pow])
+              (pow2_pos _).ne'
             simp [hcarry, hpow]
           · have hbelow : ¬fraction ≥ pow2 fmt.fracWidth := by
               omega

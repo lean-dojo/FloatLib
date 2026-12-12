@@ -8,6 +8,7 @@ module
 
 public meta import Lean.Elab.Command
 public import FloatLib.Numerics.Core.Representation -- shake: keep
+public import Lean.Exception
 
 /-!
 # Static format declarations

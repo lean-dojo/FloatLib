@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Dispatch.FmaWord.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.FixedLimb.Pair.Fma.Proof
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Proof
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Proof -- shake: keep (public reexport)
 
 /-!
 # Correctness of fused multiply-add dispatch

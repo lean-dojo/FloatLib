@@ -6,9 +6,12 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Packed.Proof.Products
-public import FloatLib.Numerics.Packed.Proof.Sums
+public import FloatLib.Numerics.Packed.Proof.Products -- shake: keep (public reexport)
+public import FloatLib.Numerics.Packed.Proof.Sums -- shake: keep (public reexport)
 public import FloatLib.Numerics.Packed.Proof.Unsigned
+
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
 # Windows, rescaling and symmetric rows
@@ -222,26 +225,11 @@ private theorem lanes_low {w n s : Nat} (hs : s < w) {xs : List Int} (hn : xs.le
         intro x _
         exact emod_biased hs x
 
-private theorem natCast_sum (ds : List Nat) :
-    ((ds.map fun d : Nat => (d : Int)).sum) = (ds.sum : Int) := by
-  induction ds with
-  | nil => rfl
-  | cons d ds ih => simp [ih]
-
 private theorem l1_of_nonneg : ∀ {zs : List Int}, (∀ z ∈ zs, 0 ≤ z) → (l1 zs : Int) = zs.sum
   | [], _ => rfl
   | z :: zs, h => by
       rw [l1_cons, List.sum_cons, Int.natCast_add, l1_of_nonneg (fun y hy => h y (by simp [hy]))]
       have := h z (by simp)
-      omega
-
-private theorem sum_le_of_le {m : Nat} : ∀ {ds : List Nat}, (∀ d ∈ ds, d ≤ m) →
-    ds.sum ≤ ds.length * m
-  | [], _ => by simp
-  | d :: ds, h => by
-      have := sum_le_of_le (ds := ds) (fun e he => h e (by simp [he]))
-      have := h d (by simp)
-      simp only [List.sum_cons, List.length_cons, Nat.succ_mul]
       omega
 
 /-- `low` holds the remainders of the entries modulo `2 ^ s`. -/
@@ -311,7 +299,7 @@ theorem laneSum_low {w n s : Nat} (hs : s < w) {xs : List Int} (hn : xs.length �
     obtain ⟨x, _, rfl⟩ := hz
     exact Int.emod_nonneg x (Int.ne_of_gt hpos)
   have hsum : ((lanes w n (low w n s (eval (2 ^ w) xs))).sum : Int) = l1 (xs.map (· % 2 ^ s)) := by
-    rw [← natCast_sum, hl, l1_of_nonneg hnn, List.map_append, List.sum_append]
+    rw [Nat.cast_list_sum, hl, l1_of_nonneg hnn, List.map_append, List.sum_append]
     simp
   have hle : (lanes w n (low w n s (eval (2 ^ w) xs))).sum ≤ n * (2 ^ s - 1) := by
     have hb : ∀ d ∈ lanes w n (low w n s (eval (2 ^ w) xs)), d ≤ 2 ^ s - 1 := by
@@ -322,8 +310,7 @@ theorem laneSum_low {w n s : Nat} (hs : s < w) {xs : List Int} (hn : xs.length �
       obtain ⟨x, _, hxd⟩ := hd'
       have := Int.emod_lt_of_pos x hpos
       omega
-    have := sum_le_of_le hb
-    rwa [length_lanes] at this
+    simpa only [length_lanes, nsmul_eq_mul, Nat.cast_id] using List.sum_le_length_nsmul _ _ hb
   rw [laneSum_eq hlt (by omega)]
   exact_mod_cast hsum
 
@@ -357,12 +344,11 @@ theorem eval_mirror (b : Int) (a : List Int) (odd : Bool) :
 /-- `unfold` builds the two-sided row of the half row `h` by one reversal and one shift. -/
 theorem unfold_eq {w n h : Nat} (hw : 1 ≤ w) (hh : h < 2 ^ (w * n)) (odd : Bool) :
     unfold w n h odd = eval (2 ^ w) (mirror (entries w n h) odd) := by
-  have intSub : ∀ a b : Int, Int.sub a b = a - b := fun _ _ => rfl
   rw [eval_mirror, length_entries, ← entries_rev, eval_entries hw hh,
     eval_entries hw (rev_lt w n h)]
   cases odd <;>
   simp only [unfold, Bool.cond_false, Bool.cond_true, shift, pow2_eq, Nat.mul_eq, Nat.sub_eq,
-    Int.add_def, intSub, Kernel.Z.mul_eq, Int.ofNat_eq_natCast, natCast_two_pow,
+    Int.add_def, Kernel.Z.mul_eq, Int.ofNat_eq_natCast, natCast_two_pow,
     ← Int.pow_mul] <;>
   grind
 
@@ -450,12 +436,11 @@ private theorem signRow_split (c : Nat) (A : List Int) (x : Int) (B : List Int)
 theorem signs_eq {w n : Nat} (hw : 1 ≤ w) (z : Int) :
     signs w n z =
       eval (2 ^ w) (signRow (n - 1) (entries w (2 * n - 1) (ofInt w (2 * n - 1) z))) := by
-  have intSub : ∀ a b : Int, Int.sub a b = a - b := fun _ _ => rfl
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp [signs, restrict_eq hw, shift, entries, signRow, eval, intSub, Kernel.Z.mul_eq]
+  · simp [signs, restrict_eq hw, shift, entries, signRow, eval, Kernel.Z.mul_eq, Int.sub]
   have h1 : n + (n - 1) ≤ 2 * n - 1 := by omega
   have h0 : 0 + (n - 1) ≤ 2 * n - 1 := by omega
-  simp only [signs, Nat.mul_eq, Nat.sub_eq, intSub]
+  simp only [signs, Nat.mul_eq, Nat.sub_eq]
   rw [restrict_eq hw h1, restrict_eq hw h0, shift_eval]
   have hlen := length_entries w (2 * n - 1) (ofInt w (2 * n - 1) z)
   generalize entries w (2 * n - 1) (ofInt w (2 * n - 1) z) = es at hlen ⊢
@@ -509,11 +494,7 @@ private theorem eval_mapIdx_shift (b : Int) : ∀ (ys : List Int) (m : Nat),
       have e1 : (fun k y => ((k + 1 + m : Nat) : Int) * y) =
           (fun k y => ((k + (m + 1) : Nat) : Int) * y) := by
         funext k y; congr 2; omega
-      have e2 : (fun k y => ((k + 1 : Nat) : Int) * y) = (fun k y => ((k + 1 : Nat) : Int) * y) :=
-        rfl
       rw [e1, h1]
-      rw [show (fun (k : Nat) (y : Int) => (((k + 1 : Nat) : Int)) * y) =
-          (fun k y => ((k + 1 : Nat) : Int) * y) from rfl] at h2
       simp only [Nat.zero_add] at *
       rw [h2]
       push_cast

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Quantization.Stochastic.Grid
+public import FloatLib.Numerics.Quantization.Stochastic.Grid -- shake: keep (public reexport)
 
 /-!
 # Unbounded scaled-integer grids

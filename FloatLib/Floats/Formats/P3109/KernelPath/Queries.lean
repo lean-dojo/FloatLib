@@ -8,7 +8,6 @@ module
 
 public import FloatLib.Floats.Formats.P3109.KernelPath.Selection
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Classification
-import Mathlib.Tactic.Linarith
 
 /-!
 # The kernel P3109 queries compute the reference queries

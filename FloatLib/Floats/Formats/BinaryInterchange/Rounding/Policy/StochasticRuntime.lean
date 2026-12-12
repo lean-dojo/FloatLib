@@ -30,11 +30,8 @@ open FloatLib.Numerics.Quantization.Stochastic
 def alignedRatio (fmt : FloatFormat) (num den : ℕ) : ℕ × ℕ :=
   let exponent := RationalBinary.floorLog2 num den
   if exponent < fmt.minNormalExponent then
-    (Nat.shiftLeft num (fmt.exponentBias + fmt.fracWidth - 1), den)
-  else
-    match (Int.ofNat fmt.fracWidth - exponent) with
-    | .ofNat amount => (Nat.shiftLeft num amount, den)
-    | .negSucc amount => (num, Nat.shiftLeft den (amount + 1))
+    (Nat.shiftLeft num fmt.subnormalAlignExp, den)
+  else RationalBinary.scaleByPowerOfTwo num den (Int.ofNat fmt.fracWidth - exponent)
 
 /-- Alignment never creates a zero denominator. -/
 theorem alignedRatio_den_pos (fmt : FloatFormat) (num den : ℕ) (hd : 0 < den) :
@@ -43,7 +40,7 @@ theorem alignedRatio_den_pos (fmt : FloatFormat) (num den : ℕ) (hd : 0 < den) 
   dsimp only
   split
   · exact hd
-  · split <;> simp_all [Nat.shiftLeft_eq]
+  · exact Nat.pos_of_ne_zero (RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _ hd.ne')
 
 private theorem quotient_choice (sign : Bool) (e num den : ℕ) (hd : 0 < den) :
     roundQuot .stochastic sign e num den =
@@ -79,19 +76,11 @@ theorem roundRat_stochastic_choice (fmt : FloatFormat) (policy : QuantizationPol
     simp only [apply_ite]
     split_ifs <;> rfl
   · simp only [hsub, ite_false]
-    cases hshift : Int.ofNat fmt.fracWidth - RationalBinary.floorLog2 num den with
-    | ofNat amount =>
-      dsimp only
-      rw [quotient_choice sign e _ _ (Nat.pos_of_ne_zero hd)]
-      simp only [apply_ite]
-      split_ifs <;> rfl
-    | negSucc amount =>
-      dsimp only
-      have hdshift : 0 < Nat.shiftLeft den (amount + 1) := by
-        simpa only [Nat.shiftLeft_eq', Nat.shiftLeft_pos_iff] using Nat.pos_of_ne_zero hd
-      rw [quotient_choice sign e num (Nat.shiftLeft den (amount + 1)) hdshift]
-      simp only [apply_ite]
-      split_ifs <;> rfl
+    dsimp only [RationalBinary.applyScaled]
+    rw [quotient_choice sign e _ _
+      (Nat.pos_of_ne_zero (RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _ hd))]
+    simp only [apply_ite]
+    split_ifs <;> rfl
 
 /-- Exact expectation of every real observation of the complete stochastic runtime. -/
 theorem integral_roundRat_stochastic (fmt : FloatFormat) (policy : QuantizationPolicy)

@@ -9,7 +9,6 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Finiteness
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
 
-import FloatLib.Numerics.ErrorBound.Algebra
 
 /-!
 # Correctness of IEEE binary arithmetic
@@ -481,9 +480,7 @@ theorem isFinite_fma_of_abs_mul_add_le_posMaxFinite
       |toReal x| * |toReal y| + |toReal z| ≤ toReal (posMaxFinite fmt)) :
     isFinite (fma x y z) = true := by
   apply isFinite_fma_of_abs_toReal_fma_le_posMaxFinite x y z hfmt hx hy hz
-  exact (Numerics.Backward.abs_add_le_add
-    (Numerics.Backward.abs_mul_le_mul (le_refl |toReal x|) (le_refl |toReal y|))
-    (le_refl |toReal z|)).trans hbound
+  exact (abs_add_le _ _).trans (by rwa [abs_mul])
 
 /--
 Finite fused multiply-add is exact real multiplication and addition followed by one rounding.

@@ -61,14 +61,13 @@ def codec : Codec where
   decodePayload := decodePayload
 
 /-- Decode a BID word at the selected interchange layout. -/
-def decode (f : Format) (word : BitVec f.bitWidth) : Datum := codec.decode f word
+def decode := Codec.decode BID.codec
 
 /-- Encode a representable datum as BID, returning `none` instead of rounding
 when the selected width cannot represent it. -/
-def encode? (f : Format) (d : Datum) : Option (BitVec f.bitWidth) := codec.encode? f d
+def encode? := Codec.encode? BID.codec
 
 /-- Canonical BID encoding of the datum denoted by a word. -/
-def canonicalize (f : Format) (word : BitVec f.bitWidth) : BitVec f.bitWidth :=
-  codec.canonicalize f word
+def canonicalize := Codec.canonicalize BID.codec
 
 end FloatLib.Floats.Formats.DecimalInterchange.BID

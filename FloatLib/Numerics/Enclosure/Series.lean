@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Numerics.Enclosure.Approximation
 public import FloatLib.Numerics.Enclosure.Elementary.Taylor
-public import Mathlib.Analysis.SpecificLimits.Normed
+public import Mathlib.Analysis.SpecificLimits.Normed -- shake: keep (public reexport)
 
 /-!
 # Enclosures of series with rational term ratios
@@ -185,11 +185,7 @@ sums to, the enclosures `s.enclosure` contain `F`, and their endpoints tend to i
 theorem converges_enclosure (s : RatioSeries) {F : ℝ}
     (h : HasSum (fun k => (s.term k : ℝ)) F) : Converges s.enclosure F := by
   refine converges_approximate (s.abs_sub_partialSum_le h) ?_ _
-  have hpow : Tendsto (fun n : Nat => ((1 : ℝ) / 2) ^ n) atTop (𝓝 0) :=
-    tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num) (by norm_num)
-  refine hpow.congr fun n => ?_
-  push_cast
-  rw [one_div_pow]
+  simpa using tendsto_const_div_two_pow 1
 
 /--
 The series with the ratios `ratio`, which are at most `c / (k + 1)` in magnitude, as those of

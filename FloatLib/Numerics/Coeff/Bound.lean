@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Coeff.Trig
-public import Mathlib.Algebra.BigOperators.Field
+public import Mathlib.Algebra.BigOperators.Field -- shake: keep (public reexport)
 public import Mathlib.Data.List.GetD
 
 /-!

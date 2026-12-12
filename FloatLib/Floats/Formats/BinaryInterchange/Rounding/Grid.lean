@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Finite
 public import FloatLib.Floats.Formats.BinaryInterchange.ModelRounding.Proof
-public import FloatLib.Floats.Formats.Flocq.Calculation.Round
+public import FloatLib.Floats.Formats.Flocq.Calculation.Round -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Flocq.Theory.Format.Theorems
 public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Modes
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
@@ -82,17 +82,7 @@ rounding commutes with negation.
 -/
 @[simp] theorem roundAt_neg (fmt : FloatFormat) (x : ℝ) (mode : IEEERoundingMode := .nearest) :
     roundAt fmt (-x) mode = -roundAt fmt x mode.negate := by
-  have hrnd : negRound (roundingFunction mode) = roundingFunction mode.negate := by
-    cases mode with
-    | nearest =>
-        funext value
-        simp [IEEERoundingMode.negate, roundingFunction, negRound, nearestEven_neg]
-    | nearestAway => exact negRound_nearestChoice_tieAway
-    | towardZero => exact negRound_truncRound
-    | up => exact negRound_ceilRound
-    | down => exact negRound_floorRound
-    | away => exact negRound_awayRound
-  rw [roundAt_eq_round, roundAt_eq_round, round_neg, hrnd]
+  rw [roundAt_eq_round, roundAt_eq_round, round_neg, negRound_roundingFunction]
 
 /-- Every rounding direction is monotone in the real input. -/
 theorem roundAt_mono (fmt : FloatFormat) {x y : ℝ} (hxy : x ≤ y)
@@ -214,7 +204,7 @@ theorem nearestEven_scaledMagnitude (mantissa : Nat) (exponent targetExponent : 
     have hshiftInt : (shift : Int) = targetExponent - exponent := by
       exact Int.toNat_of_nonneg (sub_nonneg.mpr hle)
     have hpow2 : (pow2 shift : ℝ) = (2 : ℝ) ^ shift := by
-      simp [pow2, Nat.shiftLeft_eq]
+      simp [pow2_eq_two_pow]
     have hvalue :
         (mantissa : ℝ) * bpow Numerics.binaryRadix (exponent - targetExponent) =
           (mantissa : ℝ) / (pow2 shift : ℝ) := by
@@ -297,6 +287,10 @@ theorem roundAt_dyadic_grid (fmt : FloatFormat) (d : Numerics.Dyadic) :
   rw [roundAt, Flocq.round, hs, nearestEven_scaledDyadic, he]
   cases d.negative <;> simp [Flocq.toReal, target]
 
+/-- Grid exponent selected by Lean's logical model for `mantissa * 2^exponent`. -/
+abbrev dyadicTargetExponent (fmt : FloatFormat) (mantissa : Nat) (exponent : Int) : Int :=
+  (FloatFormat.toModel fmt).targetExponent (Float.Model.totalExponent mantissa exponent)
+
 /--
 Rounded-real semantics of a dyadic at a conventional IEEE descriptor.
 
@@ -371,7 +365,7 @@ theorem toReal_ofModel_finishRoundedMantissa_normal
     omega
   by_cases hcarry : rounded = pow2 (fmt.fracWidth + 1)
   · rw [hcarry, finishRoundedMantissa_normalized_carry fmt sign k hk] at hfin ⊢
-    have hpow : pow2 fmt.fracWidth ≠ 0 := by simp [pow2_eq_two_pow]
+    have hpow : pow2 fmt.fracWidth ≠ 0 := (pow2_pos fmt.fracWidth).ne'
     rw [toReal_ofModel_finite_normal fmt hfmt sign (pow2 fmt.fracWidth) (k + 1 - fmt.fracWidth)
       hpow
       (by
@@ -386,7 +380,7 @@ theorem toReal_ofModel_finishRoundedMantissa_normal
     omega
   · have hhighLt : rounded < pow2 (fmt.fracWidth + 1) := lt_of_le_of_ne hhigh hcarry
     have hne : rounded ≠ 0 :=
-      Nat.ne_of_gt ((show 0 < pow2 fmt.fracWidth by simp [pow2_eq_two_pow]).trans_le hlow)
+      Nat.ne_of_gt ((pow2_pos fmt.fracWidth).trans_le hlow)
     rw [finishRoundedMantissa_normalized fmt sign rounded k hlow hhighLt hk] at hfin ⊢
     rw [toReal_ofModel_finite_normal fmt hfmt sign rounded (k - fmt.fracWidth) hne
       (by

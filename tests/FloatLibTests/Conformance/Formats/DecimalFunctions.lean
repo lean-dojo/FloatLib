@@ -92,6 +92,23 @@ def cases : List (String × Bool) :=
 
 /-! ## The theorems -/
 
+/-- Rounding ten toward zero in this one-digit format gives nine, a finite overflow. -/
+example : let format : Format := { declets := 0, exponentBits := 1, bias := 5 }
+    (project format .towardZero 10 0 false).value.toRat? = some 9 ∧
+      (project format .towardZero 10 0 false).status.overflow = true := by decide +kernel
+
+/-- At this decimal32 tie the unit is one and the even neighbour is nearer zero. -/
+example : roundAt .decimal32 ((-2000001 / 2 : ℚ) : ℝ) = -1000000 := by
+  have quantum : roundingQuantum .decimal32 |(-2000001 / 2 : ℚ)| = 0 := by decide +kernel
+  rw [roundAt_ratCast, quantum, zpow_zero, div_one, zpow_zero, mul_one]
+  exact_mod_cast (show FloatLib.Numerics.roundRatEven (-2000001 / 2) = -1000000 by decide +kernel)
+
+/-- The adjacent tie rounds away from zero, from either sign, to the even coefficient. -/
+example (negative : Bool) : RoundingMode.nearest.roundMagnitude negative (2000003 / 2) =
+    1000002 := by
+  rw [roundMagnitude_eq_roundQuotientEven]
+  decide +kernel
+
 /-- A named function is `Certified.apply` at its member, so the theorems apply to it. -/
 example (f : Format) {input result : Datum} (h : Certified.sin f input = some result) :
     toReal result = roundAt f (Real.sin (toReal input)) :=

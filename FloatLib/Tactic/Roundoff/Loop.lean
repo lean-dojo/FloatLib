@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Tactic.Roundoff.Sign
+public import FloatLib.Tactic.Roundoff.Sign -- shake: keep (public reexport)
 
 /-!
 # Loops in the `roundoff` analysis

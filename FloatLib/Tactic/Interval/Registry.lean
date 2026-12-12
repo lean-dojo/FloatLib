@@ -10,7 +10,8 @@ public meta import Lean.Meta.Basic
 public meta import Lean.Meta.Transform
 public meta import Lean.ScopedEnvExtension
 public meta import Mathlib.Util.Qq
-public import FloatLib.Numerics.Enclosure.Expression.ExtensionsProof
+public import FloatLib.Numerics.Enclosure.Expression.ExtensionsProof -- shake: keep (public reexport)
+public import Qq
 
 /-!
 # Registering certified interval enclosures

@@ -377,7 +377,13 @@ kernel_shape add
 kernel_shape sub
 kernel_shape mul
 kernel_shape fma
-kernel_shape intBeq
+
+/-- Kernel form of decimal integer equality: the core Boolean comparison `Int.beq'`. -/
+noncomputable def intBeq.kernel (x y : Int) : Bool := Int.beq' x y
+
+/-- The decimal integer comparison agrees with its kernel form on every pair of integers. -/
+@[kernel_optimize] theorem intBeq.kernel_eq : @intBeq = @intBeq.kernel := rfl
+
 kernel_shape boolBeq
 kernel_shape datumBeq
 

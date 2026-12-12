@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.IEEE754.Native.Compare
-public import FloatLib.Floats.Formats.IEEE754.Native.Roundoff
+public import FloatLib.Floats.Formats.IEEE754.Native.Roundoff -- shake: keep (public reexport)
 public meta import FloatLib.Tactic.Roundoff.Extension
 
 /-!

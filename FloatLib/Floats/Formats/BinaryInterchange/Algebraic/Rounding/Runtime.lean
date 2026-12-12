@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rounding
-public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Runtime
+public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Runtime -- shake: keep (public reexport)
+public import FloatLib.Numerics.Exact.RationalRoot.Runtime
 public import FloatLib.Numerics.Order.Bisection.Runtime
 
 /-!
@@ -176,6 +177,6 @@ def round (fmt : FloatFormat) (sign : Bool) (compare : Rat → Ordering) : Model
 /-- Single-round evaluation of a nonnegative rational root. -/
 @[inline] def root (fmt : FloatFormat) (sign : Bool) (radicand : Rat) (degree : Nat) :
     Model fmt :=
-  round fmt sign (Posit.Model.RootRounding.compareRoot radicand degree)
+  round fmt sign (Numerics.compareRoot radicand degree)
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.AlgebraicRounding

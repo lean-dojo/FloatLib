@@ -6,10 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Kernels.Execution.Capability
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Direct.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.NativeCandidates
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Type
+public import FloatLib.Kernels.Execution.Capability -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Direct.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.NativeCandidates -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Type -- shake: keep (public reexport)
 
 /-!
 # The `native_capability` command

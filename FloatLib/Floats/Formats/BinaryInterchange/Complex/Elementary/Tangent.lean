@@ -13,8 +13,8 @@ public import FloatLib.Numerics.Exact.Tanh.Prepared
 # Correctly rounded complex tangents
 
 `ExecComplex.tanh` is C's `ctanh` (C23 7.3.6.6 and G.6.3.6), and `ExecComplex.tan` is `ctan`
-(7.3.5.6), defined as C defines it by `ctan z = -i ctanh (i z)` (G.6.1). Each part of a finite
-result is the exact part rounded once, in any rounding direction and for every binary format.
+(7.3.5.6), defined as C defines it by `ctan z = -i ctanh (i z)` (G.6.1). For an IEEE descriptor
+and a finite argument, both functions round each exact part once in the requested direction.
 
 In the first quadrant,
 
@@ -165,8 +165,8 @@ def tanhParts : ExecComplex fmt → Parts fmt := Parts.ofQuadrant true tanhCore
 /--
 The complex hyperbolic tangent `ctanh` (C23 7.3.6.6 and G.6.3.6).
 
-For a finite argument each part is the exact part rounded once in the direction `mode`
-(`tanh_eq`), also where `cosh 2a` is beyond the range of the format. Special values follow
+For an IEEE descriptor and a finite argument, `tanh_eq` gives each exact part rounded once in
+the direction `mode`, even when `cosh 2a` is beyond the range of the format. Special values follow
 G.6.3.6: `tanh (+0 + 0 i) = +0 + 0 i`, `tanh (∞ + i y) = 1 + i 0 sin 2y` for finite
 positive-signed `y`, `tanh (∞ + ∞ i) = 1 ± 0 i`, `tanh (0 + ∞ i) = 0 + NaN i`.
 -/
@@ -178,8 +178,8 @@ def tanParts (z : ExecComplex fmt) : Parts fmt := (tanhParts (mulI z)).mulNegI
 
 /--
 The complex tangent `ctan` (C23 7.3.5.6). It is `-i ctanh (i z)`, as C23 G.6.1 specifies, with
-both multiplications by `i` exact: each part of a finite result is the exact part rounded once in
-the direction `mode` (`tan_eq`), and the special values are those of `ctanh`.
+both multiplications by `i` exact. For an IEEE descriptor and a finite argument, `tan_eq` gives
+each exact part rounded once in the direction `mode`. The special values come from `ctanh`.
 -/
 def tan (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (tanParts z).round mode

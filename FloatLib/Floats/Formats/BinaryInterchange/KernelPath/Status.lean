@@ -168,7 +168,7 @@ theorem cmpDyadic_eq_compare (a b : Numerics.Dyadic) (X Y : Nat) (c : Int)
     Model.cmpDyadic a b = compare X Y := by
   have hC : (0 : ℚ) < (2 : ℚ) ^ c := zpow_pos (by norm_num) c
   rw [Model.cmpDyadic_eq_cmpDyadicAligned,
-    show Model.cmpDyadicAligned a b = Numerics.Dyadic.compare a b from rfl,
+    Model.cmpDyadicAligned_eq_compare,
     Numerics.Dyadic.compare_eq_compare_toRat, ha, hb]
   apply compare_congr
   · rw [mul_lt_mul_iff_of_pos_right hC, Nat.cast_lt]
@@ -185,7 +185,7 @@ theorem signedCompare_eq (a b : Numerics.Dyadic) (sa sb X Y : Nat) (c : Int)
     X Y ((2 : ℚ) ^ c) hC (by omega) (by omega) Iff.rfl Iff.rfl Iff.rfl Iff.rfl
   simp only [decide_eq_true_eq] at hkeys
   rw [Model.cmpDyadic_eq_cmpDyadicAligned,
-    show Model.cmpDyadicAligned a b = Numerics.Dyadic.compare a b from rfl,
+    Model.cmpDyadicAligned_eq_compare,
     Numerics.Dyadic.compare_eq_compare_toRat, ha, hb, hkeys]
   unfold signedCompare
   simp only [Nat.add_eq, Nat.sub_eq, Nat.mul_eq]

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.IEEEStatus
-public import Mathlib.Data.Ordering.Basic
+public import Mathlib.Data.Ordering.Basic -- shake: keep (public reexport)
 
 /-!
 # IEEE comparison predicates

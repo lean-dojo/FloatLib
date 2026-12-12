@@ -54,7 +54,7 @@ def binaryClass (fmt : FloatFormat) (a : Nat) : Nat :=
 
 /-- The sign bit of the word `a` of the binary format `fmt`, as zero or one. -/
 def binarySign (fmt : FloatFormat) (a : Nat) : Nat :=
-  Nat.shiftRight a (BinaryInterchange.KernelPath.signPos fmt)
+  BinaryInterchange.KernelPath.signCode fmt a
 
 /-- The numerator of the magnitude of the finite word `a`: its significand with the implicit
 bit, shifted left by its exponent field less one. -/
@@ -76,7 +76,7 @@ def convertBinary (fmt : FloatFormat) (K P sg ex mi N R si a : Nat) : Nat :=
 
 /-- The sign of a binary word is a bit. -/
 theorem binarySign_le {fmt : FloatFormat} (x : Model fmt) : binarySign fmt x.toNatBits ≤ 1 := by
-  unfold binarySign
+  unfold binarySign BinaryInterchange.KernelPath.signCode
   rw [Nat.shiftRight_eq', BinaryInterchange.KernelPath.sign_toNatBits]
   split <;> omega
 

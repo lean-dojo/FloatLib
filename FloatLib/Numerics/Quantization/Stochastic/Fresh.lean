@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import Mathlib.Probability.Moments.SubGaussian
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # One fresh finite-entropy step

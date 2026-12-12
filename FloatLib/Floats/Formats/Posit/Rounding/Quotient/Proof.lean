@@ -34,6 +34,21 @@ namespace FloatLib.Floats.Formats.Posit.Model.DyadicQuotient
 
 open FloatLib.Numerics
 
+/-- Agreement with a rational quotient specification when both arguments are positive dyadics. -/
+abbrev AgreesOnPositive {α : Type*} (compute : Numerics.Dyadic → Numerics.Dyadic → α)
+    (spec : Rat → α) : Prop :=
+  ∀ numerator denominator : Numerics.Dyadic,
+    numerator.significand ≠ 0 → numerator.negative = false →
+    denominator.significand ≠ 0 → denominator.negative = false →
+    compute numerator denominator = spec (numerator.toRat / denominator.toRat)
+
+/-- Applying the same function to the two outputs preserves positive-quotient agreement. -/
+theorem AgreesOnPositive.map {α β : Type*} {compute : Numerics.Dyadic → Numerics.Dyadic → α}
+    {spec : Rat → α}
+    (h : AgreesOnPositive compute spec) (f : α → β) :
+    AgreesOnPositive (fun n d => f (compute n d)) (f ∘ spec) :=
+  fun n d hn hs hd ht => congrArg f (h n d hn hs hd ht)
+
 /-- Exact product comparisons follow the reference rational quotient search. -/
 theorem lowerCode_eq_reference
     (format : Format) (numerator denominator : FloatLib.Numerics.Dyadic)
@@ -77,6 +92,7 @@ theorem roundPositiveCode_eq_reference
   have hdenominatorBool : (denominator.significand == 0) = false :=
     beq_eq_false_iff_ne.mpr hdenominatorSignificand
   unfold roundPositiveCode roundFromLowerCode Model.roundPositiveCode
+    Numerics.nearestCodeAt
   simp only [hnumeratorBool, hnumeratorNegative, hdenominatorBool,
     hdenominatorNegative, Bool.false_or, Bool.false_eq_true, ite_false,
     not_le.mpr hquotientPositive]
@@ -98,11 +114,10 @@ theorem roundPositive_eq_reference
     (hdenominatorNegative : denominator.negative = false) :
     roundPositive format numerator denominator =
       Model.roundPositiveRat format
-        (numerator.toRat / denominator.toRat) := by
-  unfold roundPositive Model.roundPositiveRat
-  rw [roundPositiveCode_eq_reference format numerator denominator
-    hnumeratorSignificand hnumeratorNegative
-    hdenominatorSignificand hdenominatorNegative]
+        (numerator.toRat / denominator.toRat) :=
+  AgreesOnPositive.map (roundPositiveCode_eq_reference format)
+    (Model.ofNatBits (format := format)) numerator denominator hnumeratorSignificand
+    hnumeratorNegative hdenominatorSignificand hdenominatorNegative
 
 /-- Standard rounding of a signed quotient of positive magnitudes, by cases on the two signs. -/
 private theorem roundRat_signed_div (format : Format) {left right : Rat}
@@ -118,8 +133,8 @@ private theorem roundRat_signed_div (format : Format) {left right : Rat}
     simp [div_neg, neg_div, Model.roundRat_neg, hquotient]
 
 /--
-Any positive-magnitude rounder that refines the rational specification yields, through the shared
-signed shell `roundSignedWith`, the complete signed quotient specification.
+If the magnitude rounder agrees with `Model.roundPositiveRat` for nonzero, sign-clear operands,
+`roundSignedWith` returns NaR for a zero divisor and the rationally rounded quotient otherwise.
 
 The two exact quotient kernels differ only in their positive-magnitude rounder, so this single
 proof of the exceptional cases and the four sign cases serves both.

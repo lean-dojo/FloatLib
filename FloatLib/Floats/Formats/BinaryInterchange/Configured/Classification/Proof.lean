@@ -47,17 +47,17 @@ theorem isCanonical_eq_model (x : Value) :
 /-- Packing any descriptor model preserves its class. -/
 @[simp] theorem classify_ofModel (x : Model format) :
     classify (ofModel (plan := plan) (code := code) x) = Model.classify x := by
-  simp [classify]
+  rw [classify_eq_model, toModel_ofModel]
 
 /-- Packing a descriptor model preserves its normality. -/
 @[simp] theorem isNormal_ofModel (x : Model format) :
     isNormal (ofModel (plan := plan) (code := code) x) = Model.isNormal x := by
-  simp [isNormal]
+  rw [isNormal_eq_model, toModel_ofModel]
 
 /-- Packing a descriptor model keeps its canonicality, since both sides are `true`. -/
 @[simp] theorem isCanonical_ofModel (x : Model format) :
     isCanonical (ofModel (plan := plan) (code := code) x) = Model.isCanonical x := by
-  simp [isCanonical]
+  rw [isCanonical_eq_model, toModel_ofModel]
 
 /-- All ten configured classification results agree with the existing configured predicates. -/
 theorem classify_eq_iff (x : Value) (c : FloatLib.Numerics.IEEEClass) :

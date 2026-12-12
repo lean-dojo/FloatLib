@@ -9,6 +9,7 @@ module
 public meta import Lean.Elab.Term
 public meta import Lean.Meta.Basic
 public import Mathlib.Init -- Standard source linters.
+public import Lean.Exception
 
 /-!
 # Reflexivity checked by the kernel

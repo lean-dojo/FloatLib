@@ -419,7 +419,7 @@ theorem roundPositive_eq_reference_of_positive
     (hnegative : target.negative = false) :
     roundPositive format target =
       Model.roundPositiveRat format target.toRat := by
-  unfold roundPositive Model.roundPositiveRat
+  unfold roundPositive Model.packWith Model.roundPositiveRat
   rw [roundPositiveCode_eq_reference_of_positive format target hnegative]
 
 /-- Clearing the sign leaves the integer significand unchanged. -/

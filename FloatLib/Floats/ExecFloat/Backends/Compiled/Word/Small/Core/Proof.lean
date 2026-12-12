@@ -89,18 +89,6 @@ private theorem fieldWidth_lt_64 (fmt : FloatFormat)
   unfold FloatFormat.bitWidth at hwidth
   omega
 
-private theorem expMask_lt_field (fmt : FloatFormat) :
-    fmt.expAllOnesNat < 2 ^ fmt.expWidth := by
-  unfold FloatFormat.expAllOnesNat
-  have hpositive : 0 < 2 ^ fmt.expWidth := Nat.two_pow_pos _
-  omega
-
-private theorem fracMask_lt_field (fmt : FloatFormat) :
-    fmt.fracMaskNat < 2 ^ fmt.fracWidth := by
-  unfold FloatFormat.fracMaskNat
-  have hpositive : 0 < 2 ^ fmt.fracWidth := Nat.two_pow_pos _
-  omega
-
 /-- Natural-number value of the native exponent mask for a one-word format. -/
 theorem exponentMask_toNat {fmt : FloatFormat}
     (hwidth : fmt.bitWidth ≤ 64) :
@@ -108,8 +96,7 @@ theorem exponentMask_toNat {fmt : FloatFormat}
   have hexp : fmt.expWidth < 64 := by
     unfold FloatFormat.bitWidth at hwidth
     omega
-  unfold exponentMask FloatFormat.expAllOnesNat
-  exact powTwo_sub_one_toNat fmt.expWidth hexp
+  exact exponentMask64_toNat hexp
 
 /-- Natural-number value of the native fraction mask for a one-word format. -/
 theorem fractionMask_toNat {fmt : FloatFormat}
@@ -190,24 +177,21 @@ theorem fractionField_toNat {fmt : FloatFormat}
   unfold fractionField Model.Internal.fracField
   rw [UInt64.toNat_and, fractionMask_toNat hwidth, toWord_toNat hwidth]
 
-/-- Natural-number value of the implicit leading bit for a small one-word format. -/
+/-- With at most 30 fraction bits the implicit bit has natural value `2 ^ fmt.fracWidth`. -/
 theorem hiddenBit_toNat (fmt : FloatFormat) (hfracWidth : fmt.fracWidth ≤ 30) :
-    (hiddenBit fmt).toNat = 2 ^ fmt.fracWidth := by
-  unfold hiddenBit
-  exact FloatLib.Numerics.FixedWord.uint64_powTwo_toNat _ (by omega)
+    (hiddenBit fmt).toNat = 2 ^ fmt.fracWidth :=
+  FloatLib.Numerics.FixedWord.uint64_powTwo_toNat _ (by omega)
 
 /-- Natural-number value of the implicit bit for any format that fits in one storage word. -/
 theorem hiddenBit_toNat_of_width (fmt : FloatFormat)
     (hwidth : fmt.bitWidth ≤ 64) :
-    (hiddenBit fmt).toNat = 2 ^ fmt.fracWidth := by
-  unfold hiddenBit
-  exact FloatLib.Numerics.FixedWord.uint64_powTwo_toNat _ (fracWidth_lt_64 fmt hwidth)
+    (hiddenBit fmt).toNat = 2 ^ fmt.fracWidth :=
+  FloatLib.Numerics.FixedWord.uint64_powTwo_toNat _ (fracWidth_lt_64 fmt hwidth)
 
-/-- Natural-number value of the rounding carry bit for a small one-word format. -/
+/-- With at most 30 fraction bits the carry bit has natural value `2 ^ (fmt.fracWidth + 1)`. -/
 theorem carryBit_toNat (fmt : FloatFormat) (hfracWidth : fmt.fracWidth ≤ 30) :
-    (carryBit fmt).toNat = 2 ^ (fmt.fracWidth + 1) := by
-  unfold carryBit
-  exact FloatLib.Numerics.FixedWord.uint64_powTwo_toNat _ (by omega)
+    (carryBit fmt).toNat = 2 ^ (fmt.fracWidth + 1) :=
+  FloatLib.Numerics.FixedWord.uint64_powTwo_toNat _ (by omega)
 
 /-- Natural-number value of the rounding carry bit for any format that fits in one storage word. -/
 theorem carryBit_toNat_of_width (fmt : FloatFormat)
@@ -215,7 +199,6 @@ theorem carryBit_toNat_of_width (fmt : FloatFormat)
     (carryBit fmt).toNat = 2 ^ (fmt.fracWidth + 1) := by
   have hexp := fmt.expWidth_ge_two
   unfold FloatFormat.bitWidth at hwidth
-  unfold carryBit
   exact FloatLib.Numerics.FixedWord.uint64_powTwo_toNat _ (by omega)
 
 /-- Decoded normal significand value for any format that fits in one storage word. -/
@@ -309,11 +292,11 @@ theorem productScale_toNat (x y : UInt64) (hx : 0 < x.toNat) (hy : 0 < y.toNat)
     UInt64.toNat_sub_of_le y 1 (UInt64.le_iff_toNat_le.mpr hy), UInt64.toNat_one]
   exact Nat.mod_eq_of_lt hfit
 
-/-- The masked exponent shifted into place stays below the format's radix. -/
+/-- Shifting the masked exponent into place keeps it strictly below `2 ^ fmt.bitWidth`. -/
 private theorem exponentShift_lt_bitWidth (fmt : FloatFormat) (exponent : Nat) :
     (exponent &&& fmt.expAllOnesNat) <<< fmt.fracWidth < 2 ^ fmt.bitWidth := by
   have hshift := Nat.shiftLeft_lt (m := fmt.fracWidth)
-    (Nat.and_lt_two_pow exponent (expMask_lt_field fmt))
+    (Nat.and_lt_two_pow exponent fmt.expAllOnesNat_lt_two_pow)
   exact hshift.trans_le <|
     Nat.pow_le_pow_right (by decide) (by
       unfold FloatFormat.bitWidth
@@ -367,7 +350,7 @@ theorem packFields_toNat_lt {fmt : FloatFormat}
   have hexponentShift := exponentShift_lt_bitWidth fmt exponent.toNat
   have hfractionTarget :
       fraction.toNat &&& fmt.fracMaskNat < 2 ^ fmt.bitWidth :=
-    (Nat.and_lt_two_pow fraction.toNat (fracMask_lt_field fmt)).trans_le <|
+    (Nat.and_lt_two_pow fraction.toNat fmt.fracMaskNat_lt_two_pow).trans_le <|
       Nat.pow_le_pow_right (by decide) (by
         unfold FloatFormat.bitWidth
         omega)

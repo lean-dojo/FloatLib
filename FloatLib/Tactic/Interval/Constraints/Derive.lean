@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Numerics.Enclosure.Expression.ConstraintProof
 public meta import FloatLib.Tactic.Interval.Constraints.Forms
+public import FloatLib.Tactic.Interval.Constraints.Forms
 
 /-!
 # Bounds and equations that the constraints imply

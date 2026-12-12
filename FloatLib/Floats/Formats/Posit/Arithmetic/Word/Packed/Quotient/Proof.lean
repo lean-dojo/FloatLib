@@ -16,9 +16,9 @@ import FloatLib.Floats.Formats.Posit.Arithmetic.WordLimb.Proof
 /-!
 # Correctness of packed native-word Posit division
 
-The packed divider is a storage adapter over the width-generic quotient-prefix kernel. These
-theorems connect its decoded field boundary to the model-valued quotient semantics, and they show
-that both the natural and the `UInt64` results are complete in-range Posit encodings.
+The packed divider connects the width-generic quotient-prefix kernel to model-valued division.
+For an eligible format and two in-range words, `divWordsCodeValid_lt_modulus` bounds the natural
+result and `divWordsCodeWordValid_toNat` identifies it with the natural value of the `UInt64` word.
 -/
 
 @[expose] public section
@@ -428,9 +428,7 @@ theorem divWordsCodeWordValid_toNat
     (divWordsCodeWordValid heligible left right hleft hright).toNat =
       divWordsCodeValid heligible left right hleft hright := by
   unfold divWordsCodeWordValid divWordsCodeValid
-  rw [NativeWord.withTwoDyadicWordFieldsValid_toNat,
-    NativeWord.signMaskWord_toNat format
-      heligible]
+  rw [NativeWord.toNat_mapWordPair]
   simp only [roundFieldsWord_toNat format]
 
 /-- Every packed quotient is a complete in-range Posit encoding. -/

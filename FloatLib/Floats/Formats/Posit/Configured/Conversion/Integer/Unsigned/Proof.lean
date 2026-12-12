@@ -42,9 +42,9 @@ local notation "Value" =>
   simp [ofUnsigned, ofModel, toModel]
 
 /-- Storage choice does not change unsigned rounding or sentinel delivery. -/
-theorem toUnsigned_eq_model (width : Nat) (value : Value) (hwidth : 0 < width) :
+@[defeq] theorem toUnsigned_eq_model (width : Nat) (value : Value) (hwidth : 0 < width) :
     toUnsigned width value hwidth = Model.toUnsigned width (toModel value) hwidth :=
-  rfl
+  toUnsigned.eq_def width value hwidth
 
 /-- The MSB-only input becomes NaR through every lawful storage codec. -/
 theorem toModel_ofUnsigned_intMin {width : Nat} (hwidth : 0 < width) :

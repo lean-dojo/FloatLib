@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.KernelOptimize
+public meta import FloatLib.Tactic.KernelOptimize -- shake: keep (public reexport)
 public meta import Lean.Elab.Tactic.Decide
 public meta import Lean.Elab.Tactic.Simp
 public meta import Lean.Meta.Check
@@ -15,6 +15,7 @@ public meta import Lean.Meta.KAbstract
 public meta import Lean.Meta.Tactic.Delta
 public meta import Lean.Util.ForEachExpr
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Loop
+public import Lean.Data.LOption
 
 /-!
 # Closed statements checked by Lean's kernel

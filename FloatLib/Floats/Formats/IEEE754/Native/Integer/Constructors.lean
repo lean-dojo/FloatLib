@@ -6,11 +6,13 @@ Authors: FloatLib Team
 
 module
 
+
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer.FromInt
 
 import all Init.Data.Float.Float
 import all Init.Data.Float.Float32
 import all Init.Data.OfScientific
+import FloatLib.Floats.Formats.IEEE754.Native.Width
 
 /-!
 # Arbitrary integer constructors
@@ -296,86 +298,59 @@ private theorem float32_ofNat_eq_ofModel (n : Nat) :
     rw [Model.ofScientific_zero_eq_ofNat]
     rfl
 
-private theorem float_ofInt_eq_ofModel (n : Int) :
-    Float.ofInt n = Float.ofModel (Float.Model.ofInt n) := by
+native_width_pair in
+private theorem nativeFloat_ofInt_eq_ofModel (n : Int) :
+    NativeFloat.ofInt n = NativeFloat.ofModel (NativeFloat.Model.ofInt n) := by
   cases n with
-  | ofNat n => exact float_ofNat_eq_ofModel n
+  | ofNat n => exact nativeFloat_ofNat_eq_ofModel n
   | negSucc n =>
-      change Float.neg (Float.ofNat (n + 1)) = _
-      rw [float_ofNat_eq_ofModel]
-      apply congrArg Float.ofModel
-      change Float.Model.mk _ _ = Float.Model.mk _ _
-      congr 1
-      change UInt64.ofBitVec (Float.Model.UnpackedFloat.pack Float.Model.Format.binary64
-        (Float.Model.UnpackedFloat.neg (Float.Model.UnpackedFloat.unpack Float.Model.Format.binary64
-          (Float.Model.UnpackedFloat.pack Float.Model.Format.binary64
-            (Float.Model.UnpackedFloat.ofNat Float.Model.Format.binary64 (n + 1)))))) =
-        UInt64.ofBitVec (Float.Model.UnpackedFloat.pack Float.Model.Format.binary64
-          (Float.Model.UnpackedFloat.ofInt Float.Model.Format.binary64 (.negSucc n)))
-      rw [Model.pack_neg_unpack_pack, Model.neg_ofNat_succ]
+      change NativeFloat.neg (NativeFloat.ofNat (n + 1)) = _
+      rw [nativeFloat_ofNat_eq_ofModel]
+      exact congrArg NativeFloat.ofModel (by
+        change NativeFloat.Model.mk _ _ = NativeFloat.Model.mk _ _
+        congr 1
+        change StoredWord.ofBitVec (Float.Model.UnpackedFloat.pack Float.Model.Format.nativeFormat
+          (Float.Model.UnpackedFloat.neg (Float.Model.UnpackedFloat.unpack
+            Float.Model.Format.nativeFormat
+            (Float.Model.UnpackedFloat.pack Float.Model.Format.nativeFormat
+              (Float.Model.UnpackedFloat.ofNat Float.Model.Format.nativeFormat (n + 1)))))) =
+          StoredWord.ofBitVec (Float.Model.UnpackedFloat.pack Float.Model.Format.nativeFormat
+            (Float.Model.UnpackedFloat.ofInt Float.Model.Format.nativeFormat (.negSucc n)))
+        rw [Model.pack_neg_unpack_pack, Model.neg_ofNat_succ])
 
-private theorem float32_ofInt_eq_ofModel (n : Int) :
-    Float32.ofInt n = Float32.ofModel (Float32.Model.ofInt n) := by
-  cases n with
-  | ofNat n => exact float32_ofNat_eq_ofModel n
-  | negSucc n =>
-      change Float32.neg (Float32.ofNat (n + 1)) = _
-      rw [float32_ofNat_eq_ofModel]
-      apply congrArg Float32.ofModel
-      change Float32.Model.mk _ _ = Float32.Model.mk _ _
-      congr 1
-      change UInt32.ofBitVec (Float.Model.UnpackedFloat.pack Float.Model.Format.binary32
-        (Float.Model.UnpackedFloat.neg (Float.Model.UnpackedFloat.unpack Float.Model.Format.binary32
-          (Float.Model.UnpackedFloat.pack Float.Model.Format.binary32
-            (Float.Model.UnpackedFloat.ofNat Float.Model.Format.binary32 (n + 1)))))) =
-        UInt32.ofBitVec (Float.Model.UnpackedFloat.pack Float.Model.Format.binary32
-          (Float.Model.UnpackedFloat.ofInt Float.Model.Format.binary32 (.negSucc n)))
-      rw [Model.pack_neg_unpack_pack, Model.neg_ofNat_succ]
-
-/-- Binary64 natural construction is nearest-even rounding of a denominator-one rational. -/
-theorem toModel_ofFloat_ofNat (n : Nat) :
-    toModel (ofFloat (Float.ofNat n) : Binary64) =
-      Model.roundRat FloatFormat.binary64 false n 1 := by
-  rw [float_ofNat_eq_ofModel, toModel_ofFloat]
-  change Model.ofModel FloatFormat.binary64
-    (Float.Model.UnpackedFloat.ofInt FloatFormat.binary64.toModel (n : Int)) = _
+native_width_pair
+  /-- Binary32 natural construction is nearest-even rounding of a denominator-one rational. -/
+  toModel_ofFloat32_ofNat and
+  /-- Binary64 natural construction is nearest-even rounding of a denominator-one rational. -/
+  toModel_ofFloat_ofNat where
+theorem nativeLaw (n : Nat) :
+    toModel (ofNativeFloat (NativeFloat.ofNat n) : ConfiguredBinary) =
+      Model.roundRat FloatFormat.nativeFormat false n 1 := by
+  rw [nativeFloat_ofNat_eq_ofModel, toModel_ofNativeFloat]
+  change Model.ofModel FloatFormat.nativeFormat
+    (Float.Model.UnpackedFloat.ofInt FloatFormat.nativeFormat.toModel (n : Int)) = _
   rw [Model.ofModel_ofInt_eq_roundRat _ (by decide)]
   simp [SignedRat.negative_ofRat, show ¬(n : Rat) < 0 from not_lt.mpr (Nat.cast_nonneg n)]
 
-/-- Binary32 natural construction is nearest-even rounding of a denominator-one rational. -/
-theorem toModel_ofFloat32_ofNat (n : Nat) :
-    toModel (ofFloat32 (Float32.ofNat n) : Binary32) =
-      Model.roundRat FloatFormat.binary32 false n 1 := by
-  rw [float32_ofNat_eq_ofModel, toModel_ofFloat32]
-  change Model.ofModel FloatFormat.binary32
-    (Float.Model.UnpackedFloat.ofInt FloatFormat.binary32.toModel (n : Int)) = _
-  rw [Model.ofModel_ofInt_eq_roundRat _ (by decide)]
-  simp [SignedRat.negative_ofRat, show ¬(n : Rat) < 0 from not_lt.mpr (Nat.cast_nonneg n)]
+native_width_pair
+  /-- Binary32 integer construction uses the shared dyadic rounder, including signed overflow. -/
+  toModel_ofFloat32_ofInt and
+  /-- Binary64 integer construction uses the shared dyadic rounder, including signed overflow. -/
+  toModel_ofFloat_ofInt where
+theorem nativeLaw (n : Int) :
+    toModel (ofNativeFloat (NativeFloat.ofInt n) : ConfiguredBinary) =
+      Model.roundDyadic FloatFormat.nativeFormat (Dyadic.ofScaledInt n 0) := by
+  rw [nativeFloat_ofInt_eq_ofModel, toModel_ofNativeFloat]
+  exact Model.ofModel_ofInt_eq_roundDyadic FloatFormat.nativeFormat (by decide) n
 
-/-- Binary64 integer construction uses the shared dyadic rounder, including signed overflow. -/
-theorem toModel_ofFloat_ofInt (n : Int) :
-    toModel (ofFloat (Float.ofInt n) : Binary64) =
-      Model.roundDyadic FloatFormat.binary64 (Dyadic.ofScaledInt n 0) := by
-  rw [float_ofInt_eq_ofModel, toModel_ofFloat]
-  exact Model.ofModel_ofInt_eq_roundDyadic FloatFormat.binary64 (by decide) n
-
-/-- Binary32 integer construction uses the shared dyadic rounder, including signed overflow. -/
-theorem toModel_ofFloat32_ofInt (n : Int) :
-    toModel (ofFloat32 (Float32.ofInt n) : Binary32) =
-      Model.roundDyadic FloatFormat.binary32 (Dyadic.ofScaledInt n 0) := by
-  rw [float32_ofInt_eq_ofModel, toModel_ofFloat32]
-  exact Model.ofModel_ofInt_eq_roundDyadic FloatFormat.binary32 (by decide) n
-
-/-- `Int.toFloat` has the same rounding specification as `Float.ofInt`. -/
-theorem toModel_ofFloat_convertFromInt (n : Int) :
-    toModel (ofFloat n.toFloat : Binary64) =
-      Model.roundDyadic FloatFormat.binary64 (Dyadic.ofScaledInt n 0) :=
-  toModel_ofFloat_ofInt n
-
-/-- `Int.toFloat32` has the same rounding specification as `Float32.ofInt`. -/
-theorem toModel_ofFloat32_convertFromInt32 (n : Int) :
-    toModel (ofFloat32 n.toFloat32 : Binary32) =
-      Model.roundDyadic FloatFormat.binary32 (Dyadic.ofScaledInt n 0) :=
-  toModel_ofFloat32_ofInt n
+native_width_pair
+  /-- `Int.toFloat32` has the same rounding specification as `Float32.ofInt`. -/
+  toModel_ofFloat32_convertFromInt32 and
+  /-- `Int.toFloat` has the same rounding specification as `Float.ofInt`. -/
+  toModel_ofFloat_convertFromInt where
+theorem nativeLaw (n : Int) :
+    toModel (ofNativeFloat n.toNativeFloat : ConfiguredBinary) =
+      Model.roundDyadic FloatFormat.nativeFormat (Dyadic.ofScaledInt n 0) :=
+  toModel_ofNativeFloat_ofInt n
 
 end FloatLib.Floats.ExecFloat.Binary

@@ -7,8 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Kernel.Bits.Proof.Arithmetic
-public import FloatLib.Numerics.Kernel.Bits.Proof.PopCount
+public import FloatLib.Numerics.Kernel.Bits.Proof.PopCount -- shake: keep (public reexport)
 public import FloatLib.Numerics.Kernel.Z
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # The kernel `Int` operations are the `Int` operations

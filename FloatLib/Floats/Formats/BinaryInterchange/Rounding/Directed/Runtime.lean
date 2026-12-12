@@ -45,7 +45,6 @@ def roundRatMagnitudeDirectedScaled (fmt : FloatFormat) (roundMagnitudeUp sign :
   let maxNormal := fmt.maxNormalExponent
   let minNormal := fmt.minNormalExponent
   let minSubnormal := fmt.minSubnormalExponent
-  let subnormalAlign := fmt.exponentBias + precision - 1
   if denominator == 0 then
     invalidResult fmt
   else if numerator == 0 then
@@ -62,8 +61,8 @@ def roundRatMagnitudeDirectedScaled (fmt : FloatFormat) (roundMagnitudeUp sign :
         zero fmt sign
     else if totalExponent < minNormal then
       let (scaledNumerator, scaledDenominator) :=
-        Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator (exponent + Int.ofNat
-          subnormalAlign)
+        Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator
+          (exponent + Int.ofNat fmt.subnormalAlignExp)
       let fraction :=
         roundQuotDirected roundMagnitudeUp scaledNumerator scaledDenominator
       packRoundedSubnormal fmt sign (zero fmt sign) fraction
@@ -99,7 +98,7 @@ def rationalIsGridTieScaled (fmt : FloatFormat) (numerator denominator : Nat)
     else
       let shift : Int :=
         if totalExponent < fmt.minNormalExponent then
-          exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1)
+          exponent + Int.ofNat fmt.subnormalAlignExp
         else
           Int.ofNat fmt.fracWidth - rationalExponent
       let (scaledNumerator, scaledDenominator) :=
@@ -112,7 +111,7 @@ Round an exact scaled signed rational to nearest with ties away from zero, IEEE 
 
 This is the rational twin of `roundDyadicNearestAway`. Off a grid tie it is nearest-even rounding,
 `roundRatScaled`. At a tie the magnitude rounds up with `roundRatMagnitudeDirectedScaled`. A zero
-denominator is never a tie and takes the result of `roundRatScaled`.
+denominator is never a tie: `roundRatScaled` returns `invalidResult fmt` in that case.
 -/
 def roundRatNearestAwayScaled (fmt : FloatFormat) (sign : Bool)
     (numerator denominator : Nat) (exponent : Int) : Model fmt :=

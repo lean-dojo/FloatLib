@@ -8,7 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.Certificate
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Special
-public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Proof
+public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Proof -- shake: keep (public reexport)
+public import FloatLib.Numerics.Exact.RationalRoot.Proof
 
 /-!
 # Correct rounding from exact algebraic comparisons
@@ -127,7 +128,7 @@ theorem toReal_root_eq_roundAt (fmt : FloatFormat) (hfmt : fmt.isIEEE = true)
     toReal (root fmt sign radicand degree) =
       roundAt fmt (if sign then -target else target) :=
   toReal_round_eq_roundAt fmt hfmt sign _ target hnonneg
-    (Posit.Model.RootRounding.compareRoot_eq_real radicand degree target
+    (Numerics.compareRoot_eq_cmp radicand degree target
       hnonneg hdegree hroot) hfinite
 
 /-- The nonnegative real root exists for every nonnegative radicand and positive degree. -/

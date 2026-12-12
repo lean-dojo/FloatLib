@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.Base.Proof
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.DivisionReference
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Narrow.DivisionReference -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Decode
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.RoundingKernel.Proof
 
@@ -109,11 +109,15 @@ private theorem isNaN_or_isInfinite_eq_expAllOnes (x : Value) :
         beq_eq_false_iff_ne.mpr hexponent]
     rfl
 
+private theorem binary32_fracWidth :
+    FloatFormat.binary32.fracWidth = 23 := by
+  decide
+
 /-- Native field extraction decodes the same exact dyadic as generic binary32. -/
 theorem toDyadic_eq (x : Value) :
     toDyadic? (toUInt32 x) = Model.toDyadic? x := by
   unfold toDyadic? Model.toDyadic?
-  simp only [show FloatFormat.binary32.isIEEE = true by decide]
+  simp only [FloatFormat.isIEEE_binary32]
   unfold Model.ieeeToDyadic?
   let exponent := expField (toUInt32 x)
   let fraction := fracField (toUInt32 x)
@@ -138,28 +142,11 @@ theorem toDyadic_eq (x : Value) :
             significand := Model.pow2 23 + fraction.toNat
             exponent := Int.ofNat exponent.toNat - 150 } : Numerics.Dyadic)) =
       _
-  simp only [show FloatFormat.binary32.fracWidth = 23 by decide,
-    show FloatFormat.binary32.ieeeMinSubnormalExponent = -149 by decide]
+  simp only [binary32_fracWidth]
   rw [expField_beq_allOnes x, expField_beq_zero x, fracField_beq_zero x]
   rw [isNaN_or_isInfinite_eq_expAllOnes]
   rw [hsign, hexponent, hfraction]
   rfl
-
-private theorem ofUInt32_posZero :
-    ofUInt32 0 = Model.posZero FloatFormat.binary32 :=
-  rfl
-
-private theorem ofUInt32_negZero :
-    ofUInt32 0x80000000 = Model.negZero FloatFormat.binary32 := by
-  decide
-
-private theorem ofUInt32_posInf :
-    ofUInt32 0x7f800000 = Model.posInf FloatFormat.binary32 := by
-  decide
-
-private theorem ofUInt32_negInf :
-    ofUInt32 0xff800000 = Model.negInf FloatFormat.binary32 := by
-  decide
 
 /-- The native canonical NaN word is the model's canonical NaN. -/
 theorem ofUInt32_canonicalNaN :
@@ -171,18 +158,14 @@ theorem ofUInt32_signedZero (sign : Bool) :
     ofUInt32 (if sign then 0x80000000 else 0) =
       if sign then Model.negZero FloatFormat.binary32
       else Model.posZero FloatFormat.binary32 := by
-  cases sign <;> simp [ofUInt32_posZero, ofUInt32_negZero]
+  cases sign <;> decide
 
 /-- The native signed-infinity word is the model's signed infinity. -/
 theorem ofUInt32_signedInf (sign : Bool) :
     ofUInt32 (if sign then 0xff800000 else 0x7f800000) =
       if sign then Model.negInf FloatFormat.binary32
       else Model.posInf FloatFormat.binary32 := by
-  cases sign <;> simp [ofUInt32_posInf, ofUInt32_negInf]
-
-private theorem binary32_fracWidth :
-    FloatFormat.binary32.fracWidth = 23 := by
-  decide
+  cases sign <;> decide
 
 private theorem binary32_maxNormalUnbiasedExp :
     FloatFormat.binary32.ieeeMaxNormalExponent = 127 := by
@@ -209,14 +192,12 @@ theorem ofUInt32_roundRatScaled (sign : Bool) (num den : Nat) (exponent : Int) :
     ofUInt32 (roundRatScaled sign num den exponent) =
       Model.roundRatScaled FloatFormat.binary32 sign num den exponent := by
   unfold roundRatScaled Model.roundRatScaled Model.ieeeRoundRatScaled
-  simp only [show FloatFormat.binary32.isIEEE = true by decide]
+  simp only [FloatFormat.isIEEE_binary32]
   simp only [binary32_fracWidth, binary32_maxNormalUnbiasedExp,
     binary32_minNormalUnbiasedExp, binary32_subnormalAlignExp,
     binary32_normalMantissaExpOffset, binary32_bias]
   norm_num
-  split_ifs <;>
-    simp only [ofUInt32_canonicalNaN, ofUInt32_negZero, ofUInt32_posZero, ofUInt32_negInf,
-      ofUInt32_posInf, Int.ofNat_eq_natCast, tsub_self, ofUInt32_mkBits]
+  split_ifs <;> first | rfl | simp only [Int.ofNat_eq_natCast, tsub_self, ofUInt32_mkBits]
   split <;>
     rw [binary32_fracWidth, binary32_subnormalAlignExp] <;>
     simp_all [ofUInt32_mkBits]
@@ -235,7 +216,7 @@ theorem ofUInt32_roundDyadic (value : Numerics.Dyadic) :
           if value.negative then Model.negZero FloatFormat.binary32
           else Model.posZero FloatFormat.binary32 := by
       unfold Model.Internal.roundDyadic Model.Internal.ieeeRoundDyadic
-      simp only [show FloatFormat.binary32.isIEEE = true by decide, ite_true]
+      simp only [FloatFormat.isIEEE_binary32, ite_true]
       simp only [beq_iff_eq, hmantissa, ite_eq_left]
     rw [himpl]
     exact ofUInt32_signedZero value.negative
@@ -259,7 +240,7 @@ theorem ofUInt32_roundDyadic (value : Numerics.Dyadic) :
             else
               Model.ofFields FloatFormat.binary32 value.negative 0 fraction := by
         unfold Model.Internal.roundDyadic Model.Internal.ieeeRoundDyadic
-        simp only [show FloatFormat.binary32.isIEEE = true by decide, ite_true]
+        simp only [FloatFormat.isIEEE_binary32, ite_true]
         simp only [binary32_fracWidth, binary32_maxNormalUnbiasedExp,
           binary32_minNormalUnbiasedExp, binary32_bias,
           beq_iff_eq, hmantissa, ite_false]
@@ -318,7 +299,7 @@ theorem ofUInt32_roundDyadic (value : Numerics.Dyadic) :
                 (Int.toNat (normalizedExponent + 127))
                 (normalizedMantissa - Model.pow2 23) := by
         unfold Model.Internal.roundDyadic Model.Internal.ieeeRoundDyadic
-        simp only [show FloatFormat.binary32.isIEEE = true by decide, ite_true]
+        simp only [FloatFormat.isIEEE_binary32, ite_true]
         simp only [binary32_fracWidth, binary32_maxNormalUnbiasedExp,
           binary32_minNormalUnbiasedExp, binary32_bias,
           beq_iff_eq, hmantissa, ite_false]

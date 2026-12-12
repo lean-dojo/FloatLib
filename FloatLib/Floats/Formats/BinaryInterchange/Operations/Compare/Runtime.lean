@@ -79,13 +79,17 @@ def Le {fmt : FloatFormat} (x y : Model fmt) : Prop :=
   | some .eq => True
   | _ => False
 
+/-- Weak order accepts the non-strict ordering of an ordered pair, but never an unordered pair. -/
+theorem le_iff_compare_any_isLE {fmt : FloatFormat} (x y : Model fmt) :
+    Le x y ↔ (compare x y).any Ordering.isLE = true := by
+  unfold Le
+  cases compare x y with
+  | none => simp
+  | some order => cases order <;> simp
+
 /-- `Le` is decided by the executable comparison. -/
 instance {fmt : FloatFormat} (x y : Model fmt) : Decidable (Le x y) :=
-  match h : compare x y with
-  | some .lt => isTrue (by simp [Le, h])
-  | some .eq => isTrue (by simp [Le, h])
-  | some .gt => isFalse (by simp [Le, h])
-  | none => isFalse (by simp [Le, h])
+  decidable_of_iff _ (le_iff_compare_any_isLE x y).symm
 
 /-- The value of IEEE `minimum`, the kernel of `Model.minimum x y`, with NaNs selected by
 `chooseNaN2` and `minimum(-0,+0) = -0`. -/

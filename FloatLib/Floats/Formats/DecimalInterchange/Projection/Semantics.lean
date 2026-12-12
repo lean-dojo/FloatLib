@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Exact
+public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Exact -- shake: keep (public reexport)
 
 /-!
 # Signed projection guarantees

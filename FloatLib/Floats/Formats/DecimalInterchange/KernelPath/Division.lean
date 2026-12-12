@@ -43,6 +43,8 @@ direction and pair of data.
 
 namespace FloatLib.Floats.Formats.DecimalInterchange.KernelPath
 
+open FloatLib.Numerics.Kernel (nat_div_eq nat_mod_eq)
+
 open FloatLib.Numerics
 
 /--
@@ -75,12 +77,10 @@ theorem projectRatio_eq (f : Format) (mode : RoundingMode) (negative : Bool) (nu
   have hten : (10 : ℚ) ≠ 0 := by norm_num
   have hdenq : (0 : ℚ) < (den : ℚ) := Nat.cast_pos.2 (Nat.pos_of_ne_zero hden)
   have hmin : (0 : ℚ) < (10 : ℚ) ^ f.minQuantum := zpow_pos (by norm_num) _
-  have hdivf : ∀ m n : Nat, Nat.div m n = m / n := fun _ _ => rfl
-  have hmodf : ∀ m n : Nat, Nat.mod m n = m % n := fun _ _ => rfl
   have hprecision : 3 * f.declets + 1 = f.precision := rfl
   unfold projectRatio
-  simp only [Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one, hdivf, hmodf,
-    decimalLength_eq_log, hprecision]
+  simp only [Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one, nat_div_eq,
+    nat_mod_eq, decimalLength_eq_log, hprecision]
   obtain ⟨x, hx⟩ : ∃ x : ℚ, x = (num : ℚ) / (den : ℚ) * (10 : ℚ) ^ f.minQuantum := ⟨_, rfl⟩
   rw [← hx]
   have hscaled : x / (10 : ℚ) ^ f.minQuantum = (num : ℚ) / (den : ℚ) := by
@@ -204,8 +204,6 @@ theorem projectCancelled_eq (f : Format) (mode : RoundingMode) (negative : Bool)
     (cancelled : Nat) (preferred : Int) :
     projectCancelled f mode negative scaled den cancelled preferred =
       projectRatio f mode negative (scaled * 10 ^ cancelled) den preferred := by
-  have hdivf : ∀ m n : Nat, Nat.div m n = m / n := fun _ _ => rfl
-  have hmodf : ∀ m n : Nat, Nat.mod m n = m % n := fun _ _ => rfl
   have hpow : 0 < 10 ^ cancelled := Nat.pow_pos (by decide)
   have hpos : 0 < scaled / den := Nat.lt_of_lt_of_le (Nat.pow_pos (by decide)) hq
   have hlength := decimalLength_mul_pow_div hden hpos cancelled
@@ -213,7 +211,8 @@ theorem projectCancelled_eq (f : Format) (mode : RoundingMode) (negative : Bool)
     rw [decimalLength_eq_log]
     exact Nat.succ_le_succ (Nat.le_log_of_pow_le (by decide) hq)
   unfold projectCancelled projectRatio
-  simp only [Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one, hdivf, hmodf]
+  simp only [Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one, nat_div_eq,
+    nat_mod_eq]
   rw [hlength]
   generalize hshift : decimalLength (scaled / den) - (3 * f.declets + 1) = shift
   have hsum : decimalLength (scaled / den) + cancelled - (3 * f.declets + 1) =

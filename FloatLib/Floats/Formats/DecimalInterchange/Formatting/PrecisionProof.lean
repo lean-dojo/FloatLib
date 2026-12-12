@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Formatting.Precision
-public import FloatLib.Floats.Formats.DecimalInterchange.Formatting.Proof
+public import FloatLib.Floats.Formats.DecimalInterchange.Formatting.Proof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Exact.DecimalText.PrecisionProof
 
 /-!

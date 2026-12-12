@@ -28,6 +28,26 @@ namespace FloatLib.Numerics.StaticStorage
 abbrev BoundedCode (α : Type u) (toNat : α → Nat) (bound : Nat) :=
   { value : α // toNat value < bound }
 
+namespace BoundedCode
+
+variable {α : Type u} {read : α → Nat} {capacity bound : Nat}
+
+/-- Store an in-range encoding using any encoder that reads back exactly below `capacity`. -/
+@[always_inline, inline] def ofNat (encode : Nat → α)
+    (read_encode : ∀ {bits}, bits < capacity → read (encode bits) = bits)
+    (bits : Nat) (hbound : bits < bound) (hcapacity : bits < capacity) :
+    BoundedCode α read bound :=
+  ⟨encode bits, by simpa only [read_encode hcapacity] using hbound⟩
+
+/-- Reading the stored word recovers the encoding, not just a residue modulo the capacity. -/
+theorem read_ofNat {encode : Nat → α}
+    {read_encode : ∀ {bits}, bits < capacity → read (encode bits) = bits}
+    {bits : Nat} {hbound : bits < bound} {hcapacity : bits < capacity} :
+    read (ofNat encode read_encode bits hbound hcapacity).1 = bits :=
+  read_encode hcapacity
+
+end BoundedCode
+
 /-- An in-range encoding stored in a `UInt8`. -/
 abbrev ByteCode (bound : Nat) := BoundedCode UInt8 UInt8.toNat bound
 
@@ -51,15 +71,13 @@ namespace ByteCode
 /-- Narrow an in-range encoding to a direct byte carrier. -/
 @[always_inline, inline] def ofNat {bound : Nat} (bits : Nat)
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 8) : ByteCode bound :=
-  ⟨UInt8.ofNat bits, by
-    rw [UInt8.toNat_ofNat_of_lt' hcapacity]
-    exact hbound⟩
+  BoundedCode.ofNat UInt8.ofNat UInt8.toNat_ofNat_of_lt' bits hbound hcapacity
 
 /-- Reading a byte immediately after packing returns the supplied encoding. -/
 @[simp, grind =] theorem toNat_ofNat {bound bits : Nat}
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 8) :
-    (ofNat bits hbound hcapacity).1.toNat = bits := by
-  exact UInt8.toNat_ofNat_of_lt' hcapacity
+    (ofNat bits hbound hcapacity).1.toNat = bits :=
+  BoundedCode.read_ofNat
 
 end ByteCode
 
@@ -68,15 +86,13 @@ namespace Word16Code
 /-- Narrow an in-range encoding to a direct 16-bit carrier. -/
 @[always_inline, inline] def ofNat {bound : Nat} (bits : Nat)
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 16) : Word16Code bound :=
-  ⟨UInt16.ofNat bits, by
-    rw [UInt16.toNat_ofNat_of_lt' hcapacity]
-    exact hbound⟩
+  BoundedCode.ofNat UInt16.ofNat UInt16.toNat_ofNat_of_lt' bits hbound hcapacity
 
 /-- Reading a 16-bit word immediately after packing returns the supplied encoding. -/
 @[simp, grind =] theorem toNat_ofNat {bound bits : Nat}
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 16) :
-    (ofNat bits hbound hcapacity).1.toNat = bits := by
-  exact UInt16.toNat_ofNat_of_lt' hcapacity
+    (ofNat bits hbound hcapacity).1.toNat = bits :=
+  BoundedCode.read_ofNat
 
 end Word16Code
 
@@ -85,15 +101,13 @@ namespace Word32Code
 /-- Narrow an in-range encoding to a direct 32-bit carrier. -/
 @[always_inline, inline] def ofNat {bound : Nat} (bits : Nat)
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 32) : Word32Code bound :=
-  ⟨UInt32.ofNat bits, by
-    rw [UInt32.toNat_ofNat_of_lt' hcapacity]
-    exact hbound⟩
+  BoundedCode.ofNat UInt32.ofNat UInt32.toNat_ofNat_of_lt' bits hbound hcapacity
 
 /-- Reading a 32-bit word immediately after packing returns the supplied encoding. -/
 @[simp, grind =] theorem toNat_ofNat {bound bits : Nat}
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 32) :
-    (ofNat bits hbound hcapacity).1.toNat = bits := by
-  exact UInt32.toNat_ofNat_of_lt' hcapacity
+    (ofNat bits hbound hcapacity).1.toNat = bits :=
+  BoundedCode.read_ofNat
 
 end Word32Code
 
@@ -102,15 +116,13 @@ namespace Word64Code
 /-- Narrow an in-range encoding to a direct 64-bit carrier. -/
 @[always_inline, inline] def ofNat {bound : Nat} (bits : Nat)
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 64) : Word64Code bound :=
-  ⟨UInt64.ofNat bits, by
-    rw [UInt64.toNat_ofNat_of_lt' hcapacity]
-    exact hbound⟩
+  BoundedCode.ofNat UInt64.ofNat UInt64.toNat_ofNat_of_lt' bits hbound hcapacity
 
 /-- Reading a 64-bit word immediately after packing returns the supplied encoding. -/
 @[simp, grind =] theorem toNat_ofNat {bound bits : Nat}
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 64) :
-    (ofNat bits hbound hcapacity).1.toNat = bits := by
-  exact UInt64.toNat_ofNat_of_lt' hcapacity
+    (ofNat bits hbound hcapacity).1.toNat = bits :=
+  BoundedCode.read_ofNat
 
 end Word64Code
 

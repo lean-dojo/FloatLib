@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import Mathlib.Init -- Standard source linters.
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Running reductions of a list

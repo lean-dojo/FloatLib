@@ -9,6 +9,8 @@ module
 public import FloatLib.Numerics.Exact.Dyadic.Basic
 public import FloatLib.Numerics.Kernel.Log2
 
+public import Mathlib.Tactic.TypeStar
+
 /-!
 # Exact rational scaling by powers of two
 
@@ -25,6 +27,18 @@ importing one another's encoding or exceptional-value policy.
 
 namespace FloatLib.Numerics
 namespace RationalBinary
+
+/-- Reducing a quotient divides both magnitudes by one positive natural factor. -/
+theorem exists_pos_factor_num_den (n : ℤ) (d : ℕ) (hd : d ≠ 0) :
+    ∃ g : ℕ, 0 < g ∧ n.natAbs = ((n : ℚ) / d).num.natAbs * g ∧ d = ((n : ℚ) / d).den * g := by
+  obtain ⟨c, hnum, hden⟩ : ∃ c : ℤ, n = c * ((n : ℚ) / d).num ∧
+      (d : ℤ) = c * ((n : ℚ) / d).den := by
+    exact mod_cast @Rat.exists_eq_mul_div_num_and_eq_mul_div_den n d (Int.natCast_ne_zero.mpr hd)
+  have hden' : d = ((n : ℚ) / d).den * c.natAbs := by
+    simpa only [Int.natAbs_mul, Int.natAbs_natCast, Nat.mul_comm c.natAbs] using
+      congrArg Int.natAbs hden
+  refine ⟨c.natAbs, Nat.pos_of_ne_zero (fun h => hd (by simpa [h] using hden')), ?_, hden'⟩
+  simpa only [Int.natAbs_mul, Nat.mul_comm c.natAbs] using congrArg Int.natAbs hnum
 
 /-- Test `numerator / denominator < 2^exponent` for a positive denominator, using integers. -/
 @[inline] def lessThanPowerOfTwo
@@ -82,6 +96,11 @@ namespace RationalBinary
       decide (Nat.shiftLeft numerator (shift + 1) ≥ denominator) :=
   rfl
 
+/-- Subtract two natural readings in `Int`. With `leading = Nat.log2` on positive inputs,
+this is the difference between their highest set-bit positions. -/
+abbrev leadingBitDifference (leading : Nat → Nat) (numerator denominator : Nat) : Int :=
+  Int.ofNat (leading numerator) - Int.ofNat (leading denominator)
+
 /--
 Compute `⌊log₂(numerator / denominator)⌋`.
 
@@ -95,8 +114,8 @@ one step for each bit, and which compiled code runs as `Nat.log2`; `floorLog2_eq
 definition with `Nat.log2`.
 -/
 @[inline] def floorLog2 (numerator denominator : Nat) : Int :=
-  let initial :=
-    Int.ofNat (Kernel.log2 numerator) - Int.ofNat (Kernel.log2 denominator)
+  let initial := dsimp% only [leadingBitDifference]
+    leadingBitDifference Kernel.log2 numerator denominator
   let lower :=
     if lessThanPowerOfTwo numerator denominator initial then
       initial - 1
@@ -110,8 +129,8 @@ definition with `Nat.log2`.
 /-- `floorLog2` with the leading bits read by `Nat.log2`: the form that proofs unfold. -/
 theorem floorLog2_eq_log2 (numerator denominator : Nat) :
     floorLog2 numerator denominator =
-      (let initial :=
-        Int.ofNat numerator.log2 - Int.ofNat denominator.log2
+      (let initial := dsimp% only [leadingBitDifference]
+          leadingBitDifference Nat.log2 numerator denominator
       let lower :=
         if lessThanPowerOfTwo numerator denominator initial then
           initial - 1
@@ -121,8 +140,7 @@ theorem floorLog2_eq_log2 (numerator denominator : Nat) :
         lower + 1
       else
         lower) := by
-  unfold floorLog2
-  rw [Kernel.log2_eq, Kernel.log2_eq]
+  simp only [floorLog2, Kernel.log2_eq]
 
 /--
 Represent `(numerator / denominator) * 2^exponent` as a ratio of natural numbers.
@@ -135,6 +153,12 @@ or approximation occurs.
   | .ofNat shift => (Nat.shiftLeft numerator shift, denominator)
   | .negSucc shift =>
       (numerator, Nat.shiftLeft denominator (shift + 1))
+
+/-- Apply an observation to the exact pair of naturals produced by binary scaling. -/
+abbrev applyScaled {α : Sort*} (observe : Nat → Nat → α) (numerator denominator : Nat)
+    (exponent : Int) : α :=
+  let scaled := scaleByPowerOfTwo numerator denominator exponent
+  observe scaled.1 scaled.2
 
 /-- Scaling by a nonnegative exponent shifts only the numerator. -/
 @[simp, grind =] theorem scaleByPowerOfTwo_ofNat
@@ -163,6 +187,18 @@ or approximation occurs.
     scaleByPowerOfTwo numerator denominator (Int.negSucc shift) =
       (numerator, Nat.shiftLeft denominator (shift + 1)) :=
   rfl
+
+/-- Shifting the natural pair multiplies its quotient by `2 ^ exponent` in any semifield. -/
+theorem div_scaleByPowerOfTwo {K : Type*} [Semifield K] (numerator denominator : ℕ) (exponent : ℤ) :
+    ((scaleByPowerOfTwo numerator denominator exponent).1 : K) /
+        (scaleByPowerOfTwo numerator denominator exponent).2 =
+      (numerator : K) / denominator * (2 : K) ^ exponent := by
+  cases exponent with
+  | ofNat shift =>
+    simp [scaleByPowerOfTwo, Nat.shiftLeft_eq', Nat.shiftLeft_eq, div_mul_eq_mul_div]
+  | negSucc shift =>
+    simp [scaleByPowerOfTwo, Nat.shiftLeft_eq', Nat.shiftLeft_eq, zpow_negSucc,
+      div_mul_eq_div_mul_one_div]
 
 /-- A nonzero numerator remains nonzero after exact binary scaling. -/
 theorem scaleByPowerOfTwo_fst_ne_zero

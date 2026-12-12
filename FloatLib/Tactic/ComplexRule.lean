@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
-public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Core
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.RealSemantics
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Core -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.RealSemantics -- shake: keep (public reexport)
 
 /-!
 # The `complex_rule` command

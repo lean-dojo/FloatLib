@@ -6,11 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.KernelRefl
+public meta import FloatLib.Tactic.KernelRefl -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.OCP.MX.Standard.KernelPath.Scan
 public import FloatLib.Numerics.Kernel.Bisection
 public import FloatLib.Numerics.Kernel.Bits
-import Mathlib.Tactic.Linarith.Frontend
 
 /-!
 # Element rounding of OCP MX 1.0 for Lean's kernel

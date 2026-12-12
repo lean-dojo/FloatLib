@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Rational
-public import FloatLib.Floats.Formats.Block.Binary
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Rational -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.Block.Binary -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.OCP.MX.Standard.ElementProof
 public import FloatLib.Floats.Formats.OCP.MX.Standard.Compiled
 public import FloatLib.Floats.Formats.OCP.MX.Standard.ScaleProof

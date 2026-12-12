@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Configured.Backend.FixedWords.Word64.Raw
-public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Runtime -- shake: keep (public reexport)
 
 /-!
 # Configured `UInt64` runtime for packed posits

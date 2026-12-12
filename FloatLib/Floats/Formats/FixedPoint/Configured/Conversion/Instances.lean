@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.FixedPoint.Configured.Conversion.Proof
+public import Aesop
 
 /-!
 # Exact fixed-point conversion instances

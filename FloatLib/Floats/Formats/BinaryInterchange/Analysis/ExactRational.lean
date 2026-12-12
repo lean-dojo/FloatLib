@@ -12,7 +12,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
 import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
 import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
 import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Literal
-import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Grid
+import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Overflow
 
 /-!
 # A rounded result is the conversion of its exact rational value
@@ -127,10 +127,8 @@ theorem signBit_ofRat (hfmt : fmt.isIEEE = true) (q : ℚ) :
 
 /-- A word with a rational value is finite. -/
 theorem isFinite_of_toRat?_eq_some {x : Model fmt} {q : ℚ} (hx : toRat? x = some q) :
-    isFinite x = true := by
-  cases hd : toDyadic? x with
-  | none => simp [toRat?, hd] at hx
-  | some d => exact isFinite_eq_true_of_toDyadic?_some hd
+    isFinite x = true :=
+  Algebraic.isFinite_of_toRat?_eq_some hx
 
 /-- The rational value of a finite word is that of its dyadic number. -/
 private theorem exists_toDyadic?_of_toRat? {x : Model fmt} {q : ℚ} (hx : toRat? x = some q) :

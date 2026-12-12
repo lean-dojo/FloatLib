@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Comparison.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Queries.Proof
+public import FloatLib.Floats.Formats.DecimalInterchange.Queries.Proof -- shake: keep (public reexport)
 
 /-!
 # Ordered numerical semantics and exception guarantees of decimal comparisons

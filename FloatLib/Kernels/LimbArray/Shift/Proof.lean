@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Kernels.LimbArray.Arithmetic.Proof
 public import FloatLib.Kernels.LimbArray.Shift.Runtime
-public import FloatLib.Numerics.ShiftRightJam.Proof
+public import FloatLib.Numerics.ShiftRightJam.Proof -- shake: keep (public reexport)
 
 /-!
 # Limb arrays: value semantics of the shifts

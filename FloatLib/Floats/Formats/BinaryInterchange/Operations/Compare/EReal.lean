@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Zero
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Zero -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics
 
 /-!

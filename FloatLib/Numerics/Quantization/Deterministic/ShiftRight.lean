@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Quantization.Deterministic.Quotient
-public import Mathlib.Data.Nat.Log
+public import Mathlib.Data.Nat.Log -- shake: keep (public reexport)
 
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Tactic.NormNum.Abs

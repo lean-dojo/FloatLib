@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Core.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Estimates
-public import FloatLib.Tactic.CompilerOptimize
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Core.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Estimates -- shake: keep (public reexport)
+public import FloatLib.Tactic.CompilerOptimize -- shake: keep (public reexport)
 
 /-!
 # The `candidate_set` command

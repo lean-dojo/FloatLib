@@ -9,7 +9,6 @@ module
 public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Core
 
 import Mathlib.Algebra.Order.Algebra
-import Mathlib.Tactic.Abel
 
 /-!
 # Floating-Point Error Bounds

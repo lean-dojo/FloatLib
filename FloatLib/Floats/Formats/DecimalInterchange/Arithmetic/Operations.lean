@@ -6,10 +6,10 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Inspection.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Integral.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Inspection.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.DecimalInterchange.Integral.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.DecimalInterchange.Quantize.Runtime
-public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Runtime -- shake: keep (public reexport)
 
 /-!
 # Executable decimal interchange arithmetic

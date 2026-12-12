@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Real
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Real -- shake: keep (public reexport)
 
 /-!
 # The `native_rule` command

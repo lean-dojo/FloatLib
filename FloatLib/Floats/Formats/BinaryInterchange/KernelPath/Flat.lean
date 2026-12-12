@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Tactic.InlineStages
 public import FloatLib.Tactic.InlineStatus
-public meta import FloatLib.Tactic.KernelRefl
+public meta import FloatLib.Tactic.KernelRefl -- shake: keep (public reexport)
 public import FloatLib.Tactic.SpecializeDirections
 public import FloatLib.Tactic.SpecializeSums
 

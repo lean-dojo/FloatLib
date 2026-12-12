@@ -9,7 +9,8 @@ module
 public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Runtime
 public import FloatLib.Floats.Formats.Posit.Rounding.Comparison.Proof
 public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Proof
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import FloatLib.Numerics.Exact.RationalRoot.Proof
+public import FloatLib.Numerics.SpecialFunctions.SignedRoot
 
 /-!
 # Correct rounding of integer posit roots
@@ -25,30 +26,11 @@ radicand and positive degree.
 
 namespace FloatLib.Floats.Formats.Posit.Model.RootRounding
 
-private theorem cmp_pow_eq_real {q c : Rat} {x : ℝ} {n : Nat}
-    (hc : 0 ≤ c) (hx : 0 ≤ x) (hn : n ≠ 0) (heq : x ^ n = (q : ℝ)) :
-    cmp q (c ^ n) = cmp x (c : ℝ) := by
-  have hlt : q < c ^ n ↔ x < (c : ℝ) := by
-    have hcast : q < c ^ n ↔ (q : ℝ) < (c : ℝ) ^ n := by norm_cast
-    rw [hcast, ← heq, pow_lt_pow_iff_left₀ hx (by exact_mod_cast hc) hn]
-  have hgt : c ^ n < q ↔ (c : ℝ) < x := by
-    have hcast : c ^ n < q ↔ (c : ℝ) ^ n < (q : ℝ) := by norm_cast
-    rw [hcast, ← heq, pow_lt_pow_iff_left₀ (by exact_mod_cast hc) hx hn]
-  simp only [cmp, cmpUsing, hlt, hgt]
-
 /-- Exact power comparison agrees with every rational comparison against a nonnegative root. -/
 theorem compareRoot_eq_real (q : Rat) (n : Nat) (x : ℝ)
     (hx : 0 ≤ x) (hn : n ≠ 0) (heq : x ^ n = (q : ℝ)) (candidate : Rat) :
-    compareRoot q n candidate = cmp x (candidate : ℝ) := by
-  by_cases hnegative : candidate < 0
-  · have hlt : (candidate : ℝ) < x :=
-      lt_of_lt_of_le (by exact_mod_cast hnegative) hx
-    simp [compareRoot, hnegative, (cmp_eq_gt_iff _ _).mpr hlt]
-  · have hcompare := cmp_pow_eq_real (le_of_not_gt hnegative) hx hn heq
-    by_cases hzero : candidate = 0
-    · subst candidate
-      simpa [compareRoot, zero_pow hn] using hcompare
-    · simpa only [compareRoot, ite_eq_right hnegative, ite_eq_right hzero] using hcompare
+    compareRoot q n candidate = cmp x (candidate : ℝ) :=
+  Numerics.compareRoot_eq_cmp q n x hx hn heq candidate
 
 /-- Model-valued exact root rounding agrees with real rounding of a characterized root. -/
 theorem round_eq_real (format : Format) (q : Rat) (n : Nat) (x : ℝ)
@@ -72,18 +54,6 @@ namespace FloatLib.Floats.Formats.Posit.Model
 
 variable {format : Format}
 
-private theorem root_radicand_rpow (q : Rat) (degree : Int) :
-    ((if degree < 0 then q⁻¹ else q : Rat) : ℝ) ^ (degree.natAbs : ℝ)⁻¹ =
-      (q : ℝ) ^ (degree : ℝ)⁻¹ := by
-  by_cases hnegative : degree < 0
-  · have hcast : (degree.natAbs : ℝ) = -(degree : ℝ) := by
-      rw [← Int.cast_natCast, Int.natCast_natAbs, abs_of_neg hnegative, Int.cast_neg]
-    simp only [ite_eq_left hnegative, Rat.cast_inv, hcast, inv_neg,
-      ← Real.rpow_neg_eq_inv_rpow, neg_neg]
-  · have hcast : (degree.natAbs : ℝ) = (degree : ℝ) := by
-      rw [← Int.cast_natCast, Int.natAbs_of_nonneg (le_of_not_gt hnegative)]
-    simp [hnegative, hcast]
-
 /--
 Rounding the degree-adjusted radicand of a nonnegative rational rounds its real root once.
 Negative degrees invert the radicand before the positive-degree root.
@@ -97,7 +67,8 @@ private theorem round_radicand_eq_roundPositive (r : Rat) (degree : Int)
     · exact inv_nonneg.mpr hr
     · exact hr
   rw [RootRounding.round_eq_rpow format _ degree.natAbs hradicand
-    (Int.natAbs_ne_zero.mpr hdegree), root_radicand_rpow]
+    (Int.natAbs_ne_zero.mpr hdegree), apply_ite (fun x : ℚ => (x : ℝ)),
+    Rat.cast_inv, Numerics.rpow_inv_natAbs]
 
 /--
 A nonnegative finite integer root rounds the exact real power `q ^ (1 / degree)`.

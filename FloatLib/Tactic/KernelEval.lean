@@ -6,8 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Util.KernelReduction
+public meta import FloatLib.Util.KernelReduction -- shake: keep (public reexport)
 public meta import Lean.Elab.SyntheticMVars
+public import FloatLib.Util.KernelReduction
 
 /-!
 # Evaluation by Lean's kernel

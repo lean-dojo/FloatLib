@@ -11,6 +11,8 @@ public import FloatLib.Numerics.Enclosure.Rational.Proof
 public import FloatLib.Numerics.Order.Search.Proof
 public import Mathlib.NumberTheory.Real.Irrational
 
+import Mathlib.Analysis.SpecificLimits.Basic
+
 /-!
 # Correctness and termination of enclosure comparison
 
@@ -78,10 +80,6 @@ theorem exists_separating_of_irrational {intervals : Nat → RationalInterval}
     ∃ n, Separates (intervals n) boundary :=
   exists_separating boundary (hx.ne_rat boundary) hlo hhi
 
-/-- The degrees `2 ^ n` tend to infinity. -/
-private theorem tendsto_two_pow_atTop : Tendsto (fun n : Nat => 2 ^ n) atTop atTop :=
-  StrictMono.tendsto_atTop fun _ _ h => Nat.pow_lt_pow_right (by decide) h
-
 /--
 Converging endpoints sampled at the doubling degrees `2 ^ n` of the adaptive comparisons
 eventually exclude every boundary different from their limit.
@@ -90,9 +88,10 @@ theorem exists_separating_two_pow {intervals : Nat → RationalInterval} {x : �
     (hne : x ≠ (boundary : ℝ))
     (hlo : Tendsto (fun n => ((intervals n).lo : ℝ)) atTop (𝓝 x))
     (hhi : Tendsto (fun n => ((intervals n).hi : ℝ)) atTop (𝓝 x)) :
-    ∃ n, Separates (intervals (2 ^ n)) boundary :=
-  exists_separating (intervals := fun n => intervals (2 ^ n)) boundary hne
-    (hlo.comp tendsto_two_pow_atTop) (hhi.comp tendsto_two_pow_atTop)
+    ∃ n, Separates (intervals (2 ^ n)) boundary := by
+  have hpow := tendsto_pow_atTop_atTop_of_one_lt (one_lt_two : 1 < (2 : ℕ))
+  exact exists_separating (intervals := fun n => intervals (2 ^ n)) boundary hne
+    (hlo.comp hpow) (hhi.comp hpow)
 
 /-- At the doubling degrees, an irrational limit is eventually separated from a rational
 boundary. -/

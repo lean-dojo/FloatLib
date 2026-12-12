@@ -63,15 +63,7 @@ noncomputable def roundPositiveCode (format : Format) (target : ℝ) : Nat :=
     let lower := lowerCode format target
     let upper := lower + 1
     if upper < format.signMaskNat then
-      let threshold := roundingThreshold format lower
-      if target < threshold then
-        lower
-      else if threshold < target then
-        upper
-      else if lower % 2 = 0 then
-        lower
-      else
-        upper
+      Numerics.nearestCodeAt lower target (roundingThreshold format lower)
     else
       lower
 
@@ -113,8 +105,8 @@ theorem lowerCode_minPositive (format : Format) :
 
 /-- The smallest positive real posit value is positive. -/
 private theorem minPositive_pos (format : Format) : 0 < minPositive format := by
-  unfold minPositive nonnegativeRealAt
-  exact_mod_cast Model.nonnegativeRatAt_pos format (by decide) format.one_lt_signMaskNat
+  change (0 : ℝ) < (Model.minPositiveRat format : ℝ)
+  exact_mod_cast Model.minPositiveRat_pos format
 
 /--
 Interior positive rounding selects either its lower code or its immediate successor.
@@ -130,11 +122,7 @@ theorem roundPositiveCode_bounds
     ite_eq_right (not_lt_of_ge hminimum)]
   dsimp only
   split
-  · split
-    · constructor <;> omega
-    · split
-      · constructor <;> omega
-      · split <;> constructor <;> omega
+  · exact Numerics.nearestCodeAt_bounds _ _ _
   · constructor <;> omega
 
 /--
@@ -164,7 +152,7 @@ theorem roundPositiveCode_eq_succ_of_threshold_lt
     roundPositiveCode format target =
       lowerCode format target + 1 := by
   have hpositive := (minPositive_pos format).trans_le hminimum
-  simp [roundPositiveCode, not_le_of_gt hpositive,
+  simp [roundPositiveCode, Numerics.nearestCodeAt, not_le_of_gt hpositive,
     not_lt_of_ge hminimum, hupper, habove,
     not_lt_of_ge habove.le]
 
@@ -189,7 +177,7 @@ theorem roundPositiveCode_mono (format : Format) :
     (lowerCode_minPositive format).symm.trans_le
       (lowerCode_mono format (not_lt.mp h))
   unfold roundPositiveCode
-  dsimp only
+  dsimp only [Numerics.nearestCodeAt]
   rcases hlower.lt_or_eq with hlt | heq
   · repeat' split
     all_goals first | omega | (exfalso; linarith)
@@ -202,7 +190,8 @@ theorem roundPositiveCode_ratCast (format : Format) (target : Rat) :
     roundPositiveCode format (target : ℝ) =
       Model.roundPositiveCode format target := by
   unfold roundPositiveCode Model.roundPositiveCode
-  simp only [minPositive, roundingThreshold, nonnegativeRealAt,
+  simp only [Numerics.nearestCodeAt, minPositive, roundingThreshold,
+    nonnegativeRealAt,
     Model.minPositiveRat, Model.roundingThreshold,
     Rat.cast_nonpos, Rat.cast_lt, lowerCode_ratCast]
   rfl

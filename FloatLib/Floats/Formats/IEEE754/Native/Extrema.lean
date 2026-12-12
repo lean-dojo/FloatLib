@@ -82,23 +82,23 @@ private theorem quietNaN_canonicalNaN (hfmt : fmt.isIEEE = true) :
   rfl
 
 /-- Quieting a canonical NaN gives the canonical NaN. -/
-private theorem quietNaN_of_isModelCanonical (hfmt : fmt.isIEEE = true) {x : Model fmt}
+theorem quietNaN_eq_canonicalNaN_of_isModelCanonical (hfmt : fmt.isIEEE = true) {x : Model fmt}
     (hx : IsModelCanonical x) (hnan : isNaN x = true) : quietNaN x = canonicalNaN fmt := by
   rw [(isModelCanonical_iff hfmt x).1 hx hnan]
   exact quietNaN_canonicalNaN hfmt
 
 /-- The NaN selected among two canonical words is the canonical NaN. -/
-private theorem chooseNaN2_of_isModelCanonical (hfmt : fmt.isIEEE = true) {x y nan : Model fmt}
+theorem eq_canonicalNaN_of_chooseNaN2_eq_some (hfmt : fmt.isIEEE = true) {x y nan : Model fmt}
     (hx : IsModelCanonical x) (hy : IsModelCanonical y) (h : chooseNaN2 x y = some nan) :
     nan = canonicalNaN fmt := by
   unfold chooseNaN2 at h
   split_ifs at h with h₁ h₂ h₃ h₄
   · exact (Option.some.inj h).symm.trans
-      (quietNaN_of_isModelCanonical hfmt hx (isNaN_of_isSignaling h₁))
+      (quietNaN_eq_canonicalNaN_of_isModelCanonical hfmt hx (isNaN_of_isSignaling h₁))
   · exact (Option.some.inj h).symm.trans
-      (quietNaN_of_isModelCanonical hfmt hy (isNaN_of_isSignaling h₂))
-  · exact (Option.some.inj h).symm.trans (quietNaN_of_isModelCanonical hfmt hx h₃)
-  · exact (Option.some.inj h).symm.trans (quietNaN_of_isModelCanonical hfmt hy h₄)
+      (quietNaN_eq_canonicalNaN_of_isModelCanonical hfmt hy (isNaN_of_isSignaling h₂))
+  · exact (Option.some.inj h).symm.trans (quietNaN_eq_canonicalNaN_of_isModelCanonical hfmt hx h₃)
+  · exact (Option.some.inj h).symm.trans (quietNaN_eq_canonicalNaN_of_isModelCanonical hfmt hy h₄)
 
 /-- For an IEEE descriptor, a word that is no NaN is canonical: packing its unpacked value gives
 it back. A finite word and an infinity are such words. -/
@@ -149,7 +149,7 @@ private theorem isModelCanonical_value_extrema (hfmt : fmt.isIEEE = true) {x y :
       ((chooseNaN2_isSome_iff x y).2 (by simp [hxn, hyn]))
     unfold Internal.Value.minimum Internal.Value.maximum
     rw [withNaNSelection_of_some _ _ nan hnan, withNaNSelection_of_some _ _ nan hnan,
-      chooseNaN2_of_isModelCanonical hfmt hx hy hnan]
+      eq_canonicalNaN_of_chooseNaN2_eq_some hfmt hx hy hnan]
     exact ⟨isModelCanonical_canonicalNaN hfmt, isModelCanonical_canonicalNaN hfmt⟩
 
 /-- The kernels of `minimumNumber` and `maximumNumber` return canonical words on canonical
@@ -166,8 +166,8 @@ private theorem isModelCanonical_value_number_extrema (hfmt : fmt.isIEEE = true)
   · have hboth : bothNaNNumber x y = canonicalNaN fmt := by
       unfold bothNaNNumber
       split
-      · exact quietNaN_of_isModelCanonical hfmt hy hyn
-      · exact quietNaN_of_isModelCanonical hfmt hx hxn
+      · exact quietNaN_eq_canonicalNaN_of_isModelCanonical hfmt hy hyn
+      · exact quietNaN_eq_canonicalNaN_of_isModelCanonical hfmt hx hxn
     rw [hboth]
     exact ⟨isModelCanonical_canonicalNaN hfmt, isModelCanonical_canonicalNaN hfmt⟩
 

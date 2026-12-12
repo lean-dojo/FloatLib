@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Proof
+public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Zero
 
 /-!

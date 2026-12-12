@@ -13,6 +13,8 @@ public import FloatLib.Numerics.Enclosure.Comparison.Proof
 public import FloatLib.Numerics.Enclosure.Interval.Bounds
 public import Mathlib.Topology.Algebra.Order.Field
 
+import Mathlib.Analysis.SpecificLimits.Basic
+
 /-!
 # Convergent sequences of rational enclosures
 
@@ -26,7 +28,8 @@ contain the product and the quotient of the enclosed reals (`contains_mul`,
 
 Enclosures of `x` whose widths tend to zero converge to `x` (`of_width`), and a convergent
 sequence has an interval as narrow as any positive rational (`exists_width_le`), so a search for
-one terminates.
+one terminates. For dyadic refinements, `Numerics.tendsto_const_div_two_pow` shows that
+`c / 2 ^ n` tends to zero for every real `c`.
 
 A convergent sequence is eventually clear of every rational different from its limit
 (`exists_separates`), which is the termination argument of `Comparison.compare`. So the sign of
@@ -36,10 +39,16 @@ known not to vanish.
 
 public section
 
-namespace FloatLib.Numerics.RationalInterval
+namespace FloatLib.Numerics
 
 open Filter
 open scoped Topology
+
+/-- For every real `c`, `c / 2 ^ n` tends to zero as `n` tends to infinity. -/
+theorem tendsto_const_div_two_pow (c : ℝ) : Tendsto (fun n : ℕ => c / 2 ^ n) atTop (𝓝 0) :=
+  (tendsto_pow_atTop_atTop_of_one_lt (one_lt_two : 1 < (2 : ℝ))).const_div_atTop c
+
+namespace RationalInterval
 
 /-- Every interval contains `x`, and both endpoint sequences tend to `x`. -/
 structure Converges (intervals : Nat → RationalInterval) (x : ℝ) : Prop where
@@ -52,11 +61,9 @@ structure Converges (intervals : Nat → RationalInterval) (x : ℝ) : Prop wher
 
 /-- The product interval contains the product of every pair of enclosed reals. -/
 theorem contains_mul {left right : RationalInterval} {x y : ℝ} (hx : left.Contains x)
-    (hy : right.Contains y) : (left.mul right).Contains (x * y) := by
-  have h := Interval.mul_bounds_Icc (left.lo : ℝ) left.hi right.lo right.hi x y hx hy
-  constructor
-  · simpa [RationalInterval.mul, Interval.minOfFour] using h.1
-  · simpa [RationalInterval.mul, Interval.maxOfFour] using h.2
+    (hy : right.Contains y) : (left.mul right).Contains (x * y) :=
+  (contains_iff_containsReal _ _).2 (Interval.Exact.containsReal_mul
+    ((contains_iff_containsReal _ _).1 hx) ((contains_iff_containsReal _ _).1 hy))
 
 /--
 The quotient by an interval with a positive lower end contains the quotient of every pair of
@@ -64,17 +71,23 @@ enclosed reals.
 -/
 theorem contains_divPositive {numerator denominator : RationalInterval} {x y : ℝ}
     (hx : numerator.Contains x) (hy : denominator.Contains y) (hpos : 0 < denominator.lo) :
-    (numerator.divPositive denominator).Contains (x / y) := by
-  have hlo : (0 : ℝ) < denominator.lo := by exact_mod_cast hpos
-  have hy0 : 0 < y := hlo.trans_le hy.1
-  rw [div_eq_mul_inv]
-  refine contains_mul hx ⟨?_, ?_⟩
-  · push_cast
-    rw [one_div]
-    exact inv_anti₀ hy0 hy.2
-  · push_cast
-    rw [one_div]
-    exact inv_anti₀ hlo hy.1
+    (numerator.divPositive denominator).Contains (x / y) :=
+  (contains_iff_containsReal _ _).2 (Interval.Exact.containsReal_div (Or.inr hpos)
+    ((contains_iff_containsReal _ _).1 hx) ((contains_iff_containsReal _ _).1 hy))
+
+/-- Clipping preserves a member lying between the clipping bounds. -/
+theorem contains_clamp {interval : RationalInterval} {x : ℝ} {lower upper : ℚ}
+    (hx : interval.Contains x) (hlower : (lower : ℝ) ≤ x) (hupper : x ≤ (upper : ℝ)) :
+    (interval.clamp lower upper).Contains x :=
+  (contains_iff_containsReal _ _).2 (Interval.Exact.containsReal_intersect
+    ((contains_iff_containsReal _ _).1 hx)
+    ((Interval.containsReal_some_iff ⟨lower, upper⟩ x).2 ⟨hlower, hupper⟩))
+
+/-- Clipping bounds the endpoints, even when the resulting interval is empty. -/
+theorem clamp_bounds (lower upper : ℚ) (interval : RationalInterval) :
+    lower ≤ (interval.clamp lower upper).lo ∧ (interval.clamp lower upper).hi ≤ upper := by
+  simp only [clamp, lo, hi, Interval.Exact.intersect_lo, Interval.Exact.intersect_hi]
+  exact ⟨le_max_right _ _, min_le_right _ _⟩
 
 namespace Converges
 
@@ -122,34 +135,19 @@ theorem divPositive (hx : Converges left x) (hy : Converges right y)
     (hpos : ∀ n, 0 < (right n).lo) :
     Converges (fun n => (left n).divPositive (right n)) (x / y) := by
   have hy0 : 0 < y := lt_of_lt_of_le (by exact_mod_cast hpos 0) (hy.contains 0).1
-  have hinverse : Converges (fun n => (⟨1 / (right n).hi, 1 / (right n).lo⟩ : RationalInterval))
-      (1 / y) := by
-    refine ⟨fun n => ?_, ?_, ?_⟩
-    · have hlo : (0 : ℝ) < (right n).lo := by exact_mod_cast hpos n
-      constructor
-      · push_cast
-        exact one_div_le_one_div_of_le hy0 (hy.contains n).2
-      · push_cast
-        exact one_div_le_one_div_of_le hlo (hy.contains n).1
-    · have h := (hy.hi.inv₀ hy0.ne').const_mul (1 : ℝ)
-      simpa [one_div] using h
-    · have h := (hy.lo.inv₀ hy0.ne').const_mul (1 : ℝ)
-      simpa [one_div] using h
-  have h := hx.mul hinverse
-  rw [mul_one_div] at h
-  exact h
+  have hinverse : Converges (fun n => Interval.Exact.inv (right n)) y⁻¹ := by
+    refine ⟨fun n => (contains_iff_containsReal _ _).2
+      (Interval.Exact.containsReal_inv (Or.inr (hpos n))
+        ((contains_iff_containsReal _ _).1 (hy.contains n))), ?_, ?_⟩
+    · simpa using hy.hi.inv₀ hy0.ne'
+    · simpa using hy.lo.inv₀ hy0.ne'
+  simpa only [RationalInterval.divPositive, RationalInterval.mul, Interval.Exact.div,
+    div_eq_mul_inv] using hx.mul hinverse
 
 /-- Enclosures cut down to bounds of the limit converge to it. -/
 theorem clamp (h : Converges intervals x) {lower upper : ℚ} (hlower : (lower : ℝ) ≤ x)
     (hupper : x ≤ (upper : ℝ)) : Converges (fun n => (intervals n).clamp lower upper) x := by
-  refine ⟨fun n => ?_, ?_, ?_⟩
-  · constructor
-    · simp only [RationalInterval.clamp]
-      push_cast
-      exact max_le (h.contains n).1 hlower
-    · simp only [RationalInterval.clamp]
-      push_cast
-      exact le_min (h.contains n).2 hupper
+  refine ⟨fun n => contains_clamp (h.contains n) hlower hupper, ?_, ?_⟩
   · have hmax := h.lo.max (tendsto_const_nhds (x := (lower : ℝ)))
     rw [max_eq_left hlower] at hmax
     simpa [RationalInterval.clamp] using hmax
@@ -217,4 +215,6 @@ theorem compare_eq (h : Converges intervals x) {boundary : ℚ}
 
 end Converges
 
-end FloatLib.Numerics.RationalInterval
+end RationalInterval
+
+end FloatLib.Numerics

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import Mathlib.Data.Rat.Defs
+public import Mathlib.Data.Rat.Defs -- shake: keep (public reexport)
 public meta import Std.Data.HashMap.Basic
 
 /-!

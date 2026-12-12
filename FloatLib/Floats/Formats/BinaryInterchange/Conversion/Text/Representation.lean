@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact -- shake: keep (public reexport)
 
 /-! # Uniqueness of finite binary representations
 

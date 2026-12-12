@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Rounding.Runtime
+public import FloatLib.Floats.Formats.Posit.Rounding.Runtime -- shake: keep (public reexport)
 public import FloatLib.Numerics.Exact.Dyadic.Comparison.Runtime
 
 /-!
@@ -99,7 +99,7 @@ pass a nonzero magnitude with `negative = false`.
 
 /-- Pack the nonnegative code selected by `roundPositiveCode`. -/
 @[inline] def roundPositive (format : Format) (target : FloatLib.Numerics.Dyadic) : Model format :=
-  Model.ofNatBits (roundPositiveCode format target)
+  Model.packWith format (DyadicRounding.roundPositiveCode format) target
 
 /-- Clear the sign while preserving the exact dyadic magnitude fields. -/
 @[inline] def magnitude (value : FloatLib.Numerics.Dyadic) : FloatLib.Numerics.Dyadic :=

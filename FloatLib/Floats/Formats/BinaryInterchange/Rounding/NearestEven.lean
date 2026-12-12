@@ -6,8 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational
+public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Core
+
+import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Nearest
 
 /-!
 # Nearest-even rounding lemmas
@@ -85,23 +87,7 @@ theorem roundShiftRightEven_add_normalized_bounds
 /-- Nearest-even integer rounding commutes with negation. -/
 theorem nearestEven_neg (x : ℝ) :
     nearestEven (-x) = -nearestEven x := by
-  by_cases hint : x = (⌊x⌋ : ℝ)
-  · have hceil : ⌈x⌉ = ⌊x⌋ := Int.ceil_eq_iff.2 ⟨by linarith, hint.le⟩
-    have hfloorNeg : ⌊-x⌋ = -⌊x⌋ := by rw [Int.floor_neg, hceil]
-    have hx : x - (⌊x⌋ : ℝ) = 0 := by linarith
-    have hnegx : -x - -(⌊x⌋ : ℝ) = 0 := by linarith
-    simp [nearestEven, hfloorNeg, hx, hnegx]
-  · have hnotMem : x ∉ Set.range ((↑·) : ℤ → ℝ) := by
-      rintro ⟨n, rfl⟩
-      exact hint (by simp)
-    have hceil : ⌈x⌉ = ⌊x⌋ + 1 := (Int.ceil_eq_floor_add_one_iff_notMem x).2 hnotMem
-    have hfloorNeg : ⌊-x⌋ = -⌊x⌋ - 1 := by
-      rw [Int.floor_neg, hceil]
-      ring
-    have hparity : Even (-⌊x⌋ - 1) ↔ ¬Even ⌊x⌋ := by
-      rw [show -⌊x⌋ - 1 = -(⌊x⌋ + 1) by ring, even_neg, Int.even_add_one]
-    simp only [nearestEven, hfloorNeg, Int.cast_sub, Int.cast_neg, Int.cast_one, hparity]
-    split_ifs <;> first | omega | linarith
+  simpa only [negRound, neg_neg] using (congrFun negRound_nearestEven (-x)).symm
 
 /-- Nearest-even rounding never exceeds a natural upper bound of its argument. -/
 theorem nearestEven_le_natCast_of_le {value : ℝ} {bound : Nat} (hvalue : value ≤ bound) :
@@ -191,8 +177,7 @@ theorem nearestEven_div_eq_roundQuotientEven
 theorem nearestEven_div_pow2_eq_roundShiftRightEven (num shift : Nat) :
     nearestEven ((num : ℝ) / (pow2 shift : ℝ)) =
       Int.ofNat (roundShiftRightEven num shift) := by
-  have hden : pow2 shift ≠ 0 := by
-    simp [pow2_eq_two_pow]
+  have hden : pow2 shift ≠ 0 := (pow2_pos shift).ne'
   rw [nearestEven_div_eq_roundQuotientEven num (pow2 shift) hden]
   simp only [pow2_eq_two_pow, Numerics.roundShiftRightEven_eq_roundQuotientEven]
 

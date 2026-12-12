@@ -7,12 +7,14 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Small
-public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.PartsProof
+public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.PartsProof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Elementary.Proof
 public import FloatLib.Numerics.Enclosure.Trigonometric.AtanProof
 public import FloatLib.Numerics.Enclosure.Trigonometric.SinCosProof
 public import FloatLib.Numerics.Exact.Product.FactorsProof
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
+
+import FloatLib.Numerics.Exact.Trigonometric.Atan2.Argument
 
 /-!
 # The small-argument enclosures contain the parts
@@ -136,11 +138,8 @@ theorem contains_smallLog? {q : Rat} {interval : RationalInterval}
 
 /-- The principal argument of a complex number with a positive real part is the arctangent of
 the quotient of its parts. -/
-theorem arg_eq_arctan {x y : ℝ} (hx : 0 < x) : Complex.arg ⟨x, y⟩ = Real.arctan (y / x) := by
-  have habs : |Complex.arg ⟨x, y⟩| < Real.pi / 2 :=
-    Complex.abs_arg_lt_pi_div_two_iff.mpr (Or.inl hx)
-  have htan : Real.tan (Complex.arg ⟨x, y⟩) = y / x := Complex.tan_arg ⟨x, y⟩
-  rw [← htan, Real.arctan_tan (abs_lt.mp habs).1 (abs_lt.mp habs).2]
+theorem arg_eq_arctan {x y : ℝ} (hx : 0 < x) : Complex.arg ⟨x, y⟩ = Real.arctan (y / x) :=
+  TrigonometricComparison.arg_of_pos x y hx
 
 /-- Every enclosure that `smallArg?` returns contains the principal argument. -/
 theorem contains_smallArg? {x y : Rat} {interval : RationalInterval}

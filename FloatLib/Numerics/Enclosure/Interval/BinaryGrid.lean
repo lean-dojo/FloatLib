@@ -404,3 +404,11 @@ theorem pow_def (precision : Nat) (I : Interval Int) (n : Nat) :
   rfl
 
 end FloatLib.Numerics.Interval.BinaryGrid
+
+namespace FloatLib.Numerics.Interval
+
+/-- The interval of the grid of `precision` fractional bits around a rational interval. -/
+def gridOfRational (precision : Nat) (interval : Interval ℚ) : Interval Int :=
+  ⟨(BinaryGrid.enclose precision interval.lo).lo, (BinaryGrid.enclose precision interval.hi).hi⟩
+
+end FloatLib.Numerics.Interval

@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.KernelPath.QuireProof
-public meta import FloatLib.Tactic.CompilerOptimize
+public import FloatLib.Floats.Formats.Posit.KernelPath.QuireProof -- shake: keep (public reexport)
+public meta import FloatLib.Tactic.CompilerOptimize -- shake: keep (public reexport)
 
 public import FloatLib.Floats.Formats.Posit.Configured.Constants
 public import FloatLib.Floats.Formats.Posit.Quire.Accumulation

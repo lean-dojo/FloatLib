@@ -424,18 +424,14 @@ significand.
 -/
 def rationalNearestAwayOverflowsScaled (fmt : FloatFormat) (numerator denominator : Nat)
     (exponent : Int) : Bool :=
-  match Numerics.RationalBinary.compareDyadicScaled? false numerator denominator exponent
-      (overflowMidpoint fmt) with
-  | some .gt | some .eq => true
-  | some .lt | none => false
+  (Numerics.RationalBinary.compareDyadicScaled? false numerator denominator exponent
+    (overflowMidpoint fmt)).any Ordering.isGE
 
 /-- Whether truncating a scaled rational magnitude still exceeds the finite range. -/
 def rationalTruncationOverflowsScaled (fmt : FloatFormat) (numerator denominator : Nat)
     (exponent : Int) : Bool :=
-  match Numerics.RationalBinary.compareDyadicScaled? false numerator denominator exponent
-      (overflowLimit fmt) with
-  | some .gt | some .eq => true
-  | some .lt | none => false
+  (Numerics.RationalBinary.compareDyadicScaled? false numerator denominator exponent
+    (overflowLimit fmt)).any Ordering.isGE
 
 /--
 Whether rounding an exact signed scaled rational signals overflow.

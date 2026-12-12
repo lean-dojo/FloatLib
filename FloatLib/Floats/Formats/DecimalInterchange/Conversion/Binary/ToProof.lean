@@ -9,6 +9,8 @@ public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Ration
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.Executable
 public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Binary.NearestAwayProof
 
+import FloatLib.Floats.Formats.BinaryInterchange.Status.Proof
+
 /-!
 # Decimal-to-binary conversion contracts
 
@@ -37,6 +39,49 @@ theorem signedScaledRatToReal_eq_rat (s : Bool) {x : ℚ} (hx : 0 ≤ x) :
       if s then -(x : ℝ) else x := by
   simp only [Model.signedScaledRatToReal, Model.scaledRatToReal, Flocq.bpow,
     zpow_zero, mul_one, ← rat_cast_eq_unsigned_div hx]
+
+/-- On a nonnegative magnitude the decimal and binary ternary comparisons agree for every word,
+including their common sign convention when the word is not finite. -/
+theorem binaryTernary_eq_rationalTernaryScaled (fmt : FloatFormat) (s : Bool) {x : ℚ}
+    (hx : 0 ≤ x) (rounded : Model fmt) :
+    binaryTernary fmt s x rounded = Model.rationalTernaryScaled s x.num.natAbs x.den 0 rounded := by
+  unfold binaryTernary
+  cases hvalue : Model.toRat? rounded with
+  | none =>
+    have hfinite : Model.isFinite rounded = false := by
+      rw [← Model.Algebraic.toRat?_isSome_eq_isFinite, hvalue]
+      rfl
+    exact (Model.rationalTernaryScaled_of_isFinite_eq_false _ _ _ _ hfinite).symm
+  | some value =>
+    rw [Model.rationalTernaryScaled_eq_compare _ _ _ _ x.den_nz
+      (Model.Algebraic.isFinite_of_toRat?_eq_some hvalue),
+      Model.Algebraic.toReal_of_toRat?_eq_some hvalue, signedScaledRatToReal_eq_rat s hx]
+    cases s
+    · change compare value x = compare (value : ℝ) (x : ℝ)
+      simpa only [cmp_eq_compare] using ((Rat.cast_strictMono (K := ℝ)).cmp_map_eq value x).symm
+    · change compare value (-x) = compare (value : ℝ) (-(x : ℝ))
+      rw [← Rat.cast_neg]
+      simpa only [cmp_eq_compare] using ((Rat.cast_strictMono (K := ℝ)).cmp_map_eq value (-x)).symm
+
+/-- All five conversion modes use the IEEE decision for rounding a magnitude away from zero. -/
+theorem binaryRoundsAway_eq_roundsAwayFromZero (mode : RoundingMode) (s : Bool) :
+    binaryRoundsAway mode s = mode.toIEEE.roundsAwayFromZero s := by
+  cases mode <;> rfl
+
+/-- On a nonnegative magnitude, both tests for tininess use the same boundary in every mode. -/
+theorem binaryTiny_eq_rationalIsTinyAfterRoundingScaled (fmt : FloatFormat) (mode : RoundingMode)
+    (s : Bool) {x : ℚ} (hx : 0 ≤ x) (rounded : Model fmt) :
+    binaryTiny fmt mode s x rounded =
+      Model.rationalIsTinyAfterRoundingScaled fmt mode.toIEEE s x.num.natAbs x.den 0 rounded := by
+  have hvalue : Model.scaledRatToReal x.num.natAbs x.den 0 = (x : ℝ) := by
+    simpa only [Model.signedScaledRatToReal, Bool.false_eq_true, ite_false] using
+      signedScaledRatToReal_eq_rat false hx
+  apply Bool.eq_iff_iff.mpr
+  rw [Model.rationalIsTinyAfterRoundingScaled_eq_true_iff _ _ _ _ _ _ _ x.den_nz, hvalue]
+  simp only [← Numerics.Dyadic.cast_toRat, Rat.cast_lt, Rat.cast_le]
+  cases htiny : Model.isTinyAfterRounding rounded <;> cases mode <;> cases s <;>
+    simp [binaryTiny, htiny, binaryRoundsAway_eq_roundsAwayFromZero, RoundingMode.toIEEE,
+      Model.IEEERoundingMode.roundsAwayFromZero]
 
 /-- The source cohort affects neither the rounded binary value, its flags, nor its ternary value. -/
 theorem toBinary_eq_of_magnitude_eq (fmt : FloatFormat) (hfmt : fmt.isIEEE = true)
@@ -216,5 +261,32 @@ theorem toBinary_underflow_iff (fmt : FloatFormat) (hfmt : fmt.isIEEE = true)
         (toBinary fmt hfmt mode (.finite s c q)).value = true ∧
       (toBinary fmt hfmt mode (.finite s c q)).status.inexact = true := by
   simp [toBinary, binaryStatus, and_assoc]
+
+/-- The ternary value compares the delivered word with the exact finite decimal input by the
+binary scaled-rational rule, including when the word is infinite. -/
+theorem toBinary_ternary_eq_rationalTernaryScaled (fmt : FloatFormat) (hfmt : fmt.isIEEE = true)
+    (mode : RoundingMode) (s : Bool) (c : Nat) (q : Int) :
+    let magnitude := (c : ℚ) * (10 : ℚ) ^ q
+    let result := toBinary fmt hfmt mode (.finite s c q)
+    result.ternary = Model.rationalTernaryScaled s magnitude.num.natAbs magnitude.den 0
+      result.value := by
+  exact binaryTernary_eq_rationalTernaryScaled fmt s (x := (c : ℚ) * (10 : ℚ) ^ q)
+    (by positivity) _
+
+/-- A finite decimal input underflows precisely when overflow is clear, the binary scaled-rational
+test detects tininess, and the delivered word does not represent the exact input. -/
+theorem toBinary_underflow_iff_rationalIsTinyAfterRoundingScaled (fmt : FloatFormat)
+    (hfmt : fmt.isIEEE = true) (mode : RoundingMode) (s : Bool) (c : Nat) (q : Int) :
+    let magnitude := (c : ℚ) * (10 : ℚ) ^ q
+    let result := toBinary fmt hfmt mode (.finite s c q)
+    result.status.underflow = true ↔ result.status.overflow = false ∧
+      Model.rationalIsTinyAfterRoundingScaled fmt mode.toIEEE s magnitude.num.natAbs
+        magnitude.den 0 result.value = true ∧
+      Model.toRat? result.value ≠ some (Datum.finiteValue s c q) := by
+  dsimp only
+  rw [toBinary_underflow_iff, toBinary_inexact_iff,
+    binaryTiny_eq_rationalIsTinyAfterRoundingScaled fmt mode s (x := (c : ℚ) * (10 : ℚ) ^ q)
+      (by positivity)]
+  cases (toBinary fmt hfmt mode (.finite s c q)).status.overflow <;> simp
 
 end FloatLib.Floats.Formats.DecimalInterchange.Conversion

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Mixed.Proof
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Mixed.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Block.Runtime
 
 /-!

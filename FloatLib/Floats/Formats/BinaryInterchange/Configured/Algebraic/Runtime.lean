@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Runtime -- shake: keep (public reexport)
 
 /-!
 # Single-round algebraic operations on configured binary values

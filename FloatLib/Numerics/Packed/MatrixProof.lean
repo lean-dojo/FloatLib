@@ -6,11 +6,11 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Kernel.ZProof
+public import FloatLib.Numerics.Kernel.ZProof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Packed.Matrix
-public import FloatLib.Numerics.Packed.Proof.Products
-public import FloatLib.Numerics.Packed.Proof.Sums
-public import FloatLib.Numerics.Packed.Proof.Unsigned
+public import FloatLib.Numerics.Packed.Proof.Products -- shake: keep (public reexport)
+public import FloatLib.Numerics.Packed.Proof.Sums -- shake: keep (public reexport)
+public import FloatLib.Numerics.Packed.Proof.Unsigned -- shake: keep (public reexport)
 
 /-!
 # Soundness of the packed matrix product check

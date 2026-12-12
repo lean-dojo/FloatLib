@@ -40,12 +40,12 @@ def Represents (m : AffineModel) (ε : Nat → ℝ) (x : ℝ) : Prop :=
 
 /-- The constant model `q` represents `q` at every assignment. -/
 @[simp] theorem represents_const (q : ℚ) (ε : Nat → ℝ) : (const q).Represents ε q := by
-  simpa [Represents, const] using Interval.containsReal_point 0
+  simp [Represents, const]
 
 /-- An affine form with remainder zero represents its own value at every assignment. -/
 @[simp] theorem represents_ofAffine (a : AffineForm) (ε : Nat → ℝ) :
     (ofAffine a).Represents ε (a.eval ε) := by
-  simpa [Represents, ofAffine] using Interval.containsReal_point 0
+  simp [Represents, ofAffine]
 
 /-- The sum of two models represents the sum of the represented values. -/
 theorem Represents.add {a b : AffineModel} {ε : Nat → ℝ} {x y : ℝ} (hx : a.Represents ε x)
@@ -82,10 +82,10 @@ coefficients `xs` and `ys`, at every assignment with `|ε i| ≤ 1` for all `i`.
 theorem dot_mul_dot_mem_quadraticRange {ε : Nat → ℝ} (hε : ∀ i, |ε i| ≤ 1) (xs ys : List ℚ) :
     (quadraticRange xs ys).ContainsReal some (AffineForm.dot ε xs * AffineForm.dot ε ys) := by
   induction xs generalizing ε ys with
-  | nil => simpa [quadraticRange, AffineForm.dot] using Interval.containsReal_point 0
+  | nil => simp [quadraticRange, AffineForm.dot]
   | cons x xs ih =>
     cases ys with
-    | nil => simpa [quadraticRange, AffineForm.dot] using Interval.containsReal_point 0
+    | nil => simp [quadraticRange, AffineForm.dot]
     | cons y ys =>
       have hcross : AffineForm.MemBox AffineForm.unitBox (fun i => ε 0 * ε (i + 1)) :=
         (AffineForm.memBox_unitBox_iff _).2 fun i => by

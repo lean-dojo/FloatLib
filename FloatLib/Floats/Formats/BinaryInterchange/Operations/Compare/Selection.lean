@@ -20,6 +20,40 @@ any linear order, when all zeros have the same value. Maximum also preserves fin
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model
 
+/-- For non-NaN operands, a comparison-preserving map into a linear order carries the IEEE
+extrema to `min` and `max` if it identifies both signed zeros when both operands are zero. -/
+private theorem map_minimum_maximum {α : Type*} [LinearOrder α] {fmt : FloatFormat}
+    (f : Model fmt → α) {x y : Model fmt} (hx : isNaN x = false) (hy : isNaN y = false)
+    (hzero : isZero x = true → isZero y = true → ∀ sign, f (zero fmt sign) = f x)
+    (hlt : compare x y = some .lt → f x < f y)
+    (heq : compare x y = some .eq → f x = f y)
+    (hgt : compare x y = some .gt → f y < f x) :
+    f (minimum x y) = min (f x) (f y) ∧ f (maximum x y) = max (f x) (f y) := by
+  have hchoose := chooseNaN2_none_of_not_isNaN x y hx hy
+  cases hcompare : compare x y with
+  | none =>
+      rcases (compare_eq_none_iff x y).1 hcompare with hnan | hnan <;> simp_all
+  | some order =>
+      cases order with
+      | lt =>
+          have hle := (hlt hcompare).le
+          simp [minimum, maximum, Internal.Value.minimum, Internal.Value.maximum, hchoose, hcompare,
+            min_eq_left hle, max_eq_right hle]
+      | gt =>
+          have hle := (hgt hcompare).le
+          simp [minimum, maximum, Internal.Value.minimum, Internal.Value.maximum, hchoose, hcompare,
+            min_eq_right hle, max_eq_left hle]
+      | eq =>
+          have hequal := heq hcompare
+          cases hzeros : isZero x && isZero y with
+          | false =>
+              simp [minimum, maximum, Internal.Value.minimum, Internal.Value.maximum, hchoose,
+                hcompare, hzeros, hequal]
+          | true =>
+              obtain ⟨hxzero, hyzero⟩ := Bool.and_eq_true_iff.mp hzeros
+              simp [minimum, maximum, Internal.Value.minimum, Internal.Value.maximum, hchoose,
+                hcompare, hzeros, hzero hxzero hyzero, hequal]
+
 /--
 On non-NaN operands, a value map that respects the model comparison and gives every zero the same
 value carries IEEE `minimum` to `min`. The signed-zero tie break is invisible to such a map.
@@ -30,27 +64,8 @@ theorem map_minimum_eq_min {α : Type*} [LinearOrder α] {fmt : FloatFormat}
     (hlt : compare x y = some .lt → f x < f y)
     (heq : compare x y = some .eq → f x = f y)
     (hgt : compare x y = some .gt → f y < f x) :
-    f (minimum x y) = min (f x) (f y) := by
-  have hchoose := chooseNaN2_none_of_not_isNaN x y hx hy
-  cases hcompare : compare x y with
-  | none =>
-      rcases (compare_eq_none_iff x y).1 hcompare with hnan | hnan <;> simp_all
-  | some order =>
-      cases order with
-      | lt =>
-          simp [minimum, Internal.Value.minimum, hchoose, hcompare, min_eq_left (hlt hcompare).le]
-      | gt =>
-          simp [minimum, Internal.Value.minimum, hchoose, hcompare, min_eq_right (hgt hcompare).le]
-      | eq =>
-          cases hzeros : isZero x && isZero y with
-          | false =>
-              simp [minimum, Internal.Value.minimum, hchoose, hcompare, hzeros,
-                min_eq_left (heq hcompare).le]
-          | true =>
-              have hzeroParts : isZero x = true ∧ isZero y = true := by
-                simpa [Bool.and_eq_true] using hzeros
-              simp [minimum, Internal.Value.minimum, hchoose, hcompare, hzeros,
-                hzero hzeroParts.1 hzeroParts.2, min_eq_left (heq hcompare).le]
+    f (minimum x y) = min (f x) (f y) :=
+  (map_minimum_maximum f hx hy hzero hlt heq hgt).1
 
 /--
 On non-NaN operands, a value map that respects the model comparison and gives every zero the same
@@ -62,27 +77,8 @@ theorem map_maximum_eq_max {α : Type*} [LinearOrder α] {fmt : FloatFormat}
     (hlt : compare x y = some .lt → f x < f y)
     (heq : compare x y = some .eq → f x = f y)
     (hgt : compare x y = some .gt → f y < f x) :
-    f (maximum x y) = max (f x) (f y) := by
-  have hchoose := chooseNaN2_none_of_not_isNaN x y hx hy
-  cases hcompare : compare x y with
-  | none =>
-      rcases (compare_eq_none_iff x y).1 hcompare with hnan | hnan <;> simp_all
-  | some order =>
-      cases order with
-      | lt =>
-          simp [maximum, Internal.Value.maximum, hchoose, hcompare, max_eq_right (hlt hcompare).le]
-      | gt =>
-          simp [maximum, Internal.Value.maximum, hchoose, hcompare, max_eq_left (hgt hcompare).le]
-      | eq =>
-          cases hzeros : isZero x && isZero y with
-          | false =>
-              simp [maximum, Internal.Value.maximum, hchoose, hcompare, hzeros,
-                max_eq_left (heq hcompare).ge]
-          | true =>
-              have hzeroParts : isZero x = true ∧ isZero y = true := by
-                simpa [Bool.and_eq_true] using hzeros
-              simp [maximum, Internal.Value.maximum, hchoose, hcompare, hzeros,
-                hzero hzeroParts.1 hzeroParts.2, max_eq_left (heq hcompare).ge]
+    f (maximum x y) = max (f x) (f y) :=
+  (map_minimum_maximum f hx hy hzero hlt heq hgt).2
 
 /--
 IEEE `maximum` of finite values is finite in every format. Two equal zeros give the policy-aware

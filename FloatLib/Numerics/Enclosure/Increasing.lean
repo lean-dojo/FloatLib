@@ -585,11 +585,7 @@ theorem converges_image (s : Increasing lo hi) {f : ℝ → ℝ} (hf : s.Enclose
       (𝓝 (f x)) :=
     hcontinuous.tendsto.comp
       (tendsto_nhdsWithin_iff.mpr ⟨hupper, Eventually.of_forall fun n => hmem _⟩)
-  have hpow : Tendsto (fun n : ℕ => (1 : ℝ) / 2 ^ n) atTop (𝓝 0) := by
-    have hhalf := tendsto_pow_atTop_nhds_zero_of_lt_one (r := (1 / 2 : ℝ)) (by norm_num)
-      (by norm_num)
-    refine hhalf.congr fun n => ?_
-    rw [one_div_pow]
+  have hpow := tendsto_const_div_two_pow 1
   have hwidth : ∀ (q : ℚ) (n : ℕ),
       ((s.narrowAt q n).hi : ℝ) - ((s.narrowAt q n).lo : ℝ) ≤ 1 / 2 ^ n := fun q n => by
     have h := Rat.cast_le (K := ℝ).mpr (narrowAt_spec s hf q n).2

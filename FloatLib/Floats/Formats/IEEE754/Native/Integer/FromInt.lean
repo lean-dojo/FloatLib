@@ -6,16 +6,17 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Conversion.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.DType.Semantics
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Conversion.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.DType.Semantics -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer.Rounding
-public import FloatLib.Floats.Formats.IEEE754.Native.Representation
+public import FloatLib.Floats.Formats.IEEE754.Native.Representation -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.BinaryInterchange.Operations.Classification.Semantics
 import FloatLib.Floats.Formats.BinaryInterchange.Status.Tininess
 
 import all Init.Data.SInt.Float
 import all Init.Data.SInt.Float32
+import FloatLib.Floats.Formats.IEEE754.Native.Integer.Widths
 
 /-!
 # Native signed integers to binary floating point
@@ -158,7 +159,8 @@ theorem finiteStatus_ofInt_underflow_false (fmt : FloatFormat) (hfmt : fmt.isIEE
     simp [hnotTiny]
 
 /--
-Lean's integer constructor agrees with fixed-width `ExecDType.convertFromInt` at nearest-even
+For an IEEE format, `Float.Model.UnpackedFloat.ofInt` on the value of a fixed-width integer
+agrees with `ExecDType.convertFromInt` at nearest-even.
 -/
 theorem ofModel_ofInt_eq_convertFromInt {width : Nat} (fmt : FloatFormat)
     (hfmt : fmt.isIEEE = true) (n : Numerics.Representations.FixedInt width) :
@@ -173,106 +175,22 @@ namespace FloatLib.Floats.ExecFloat.Binary
 open Formats.BinaryInterchange
 open Numerics.Representations
 
-/-- `Int8.toFloat` agrees with nearest-even `ExecDType.convertFromInt` into binary64. -/
-theorem toModel_ofFloat_int8ToFloat (n : Int8) :
-    toModel (ofFloat n.toFloat : Binary64) =
-      ExecDType.convertFromInt FloatFormat.binary64 (⟨n.toBitVec⟩ : FixedInt 8) .nearest := by
-  rw [toModel_ofFloat]
-  simp only [Int8.toFloat, Float.Model.ofInt8,
-    Model.ofFloatModel_pack, Float.Model.UnpackedFloat.ofInt8]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary64 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt 8)
+local macro "native_from_signed" : command =>
+  nativeSignedRules (fromInt := true) fun integer width native binary name => do
+    let n := Lean.mkIdent `n
+    let cast := Lean.mkIdent (integer.getId ++ .mkSimple s!"to{native.getId}")
+    let importValue := Lean.mkIdent (.mkSimple s!"of{native.getId}")
+    let format := binary.getId.toString.toLower
+    let descriptor := Lean.mkIdent (`FloatFormat ++ .mkSimple format)
+    let doc := generatedDoc <| if integer.getId == `ISize then
+      s!"`{cast.getId}` uses the platform's signed width and {format} nearest-even rounding."
+    else s!"`{cast.getId}` agrees with nearest-even `ExecDType.convertFromInt` into {format}."
+    `($doc:docComment theorem $name ($n : $integer) :
+        toModel ($importValue ($cast $n) : $binary) =
+          ExecDType.convertFromInt $descriptor (⟨($n).toBitVec⟩ : FixedInt $width) .nearest :=
+      Model.ofModel_ofInt_eq_convertFromInt $descriptor (by decide)
+        (⟨($n).toBitVec⟩ : FixedInt $width))
 
-/-- `Int16.toFloat` agrees with nearest-even `ExecDType.convertFromInt` into binary64. -/
-theorem toModel_ofFloat_int16ToFloat (n : Int16) :
-    toModel (ofFloat n.toFloat : Binary64) =
-      ExecDType.convertFromInt FloatFormat.binary64 (⟨n.toBitVec⟩ : FixedInt 16) .nearest := by
-  rw [toModel_ofFloat]
-  simp only [Int16.toFloat, Float.Model.ofInt16,
-    Model.ofFloatModel_pack, Float.Model.UnpackedFloat.ofInt16]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary64 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt 16)
-
-/-- `Int32.toFloat` agrees with nearest-even `ExecDType.convertFromInt` into binary64. -/
-theorem toModel_ofFloat_int32ToFloat (n : Int32) :
-    toModel (ofFloat n.toFloat : Binary64) =
-      ExecDType.convertFromInt FloatFormat.binary64 (⟨n.toBitVec⟩ : FixedInt 32) .nearest := by
-  rw [toModel_ofFloat]
-  simp only [Int32.toFloat, Float.Model.ofInt32,
-    Model.ofFloatModel_pack, Float.Model.UnpackedFloat.ofInt32]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary64 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt 32)
-
-/-- `Int64.toFloat` agrees with nearest-even `ExecDType.convertFromInt` into binary64. -/
-theorem toModel_ofFloat_int64ToFloat (n : Int64) :
-    toModel (ofFloat n.toFloat : Binary64) =
-      ExecDType.convertFromInt FloatFormat.binary64 (⟨n.toBitVec⟩ : FixedInt 64) .nearest := by
-  rw [toModel_ofFloat]
-  simp only [Int64.toFloat, Float.Model.ofInt64,
-    Model.ofFloatModel_pack, Float.Model.UnpackedFloat.ofInt64]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary64 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt 64)
-
-/-- `ISize.toFloat` uses the platform's signed width and binary64 nearest-even rounding. -/
-theorem toModel_ofFloat_iSizeToFloat (n : ISize) :
-    toModel (ofFloat n.toFloat : Binary64) =
-      ExecDType.convertFromInt FloatFormat.binary64
-        (⟨n.toBitVec⟩ : FixedInt System.Platform.numBits) .nearest := by
-  rw [toModel_ofFloat]
-  simp only [ISize.toFloat, Float.Model.ofISize,
-    Model.ofFloatModel_pack, Float.Model.UnpackedFloat.ofISize]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary64 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt System.Platform.numBits)
-
-/-- `Int8.toFloat32` agrees with nearest-even `ExecDType.convertFromInt` into binary32. -/
-theorem toModel_ofFloat32_int8ToFloat32 (n : Int8) :
-    toModel (ofFloat32 n.toFloat32 : Binary32) =
-      ExecDType.convertFromInt FloatFormat.binary32 (⟨n.toBitVec⟩ : FixedInt 8) .nearest := by
-  rw [toModel_ofFloat32]
-  simp only [Int8.toFloat32, Float32.Model.ofInt8,
-    Model.ofFloat32Model_pack, Float.Model.UnpackedFloat.ofInt8]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary32 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt 8)
-
-/-- `Int16.toFloat32` agrees with nearest-even `ExecDType.convertFromInt` into binary32. -/
-theorem toModel_ofFloat32_int16ToFloat32 (n : Int16) :
-    toModel (ofFloat32 n.toFloat32 : Binary32) =
-      ExecDType.convertFromInt FloatFormat.binary32 (⟨n.toBitVec⟩ : FixedInt 16) .nearest := by
-  rw [toModel_ofFloat32]
-  simp only [Int16.toFloat32, Float32.Model.ofInt16,
-    Model.ofFloat32Model_pack, Float.Model.UnpackedFloat.ofInt16]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary32 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt 16)
-
-/-- `Int32.toFloat32` agrees with nearest-even `ExecDType.convertFromInt` into binary32. -/
-theorem toModel_ofFloat32_int32ToFloat32 (n : Int32) :
-    toModel (ofFloat32 n.toFloat32 : Binary32) =
-      ExecDType.convertFromInt FloatFormat.binary32 (⟨n.toBitVec⟩ : FixedInt 32) .nearest := by
-  rw [toModel_ofFloat32]
-  simp only [Int32.toFloat32, Float32.Model.ofInt32,
-    Model.ofFloat32Model_pack, Float.Model.UnpackedFloat.ofInt32]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary32 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt 32)
-
-/-- `Int64.toFloat32` agrees with nearest-even `ExecDType.convertFromInt` into binary32. -/
-theorem toModel_ofFloat32_int64ToFloat32 (n : Int64) :
-    toModel (ofFloat32 n.toFloat32 : Binary32) =
-      ExecDType.convertFromInt FloatFormat.binary32 (⟨n.toBitVec⟩ : FixedInt 64) .nearest := by
-  rw [toModel_ofFloat32]
-  simp only [Int64.toFloat32, Float32.Model.ofInt64,
-    Model.ofFloat32Model_pack, Float.Model.UnpackedFloat.ofInt64]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary32 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt 64)
-
-/-- `ISize.toFloat32` uses the platform's signed width and binary32 nearest-even rounding. -/
-theorem toModel_ofFloat32_iSizeToFloat32 (n : ISize) :
-    toModel (ofFloat32 n.toFloat32 : Binary32) =
-      ExecDType.convertFromInt FloatFormat.binary32
-        (⟨n.toBitVec⟩ : FixedInt System.Platform.numBits) .nearest := by
-  rw [toModel_ofFloat32]
-  simp only [ISize.toFloat32, Float32.Model.ofISize,
-    Model.ofFloat32Model_pack, Float.Model.UnpackedFloat.ofISize]
-  exact Model.ofModel_ofInt_eq_convertFromInt FloatFormat.binary32 (by decide)
-    (⟨n.toBitVec⟩ : FixedInt System.Platform.numBits)
+native_from_signed
 
 end FloatLib.Floats.ExecFloat.Binary

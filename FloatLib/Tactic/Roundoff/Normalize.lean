@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Tactic.Roundoff.Basic
+public meta import FloatLib.Tactic.Roundoff.Basic
 
 /-!
 # Program normalization for `roundoff`

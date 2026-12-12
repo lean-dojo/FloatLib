@@ -228,7 +228,7 @@ Algorithms*, 3rd ed. (1997), §4.3.1, Algorithm D.
 /-- Embed a 128-bit word into the low half of a 256-bit word. -/
 @[inline] def widenLow
     (value : FloatLib.Numerics.FixedWord.UInt128) : FloatLib.Numerics.FixedWord.UInt256 :=
-  ⟨0, 0, value.hi, value.lo⟩
+  FloatLib.Numerics.FixedWord.UInt256.ofUInt128 value
 
 /--
 Check a quotient/remainder candidate for the selected scaling distance.

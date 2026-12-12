@@ -6,7 +6,9 @@ Authors: FloatLib Team
 
 module
 
+public import FloatLib.Numerics.Enclosure.Elementary.Slopes -- shake: keep (reexport moved declarations)
 public import FloatLib.Numerics.Enclosure.Interval.ElementaryProof
+public import FloatLib.Numerics.Enclosure.Interval.ExactProof
 public import FloatLib.Numerics.Enclosure.Interval.Hyperbolic
 public import FloatLib.Numerics.Enclosure.Interval.OperationsProof
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
@@ -29,9 +31,9 @@ theorem containsReal_tanBounds? {I K : Interval ℚ} {terms : Nat}
     (h : tanBounds? I terms = some K) {x : ℝ} (hx : I.ContainsReal some x) :
     K.ContainsReal some (Real.tan x) := by
   rw [tanBounds?_def] at h
-  simpa only [Real.tan_eq_sin_div_cos, Internal.rationalOutwardRounding] using
-    containsReal_div? Internal.rationalOutwardRounding h
-      (containsReal_sinBounds I terms hx) (containsReal_cosBounds I terms hx)
+  rw [Real.tan_eq_sin_div_cos]
+  exact containsReal_div? .exact h (containsReal_sinBounds I terms hx)
+    (containsReal_cosBounds I terms hx)
 
 private theorem containsReal_sinhPointBounds (x : ℚ) (terms : Nat) :
     (Internal.sinhPointBounds x terms).ContainsReal some (Real.sinh x) := by
@@ -74,10 +76,9 @@ private theorem containsReal_coshPointBounds (x : ℚ) (terms : Nat) :
 theorem containsReal_coshBounds (I : Interval ℚ) (terms : Nat) {x : ℝ}
     (hx : I.ContainsReal some x) :
     (coshBounds I terms).ContainsReal some (Real.cosh x) := by
-  have ha : (absBounds I).ContainsReal some |x| :=
-    containsReal_abs? Internal.rationalOutwardRounding
-      (by simp [abs?, liftUnary?, decode?, encloseInterval?,
-        Internal.rationalOutwardRounding, point]) hx
+  have ha : (absBounds I).ContainsReal some |x| := by
+    rw [Exact.absBounds_eq]
+    exact Exact.containsReal_abs hx
   have hnonneg : 0 ≤ (absBounds I).lo := by
     unfold absBounds
     split
@@ -105,12 +106,6 @@ private theorem tanh_ratio_mono {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
     (a - 1) / (a + 1) ≤ (b - 1) / (b + 1) := by
   apply (div_le_div_iff₀ (by linarith) (by linarith)).mpr
   linarith
-
-/-- The hyperbolic tangent is monotone. -/
-theorem tanh_monotone : Monotone Real.tanh := by
-  intro x y hxy
-  rw [tanh_eq_exp_twice, tanh_eq_exp_twice]
-  exact tanh_ratio_mono (Real.exp_pos _).le (Real.exp_le_exp.2 (by linarith))
 
 /-- Hyperbolic tangent bounds contain every real image without a denominator-domain failure. -/
 theorem containsReal_tanhBounds (I : Interval ℚ) (terms : Nat) {x : ℝ}

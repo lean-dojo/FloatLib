@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.NumericalSystem
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.NumericalSystem -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.FixedPoint.Bounded.Semantics.Core
 public import FloatLib.Floats.Formats.FixedPoint.Exact.Proof
 public import FloatLib.Floats.Formats.P3109.Runtime

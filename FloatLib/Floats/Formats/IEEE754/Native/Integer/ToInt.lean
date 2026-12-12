@@ -8,10 +8,11 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DType.Semantics
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer.Rounding
-public import FloatLib.Floats.Formats.IEEE754.Native.Representation
+public import FloatLib.Floats.Formats.IEEE754.Native.Representation -- shake: keep (public reexport)
 
 import all Init.Data.SInt.Float
 import all Init.Data.SInt.Float32
+import FloatLib.Floats.Formats.IEEE754.Native.Integer.Widths
 
 /-!
 # Native floating point to signed integers
@@ -129,6 +130,15 @@ theorem convertToIntegerExactSaturating_eq_ofIntSaturating_toModel
       simp [convertToIntegerExactSaturating, hv, FixedInt.ofIntSaturating,
         FixedInt.clamp_eq_self hzero]
 
+/-- For an IEEE descriptor, saturating conversion clamps the bounded integer returned by
+the unpacked model. The width may be zero. -/
+private theorem convertToIntegerExactSaturating_eq_of_unpack {fmt : FloatFormat} {width : Nat}
+    {x : Model fmt} {unpacked : Float.Model.UnpackedFloat} (hfmt : fmt.isIEEE = true)
+    (hunpack : Model.toModel x = unpacked) :
+    convertToIntegerExactSaturating width x = FixedInt.ofIntSaturating
+      (unpacked.toInt (FixedInt.minValue width) (FixedInt.maxValue width)) := by
+  rw [convertToIntegerExactSaturating_eq_ofIntSaturating_toModel hfmt, hunpack]
+
 /-- Checked conversion agrees with native saturation whenever its rounded integer is in range. -/
 theorem convertToIntegerExactSaturating_of_exactValue_eq_finite_of_inRange
     {fmt : FloatFormat} {width : Nat} (x : Model fmt) (d : Numerics.Dyadic)
@@ -212,29 +222,13 @@ private theorem ofIntSaturating_eq_ite {width : Nat} (n : Int) :
       min_eq_right (by omega), max_eq_left (by omega)]
     exact ofInt_toInt (minCode width)
 
-private theorem int8_ofIntClamp (n : Int) :
-    (⟨(Int8.ofIntClamp n).toBitVec⟩ : FixedInt 8) = ofIntSaturating n := by
+private theorem encode_clamp_eq {α : Type*} {width : Nat} (encode : α → FixedInt width)
+    (low high middle : α) (n : Int) (hlow : encode low = minCode width)
+    (hhigh : encode high = maxCode width) (hmiddle : encode middle = ofInt n) :
+    encode (if minValue width ≤ n then if n ≤ maxValue width then middle else high else low) =
+      ofIntSaturating n := by
   rw [ofIntSaturating_eq_ite]
-  unfold Int8.ofIntClamp
-  split_ifs <;> first | rfl | contradiction
-
-private theorem int16_ofIntClamp (n : Int) :
-    (⟨(Int16.ofIntClamp n).toBitVec⟩ : FixedInt 16) = ofIntSaturating n := by
-  rw [ofIntSaturating_eq_ite]
-  unfold Int16.ofIntClamp
-  split_ifs <;> first | rfl | contradiction
-
-private theorem int32_ofIntClamp (n : Int) :
-    (⟨(Int32.ofIntClamp n).toBitVec⟩ : FixedInt 32) = ofIntSaturating n := by
-  rw [ofIntSaturating_eq_ite]
-  unfold Int32.ofIntClamp
-  split_ifs <;> first | rfl | contradiction
-
-private theorem int64_ofIntClamp (n : Int) :
-    (⟨(Int64.ofIntClamp n).toBitVec⟩ : FixedInt 64) = ofIntSaturating n := by
-  rw [ofIntSaturating_eq_ite]
-  unfold Int64.ofIntClamp
-  split_ifs <;> first | rfl | contradiction
+  split <;> first | assumption | split <;> assumption
 
 private theorem iSize_ofIntClamp (n : Int) :
     (⟨(ISize.ofIntClamp n).toBitVec⟩ : FixedInt System.Platform.numBits) =
@@ -267,76 +261,31 @@ namespace FloatLib.Floats.ExecFloat.Binary
 open Formats.BinaryInterchange
 open Numerics.Representations
 
-/-- Native binary64 to `Int8` uses the shared toward-zero, saturation, and NaN-to-zero policy. -/
-theorem convertToIntegerExact8_eq_convertToIntegerExactSaturating (x : Float) :
-    (⟨x.toInt8.toBitVec⟩ : FixedInt 8) =
-      ExecDType.convertToIntegerExactSaturating 8 (toModel (ofFloat x : Binary64)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.int8_ofIntClamp _
+local macro "native_to_signed" : command =>
+  nativeSignedRules (fromInt := false) fun integer width native binary name => do
+    let x := Lean.mkIdent `x
+    let cast := Lean.mkIdent (native.getId ++ .mkSimple s!"to{integer.getId}")
+    let importValue := Lean.mkIdent (.mkSimple s!"of{native.getId}")
+    let unpack := Lean.mkIdent (`Model ++ .mkSimple s!"toModel_of{native.getId}Model")
+    let clamp ← if integer.getId == `ISize then
+        `(FixedInt.iSize_ofIntClamp_bounds ($x).toModel.unpack.toInt)
+      else do
+        let low := Lean.mkIdent (integer.getId ++ `minValue)
+        let high := Lean.mkIdent (integer.getId ++ `maxValue)
+        let ofInt := Lean.mkIdent (integer.getId ++ `ofInt)
+        `(FixedInt.encode_clamp_eq (fun value : $integer => ⟨value.toBitVec⟩)
+          $low $high ($ofInt _) _ rfl rfl rfl)
+    let policy := match integer.getId with
+      | `ISize => "saturates to the platform's signed interval."
+      | `Int8 => "uses the shared toward-zero, saturation, and NaN-to-zero policy."
+      | _ => "uses the shared signed conversion policy."
+    let doc := generatedDoc s!"Native {binary.getId.toString.toLower} to `{integer.getId}` {policy}"
+    `($doc:docComment theorem $name ($x : $native) :
+        (⟨($cast $x).toBitVec⟩ : FixedInt $width) =
+          ExecDType.convertToIntegerExactSaturating $width (toModel ($importValue $x : $binary)) :=
+      ($clamp).trans (ExecDType.convertToIntegerExactSaturating_eq_of_unpack (by decide)
+        ($unpack ($x).toModel)).symm)
 
-/-- Native binary64 to `Int16` uses the shared signed conversion policy. -/
-theorem convertToIntegerExact16_eq_convertToIntegerExactSaturating (x : Float) :
-    (⟨x.toInt16.toBitVec⟩ : FixedInt 16) =
-      ExecDType.convertToIntegerExactSaturating 16 (toModel (ofFloat x : Binary64)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.int16_ofIntClamp _
-
-/-- Native binary64 to `Int32` uses the shared signed conversion policy. -/
-theorem convertToIntegerExact32_eq_convertToIntegerExactSaturating (x : Float) :
-    (⟨x.toInt32.toBitVec⟩ : FixedInt 32) =
-      ExecDType.convertToIntegerExactSaturating 32 (toModel (ofFloat x : Binary64)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.int32_ofIntClamp _
-
-/-- Native binary64 to `Int64` uses the shared signed conversion policy. -/
-theorem convertToIntegerExact64_eq_convertToIntegerExactSaturating (x : Float) :
-    (⟨x.toInt64.toBitVec⟩ : FixedInt 64) =
-      ExecDType.convertToIntegerExactSaturating 64 (toModel (ofFloat x : Binary64)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.int64_ofIntClamp _
-
-/-- Native binary64 to `ISize` saturates to the platform's signed interval. -/
-theorem floatToISize_eq_convertToIntegerExactSaturating (x : Float) :
-    (⟨x.toISize.toBitVec⟩ : FixedInt System.Platform.numBits) =
-      ExecDType.convertToIntegerExactSaturating System.Platform.numBits (toModel
-        (ofFloat x : Binary64)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.iSize_ofIntClamp_bounds x.toModel.unpack.toInt
-
-/-- Native binary32 to `Int8` uses the shared toward-zero, saturation, and NaN-to-zero policy. -/
-theorem float32ToInt8_eq_convertToIntegerExactSaturating (x : Float32) :
-    (⟨x.toInt8.toBitVec⟩ : FixedInt 8) =
-      ExecDType.convertToIntegerExactSaturating 8 (toModel (ofFloat32 x : Binary32)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.int8_ofIntClamp _
-
-/-- Native binary32 to `Int16` uses the shared signed conversion policy. -/
-theorem float32ToInt16_eq_convertToIntegerExactSaturating (x : Float32) :
-    (⟨x.toInt16.toBitVec⟩ : FixedInt 16) =
-      ExecDType.convertToIntegerExactSaturating 16 (toModel (ofFloat32 x : Binary32)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.int16_ofIntClamp _
-
-/-- Native binary32 to `Int32` uses the shared signed conversion policy. -/
-theorem float32ToInt32_eq_convertToIntegerExactSaturating (x : Float32) :
-    (⟨x.toInt32.toBitVec⟩ : FixedInt 32) =
-      ExecDType.convertToIntegerExactSaturating 32 (toModel (ofFloat32 x : Binary32)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.int32_ofIntClamp _
-
-/-- Native binary32 to `Int64` uses the shared signed conversion policy. -/
-theorem float32ToInt64_eq_convertToIntegerExactSaturating (x : Float32) :
-    (⟨x.toInt64.toBitVec⟩ : FixedInt 64) =
-      ExecDType.convertToIntegerExactSaturating 64 (toModel (ofFloat32 x : Binary32)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.int64_ofIntClamp _
-
-/-- Native binary32 to `ISize` saturates to the platform's signed interval. -/
-theorem float32ToISize_eq_convertToIntegerExactSaturating (x : Float32) :
-    (⟨x.toISize.toBitVec⟩ : FixedInt System.Platform.numBits) =
-      ExecDType.convertToIntegerExactSaturating System.Platform.numBits
-        (toModel (ofFloat32 x : Binary32)) := by
-  rw [ExecDType.convertToIntegerExactSaturating_eq_ofIntSaturating_toModel (by decide)]
-  exact FixedInt.iSize_ofIntClamp_bounds x.toModel.unpack.toInt
+native_to_signed
 
 end FloatLib.Floats.ExecFloat.Binary

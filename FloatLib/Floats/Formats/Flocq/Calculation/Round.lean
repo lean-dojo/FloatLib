@@ -72,22 +72,6 @@ def roundNearestLocation (chooseUp : ℤ → Bool) (m : ℤ) : Location → Bool
   | .inexact .eq => chooseUp m
   | .inexact .gt => true
 
-/-- Tie decision for nearest-even rounding: increment if and only if the lower integer is odd. -/
-def nearestEvenChoice (m : ℤ) : Bool := decide (¬Even m)
-
-/-- Choice-based nearest rounding with the parity decision is FloatLib's nearest-even mode. -/
-theorem nearestChoice_even_eq (x : ℝ) :
-    nearestChoice nearestEvenChoice x = nearestEven x := by
-  simp only [nearestChoice, nearestEven, nearestEvenChoice]
-  rw [Int.fract]
-  split
-  · rfl
-  · split
-    · rfl
-    · by_cases heven : Even ⌊x⌋
-      · simp [heven]
-      · simp [heven]
-
 /-- Away from a midpoint, nearest rounding does not depend on the tie choice. -/
 theorem nearestChoice_eq_of_fract_ne_half (chooseUp chooseUp' : ℤ → Bool) {x : ℝ}
     (hx : Int.fract x ≠ 1 / 2) :
@@ -119,43 +103,6 @@ theorem nearestChoice_tieAway_eq_awayRound_of_fract_eq_half {x : ℝ}
       linarith
     rw [awayRound_eq_floor hneg]
     simp [nearestAwayChoice, hf, floorRound]
-
-/-- Conjugating nearest rounding by negation mirrors its tie choice. -/
-theorem negRound_nearestChoice (chooseUp : ℤ → Bool) :
-    negRound (nearestChoice chooseUp) = nearestChoice (fun f => !chooseUp (-f - 1)) := by
-  funext x
-  by_cases hint : x ∈ Set.range ((↑·) : ℤ → ℝ)
-  · obtain ⟨n, rfl⟩ := hint
-    have hneg : nearestChoice chooseUp (-(n : ℝ)) = -n := by
-      simpa using nearestChoice_intCast chooseUp (-n)
-    simp [negRound, hneg]
-  · have hceil : ⌈x⌉ = ⌊x⌋ + 1 := (Int.ceil_eq_floor_add_one_iff_notMem x).2 hint
-    have hfloorNeg : ⌊-x⌋ = -⌊x⌋ - 1 := by
-      rw [Int.floor_neg, hceil]
-      omega
-    have hfract : Int.fract x ≠ 0 := by
-      intro hzero
-      apply hint
-      refine ⟨⌊x⌋, ?_⟩
-      change ((⌊x⌋ : ℤ) : ℝ) = x
-      linarith [Int.floor_add_fract x]
-    have hfractNeg : Int.fract (-x) = 1 - Int.fract x := Int.fract_neg hfract
-    simp only [negRound, nearestChoice, hfloorNeg, hfractNeg]
-    split_ifs <;> first
-      | omega
-      | (exfalso; linarith)
-      | simp_all
-
-/-- Nearest rounding with ties away from zero commutes with negation. -/
-theorem negRound_nearestChoice_tieAway :
-    negRound (nearestChoice nearestAwayChoice) = nearestChoice nearestAwayChoice := by
-  rw [negRound_nearestChoice]
-  congr 1
-  funext f
-  simp only [nearestAwayChoice]
-  by_cases hf : 0 ≤ f <;>
-    simp only [Int.sub_nonneg, hf, decide_true, Bool.not_eq_eq_eq_not, Bool.not_true,
-    decide_eq_false_iff_not, not_le, decide_false, Bool.not_false, decide_eq_true_eq] <;> omega
 
 /-- A certified unit bracket determines the floor. -/
 theorem inbetweenInt_floor {m : ℤ} {x : ℝ} {location : Location}

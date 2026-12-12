@@ -29,6 +29,8 @@ specification.
 
 namespace FloatLib.Floats.Formats.DecimalInterchange.KernelPath
 
+open FloatLib.Numerics.Kernel (nat_div_eq nat_mod_eq)
+
 open FloatLib.Numerics
 
 /--
@@ -64,12 +66,10 @@ theorem remainderFinite_eq (sx : Bool) (cx : Nat) (qx : Int) (cy : Nat) (qy : In
             (Nat.beq (Nat.mod (Nat.div a b) 2) 1)) =
         Arithmetic.remainderRoundUp a b := by
     intro a b
-    have hmod : ∀ m n : Nat, Nat.mod m n = m % n := fun _ _ => rfl
-    have hdiv : ∀ m n : Nat, Nat.div m n = m / n := fun _ _ => rfl
     unfold Arithmetic.remainderRoundUp
     rw [Bool.eq_iff_iff]
     simp only [Bool.or_eq_true, Bool.and_eq_true, Nat.ble_eq, Nat.beq_eq, decide_eq_true_eq,
-      Nat.succ_eq_add_one, Nat.add_eq, hmod, hdiv]
+      Nat.succ_eq_add_one, Nat.add_eq, nat_mod_eq, nat_div_eq]
     constructor
     · rintro (h | ⟨h1, h2⟩)
       · exact Or.inl (by omega)

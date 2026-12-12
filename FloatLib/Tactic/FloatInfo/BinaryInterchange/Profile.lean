@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Floats.Formats.BinaryInterchange.Format.Runtime
-public meta import FloatLib.Floats.Formats.BinaryInterchange.Format.Storage
+public meta import FloatLib.Floats.Formats.BinaryInterchange.Format.Runtime -- shake: keep (public reexport)
+public meta import FloatLib.Floats.Formats.BinaryInterchange.Format.Storage -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Sterbenz
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Real
@@ -18,11 +18,11 @@ public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Ration
 public import FloatLib.Floats.Formats.BinaryInterchange.IntervalSemantics
 public import FloatLib.Floats.Formats.BinaryInterchange.IntervalSemantics.Finite
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Proof.Finite
+public import FloatLib.Floats.Formats.BinaryInterchange.Proof.Finite -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Dot.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Sum.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.StaticByte.Core.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Status
+public import FloatLib.Floats.Formats.BinaryInterchange.Status -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Contract
 public import FloatLib.Tactic.FloatInfo
 

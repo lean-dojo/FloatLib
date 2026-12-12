@@ -249,6 +249,27 @@ theorem inbetween_step_zero_inexact {start step x : ℝ} {steps : ℤ}
   rw [Int.cast_one, one_mul] at hstepMid
   exact hlocal.2.trans_le hstepMid
 
+/-- For a positive step, the lower endpoint of interior cell `0 < k < steps` has coarse-grid
+location `.inexact (cmp (2 * k) steps)`. -/
+theorem inbetween_step_exact {start step x : ℝ} {steps k : ℤ}
+    (hstep : 0 < step) (hk : 0 < k ∧ k < steps)
+    (hl : Inbetween (start + (k : ℝ) * step) (start + (k + 1 : ℤ) * step) x .exact) :
+    Inbetween start (start + (steps : ℝ) * step) x (.inexact (cmp (2 * k) steps)) := by
+  apply inbetween_step_interior hstep hk hl
+  cases hl with
+  | exact hx =>
+      rw [hx]
+      rcases lt_trichotomy (2 * k) steps with hlt | heq | hgt
+      · rw [(cmp_eq_lt_iff _ _).2 hlt, cmp_eq_lt_iff]
+        have hreal : (2 : ℝ) * k < steps := by exact_mod_cast hlt
+        nlinarith [mul_pos (sub_pos.mpr hreal) hstep]
+      · rw [(cmp_eq_eq_iff _ _).2 heq, cmp_eq_eq_iff]
+        have hreal : (2 : ℝ) * k = steps := by exact_mod_cast heq
+        nlinarith [congrArg (· * step) hreal]
+      · rw [(cmp_eq_gt_iff _ _).2 hgt, cmp_eq_gt_iff]
+        have hreal : (steps : ℝ) < 2 * k := by exact_mod_cast hgt
+        nlinarith [mul_pos (sub_pos.mpr hreal) hstep]
+
 /-- At the central lower endpoint of an even subdivision, the global location is midpoint exact. -/
 theorem inbetween_step_middle_even_exact {start step x : ℝ} {steps k : ℤ}
     (hstep : 0 < step) (hsteps : 1 < steps) (hmiddle : 2 * k = steps)
@@ -256,15 +277,8 @@ theorem inbetween_step_middle_even_exact {start step x : ℝ} {steps k : ℤ}
       (start + (k : ℝ) * step)
       (start + (k + 1 : ℤ) * step) x .exact) :
     Inbetween start (start + (steps : ℝ) * step) x (.inexact .eq) := by
-  cases hl with
-  | exact hx =>
-      have hkPos : 0 < k := by omega
-      have hkSteps : k < steps := by omega
-      apply inbetween_step_interior hstep ⟨hkPos, hkSteps⟩ (.exact hx)
-      rw [cmp_eq_eq_iff]
-      have hmiddleR : (2 : ℝ) * (k : ℝ) = (steps : ℝ) := by exact_mod_cast hmiddle
-      rw [hx]
-      nlinarith
+  have horder : cmp (2 * k) steps = .eq := (cmp_eq_eq_iff _ _).2 hmiddle
+  simpa only [horder] using inbetween_step_exact (steps := steps) hstep ⟨by omega, by omega⟩ hl
 
 /-- An inexact location in a cell of a progression forces a positive step. -/
 private theorem step_pos_of_inexact {start step x : ℝ} {k : ℤ} {order : Ordering}
@@ -299,15 +313,8 @@ theorem inbetween_step_middle_odd_exact {start step x : ℝ} {steps k : ℤ}
       (start + (k : ℝ) * step)
       (start + (k + 1 : ℤ) * step) x .exact) :
     Inbetween start (start + (steps : ℝ) * step) x (.inexact .lt) := by
-  cases hl with
-  | exact hx =>
-      have hkPos : 0 < k := by omega
-      have hkSteps : k < steps := by omega
-      apply inbetween_step_interior hstep ⟨hkPos, hkSteps⟩ (.exact hx)
-      rw [cmp_eq_lt_iff, hx]
-      have hmiddleR : (2 : ℝ) * (k : ℝ) + 1 = (steps : ℝ) := by
-        exact_mod_cast hmiddle
-      nlinarith
+  have horder : cmp (2 * k) steps = .lt := (cmp_eq_lt_iff _ _).2 (by omega)
+  simpa only [horder] using inbetween_step_exact (steps := steps) hstep ⟨by omega, by omega⟩ hl
 
 /-- In the central cell of an odd subdivision, local and global midpoint locations agree. -/
 theorem inbetween_step_middle_odd_inexact {start step x : ℝ} {steps k : ℤ}

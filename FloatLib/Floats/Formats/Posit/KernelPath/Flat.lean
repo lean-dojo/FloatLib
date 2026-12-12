@@ -8,9 +8,10 @@ module
 
 public meta import FloatLib.Tactic.KernelRefl
 public import FloatLib.Floats.Formats.Posit.KernelPath.Quire
-public meta import FloatLib.Tactic.PositInlineStages
+public meta import FloatLib.Tactic.PositInlineStages -- shake: keep (public reexport)
 public import FloatLib.Tactic.KernelInline
 public import FloatLib.Tactic.KernelOptimize
+public import FloatLib.Tactic.PositInlineStages
 
 /-!
 # Posit operations on encodings, one definition each

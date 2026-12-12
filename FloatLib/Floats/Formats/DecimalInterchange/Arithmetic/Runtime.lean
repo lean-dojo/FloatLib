@@ -43,10 +43,6 @@ def nanResult (f : Format) (negative : Bool) (payload : Nat) (invalid : Bool) : 
   { value := .nan negative false (if payload < f.payloadBound then payload else 0)
     status := { invalid := invalid } }
 
-/-- Default result of an invalid operation without an input NaN. -/
-def invalidResult : Outcome :=
-  { value := .nan false false 0, status := { invalid := true } }
-
 /-- Sign of an exact zero sum. Equal signs survive, and cancellation gives `-0` only when rounding
 downward. -/
 def zeroSumSign (mode : RoundingMode) (left right : Bool) : Bool :=

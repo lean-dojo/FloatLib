@@ -8,13 +8,13 @@ module
 
 public meta import Lean.Elab.Command
 public import FloatLib.Floats.Formats.P3109.Arithmetic.External.Proof
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Instances
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Instances -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Proof
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Proof
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Proof
 public import FloatLib.Floats.Formats.P3109.Block.Proof
 public import FloatLib.Floats.Formats.P3109.Block.Root.Proof
-public import FloatLib.Floats.Formats.P3109.Conversion.Instances
+public import FloatLib.Floats.Formats.P3109.Conversion.Instances -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Conversion.Proof
 public import FloatLib.Floats.Formats.P3109.Conversion.Runtime
 public import FloatLib.Floats.Formats.P3109.Projection.Direction

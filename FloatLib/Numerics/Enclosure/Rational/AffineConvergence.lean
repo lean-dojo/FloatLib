@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Rational.Runtime
-public import Mathlib.Topology.Instances.Real.Lemmas
+public import Mathlib.Topology.Instances.Real.Lemmas -- shake: keep (public reexport)
+
 
 /-!
 # Endpoint convergence through affine interval operations

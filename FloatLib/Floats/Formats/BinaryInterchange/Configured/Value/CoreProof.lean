@@ -39,9 +39,9 @@ variable {format : FloatFormat} {plan : Configured.StoragePlan format} {code : T
 /-- Reconstructing a configured binary value from its complete word is lossless. -/
 @[simp, grind =] theorem ofNatBits_toNatBits
     (value : FloatLib.Floats.ExecFloat (Configured.Family format code plan)) :
-    ofNatBits (toNatBits value) = value := by
-  apply Configured.Family.toModel_injective
-  simp [ofNatBits, toNatBits, toModel, ofModel]
+    ofNatBits (toNatBits value) = value :=
+  Function.LeftInverse.comp (g := Model.toNatBits) (i := toModel)
+    Model.ofNatBits_toNatBits (ofModel_toModel (plan := plan) (code := code)) value
 
 /-- Reading an in-range complete word immediately after constructing it returns that word. -/
 @[simp, grind =] theorem toNatBits_ofNatBits_of_lt

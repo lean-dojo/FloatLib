@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact
+public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Form
 public import FloatLib.Kernels.Execution.Instances -- shake: keep
 public import FloatLib.Floats.Formats.FixedPoint.Configured.Plan

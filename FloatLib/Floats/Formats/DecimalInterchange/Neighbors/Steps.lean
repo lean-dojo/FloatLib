@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Neighbors.Grid
+public import FloatLib.Floats.Formats.DecimalInterchange.Neighbors.Grid -- shake: keep (public reexport)
 
 /-!
 # Successor and predecessor on a normalized decimal grid

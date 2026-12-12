@@ -161,54 +161,17 @@ theorem exists_common_factor (negative : Bool) (n d : Nat) (hn : n ≠ 0) (hd : 
       n = ((if negative then -(n : Rat) else (n : Rat)) / (d : Rat)).num.natAbs * c ∧
       d = ((if negative then -(n : Rat) else (n : Rat)) / (d : Rat)).den * c ∧
       decide (((if negative then -(n : Rat) else (n : Rat)) / (d : Rat)).num < 0) = negative := by
-  have hcast : (if negative then -(n : Rat) else (n : Rat)) =
-      (((if negative then -(n : Int) else (n : Int)) : Int) : Rat) := by
-    cases negative <;> simp
-  rw [hcast]
-  generalize hz : (if negative then -(n : Int) else (n : Int)) = z
-  obtain ⟨c, hzc, hdc⟩ := Rat.exists_eq_mul_div_num_and_eq_mul_div_den z
-    (Int.natCast_ne_zero.mpr hd)
-  have hden := Rat.den_pos ((z : Rat) / ((d : Int) : Rat))
-  have hcpos : 0 < c := by
-    by_contra hneg
-    have hle : c ≤ 0 := not_lt.mp hneg
-    have : c * (((z : Rat) / ((d : Int) : Rat)).den : Int) ≤ 0 :=
-      Int.mul_nonpos_of_nonpos_of_nonneg hle (Int.natCast_nonneg _)
-    omega
-  have hcast2 : ((d : Int) : Rat) = (d : Rat) := by simp
-  rw [hcast2] at hzc hdc hden
-  generalize (z : Rat) / (d : Rat) = q at hzc hdc hden
-  refine ⟨c.toNat, by omega, ?_, ?_, ?_⟩
-  · have hn' : (n : Int) = z.natAbs := by
-      rw [← hz]
-      cases negative <;> simp
-    have hmul : z.natAbs = c.toNat * q.num.natAbs := by
-      rw [hzc, Int.natAbs_mul]
-      congr 1
-      omega
-    rw [Nat.mul_comm]
-    omega
-  · have hmul : (d : Int) = ((q.den * c.toNat : Nat) : Int) := by
-      push_cast
-      rw [Int.toNat_of_nonneg hcpos.le, mul_comm]
-      exact hdc
-    exact_mod_cast hmul
-  · have hzneg : z < 0 ↔ negative = true := by
-      rw [← hz]
-      cases negative <;> simp
-      omega
-    have hnum : q.num < 0 ↔ z < 0 := by
-      rw [hzc]
-      constructor
-      · intro h
-        exact Int.mul_neg_of_pos_of_neg hcpos h
-      · intro h
-        by_contra hge
-        have := Int.mul_nonneg hcpos.le (not_lt.mp hge)
-        omega
-    cases hneg : negative
-    · exact decide_eq_false (fun h => by simpa [hneg] using hzneg.1 (hnum.1 h))
-    · exact decide_eq_true (hnum.2 (hzneg.2 hneg))
+  let q : ℚ := (n : ℚ) / d
+  obtain ⟨c, hc, hnum, hden⟩ : ∃ c : ℕ, 0 < c ∧ n = q.num.natAbs * c ∧ d = q.den * c := by
+    simpa [q] using RationalBinary.exists_pos_factor_num_den (n : ℤ) d hd
+  have hpos : 0 < q.num := Rat.num_pos.mpr
+    (div_pos (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn)) (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)))
+  cases negative
+  · exact ⟨c, hc, hnum, hden, decide_eq_false (not_lt.mpr hpos.le)⟩
+  · refine ⟨c, hc, ?_, ?_, decide_eq_true ?_⟩
+    · simpa [neg_div, Rat.num_neg_eq_neg_num] using hnum
+    · simpa [neg_div, Rat.den_neg_eq_den] using hden
+    · simpa [neg_div, Rat.num_neg_eq_neg_num] using hpos
 
 /-- The parity flag of `roundedOf` is the reference parity of the code of the floor. -/
 theorem even_eq (format : Format) (Qb beta lower : Nat) :
@@ -274,7 +237,7 @@ theorem roundFiniteRatToPrecision_eq (format : Format) (mode : RoundingMode) (ne
   unfold roundedOf
   rw [size_sub_one hd]
   kernel_notation
-  rw [hbeta, Nat.shiftLeft_eq, Nat.shiftLeft_eq]
+  rw [hbeta]
   have hnum : n * 2 ^ (beta - Qb) = q.num.natAbs * 2 ^ (beta - Qb) * c := by
     rw [hnc, Nat.mul_right_comm]
   have hden : d * 2 ^ (Qb - beta) = q.den * 2 ^ (Qb - beta) * c := by

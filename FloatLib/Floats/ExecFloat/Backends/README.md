@@ -51,19 +51,23 @@ An implementation is registered by a tag, for the mode it serves, together with 
 * `@[kernel_optimize]` goes on a theorem `reference = implementation`: an implementation on
   natural-number encodings for Lean's kernel. `float_decide` rewrites with the tagged equations,
   the one with the lowest declared cost first. `@[kernel_optimize ←]` tags a theorem stated
-  `implementation = reference`, as the equations of `Numerics.Kernel` are. The packed tables of a format of at most eight
-  bits are such implementations: `kernel_tables` declares them with their rules, and importing
+  `implementation = reference`, as the equations of `Numerics.Kernel` are. The packed tables of
+  a format of at most eight bits are such implementations: `kernel_tables` declares them with
+  their rules, and importing
   the module that holds them (`Formats.OCP.FP8.KernelTables` for E4M3 and E5M2) makes
   `float_decide` look a sum, difference or product up.
 
 Both tags refuse a declaration without a complete proof: a definition with no equation, a
 statement that is not an equation, a term that is not a certified implementation, and a proof
 that uses `sorry` or an axiom beyond the standard three (`Provenance.requireProved`).
-`@[compiler_optimize]` also refuses a candidate whose code is not the code of its definitions
-(`Provenance.requireCompiled`): a definition it calls that carries `@[implemented_by]` or
-`@[extern]` outside Lean's own library needs a registered `@[replacement_proof]`, a theorem
-`replacement x = definition x` for all arguments. The check follows the definition bodies that
-the tagging module can read. It does not verify the machine code that the compilers produce.
+`@[compiler_optimize]` also inspects the candidate's compiled dependencies
+(`Provenance.requireCompiled`). For each constant it follows the visible `@[csimp]` equations,
+even shadowed ones, and checks their proofs. This includes equations whose left side comes from
+`Init`, `Std` or `Lean`. For a constant under one of those roots the audit stops there. Elsewhere
+it refuses `@[extern]` calls and requires a `@[replacement_proof]` for `@[implemented_by]`,
+except for Lean's generated constructor-index tag read. The proof must equate the two functions
+at every universe instance and on all arguments. The audit can inspect only the bodies and
+equations visible in the tagging module. It does not verify machine code. See `TRUST.md`.
 
 A candidate tagged in any module is used by every format it covers in the modules that import
 it, with no edit to the family. A family without a static form builds its capability from the

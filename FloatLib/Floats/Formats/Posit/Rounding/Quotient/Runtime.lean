@@ -86,7 +86,7 @@ denominator.
 @[inline] def roundPositive
     (format : Format) (numerator denominator : FloatLib.Numerics.Dyadic) :
     Model format :=
-  Model.ofNatBits (roundPositiveCode format numerator denominator)
+  Model.packWith format (DyadicQuotient.roundPositiveCode format numerator) denominator
 
 /--
 Apply the exceptional-value and sign policy shared by exact quotient kernels.

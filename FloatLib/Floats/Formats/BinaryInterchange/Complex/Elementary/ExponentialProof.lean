@@ -276,7 +276,7 @@ noncomputable def sinhExact : ExecComplex fmt → Exact :=
   Exact.ofQuadrant true fun z =>
     ⟨Complex.sinh (toComplex z), decide (Real.cos (toComplex z).im < 0), false⟩
 
-/-- Where both sign bits are clear, the parts of `sinhCore` are the complex hyperbolic sine. -/
+/-- At a finite argument with clear real sign bit, `sinhCore` denotes `Complex.sinh`. -/
 theorem sinhCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true)
     (hre : Model.signBit z.re = false) :
     (sinhCore z).Denotes
@@ -296,7 +296,7 @@ theorem sinhCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true)
       exact h ⟨by simp, fun _ => hb0, fun h0 => hb0 h0.2⟩
     simp [Trig.eval, hzero]
 
-/-- At every finite argument the parts of `csinh` before rounding are the exact result. -/
+/-- In an IEEE format the unrounded parts of `csinh` denote `sinhExact` at every finite input. -/
 theorem sinhParts_denotes (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt}
     (hz : isFinite z = true) : (sinhParts z).Denotes (sinhExact z) :=
   Parts.ofQuadrant_denotes hfmt true (fun _ => True) (fun _ _ _ => trivial)
@@ -322,7 +322,7 @@ noncomputable def coshExact : ExecComplex fmt → Exact :=
     ⟨Complex.cosh (toComplex z), false,
       decide ((toComplex z).re = 0) && decide (Real.sin (toComplex z).im < 0)⟩
 
-/-- Where both sign bits are clear, the parts of `coshCore` are the complex hyperbolic cosine. -/
+/-- At a finite argument with clear real sign bit, `coshCore` denotes `Complex.cosh`. -/
 theorem coshCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true)
     (hre : Model.signBit z.re = false) :
     (coshCore z).Denotes
@@ -344,7 +344,7 @@ theorem coshCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true)
         exact h ⟨fun _ => lt_of_le_of_ne ha0 (Ne.symm ha1), fun _ => hb0, fun h0 => ha1 h0.1⟩
       simp [Trig.eval, hzero]
 
-/-- At every finite argument the parts of `ccosh` before rounding are the exact result. -/
+/-- In an IEEE format the unrounded parts of `ccosh` denote `coshExact` at every finite input. -/
 theorem coshParts_denotes (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt}
     (hz : isFinite z = true) : (coshParts z).Denotes (coshExact z) :=
   Parts.ofQuadrant_denotes hfmt false (fun _ => True) (fun _ _ _ => trivial)
@@ -388,8 +388,8 @@ theorem cos_eq (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFinite z
 /-! ## Conjugation and parity at every argument -/
 
 /--
-`cexp (conj z) = conj (cexp z)` (C23 G.6.4.1), at every argument, a NaN or an infinity included, in
-a rounding direction that negation fixes.
+For an IEEE descriptor, `cexp (conj z) = conj (cexp z)` (C23 G.6.4.1) at every argument, including
+NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem exp_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -397,8 +397,8 @@ theorem exp_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt expCore z hmode
 
 /--
-`expm1 (conj z) = conj (expm1 z)`, at every argument, a NaN or an infinity included, in a
-rounding direction that negation fixes.
+For an IEEE descriptor, `expm1 (conj z) = conj (expm1 z)` at every argument, including NaNs and
+infinities, in a rounding direction that negation fixes.
 -/
 theorem expm1_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -406,8 +406,8 @@ theorem expm1_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt expm1Core z hmode
 
 /--
-`csinh (conj z) = conj (csinh z)` (C23 G.6.3.5), at every argument, a NaN or an infinity included,
-in a rounding direction that negation fixes.
+For an IEEE descriptor, `csinh (conj z) = conj (csinh z)` (C23 G.6.3.5) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem sinh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -415,8 +415,8 @@ theorem sinh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt _ z hmode
 
 /--
-`csinh` is odd (C23 G.6.3.5): `csinh (-z) = -csinh z` at every argument, a NaN or an infinity
-included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `csinh` is odd (C23 G.6.3.5): `csinh (-z) = -csinh z` at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem sinh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -424,8 +424,8 @@ theorem sinh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofQuadrant_neg hfmt sinhCore z hmode
 
 /--
-`ccosh (conj z) = conj (ccosh z)` (C23 G.6.3.4), at every argument, a NaN or an infinity included,
-in a rounding direction that negation fixes.
+For an IEEE descriptor, `ccosh (conj z) = conj (ccosh z)` (C23 G.6.3.4) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem cosh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -433,8 +433,8 @@ theorem cosh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt _ z hmode
 
 /--
-`ccosh` is even (C23 G.6.3.4): `ccosh (-z) = ccosh z` at every argument, a NaN or an infinity
-included, in every rounding direction.
+For an IEEE descriptor, `ccosh` is even (C23 G.6.3.4): `ccosh (-z) = ccosh z` at every argument,
+including NaNs and infinities, in every rounding direction.
 -/
 theorem cosh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     (mode : Model.IEEERoundingMode := .nearest) :
@@ -442,8 +442,8 @@ theorem cosh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofQuadrant_neg_even hfmt coshCore z mode
 
 /--
-`csin (conj z) = conj (csin z)` (C23 G.6.1, paragraph 8, from `csinh`), at every argument, a NaN or
-an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `csin (conj z) = conj (csin z)` (C23 G.6.1, paragraph 8, from `csinh`) at
+every argument, including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem sin_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -451,8 +451,8 @@ theorem sin_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_mulNegI_conj hfmt sinhCore z hmode
 
 /--
-`csin` is odd (C23 G.6.1, paragraph 8, from `csinh`): `csin (-z) = -csin z` at every argument, a NaN
-or an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `csin` is odd (C23 G.6.1, paragraph 8, from `csinh`): `csin (-z) = -csin z`
+at every argument, including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem sin_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -460,8 +460,8 @@ theorem sin_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_mulNegI_neg hfmt sinhCore z hmode
 
 /--
-`ccos (conj z) = conj (ccos z)` (C23 G.6.1, paragraph 8, from `ccosh`), at every argument, a NaN or
-an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `ccos (conj z) = conj (ccos z)` (C23 G.6.1, paragraph 8, from `ccosh`) at
+every argument, including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem cos_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -474,8 +474,8 @@ theorem cos_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   rfl
 
 /--
-`ccos` is even (C23 G.6.1, paragraph 8, from `ccosh`): `ccos (-z) = ccos z` at every argument, in
-every rounding direction.
+For an IEEE descriptor, `ccos` is even (C23 G.6.1, paragraph 8, from `ccosh`): `ccos (-z) = ccos z`
+at every argument, including NaNs and infinities, in every rounding direction.
 -/
 theorem cos_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     (mode : Model.IEEERoundingMode := .nearest) :

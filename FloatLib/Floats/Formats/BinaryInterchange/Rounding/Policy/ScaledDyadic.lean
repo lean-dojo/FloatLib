@@ -186,12 +186,9 @@ private theorem roundQuotDirected_scaledDyadic_eq
 /-- The policy engine's subnormal shift is the distance to the least-subnormal exponent. -/
 theorem exponent_add_subnormalAlign
     (fmt : FloatFormat) (exponent : Int) :
-    exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1) =
+    exponent + Int.ofNat fmt.subnormalAlignExp =
       exponent - fmt.minSubnormalExponent := by
-  have := fmt.exponentBias_pos
-  unfold FloatFormat.minSubnormalExponent FloatFormat.minNormalExponent
-  simp only [Int.ofNat_eq_natCast]
-  omega
+  rw [Int.ofNat_eq_natCast, fmt.intCast_subnormalAlignExp, sub_eq_add_neg]
 
 /-- A dyadic strictly below half the target unit rounds to zero under nearest-even. -/
 private theorem roundMantissaAtExponentEven_eq_zero_of_far_below
@@ -245,7 +242,7 @@ private theorem roundQuot_rescaled_eq
     let scaled := Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1 exponent
     let subnormalScaled :=
       Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
-        (exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))
+        (exponent + Int.ofNat fmt.subnormalAlignExp)
     let normalScaled :=
       Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
         (Int.ofNat fmt.fracWidth - Int.ofNat mantissa.log2)
@@ -255,7 +252,7 @@ private theorem roundQuot_rescaled_eq
       | .ofNat amount => (Nat.shiftLeft scaled.1 amount, scaled.2)
       | .negSucc amount => (scaled.1, Nat.shiftLeft scaled.2 (amount + 1))
     roundQuot rounding sign entropy
-          (Nat.shiftLeft scaled.1 (fmt.exponentBias + fmt.fracWidth - 1)) scaled.2 =
+          (Nat.shiftLeft scaled.1 fmt.subnormalAlignExp) scaled.2 =
         quotient subnormalScaled.1 subnormalScaled.2 ∧
       roundQuot rounding sign entropy shifted.1 shifted.2 =
         quotient normalScaled.1 normalScaled.2 := by
@@ -267,7 +264,7 @@ private theorem roundQuot_rescaled_eq
     simpa [scaled] using floorLog2_scaleByPowerOfTwo_den_one mantissa exponent hmantissa
   constructor
   · rw [hquot _ _ hscaledDenominator]
-    exact hadd (Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))
+    exact hadd (Int.ofNat fmt.subnormalAlignExp)
   · have hshift :
         exponent + (Int.ofNat fmt.fracWidth - (Int.ofNat mantissa.log2 + exponent)) =
           Int.ofNat fmt.fracWidth - Int.ofNat mantissa.log2 := by
@@ -321,7 +318,7 @@ theorem roundRatGeneralOfDenNeZero_nearest_dyadic_eq
         roundQuotientEven_scaleByPowerOfTwo_add mantissa 1 exponent secondExponent (by decide))
     have hsubnormalQuot :
         roundQuot .nearest sign entropy
-            (Nat.shiftLeft scaled.1 (fmt.exponentBias + fmt.fracWidth - 1))
+            (Nat.shiftLeft scaled.1 fmt.subnormalAlignExp)
             scaled.2 =
           roundMantissaAtExponentEven
             mantissa exponent fmt.minSubnormalExponent := by
@@ -461,15 +458,15 @@ theorem roundRatGeneralOfDenNeZero_directed_dyadic_eq
         roundQuotDirected_scaleByPowerOfTwo_add roundUp mantissa 1 exponent secondExponent)
     have hsubnormalQuot :
         roundQuot rounding sign entropy
-            (Nat.shiftLeft scaled.1 (fmt.exponentBias + fmt.fracWidth - 1))
+            (Nat.shiftLeft scaled.1 fmt.subnormalAlignExp)
             scaled.2 =
           roundQuotDirected roundUp
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
               (exponent +
-                Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))).1
+                Int.ofNat fmt.subnormalAlignExp)).1
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
               (exponent +
-                Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))).2 :=
+                Int.ofNat fmt.subnormalAlignExp)).2 :=
       hrescaled.1
     have hnormalQuot :
         let shift :=
@@ -519,8 +516,7 @@ theorem roundRatGeneralOfDenNeZero_directed_dyadic_eq
             exponent_add_subnormalAlign fmt exponent
           have hquotient :
               roundQuot rounding sign entropy
-                  (Nat.shiftLeft scaled.1
-                    (fmt.exponentBias + fmt.fracWidth - 1))
+                  (Nat.shiftLeft scaled.1 fmt.subnormalAlignExp)
                   scaled.2 =
                 if roundUp then
                   roundMantissaAtExponentUp
@@ -587,7 +583,7 @@ theorem roundRatMagnitudeDirectedScaled_dyadic_eq
   · simp [roundRatMagnitudeDirectedScaled, hmantissa]
   · rw [ite_eq_right hmantissa]
     have halign :
-        exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1) =
+        exponent + Int.ofNat fmt.subnormalAlignExp =
           exponent - fmt.minSubnormalExponent :=
       exponent_add_subnormalAlign fmt exponent
     -- Both quotient roundings agree with the dyadic shift primitives of their direction, on the
@@ -595,9 +591,9 @@ theorem roundRatMagnitudeDirectedScaled_dyadic_eq
     have hsubnormal (roundUp : Bool) :
         roundQuotDirected roundUp
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
-              (exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))).1
+              (exponent + Int.ofNat fmt.subnormalAlignExp)).1
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
-              (exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))).2 =
+              (exponent + Int.ofNat fmt.subnormalAlignExp)).2 =
           if roundUp then
             roundMantissaAtExponentUp mantissa exponent fmt.minSubnormalExponent
           else
@@ -628,18 +624,18 @@ theorem roundRatMagnitudeDirectedScaled_dyadic_eq
     have hsubnormalDown :
         roundQuotDirected false
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
-              (exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))).1
+              (exponent + Int.ofNat fmt.subnormalAlignExp)).1
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
-              (exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))).2 =
+              (exponent + Int.ofNat fmt.subnormalAlignExp)).2 =
           roundMantissaAtExponentDown
             mantissa exponent fmt.minSubnormalExponent := by
       simpa using hsubnormal false
     have hsubnormalUp :
         roundQuotDirected true
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
-              (exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))).1
+              (exponent + Int.ofNat fmt.subnormalAlignExp)).1
             (Numerics.RationalBinary.scaleByPowerOfTwo mantissa 1
-              (exponent + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1))).2 =
+              (exponent + Int.ofNat fmt.subnormalAlignExp)).2 =
           roundMantissaAtExponentUp
             mantissa exponent fmt.minSubnormalExponent := by
       simpa using hsubnormal true

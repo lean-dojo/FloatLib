@@ -26,19 +26,6 @@ open FloatLib.Numerics
 
 variable {format : Format}
 
-/-- The `UInt64` storage plan reads a packed code through the `UInt64` carrier. -/
-private theorem nativeWord_eq (width_le : format.bits ≤ 64) (code : Code (.word64 width_le)) :
-    NativeCode.word code = FixedWords.uint64Carrier.toUInt64 code.1 :=
-  rfl
-
-/-- The `UInt64` storage plan packs a range-checked code through the `UInt64` carrier. -/
-private theorem nativePack_eq (width_le : format.bits ≤ 64) (bits : Nat)
-    (hbits : bits < format.modulus) :
-    NativeCode.pack (plan := .word64 width_le) bits hbits =
-      ⟨FixedWords.uint64Carrier.ofNat bits,
-        FixedWords.observed_lt_modulus (FixedWords.uint64Carrier.toNat_ofNat bits) hbits⟩ :=
-  rfl
-
 /-! ## Addition and subtraction -/
 
 /-- Fixed `UInt64` addition refines configured posit addition. -/
@@ -51,10 +38,8 @@ theorem add_eq_spec
   refine Eq.trans ?_
     (storedNativeWordAdd_eq_spec (le_trans width_le (by decide)) left right)
   apply FloatLib.Floats.ExecFloat.ext
-  simpa only [add, addRaw, storedNativeWordAdd, nativeWord_eq, nativePack_eq,
-    FloatLib.Floats.ExecFloat.raw_ofRaw] using
-    FixedWords.addCode_eq FixedWords.uint64Carrier
-      width_le left.raw right.raw
+  exact FixedWords.addCode_eq FixedWords.uint64Carrier
+    width_le left.raw right.raw
 
 /-- Fixed `UInt64` subtraction refines configured posit subtraction. -/
 theorem sub_eq_spec
@@ -66,10 +51,8 @@ theorem sub_eq_spec
   refine Eq.trans ?_
     (storedNativeWordSub_eq_spec (le_trans width_le (by decide)) left right)
   apply FloatLib.Floats.ExecFloat.ext
-  simpa only [sub, subRaw, storedNativeWordSub, nativeWord_eq, nativePack_eq,
-    FloatLib.Floats.ExecFloat.raw_ofRaw] using
-    FixedWords.subCode_eq FixedWords.uint64Carrier
-      width_le left.raw right.raw
+  exact FixedWords.subCode_eq FixedWords.uint64Carrier
+    width_le left.raw right.raw
 
 /-! ## Multiplication and division -/
 
@@ -83,10 +66,8 @@ theorem mul_eq_spec
   refine Eq.trans ?_
     (storedNativeWordMul_eq_spec (le_trans width_le (by decide)) left right)
   apply FloatLib.Floats.ExecFloat.ext
-  simpa only [mul, mulRaw, storedNativeWordMul, nativeWord_eq, nativePack_eq,
-    FloatLib.Floats.ExecFloat.raw_ofRaw] using
-    FixedWords.mulCode_eq FixedWords.uint64Carrier
-      width_le left.raw right.raw
+  exact FixedWords.mulCode_eq FixedWords.uint64Carrier
+    width_le left.raw right.raw
 
 /-- Fixed `UInt64` division refines configured posit division. -/
 theorem div_eq_spec
@@ -98,10 +79,8 @@ theorem div_eq_spec
   refine Eq.trans ?_
     (storedNativeWordDiv_eq_spec (le_trans width_le (by decide)) left right)
   apply FloatLib.Floats.ExecFloat.ext
-  simpa only [div, divRaw, storedNativeWordDiv, nativeWord_eq, nativePack_eq,
-    FloatLib.Floats.ExecFloat.raw_ofRaw] using
-    FixedWords.divCode_eq FixedWords.uint64Carrier
-      width_le left.raw right.raw
+  exact FixedWords.divCode_eq FixedWords.uint64Carrier
+    width_le left.raw right.raw
 
 /-! ## Square root and fused multiply-add -/
 
@@ -115,9 +94,7 @@ theorem sqrt_eq_spec
   refine Eq.trans ?_
     (storedNativeWordSqrt_eq_spec (le_trans width_le (by decide)) value)
   apply FloatLib.Floats.ExecFloat.ext
-  simpa only [sqrt, sqrtRaw, storedNativeWordSqrt, nativeWord_eq, nativePack_eq,
-    FloatLib.Floats.ExecFloat.raw_ofRaw] using
-    FixedWords.sqrtCode_eq FixedWords.uint64Carrier width_le value.raw
+  exact FixedWords.sqrtCode_eq FixedWords.uint64Carrier width_le value.raw
 
 /-- Fixed `UInt64` FMA refines configured posit FMA. -/
 theorem fma_eq_spec
@@ -130,9 +107,7 @@ theorem fma_eq_spec
     (storedNativeWordFma_eq_spec
       (le_trans width_le (by decide)) left right addend)
   apply FloatLib.Floats.ExecFloat.ext
-  simpa only [fma, fmaRaw, storedNativeWordFma, nativeWord_eq, nativePack_eq,
-    FloatLib.Floats.ExecFloat.raw_ofRaw] using
-    FixedWords.fmaCode_eq FixedWords.uint64Carrier
-      width_le left.raw right.raw addend.raw
+  exact FixedWords.fmaCode_eq FixedWords.uint64Carrier
+    width_le left.raw right.raw addend.raw
 
 end FloatLib.Floats.Formats.Posit.Configured.Backend.Word64

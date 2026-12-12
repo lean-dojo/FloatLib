@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.OCP.MX.Standard.Values
 
+
 /-!
 # Saturating nearest-even rounding of OCP MX elements
 
@@ -143,14 +144,23 @@ theorem Profile.codec_round_of_mem_values (profile : Profile) {q : ℚ}
   obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hq
   exact profile.codec_round_of_mem_sorted hc
 
+/-- The pairs in a list zipped with its tail are precisely the edges of its chain. -/
+private theorem forall_mem_zip_tail_iff_isChain {α : Type*} {R : α → α → Prop} (xs : List α) :
+    (∀ pair ∈ xs.zip xs.tail, R pair.1 pair.2) ↔ xs.IsChain R := by
+  induction xs using List.twoStepInduction with
+  | nil | singleton => simp
+  | cons_cons first second rest _ ih =>
+    simpa only [List.tail_cons, List.zip_cons_cons, List.forall_mem_cons, List.isChain_cons_cons]
+      using and_congr (Iff.rfl : R first second ↔ _) (ih second)
+
 /-- Facts about the sorted words of a profile that the kernel checks. Two adjacent words increase
 in value or are the two zeros, and their codes have different parity unless they are the two
 zeros. A word of value zero has an even code. Every value lies between the least and the largest
 one. -/
 private theorem Profile.sorted_words (profile : Profile) :
-    (∀ p ∈ profile.sorted.zip profile.sorted.tail,
-        (p.1.2 < p.2.2 ∨ (p.1.2 = 0 ∧ p.2.2 = 0)) ∧
-          ((p.1.2 = 0 ∧ p.2.2 = 0) ∨ p.1.1.toNat % 2 ≠ p.2.1.toNat % 2)) ∧
+    (profile.sorted.IsChain fun x y =>
+        (x.2 < y.2 ∨ (x.2 = 0 ∧ y.2 = 0)) ∧
+          ((x.2 = 0 ∧ y.2 = 0) ∨ x.1.toNat % 2 ≠ y.1.toNat % 2)) ∧
       (∀ c ∈ profile.sorted, c.2 = 0 → c.1.toNat % 2 = 0) ∧
       ∀ c ∈ profile.sorted, profile.lowest ≤ c.2 ∧ c.2 ≤ profile.maxMagnitude := by
   cases profile <;> decide +kernel
@@ -166,41 +176,17 @@ theorem Profile.codec_round_mem_Icc (profile : Profile) (q : ℚ) :
     Element.finiteValue_decode hvalue]
   exact profile.sorted_words.2.2 _ (profile.mem_sorted.mpr (Element.mem_candidates.mpr hvalue))
 
-/-- Two adjacent entries of a list split it around them. -/
-private theorem exists_append_of_mem_zip_tail {α : Type} :
-    ∀ (l : List α) (p : α × α), p ∈ l.zip l.tail → ∃ l₁ l₂, l = l₁ ++ p.1 :: p.2 :: l₂
-  | [], p, h => by simp at h
-  | [a], p, h => by simp at h
-  | a :: b :: t, p, h => by
-    simp only [List.tail_cons, List.zip_cons_cons, List.mem_cons] at h
-    rcases h with rfl | h
-    · exact ⟨[], t, rfl⟩
-    · obtain ⟨l₁, l₂, hl⟩ := exists_append_of_mem_zip_tail (b :: t) p h
-      exact ⟨a :: l₁, l₂, by rw [hl]; rfl⟩
-
-/-- A transitive relation that holds between adjacent entries holds between all ordered pairs. -/
-private theorem pairwise_of_forall_mem_zip_tail {α : Type} {R : α → α → Prop}
-    (hR : ∀ a b c, R a b → R b c → R a c) :
-    ∀ l : List α, (∀ p ∈ l.zip l.tail, R p.1 p.2) → l.Pairwise R := by
-  let : Trans R R R := ⟨hR _ _ _⟩
-  intro l h
-  apply List.IsChain.pairwise
-  rw [List.isChain_iff_getElem]
-  intro i hi
-  exact h (l[i], l[i + 1]) (List.mem_iff_getElem?.mpr ⟨i, List.getElem?_zip_eq_some.mpr
-    ⟨by simp [Nat.lt_of_succ_lt hi], by simp [hi]⟩⟩)
-
 /-- The sorted words of a profile increase in value, except for the two zeros. -/
 private theorem Profile.sorted_pairwise (profile : Profile) :
-    profile.sorted.Pairwise fun x y => x.2 < y.2 ∨ (x.2 = 0 ∧ y.2 = 0) :=
-  pairwise_of_forall_mem_zip_tail
-    (fun a b c hab hbc => by
+    profile.sorted.Pairwise fun x y => x.2 < y.2 ∨ (x.2 = 0 ∧ y.2 = 0) := by
+  let rel := fun x y : Element profile × ℚ => x.2 < y.2 ∨ (x.2 = 0 ∧ y.2 = 0)
+  let : Trans rel rel rel := ⟨fun hab hbc => by
       rcases hab with hab | ⟨ha, hb⟩ <;> rcases hbc with hbc | ⟨hb', hc⟩
       · exact Or.inl (lt_trans hab hbc)
       · exact Or.inl (by rw [hc, ← hb']; exact hab)
       · exact Or.inl (by rw [ha, ← hb]; exact hbc)
-      · exact Or.inr ⟨ha, hc⟩)
-    _ fun p hp => (profile.sorted_words.1 p hp).1
+      · exact Or.inr ⟨ha, hc⟩⟩
+  exact (profile.sorted_words.1.imp (S := rel) fun _ _ h => h.1).pairwise
 
 /--
 Ties go to the even code. At the midpoint of two adjacent finite words of different values, the
@@ -211,12 +197,13 @@ theorem Profile.codec_round_midpoint (profile : Profile) {x y : Element profile 
     (profile.codec .saturate).rounding.round ((x.2 + y.2) / 2) =
       if x.1.toNat % 2 = 0 then x.2 else y.2 := by
   have hpar : x.1.toNat % 2 ≠ y.1.toNat % 2 :=
-    (profile.sorted_words.1 _ hp).2.resolve_left fun h => by
+    ((forall_mem_zip_tail_iff_isChain _).mpr profile.sorted_words.1 _ hp).2.resolve_left fun h => by
       dsimp only at h
       rw [h.1, h.2] at hlt
       exact lt_irrefl _ hlt
-  obtain ⟨l₁, l₂, hl⟩ := exists_append_of_mem_zip_tail _ _ hp
-  dsimp only at hl
+  obtain ⟨l₁, l₂, hinfix⟩ :=
+    (forall_mem_zip_tail_iff_isChain _).mpr (List.isChain_isInfix profile.sorted) (x, y) hp
+  have hl : profile.sorted = l₁ ++ x :: y :: l₂ := by simpa [List.append_assoc] using hinfix.symm
   have hpw := profile.sorted_pairwise
   rw [hl] at hpw
   obtain ⟨-, hpw2, hcross⟩ := List.pairwise_append.mp hpw
@@ -348,7 +335,8 @@ theorem Profile.codec_round_eq_of_nearest (profile : Profile) {K : Type*} [Field
       have hCx := profile.codec_round_of_mem_sorted (List.of_mem_zip hxy).1
       have hCy := profile.codec_round_of_mem_sorted
         (List.mem_of_mem_tail (List.of_mem_zip hxy).2)
-      rcases (profile.sorted_words.1 _ hxy).1 with hlt' | ⟨hx0, hy0⟩
+      rcases ((forall_mem_zip_tail_iff_isChain _).mpr profile.sorted_words.1 _ hxy).1 with
+        hlt' | ⟨hx0, hy0⟩
       · dsimp only at hlt'
         have hRm' := hRm hlt'
         have hcast : (((x.2 + y.2) / 2 : ℚ) : K) = ((x.2 : K) + (y.2 : K)) / 2 := by

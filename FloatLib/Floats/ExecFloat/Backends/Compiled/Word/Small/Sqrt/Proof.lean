@@ -26,13 +26,6 @@ identifies the dispatcher with the shared finite kernel for every positive finit
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model.NativeSmallWordSqrt
 
-/-- The conventional bias is one below the power of two that the logical model uses. -/
-private theorem two_pow_expWidth_sub_one (fmt : FloatFormat) :
-    2 ^ (fmt.expWidth - 1) = fmt.bias + 1 := by
-  unfold FloatFormat.bias
-  have := Nat.one_le_two_pow (n := fmt.expWidth - 1)
-  omega
-
 /-- The rounding exponent of the logical square root is the kernel's root exponent. -/
 theorem target_exponent_eq (fmt : FloatFormat) (hbias : fmt.fracWidth + 1 ≤ fmt.bias)
     (m scale : Nat) (hleading : m.log2 ≤ fmt.fracWidth) :
@@ -41,29 +34,8 @@ theorem target_exponent_eq (fmt : FloatFormat) (hbias : fmt.fracWidth + 1 ≤ fm
           ((Float.Model.totalExponent m
             (Int.ofNat scale - Int.ofNat (fmt.bias + fmt.fracWidth - 1)) + 1).ediv 2)) =
       Int.ofNat ((m.log2 + scale + (fmt.bias + 1 - fmt.fracWidth)) / 2) -
-        Int.ofNat fmt.bias - fmt.fracWidth := by
-  have hf := fmt.fracWidth_pos
-  have hpow := two_pow_expWidth_sub_one fmt
-  have key := FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic.target_exponent
-    m.log2 scale (fmt.bias + fmt.fracWidth - 1) (fmt.bias + 1 - fmt.fracWidth) fmt.bias
-    fmt.fracWidth hleading (by omega) (by omega)
-  have hpowInt : (2 : Int) ^ (fmt.expWidth - 1) = (fmt.bias : Int) + 1 := by
-    exact_mod_cast hpow
-  simp only [Float.Model.Format.targetExponent, Float.Model.Format.mantissaBits,
-    Float.Model.Format.minExponent, Float.Model.totalExponent, FloatFormat.toModel, hpowInt,
-    Int.ofNat_eq_natCast, ← Int.div_def] at key ⊢
-  lia
-
-/-- The radicand shift of the logical square root is the kernel's shift. -/
-private theorem shift_eq (fmt : FloatFormat) (hbias : fmt.fracWidth + 1 ≤ fmt.bias)
-    (leading scale : Nat) (hleading : leading ≤ fmt.fracWidth) :
-    (Int.ofNat scale - Int.ofNat (fmt.bias + fmt.fracWidth - 1) -
-        2 * (Int.ofNat ((leading + scale + (fmt.bias + 1 - fmt.fracWidth)) / 2) -
-          Int.ofNat fmt.bias - fmt.fracWidth)).toNat =
-      (leading + scale + (fmt.bias + 1 - fmt.fracWidth)) % 2 + 2 * fmt.fracWidth - leading := by
-  have hf := fmt.fracWidth_pos
-  simp only [Int.ofNat_eq_natCast]
-  omega
+        Int.ofNat fmt.bias - fmt.fracWidth :=
+  min_targetExponent_sqrt_of_scale fmt hbias m scale hleading
 
 /--
 For a nonzero mantissa below `2 ^ (fracWidth + 1)` and the scale of a finite value, the kernel is
@@ -93,7 +65,9 @@ theorem sqrtPositiveCore_eq (fmt : FloatFormat) (heligible : Eligible fmt)
   rw [ofModel_sqrt_finite_positive_eq_ofFields fmt mantissa.toNat genericShift
     (genericNumerator / 2) _ hm (by omega) (by omega) (by omega) (by omega)
     (target_exponent_eq fmt hbias mantissa.toNat scale.toNat (by omega))
-    (shift_eq fmt hbias genericLeading scale.toNat (by omega))]
+    (FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic.shift_amount genericLeading
+      scale.toNat (fmt.bias + fmt.fracWidth - 1) (fmt.bias + 1 - fmt.fracWidth) fmt.bias
+      fmt.fracWidth (by omega))]
   unfold sqrtPositiveCore
   simp only [FloatLib.Numerics.FixedWord.log2Word_eq_log2]
   let nativeFrac := UInt64.ofNat fmt.fracWidth
@@ -253,7 +227,7 @@ theorem sqrtPositive_eq {fmt : FloatFormat}
     have hexp : FiniteKernel.dyadicExponent fmt exponent.toNat =
         Int.ofNat scale.toNat - Int.ofNat (fmt.bias + fmt.fracWidth - 1) := by
       rw [FiniteKernel.exponent_eq_scale, hscaleNat, FiniteKernel.finiteScaleOffset,
-        FloatFormat.exponentBias_eq_bias_of_isIEEE fmt hieee]
+        fmt.subnormalAlignExp_eq_ieee hieee, FloatFormat.ieeeSubnormalAlignExp]
     unfold NativeSmallWordFinite.sqrtPositive FiniteSqrt.sqrtPositiveDyadic
     change _ = if hzero : mantissa.toNat = 0 then posZero fmt else if fmt.isIEEE then
       ofModel fmt (NativeModelSqrt.sqrt (FloatFormat.toModel fmt)

@@ -29,7 +29,11 @@ collapsed, together with the library declarations its identifiers resolve to fro
 namespaces. So `min` in two namespaces with different `min` in scope is not a duplicate.
 Opened namespaces, notation and section variables are not resolved.
 
-The screen reads what is written. A declaration that a command generates from a table (the
+The screen expands a top-level `native_width_pair` using Lean's marker table. A paired `def` or
+`theorem` counts as two declarations. A paired `native_rule` contributes concrete references but
+not declarations. Only identifiers are specialized, not string or character literals. Unsupported
+template shapes, including name literals and interpolated strings, stop the check. Other commands
+are read as written. A declaration that a command generates from a table (the
 per-operation capabilities, certificates and candidate sets) is not counted, and a use that such
 a command builds from a name template is not seen. So a command either generates a family
 together with its uses, or takes the names it refers to as arguments.
@@ -42,6 +46,7 @@ usage: source-screen.py [--revision REV] [--list] [--check RECORD]
 """
 
 import argparse
+import ast
 import collections
 import io
 from pathlib import Path
@@ -62,6 +67,8 @@ SCOPE = re.compile(
 # An identifier: letters (Greek and subscripts included), digits, `_`, `'`, `!`, `?` and dots.
 # Symbols such as `⟩` and `→` end it, so `h.foo⟩` is a use of `foo`.
 WORD = re.compile(r"[^\W\d][\w'.!?]*")
+# Standalone binders and `where`, not components of qualified names such as `Term.let`.
+BINDING_OR_WHERE = re.compile(r"(?<![\w'.!?])(?:letI?|haveI?|where)(?![\w'.!?])")
 # Attributes that register a declaration for lookup by a tactic, an elaborator or the compiler.
 REGISTRATION = re.compile(
     r"\b(?:csimp|simp|ext|congr|aesop|fun_prop|continuity|measurability|positivity|"
@@ -75,8 +82,94 @@ INSPECTION = re.compile(r"^[ \t]*#(?:check|print)\b[^\n]*", re.M)
 COUNTS = ("DUPDEF", "DUPTHM", "equivalences", "unused")
 
 
+def native_vocabulary(clean):
+    source = clean.get("FloatLib/Floats/Formats/IEEE754/Native/Width.lean", "")
+    match = re.search(r"^private def nativeVocabulary[^\n]*? := #(\[[^\]]*\])", source, re.M)
+    if not match:
+        raise ValueError("native_width_pair: missing literal nativeVocabulary")
+    rows = ast.literal_eval(match[1])
+    if not rows or not all(isinstance(row, tuple) and len(row) == 3 and
+                           all(isinstance(word, str) and word.isidentifier() for word in row)
+                           for row in rows):
+        raise ValueError("native_width_pair: expected literal identifier triples")
+    markers = [row[0] for row in rows]
+    if any(sum(marker in other for other in markers) != 1 or
+           any(marker in word for _, *words in rows for word in words) for marker in markers):
+        raise ValueError("native_width_pair: ambiguous marker substitution")
+    return rows
+
+
+NATIVE_PAIR = re.compile(r"^native_width_pair\b", re.M)
+NATIVE_HEADER = re.compile(r"native_width_pair(?:[ \t]+in|\s+(\w+)\s+and\s+(\w+)\s+where)[ \t]*\n")
+NATIVE_COMPONENT = r"(?:«[^»]*»|[^\W\d][\w'!?]*)"
+CHAR_LITERAL = re.compile(r"(?<![\w'])'(?:[^\\'\n]|\\(?:u[\da-fA-F]{4}|x[\da-fA-F]{2}|[^\n]))'")
+NATIVE_TOKEN = re.compile(CHAR_LITERAL.pattern + r'|"(?:\\.|[^"\\])*"|`|' + NATIVE_COMPONENT +
+                          r'(?:\.' + NATIVE_COMPONENT + ')*', re.S)
+NATIVE_NEXT = re.compile(r"(?:native_width_pair|native_agreement|native_difference|native_rule)\b")
+
+
+def native_pair_starts(text, path):
+    for token in NATIVE_TOKEN.finditer(text):
+        if token[0] != "native_width_pair":
+            continue
+        if not NATIVE_PAIR.match(text, token.start()):
+            line = text.count("\n", 0, token.start()) + 1
+            raise ValueError(f"{path}:{line}: expected a top-level native_width_pair")
+        yield token.start()
+
+
+def project_native_widths(text, vocabulary, path):
+    """Project each top-level template twice; keep the original source lines for reports."""
+    pieces, origins, cursor, cursor_line = [], [], 0, 1
+
+    def append(fragment, original):
+        pieces.append(fragment)
+        origins.extend(range(original, original + fragment.count("\n")))
+
+    for start in native_pair_starts(text, path):
+        header = NATIVE_HEADER.match(text, start)
+        line = cursor_line + text.count("\n", cursor, start)
+        if not header or start < cursor:
+            raise ValueError(f"{path}:{line}: unsupported native_width_pair header")
+        append(text[cursor:start], cursor_line)
+        first = header.end()
+        following = re.search(r"\n(?=[^\s])", text[first:])
+        end = first + following.end() if following else len(text)
+        if following and not any(pattern.match(text, end) for pattern in (START, COMMAND, SCOPE, NATIVE_NEXT)):
+            raise ValueError(f"{path}:{line}: unrecognized column-zero continuation after native_width_pair")
+        body = text[first:end]
+        declaration = START.match(body)
+        named = header[1] is not None
+        valid = (declaration is not None and declaration[1] in ("def", "theorem") and
+                 ((named and declaration[2] == "nativeLaw") or
+                  (not named and any(marker in declaration[2] for marker, _, _ in vocabulary))))
+        if not valid and (named or not body.startswith("native_rule ")):
+            raise ValueError(f"{path}:{line}: unsupported native_width_pair body")
+        if re.search(r'\w!"', body):
+            raise ValueError(f"{path}:{line}: interpolated strings are unsupported in native_width_pair")
+        body_line = line + text.count("\n", start, first)
+        for width, name in enumerate(header.groups(), 1):
+            def specialize(match):
+                token = match[0]
+                if token.startswith(('"', "'")):
+                    return token
+                if token == "`":
+                    raise ValueError(f"{path}:{line}: syntax and name literals are unsupported in native_width_pair")
+                if name and token in ("nativeLaw", "«nativeLaw»"):
+                    return name
+                for row in vocabulary:
+                    token = token.replace(row[0], row[width])
+                return token
+            projected = NATIVE_TOKEN.sub(specialize, body)
+            append(projected + ("\n" if width == 1 and not projected.endswith("\n") else ""), body_line)
+        cursor_line = body_line + body.count("\n")
+        cursor = end
+    append(text[cursor:], cursor_line)
+    return "".join(pieces), origins + [cursor_line + text.count("\n", cursor)]
+
+
 def strip_comments(text):
-    """Remove nested Lean comments, leaving strings and line numbers intact."""
+    """Remove nested Lean comments, leaving literals and line numbers intact."""
     out, i, depth, string = [], 0, 0, False
     while i < len(text):
         if depth:
@@ -97,6 +190,9 @@ def strip_comments(text):
             elif text[i] == '"':
                 string = False
             i += 1
+        elif text[i] == "'" and (char := CHAR_LITERAL.match(text, i)):
+            out.append(char[0])
+            i = char.end()
         elif text.startswith("/-", i):
             depth, i = 1, i + 2
             out.append(" ")
@@ -133,8 +229,13 @@ def sources(repo, revision):
 
 
 def split_declaration(fragment):
-    """Split at the first `:=` or `where` outside brackets and strings."""
-    depth, string, i = 0, False, 0
+    """Split at an unpaired `:=` or `where` outside brackets and literals.
+
+    Pair each top-level `let`/`have` (including `letI`/`haveI`) lexically with the next `:=`.
+    Without a separator, retain the whole fragment as the signature. Clauses are not parsed:
+    an unpaired `:=` or a top-level `where` inside a clause still splits the fragment there.
+    """
+    depth, string, pending, i = 0, False, 0, 0
     while i < len(fragment):
         char = fragment[i]
         if string:
@@ -143,20 +244,26 @@ def split_declaration(fragment):
                 continue
             if char == '"':
                 string = False
+        elif char == "'" and (literal := CHAR_LITERAL.match(fragment, i)):
+            i = literal.end()
+            continue
         elif char == '"':
             string = True
-        elif char in "([{⟨":
+        elif char in "([{⟨«":
             depth += 1
-        elif char in ")]}⟩":
+        elif char in ")]}⟩»":
             depth -= 1
         elif depth == 0:
             if fragment.startswith(":=", i):
-                return fragment[:i], fragment[i + 2:]
-            if (fragment.startswith("where", i)
-                    and (i == 0 or not (fragment[i - 1].isalnum() or fragment[i - 1] in "_'"))
-                    and (i + 5 == len(fragment)
-                         or not (fragment[i + 5].isalnum() or fragment[i + 5] in "_'"))):
-                return fragment[:i], fragment[i + 5:]
+                if not pending:
+                    return fragment[:i], fragment[i + 2:]
+                pending -= 1
+            elif char in "lhw" and (token := BINDING_OR_WHERE.match(fragment, i)):
+                if token[0] == "where":
+                    return fragment[:i], fragment[token.end():]
+                pending += 1
+                i = token.end()
+                continue
         i += 1
     return fragment, ""
 
@@ -223,10 +330,19 @@ def groups(items, key):
 def screen(repo, revision):
     files = sources(repo, revision)
     clean = {path: strip_comments(text) for path, text in files.items()}
+    origins = {}
+    native_paths = [path for path, text in clean.items() if "native_width_pair" in text]
+    if native_paths:
+        vocabulary = native_vocabulary(clean)
+        for path in native_paths:
+            clean[path], origins[path] = project_native_widths(clean[path], vocabulary, path)
     library = [path for path in files
                if path == "FloatLib.lean" or path.startswith("FloatLib/")
                and not path.startswith("FloatLib/Examples")]
     items = [item for path in library for item in declarations(clean[path], path)]
+    for item in items:
+        if item["path"] in origins:
+            item["line"] = origins[item["path"]][item["line"] - 1]
     names = {item["full_name"] for item in items}
     for item in items:
         item["key"] = (item["signature"], resolved_references(item, names))

@@ -7,15 +7,10 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Kernels.FixedWord.Core.Runtime
+public import Mathlib.Data.Nat.Digits.Defs
 
-import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Tactic.Bound
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
 import Mathlib.Tactic.Positivity.Finset
-import Mathlib.Tactic.Ring.RingNF
 
 import all Init.Data.Fin.Log2
 import all Init.Data.UInt.Log2
@@ -337,13 +332,25 @@ theorem shiftLeft_toNat_mod (value : UInt64) (shift : Nat)
   rw [UInt64.toNat_shiftLeft, UInt64.toNat_ofNat_of_lt' (hshift.trans (by decide)),
     Nat.mod_eq_of_lt hshift, Nat.shiftLeft_eq]
 
+/-- A shifted native one represents the mathematical power of two exactly at indices below 64. -/
+theorem toNat_one_shiftLeft_eq_pow_iff (exponent : Nat) :
+    ((1 : UInt64) <<< UInt64.ofNat exponent).toNat = 2 ^ exponent ↔ exponent < 64 := by
+  constructor
+  · intro equality
+    by_contra! large
+    have fits := ((1 : UInt64) <<< UInt64.ofNat exponent).toNat_lt
+    rw [equality] at fits
+    exact (Nat.not_lt_of_ge (Nat.pow_le_pow_right (by decide) large)) fits
+  · intro hexponent
+    rw [shiftLeft_toNat (1 : UInt64) exponent]
+    · exact Nat.one_shiftLeft exponent
+    · simpa only [UInt64.toNat_one, Nat.one_shiftLeft] using
+        (Nat.pow_lt_pow_right (by decide) hexponent : 2 ^ exponent < 2 ^ 64)
+
 /-- Shifting the native word `1` within range represents the corresponding power of two. -/
 theorem uint64_powTwo_toNat (exponent : Nat) (hexponent : exponent < 64) :
-    (((1 : UInt64) <<< UInt64.ofNat exponent).toNat) = 2 ^ exponent := by
-  rw [shiftLeft_toNat (1 : UInt64) exponent]
-  · exact Nat.one_shiftLeft exponent
-  · simpa only [UInt64.toNat_one, Nat.one_shiftLeft] using
-      (Nat.pow_lt_pow_right (by decide) hexponent : 2 ^ exponent < 2 ^ 64)
+    (((1 : UInt64) <<< UInt64.ofNat exponent).toNat) = 2 ^ exponent :=
+  (toNat_one_shiftLeft_eq_pow_iff exponent).2 hexponent
 
 /--
 Moving the low `inner` bits of a word to the high end gives
@@ -428,21 +435,38 @@ def digitsValue {α : Type} (digitAt : α → Nat → UInt64) (source : α) : Na
         digitsValue digitAt source steps
 
 /-- Base-four digit selected from a machine word. Indices below 32 avoid shift-count wraparound. -/
-def wordDigit (value : UInt64) (index : Nat) : Nat :=
-  ((value >>> UInt64.ofNat (2 * index)) &&& 3).toNat
+def wordDigit (value : UInt64) (index : Nat) : Nat := (readDigit value index).toNat
 
 /-- Value reconstructed from the first `steps` base-four digits of a machine word. -/
 def wordDigits (value : UInt64) : Nat → Nat
   | 0 => 0
-  | steps + 1 =>
-      wordDigit value steps * place steps + wordDigits value steps
+  | steps + 1 => wordDigit value steps * place steps + wordDigits value steps
+
+/-- The one-word reconstruction uses the same positional sum as every fixed-word reader. -/
+theorem wordDigits_eq_digitsValue (value : UInt64) (steps : Nat) :
+    wordDigits value steps = digitsValue readDigit value steps := by
+  induction steps with
+  | zero => rfl
+  | succ steps ih => rw [wordDigits, digitsValue, ih]; rfl
+
+/-- The consumed prefix, least significant digit first, as a natural base-four numeral.
+The positional sum identity does not require the reader's entries to be below four. -/
+theorem digitsValue_eq_ofDigits {α : Type} (digitAt : α → Nat → UInt64) (source : α) (steps : Nat) :
+    digitsValue digitAt source steps =
+      Nat.ofDigits 4 ((List.range steps).map fun index => (digitAt source index).toNat) := by
+  induction steps with
+  | zero => rfl
+  | succ steps ih =>
+    rw [digitsValue, ih, List.range_succ, List.map_append, Nat.ofDigits_append]
+    have weight : place steps = 4 ^ steps := by rw [place, Nat.pow_mul]
+    simp [weight, Nat.mul_comm, Nat.add_comm]
 
 /-- Machine extraction agrees with natural-number base-four digit selection. -/
 theorem wordDigit_eq
     (value : UInt64) (index : Nat) (hindex : index < 32) :
     wordDigit value index =
       (value.toNat / place index) % 4 := by
-  unfold wordDigit place
+  unfold wordDigit readDigit place
   rw [UInt64.toNat_and, shiftRight_toNat value (2 * index) (by omega)]
   change (value.toNat >>> (2 * index)) &&& 3 =
     value.toNat / 2 ^ (2 * index) % 4

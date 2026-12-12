@@ -7,23 +7,25 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Proof
-public import FloatLib.Kernels.FixedWord.LimbRound.Proof
+public import FloatLib.Kernels.FixedWord.LimbRound.Proof -- shake: keep (public reexport)
 
 import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Core.Proof
+import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.TwoWordMul.Proof
 import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # Native-storage finite arithmetic for binary64
 
-Two facts are proved here. Native binary64 field decoding agrees with the generic finite decoder,
-and accepted two-limb products agree with exact nearest-even rounding. Throughout, the public value
-is `Model FloatFormat.binary64`.
+Native binary64 field decoding agrees with the generic finite decoder, and accepted two-limb
+products agree with exact nearest-even rounding. The public value is `Model FloatFormat.binary64`.
 
-A product of normal significands needs at most 106 bits, and the multiplication path keeps it in two
-`UInt64` limbs through normalization and rounding. For addition, division, and fused multiply-add,
-the finite adapters here are the shared-kernel baseline, and the operation modules prove their
-specialized paths. NaN and infinity handling stays in the shared dispatchers, so the finite entry
-points return `none` whenever an operand has an all-ones exponent.
+A binary64 normal product needs at most 106 bits. `mulNormalLimb_refines` specializes the shared
+two-word multiplication theorem. `roundScaled_refines` instead starts with a supplied magnitude;
+the fused multiply-add proof uses it after combining the operands. `mulFinite_eq` relates the
+finite multiplication kernel to the generic product. NaN and infinity handling stays in the
+dispatchers. This file also relates addition, division and fused multiply-add on decoded finite
+components to the generic kernels. The word-level adapters are proved in `Full.Addition.Proof`,
+`Full.Division.Proof` and `Full.Fma.Proof`.
 -/
 
 @[expose] public section
@@ -34,9 +36,8 @@ open FloatLib.Numerics.FixedWord
 
 /-- Repacking the stored word returns the value. -/
 @[simp] theorem ofUInt64_toUInt64 (x : Value) :
-    ofUInt64 (toUInt64 x) = x := by
-  cases x
-  rfl
+    ofUInt64 (toUInt64 x) = x :=
+  Model.ofBits_toBits x
 
 /-- Unpacking a freshly packed word returns the word. -/
 @[simp] theorem toUInt64_ofUInt64 (bits : UInt64) :
@@ -62,27 +63,13 @@ theorem packFieldsWord_eq_ofNat
 
 /-- Word negation is the model sign flip. -/
 @[simp] theorem negate_eq (x : Value) :
-    negate x = Model.neg x := by
-  cases x
-  rfl
+    negate x = Model.neg x :=
+  (Model.neg_eq_toggleSign_of_supportsSignedZero x (by decide)).symm
 
 /-- Negation is an involution on binary64 words. -/
 theorem negate_negate (x : Value) :
-    negate (negate x) = x := by
-  rw [negate_eq, negate_eq]
-  rw [Model.neg_eq_toggleSign_of_supportsSignedZero _ (by decide),
-    Model.neg_eq_toggleSign_of_supportsSignedZero _ (by decide)]
-  exact Model.toggleSign_toggleSign x
-
-/-- Reference finite multiplication through the compact native decoder. -/
-private def mulFiniteSpec? (x y : Value) : Option Value :=
-  match decode? x, decode? y with
-  | some dx, some dy =>
-      some <| FiniteProductRound.round FloatFormat.binary64
-        (Bool.xor dx.sign dy.sign)
-        (dx.mantissa * dy.mantissa)
-        (FiniteKernel.scale dx.exponent + FiniteKernel.scale dy.exponent)
-  | _, _ => none
+    negate (negate x) = x :=
+  Model.toggleSign_toggleSign x
 
 /-- Native and generic binary64 exponent extraction have the same natural-number value. -/
 theorem expField_toNat (x : Value) :
@@ -469,77 +456,35 @@ theorem roundNormalProduct_refines
   exact roundScaled_refines sign _ product leading (by rw [hscale]; omega) hleading
     hleadingRange result hresult
 
-private theorem roundNormalLimb_refines
-    (sign : Bool) (xExponent yExponent : UInt64)
-    (xMantissa yMantissa : UInt64)
+/-- Rounding two decoded normal binary64 significands in limbs agrees on success with exact
+nearest-even product rounding. -/
+theorem roundNormalLimb_refines (sign : Bool) (xExponent yExponent xMantissa yMantissa : UInt64)
     (hxExponent : 0 < xExponent.toNat ∧ xExponent.toNat < 2047)
     (hyExponent : 0 < yExponent.toNat ∧ yExponent.toNat < 2047)
-    (hxMantissa :
-      2 ^ 52 ≤ xMantissa.toNat ∧ xMantissa.toNat < 2 ^ 53)
-    (hyMantissa :
-      2 ^ 52 ≤ yMantissa.toNat ∧ yMantissa.toNat < 2 ^ 53)
-    (result : Value)
-    (hresult :
-      roundNormalLimb? sign xExponent yExponent xMantissa yMantissa =
-        some result) :
-    result =
-      FiniteProductRound.round FloatFormat.binary64 sign
-        (xMantissa.toNat * yMantissa.toNat)
-        ((xExponent.toNat - 1) + (yExponent.toNat - 1)) := by
+    (hxMantissa : 2 ^ 52 ≤ xMantissa.toNat ∧ xMantissa.toNat < 2 ^ 53)
+    (hyMantissa : 2 ^ 52 ≤ yMantissa.toNat ∧ yMantissa.toNat < 2 ^ 53)
+    (result : Value) (hresult : roundNormalLimb? sign xExponent yExponent xMantissa yMantissa =
+      some result) :
+    result = FiniteProductRound.round FloatFormat.binary64 sign (xMantissa.toNat * yMantissa.toNat)
+      ((xExponent.toNat - 1) + (yExponent.toNat - 1)) := by
   let product := FloatLib.Numerics.FixedWord.mul64 xMantissa yMantissa
-  let leading : UInt64 :=
-    if product.hi < ((1 : UInt64) <<< 41) then 104 else 105
-  have hproduct :
-      product.toNat = xMantissa.toNat * yMantissa.toNat := by
-    simp [product]
-  have hproductLower : 2 ^ 104 ≤ product.toNat := by
-    rw [hproduct]
-    nlinarith
-  have hproductUpper : product.toNat < 2 ^ 106 := by
-    rw [hproduct]
-    nlinarith
-  have hproductNe : product.toNat ≠ 0 := by omega
-  have hleadingRange : 104 ≤ leading.toNat ∧ leading.toNat ≤ 106 := by
-    unfold leading
-    split <;> decide
+  let leading := NativeTwoWordMul.productLeading FloatFormat.binary64 product
+  have hproduct : product.toNat = xMantissa.toNat * yMantissa.toNat := by simp [product]
   have hleading : leading.toNat = product.toNat.log2 := by
-    by_cases hhigh : product.hi < ((1 : UInt64) <<< 41)
-    · have hhighNat : product.hi.toNat < 2 ^ 41 := by
-        rw [UInt64.lt_iff_toNat_lt] at hhigh
-        norm_num at hhigh ⊢
-        exact hhigh
-      have hproductLt : product.toNat < 2 ^ 105 := by
-        unfold FloatLib.Numerics.FixedWord.UInt128.toNat
-        have hlo := product.lo.toNat_lt
-        norm_num at hhighNat hlo ⊢
-        linarith
-      have hlog : product.toNat.log2 = 104 :=
-        (Nat.log2_eq_iff hproductNe).2
-          ⟨hproductLower, by
-            norm_num at hproductLt ⊢
-            exact hproductLt⟩
-      have hleadingEq : leading = 104 := ite_eq_left hhigh
-      simp [hleadingEq, hlog]
-    · have hhighNat : 2 ^ 41 ≤ product.hi.toNat := by
-        have hnot := UInt64.lt_iff_toNat_lt.not.mp hhigh
-        norm_num at hnot ⊢
-        exact hnot
-      have hproductGe : 2 ^ 105 ≤ product.toNat := by
-        unfold FloatLib.Numerics.FixedWord.UInt128.toNat
-        norm_num at hhighNat ⊢
-        linarith
-      have hlog : product.toNat.log2 = 105 :=
-        (Nat.log2_eq_iff hproductNe).2
-          ⟨hproductGe, by
-            norm_num at hproductUpper ⊢
-            exact hproductUpper⟩
-      have hleadingEq : leading = 105 := ite_eq_right hhigh
-      simp [hleadingEq, hlog]
+    rw [hproduct]
+    exact NativeTwoWordMul.productLeading_toNat _ (by decide) (by decide) _ _ hxMantissa hyMantissa
+  have hrange : 53 ≤ leading.toNat ∧ leading.toNat ≤ 115 := by
+    change (fun word : UInt64 => 53 ≤ word.toNat ∧ word.toNat ≤ 115)
+      (if product.hi < ((1 : UInt64) <<< 41) then 104 else 105)
+    split <;> decide
   rw [← hproduct]
-  apply roundNormalProduct_refines sign xExponent yExponent product leading
-    hxExponent hyExponent hleading (by omega)
-    result
-  simpa [roundNormalLimb?, product, leading] using hresult
+  exact roundNormalProduct_refines sign _ _ product leading hxExponent hyExponent hleading hrange
+    result hresult
+
+/-- The compiled finite multiplication adapter equals the generic kernel `FiniteKernel.mul?`. -/
+theorem mulFinite_eq (x y : Value) :
+    mulFinite? x y = FiniteKernel.mul? x y :=
+  FiniteKernel.mulRuntime_eq x y
 
 /--
 Every result of the binary64 normal-product kernel `mulNormalLimb?` is also the result of
@@ -549,81 +494,8 @@ theorem mulNormalLimb_refines
     (x y result : Value)
     (hresult : mulNormalLimb? x y = some result) :
     mulFinite? x y = some result := by
-  let xBits := toUInt64 x
-  let yBits := toUInt64 y
-  let xExponent := expField xBits
-  let yExponent := expField yBits
-  let xFraction := fracField xBits
-  let yFraction := fracField yBits
-  let xMantissa := xFraction ||| 0x0010000000000000
-  let yMantissa := yFraction ||| 0x0010000000000000
-  by_cases hxZero : xExponent = 0
-  · simp [mulNormalLimb?, xBits, xExponent, hxZero] at hresult
-  by_cases hxExceptional : xExponent = 0x7ff
-  · simp [mulNormalLimb?, xBits, xExponent, hxExceptional] at hresult
-  by_cases hyZero : yExponent = 0
-  · simp [mulNormalLimb?, yBits, yExponent, hyZero] at hresult
-  by_cases hyExceptional : yExponent = 0x7ff
-  · simp [mulNormalLimb?, yBits, yExponent, hyExceptional] at hresult
-  have hround :
-      roundNormalLimb?
-          (Bool.xor (signBit xBits) (signBit yBits))
-          xExponent yExponent xMantissa yMantissa =
-        some result := by
-    simpa [mulNormalLimb?, xBits, yBits, xExponent, yExponent, xFraction,
-      yFraction, xMantissa, yMantissa, hxZero, hxExceptional, hyZero,
-      hyExceptional] using hresult
-  have hxExponentBounds :
-      0 < xExponent.toNat ∧ xExponent.toNat < 2047 := by
-    simpa [xExponent, xBits] using
-      normalExponent_bounds x hxZero hxExceptional
-  have hyExponentBounds :
-      0 < yExponent.toNat ∧ yExponent.toNat < 2047 := by
-    simpa [yExponent, yBits] using
-      normalExponent_bounds y hyZero hyExceptional
-  have hxFractionBound : xFraction.toNat < 2 ^ 52 := by
-    simpa [xFraction, xBits] using fracField_lt x
-  have hyFractionBound : yFraction.toNat < 2 ^ 52 := by
-    simpa [yFraction, yBits] using fracField_lt y
-  have hxMantissaBounds :
-      2 ^ 52 ≤ xMantissa.toNat ∧ xMantissa.toNat < 2 ^ 53 := by
-    simpa [xMantissa, finiteMantissa, xFraction, xExponent, hxZero] using
-      finiteMantissa_bounds xExponent xFraction hxZero hxFractionBound
-  have hyMantissaBounds :
-      2 ^ 52 ≤ yMantissa.toNat ∧ yMantissa.toNat < 2 ^ 53 := by
-    simpa [yMantissa, finiteMantissa, yFraction, yExponent, hyZero] using
-      finiteMantissa_bounds yExponent yFraction hyZero hyFractionBound
-  have hrefines :=
-    roundNormalLimb_refines
-      (Bool.xor (signBit xBits) (signBit yBits))
-      xExponent yExponent xMantissa yMantissa
-      hxExponentBounds hyExponentBounds hxMantissaBounds hyMantissaBounds
-      result hround
-  unfold mulFinite?
-  simp only
-  rw [ite_eq_right (by simp [xExponent, xBits, hxExceptional, yExponent, yBits,
-    hyExceptional])]
-  simp only [Option.some.injEq]
-  rw [finiteScale_toNat xExponent, finiteScale_toNat yExponent]
-  simp only [ite_eq_right hxZero, ite_eq_right hyZero]
-  simpa [xBits, yBits, xExponent, yExponent, xFraction, yFraction,
-    xMantissa, yMantissa, finiteMantissa, hxZero, hyZero] using
-      hrefines.symm
-
-private theorem mulFinite_eq_spec (x y : Value) :
-    mulFinite? x y = mulFiniteSpec? x y := by
-  unfold mulFinite? mulFiniteSpec? decode?
-  dsimp only
-  let xBits := toUInt64 x
-  let yBits := toUInt64 y
-  let xExponent := expField xBits
-  let yExponent := expField yBits
-  by_cases hx : xExponent = 0x7ff
-  · simp [xBits, xExponent, hx]
-  by_cases hy : yExponent = 0x7ff
-  · simp [xBits, yBits, xExponent, yExponent, hx, hy]
-  · simp [xBits, yBits, xExponent, yExponent, hx, hy, finiteScale_toNat,
-      uint64_toNat_eq_zero, FiniteKernel.scale]
+  rw [mulFinite_eq]
+  exact NativeTwoWordMul.mulNormal_refines NativeTwoWordMul.binary64_eligible x y result hresult
 
 /-- Native binary64 decoding equals the width-generic compact decoder. -/
 theorem decode_eq (x : Value) :
@@ -714,29 +586,6 @@ theorem addFiniteComponents_comm (x y : Value) :
       | some dy =>
           simp only [Option.some.injEq, FiniteKernel.Internal.addComponents_eq]
           exact FiniteKernel.addComponents_comm FloatFormat.binary64 dx dy
-
-/-- Native-storage finite multiplication equals the generic finite kernel `FiniteKernel.mul?`. -/
-theorem mulFinite_eq (x y : Value) :
-    mulFinite? x y = FiniteKernel.mul? x y := by
-  rw [mulFinite_eq_spec]
-  unfold mulFiniteSpec? FiniteKernel.mul?
-  rw [decode_eq x, decode_eq y]
-  cases hx : FiniteKernel.decode? x with
-  | none =>
-      cases FiniteKernel.decode? y <;> simp
-  | some dx =>
-    cases hy : FiniteKernel.decode? y with
-    | none => simp
-    | some dy =>
-      by_cases hxZero : dx.mantissa = 0
-      · by_cases hsign : dx.sign = dy.sign <;>
-          simp [hxZero, FiniteProductRound.round, zero, hsign]
-      by_cases hyZero : dy.mantissa = 0
-      · by_cases hsign : dx.sign = dy.sign <;>
-          simp [hyZero, FiniteProductRound.round, zero, hsign]
-      · simp only [hxZero, hyZero, beq_iff_eq, Bool.or_eq_true, or_false,
-          ite_false]
-        rw [ite_eq_left (by decide : FloatFormat.binary64.isIEEE = true)]
 
 /-- Native-storage finite division equals the width-generic compact kernel. -/
 theorem divFiniteComponents_eq (x y : Value) :

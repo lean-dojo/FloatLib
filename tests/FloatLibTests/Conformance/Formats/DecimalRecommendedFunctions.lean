@@ -60,7 +60,18 @@ def isQuietNaN (outcome : Outcome) (expected : Nat) : Bool :=
 
 /-- The cases: a name and whether the case holds. -/
 def cases : List (String × Bool) :=
-  [ ("sin 0.5 to nearest-even in decimal64",
+  [ ("directed logp1 of negative zero clamps an out-of-range quantum",
+      holds (CorrectlyRounded.applyUnary .decimal32 .logp1 .up (neg 0 999))
+        (neg 0 Format.decimal32.maxQuantum) 0),
+    ("certified logp1 rejects the same invalid quantum",
+      (Certified.applyUnary .decimal32 .logp1 (neg 0 999)).isNone),
+    ("a valid negative zero needs no expm1 refinement",
+      Certified.applyUnary .decimal32 .expm1 (neg 0 2) { maxAttempts := 0 } == some (neg 0 2)),
+    ("ordinary logp1 needs an enclosure attempt",
+      (Certified.applyUnary .decimal32 .logp1 (pos 2 0) { maxAttempts := 0 }).isNone),
+    ("the logp1 pole has no certified result",
+      (Certified.applyUnary .decimal32 .logp1 (neg 1 0)).isNone),
+    ("sin 0.5 to nearest-even in decimal64",
       holds (CorrectlyRounded.sin .decimal64 .nearest (pos 5 (-1)))
         (pos 4794255386042030 (-16)) 16),
     ("sin 0.5 toward positive",
@@ -339,6 +350,10 @@ decimal format and every direction, the outcome is the rounding of the real func
 example (f : Format) (mode : RoundingMode) (hx : x.toRat? = some q) (hne : Real.sin q ≠ 0) :
     RoundsTo f mode (Real.sin q) (decide (Real.sin q < 0)) (CorrectlyRounded.sin f mode x) :=
   CorrectlyRounded.apply_roundsTo f .sin mode hx trivial hne
+
+example {f : Format} {result : Datum} (h : Certified.exp f x = some result) :
+    result.Valid f ∧ result.isFinite = true ∧ toReal result = roundAt f (Real.exp (toReal x)) :=
+  Certified.applyUnary_spec (function := .exp) (budget := {}) h
 
 /-- In range the value is a valid finite datum that denotes the rounding in the direction. -/
 example (mode : RoundingMode) (hx : x.toRat? = some q) (hdomain : 0 < q)

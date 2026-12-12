@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Integer.FromInt
+public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Integer.FromInt -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Integer.Rounding
 public import FloatLib.Numerics.Quantization.Integer.Proof
 

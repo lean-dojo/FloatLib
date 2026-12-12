@@ -420,4 +420,59 @@ meta def relationFolds : Array (Lean.Name × Bool × Option Bool) :=
 run_cmd checkFolds #[`FloatLibTests.Conformance.BinaryInterchange.RoundoffTuples,
   `FloatLibTests.Conformance.BinaryInterchange.RoundoffStepRelations] relationFolds
 
+/-! ## Downstream mixed-fold proofs -/
+
+private def relative (state _ rel abs _ : ℝ) : ℝ := rel + 2 * abs + state
+
+private def absolute (_ reference rel abs value : ℝ) : ℝ := abs + rel + 2 * reference + value
+
+/-- TorchLean's softmax proof turns two concrete steps into a linear budget inequality. -/
+private theorem torch_softmax_fold (error magnitude : ℝ)
+    (hbound : let input := [(4 : ℝ), 5]
+      List.AllSteps (List.mixedFoldStep (· + ·) (· + ·) relative absolute)
+        (fun state value => state.2.2.1 ≤ state.2.2.2 + value) (1, 10, 2, 3) input →
+        |error| ≤ List.foldRelative (· + ·) (· + ·) relative absolute 1 10 2 3 input * magnitude +
+          List.foldAbsolute (· + ·) (· + ·) relative absolute 1 10 2 3 input) :
+    |error| ≤ 72 * magnitude + 71 := by
+  dsimp only at hbound
+  simp only [List.AllSteps, List.foldRelative, List.foldAbsolute, List.mixedFoldStep, relative,
+    absolute, List.foldl_cons, List.foldl_nil] at hbound
+  have bound := hbound ⟨by norm_num, by norm_num, trivial⟩
+  norm_num at bound
+  guard_hyp bound : |error| ≤ 72 * magnitude + 71
+  linarith
+
+private def weightStep (center reference value : ℝ) := reference + |value - center|
+
+private def weightRelative (center _ _ rel _ value : ℝ) := rel + |value - center|
+
+private def weightAbsolute (_ _ _ abs value : ℝ) := abs + value
+
+/-- A one-step weight bound can rewrite the distance after unfolding just the mixed step. -/
+private theorem torch_online_weight (center state reference rel abs value : ℝ)
+    (hle : value ≤ center) :
+    let next := List.mixedFoldStep (· + ·) (weightStep center) (weightRelative center)
+      weightAbsolute (state, reference, rel, abs) value
+    next.2.1 + next.2.2.1 + next.2.2.2 = reference + rel + abs + 2 * center - value := by
+  dsimp only
+  simp only [List.mixedFoldStep, weightStep, weightRelative, weightAbsolute]
+  rw [abs_of_nonpos (sub_nonpos.mpr hle)]
+  ring
+
+/-- TorchLean's normalizer proof names both projections of a fold over an arbitrary block. -/
+private theorem torch_online_normalizer {α β : Type*} (step : α → β → α) (reference : ℝ → β → ℝ)
+    (rel abs : α → ℝ → ℝ → ℝ → β → ℝ) (initial : α) (block : List β) (bound : ℝ → ℝ → Prop)
+    (hbound : bound (block.foldl (List.mixedFoldStep step reference rel abs)
+      (initial, 0, 0, 0)).2.2.1 (block.foldl (List.mixedFoldStep step reference rel abs)
+      (initial, 0, 0, 0)).2.2.2) :
+    bound (List.foldRelative step reference rel abs initial 0 0 0 block)
+      (List.foldAbsolute step reference rel abs initial 0 0 0 block) := by
+  unfold List.foldRelative List.foldAbsolute
+  generalize (List.foldl (List.mixedFoldStep step reference rel abs)
+    (initial, 0, 0, 0) block).2.2.1 = rho at hbound ⊢
+  generalize (List.foldl (List.mixedFoldStep step reference rel abs)
+    (initial, 0, 0, 0) block).2.2.2 = alpha at hbound ⊢
+  guard_target =ₛ bound rho alpha
+  exact hbound
+
 end FloatLibTests.Conformance.BinaryInterchange.RoundoffStepRelations

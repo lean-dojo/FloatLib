@@ -8,6 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Runtime
 
+public import Mathlib.Tactic.TypeStar
+
 /-!
 # Explicit decimal rounding attributes and sticky exception flags
 
@@ -17,9 +19,12 @@ Because the state is an ordinary value, you can use exception behavior in pure L
 proofs, and the flag operations themselves, defined in `FloatLib.Numerics.IEEEStatus`, are shared
 with the binary formats.
 
-They implement the default-handling state of IEEE 754-2019 §§5.7.4 and 7, and they never touch the
-host floating-point environment. A scoped rounding attribute changes the direction used inside a
-computation and keeps the exceptions raised there.
+Use `Environment.accept` for arithmetic outcomes. For an integer conversion or a string result,
+`Environment.record` takes the payload and status separately and accumulates the same flags.
+
+These operations model the default handling of exceptions in IEEE 754-2019 §§5.7.4 and 7. They
+never touch the host floating-point environment. A scoped rounding attribute changes the direction
+inside a computation and keeps the exceptions raised there.
 -/
 
 @[expose] public section
@@ -55,9 +60,15 @@ def saveAllFlags (environment : Environment) : Numerics.IEEEStatus := environmen
 def restoreFlags (environment : Environment) (saved group : Numerics.IEEEStatus) : Environment :=
   { environment with flags := environment.flags.restoreFlags saved group }
 
-/-- Record an operation's result and accumulate its exceptions in the current flags. -/
+/-- Return a payload unchanged and add its operation's exceptions to the environment. -/
+@[inline] def record {α : Type*} (environment : Environment) (value : α)
+    (status : Numerics.IEEEStatus) : α × Environment :=
+  (value, environment.raiseFlags status)
+
+/-- Record an arithmetic operation's result and accumulate its exceptions in the current flags. -/
 def accept (environment : Environment) (outcome : Outcome) : Datum × Environment :=
-  (outcome.value, { environment with flags := environment.flags.union outcome.status })
+  dsimp% only [record, raiseFlags, Numerics.IEEEStatus.raiseFlags]
+    environment.record outcome.value outcome.status
 
 /-- Evaluate one operation under the current rounding direction. -/
 def run (environment : Environment) (operation : RoundingMode → Outcome) :

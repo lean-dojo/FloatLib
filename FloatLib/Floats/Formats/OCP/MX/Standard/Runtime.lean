@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.OCP.MX.Standard.Core
-public import FloatLib.Numerics.Exact.RationalBinary
+public import FloatLib.Numerics.Exact.RationalBinary -- shake: keep (public reexport)
 public import FloatLib.Numerics.Operation.Context
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Order.Prod.Lex.Basic

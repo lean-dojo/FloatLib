@@ -12,11 +12,13 @@ public import Mathlib.Analysis.Real.Pi.Bounds
 public import FloatLib.Tactic.Interval.Constraints.Ranges
 public import FloatLib.Tactic.Interval.Constraints.Monotone
 public meta import FloatLib.Tactic.Interval.Constraints.Derive
-public meta import FloatLib.Tactic.Interval.Constraints.Monotone
+public meta import FloatLib.Tactic.Interval.Constraints.Monotone -- shake: keep (public reexport)
 public meta import FloatLib.Tactic.Interval.Constraints.Ranges
 public meta import FloatLib.Tactic.Interval.Constraints.Slopes
 public meta import FloatLib.Tactic.Interval.Constraints.Witness
 public meta import Lean.Elab.Tactic.FalseOrByContra
+public import FloatLib.Tactic.Interval.Constraints.Derive
+public import FloatLib.Tactic.Interval.Constraints.Witness
 
 /-!
 # Refuting sets of real constraints with `interval`

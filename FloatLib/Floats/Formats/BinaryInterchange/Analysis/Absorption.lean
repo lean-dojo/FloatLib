@@ -10,7 +10,6 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.HalfUlp
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rounded
 public import FloatLib.Floats.Formats.Flocq.Theory.Analysis.Absorption
 
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 
 /-!
 # Absorption: when a sum rounds back to one of its operands

@@ -71,7 +71,7 @@ def logPrecision (targetBits : Nat) (x : ℚ) (degree : Nat) : Nat :=
 
 /-- Decode the two final coefficients as rational endpoints. -/
 def toRationalInterval (precision : Nat) (I : Interval Int) : RationalInterval :=
-  ⟨toRat precision I.lo, toRat precision I.hi⟩
+  I.map (toRat precision)
 
 /--
 Scale an interval by an exact rational, rounding the integer coefficients outward.

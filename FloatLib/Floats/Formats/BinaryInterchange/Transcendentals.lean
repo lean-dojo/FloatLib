@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Directed.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.PowerProof
+public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Directed.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.PowerProof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.CorrectlyRounded.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Directed.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof
@@ -108,7 +108,7 @@ Generic deterministic transcendental and elementary functions.
 `Transcendentals.CorrectlyRounded.mathFunctions` is the same dictionary with correctly rounded
 `exp` and `log`.
 -/
-instance {fmt : FloatFormat} : MathFunctions (Model fmt) where
+instance instMathFunctions {fmt : FloatFormat} : MathFunctions (Model fmt) where
   exp := exp
   tanh := tanh
   cosh := cosh
@@ -130,17 +130,10 @@ the approximation kernels. The other fields are those of the default instance: `
 dictionary is expected, or select it as the instance with
 `open scoped FloatLib.Floats.Formats.BinaryInterchange.CorrectlyRoundedMath`.
 -/
-@[instance_reducible] def mathFunctions {fmt : FloatFormat} : MathFunctions (Model fmt) where
-  exp x := if fmt.isIEEE then CorrectlyRounded.exp x else Model.exp x
-  tanh := Model.tanh
-  cosh := Model.cosh
-  sqrt := Model.sqrt
-  abs := Model.abs
-  log x := if fmt.isIEEE then CorrectlyRounded.log x else Model.log x
-  pi := Model.pi fmt
-  cos := Model.cos
-  sin := Model.sin
-  sinh := Model.sinh
+@[instance_reducible] def mathFunctions {fmt : FloatFormat} : MathFunctions (Model fmt) :=
+  { Model.instMathFunctions with
+    exp x := if fmt.isIEEE then CorrectlyRounded.exp x else Model.exp x
+    log x := if fmt.isIEEE then CorrectlyRounded.log x else Model.log x }
 
 /-- For an IEEE descriptor, the `exp` of `mathFunctions` is the correctly rounded exponential. -/
 theorem mathFunctions_exp_of_isIEEE {fmt : FloatFormat} (hformat : fmt.isIEEE = true)

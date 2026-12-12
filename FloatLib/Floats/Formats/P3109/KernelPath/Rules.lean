@@ -8,8 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.P3109.Arithmetic.External.Proof
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Extrema.Proof
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Proof
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Report
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Report -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Kernel
 public import FloatLib.Tactic.ReferencePaths
 
@@ -18,7 +18,7 @@ public import FloatLib.Floats.Formats.P3109.KernelPath.Root
 public import FloatLib.Floats.Formats.P3109.KernelPath.Queries
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Square
 public import FloatLib.Floats.Formats.P3109.KernelPath.Flat
-public import FloatLib.Floats.Formats.P3109.KernelPath.Mixed
+public import FloatLib.Floats.Formats.P3109.KernelPath.Mixed -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Instances
 public import FloatLib.Tactic.KernelOptimize
 

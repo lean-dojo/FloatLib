@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Extrema.Runtime
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Proof
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Proof -- shake: keep (public reexport)
 
 /-!
 # Mathematical order and extrema for P3109

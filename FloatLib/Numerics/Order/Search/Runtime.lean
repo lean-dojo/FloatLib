@@ -6,14 +6,15 @@ Authors: FloatLib Team
 
 module
 
-public import Mathlib.Data.Nat.Find
+public import Mathlib.Data.Nat.Find -- shake: keep (public reexport)
 
 /-!
 # Natural-number search that Lean's kernel can run
 
 `findLeast predicate exists_value` is the least natural number that satisfies a decidable
 predicate, given a proof that one does. It is Mathlib's `Nat.find` (`findLeast_eq_find`), with
-one difference that matters to Lean's kernel: the kernel evaluates it without reducing the proof.
+one difference that matters to Lean's kernel: the kernel can search a long initial segment
+without reducing the proof.
 
 `Nat.find` recurses on the accessibility of the current number, and that accessibility is read
 off the proof `exists_value`. To take a step, the kernel has to reduce the proof to a
@@ -34,6 +35,7 @@ namespace FloatLib.Numerics
 
 universe u
 
+-- Recursion on `Acc` must unfold the guard to see its leading constructors.
 set_option linter.defProp false in
 /--
 An accessibility proof for every element with `2 ^ layers - 1` constructors in front of `proof`:
@@ -57,17 +59,18 @@ satisfies the predicate.
 def SearchStep (predicate : Nat → Prop) (next current : Nat) : Prop :=
   next = current + 1 ∧ ∀ k ≤ current, ¬predicate k
 
-/-- An upward search ends when some number satisfies the predicate. -/
-theorem searchStep_acc {predicate : Nat → Prop} (exists_value : ∃ n, predicate n)
-    (start : Nat) : Acc (SearchStep predicate) start := by
-  obtain ⟨n, hn⟩ := exists_value
-  suffices h : ∀ m k, n ≤ k + m → Acc (SearchStep predicate) k from
-    h n start (Nat.le_add_left _ _)
-  intro m
-  induction m with
-  | zero => exact fun k kn => ⟨_, fun y r => absurd hn (r.2 _ kn)⟩
-  | succ m ih => exact fun k kn => ⟨_, fun y r => r.1 ▸ ih _ (by omega)⟩
+/-- Upward search is well-founded whenever the predicate has a witness. -/
+theorem wellFounded_searchStep {predicate : Nat → Prop} (exists_value : ∃ n, predicate n) :
+    WellFounded (SearchStep predicate) := by
+  obtain ⟨witness, hw⟩ := exists_value
+  apply Subrelation.wf (r := (measure (witness - ·)).rel) _ (measure (witness - ·)).wf
+  intro next current step
+  obtain ⟨rfl, below⟩ := step
+  have hlt : current < witness := Nat.lt_of_not_ge fun h => below witness h hw
+  change witness - (current + 1) < witness - current
+  omega
 
+-- `findLeastFrom` reduces this proof to the constructors supplied by `accGuard`.
 set_option linter.defProp false in
 /--
 The accessibility of `start` for the upward search, with `2 ^ 64 - 1` constructors in front of
@@ -77,12 +80,17 @@ that definition instead of moving it into an auxiliary theorem.
 -/
 def searchAcc {predicate : Nat → Prop} (exists_value : ∃ n, predicate n) (start : Nat) :
     Acc (SearchStep predicate) start :=
-  accGuard 64 (searchStep_acc exists_value) start
+  accGuard 64 (wellFounded_searchStep exists_value).apply start
+
+/-- An upward search ends when some number satisfies the predicate. -/
+theorem searchStep_acc {predicate : Nat → Prop} (exists_value : ∃ n, predicate n)
+    (start : Nat) : Acc (SearchStep predicate) start :=
+  searchAcc exists_value start
 
 /--
 The least natural number that satisfies `predicate`, searched upward from `start`, below which
-no number satisfies it. The search recurses on the guarded accessibility proof `searchAcc`, so
-Lean's kernel runs `2 ^ 64` steps of it without reducing `exists_value`.
+no number satisfies it. The guarded proof `searchAcc` lets the kernel inspect `2 ^ 64 - 1`
+successive `Acc` constructors without reducing `exists_value`.
 -/
 def findLeastFrom (predicate : Nat → Prop) [DecidablePred predicate]
     (exists_value : ∃ n, predicate n) (start : Nat) (below : ∀ k < start, ¬predicate k) :
@@ -98,8 +106,8 @@ def findLeastFrom (predicate : Nat → Prop) [DecidablePred predicate]
     start (searchAcc exists_value start) below
 
 /--
-The least natural number that satisfies `predicate`: `Nat.find` (`findLeast_eq_find`) in a form
-that Lean's kernel evaluates without reducing the proof `exists_value`.
+The least natural number that satisfies `predicate`: `Nat.find` (`findLeast_eq_find`) using
+the guarded kernel search of `findLeastFrom`.
 -/
 def findLeast (predicate : Nat → Prop) [DecidablePred predicate]
     (exists_value : ∃ n, predicate n) : Nat :=

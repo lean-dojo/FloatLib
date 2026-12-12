@@ -102,7 +102,8 @@ done
 
 # Any combination of declaration modifiers is accepted before the keyword. `private` is left out on
 # purpose: private names are not part of the public API and the Lean inventory above excludes them.
-missing_docs="$(
+# A named native width pair documents its two public names, not the shared declaration template.
+check_declaration_docs() {
   awk '
     function declaration(line) {
       return line ~ /^[[:space:]]*(@\[[^]]*\][[:space:]]*)*((public|protected|meta|noncomputable|scoped|unsafe|partial|nonrec)[[:space:]]+)*(def|abbrev|structure|class|inductive|theorem|lemma)[[:space:]]+([A-Za-z0-9_?.]+|\$\(Lean\.mkIdent[[:space:]]+`[A-Za-z0-9_?.]+\))/
@@ -112,6 +113,7 @@ missing_docs="$(
       in_comment = 0
       comment_is_doc = 0
       doc_ready = 0
+      pair_name = 0
     }
 
     {
@@ -144,6 +146,25 @@ missing_docs="$(
         next
       }
 
+      if (line ~ /^[[:space:]]*native_width_pair[[:space:]]*$/) {
+        pair_name = 1
+        doc_ready = 0
+        next
+      }
+
+      if ((pair_name == 1 && line ~ /^[[:space:]]*[A-Za-z0-9_?.]+[[:space:]]+and[[:space:]]*$/) ||
+          (pair_name == 2 && line ~ /^[[:space:]]*[A-Za-z0-9_?.]+[[:space:]]+where[[:space:]]*$/)) {
+        if (!doc_ready)
+          print FILENAME ":" FNR ": undocumented stable declaration: " line
+        doc_ready = (pair_name == 2)
+        pair_name = (pair_name == 1 ? 2 : 0)
+        next
+      }
+
+      if (line ~ /^[[:space:]]*$/ || line ~ /^[[:space:]]*--/)
+        next
+
+      pair_name = 0
       if (declaration(line)) {
         if (!doc_ready)
           print FILENAME ":" FNR ": undocumented stable declaration: " line
@@ -151,15 +172,40 @@ missing_docs="$(
         next
       }
 
-      if (line ~ /^[[:space:]]*$/ ||
-          line ~ /^[[:space:]]*@\[/ ||
-          line ~ /^[[:space:]]*--/)
+      if (line ~ /^[[:space:]]*@\[/)
         next
 
       doc_ready = 0
     }
-  ' "${stable_api_files[@]}"
+  ' "$@"
+}
+
+pair_fixture="$(check_declaration_docs - <<'LEAN'
+native_width_pair
+/-- First width. -/
+first? and
+second? where
+theorem template : True := trivial
+native_width_pair
+/-- An ordinary declaration interrupts the pair. -/
+theorem ordinary : True := trivial
+unrelated and
+unrelated where
+theorem undocumented : True := trivial
+native_width_pair
+/-- Documented first name. -/
+documented? and
+/-- Documented second name. -/
+alsoDocumented? where
+theorem shared : True := trivial
+LEAN
 )"
+if [[ "$pair_fixture" != $'-:4: undocumented stable declaration: second? where\n-:11: undocumented stable declaration: theorem undocumented : True := trivial' ]]; then
+  printf 'native width-pair documentation fixture returned:\n%s\n' "$pair_fixture" >&2
+  exit 1
+fi
+
+missing_docs="$(check_declaration_docs "${stable_api_files[@]}")"
 
 if [[ -n "$missing_docs" ]]; then
   printf '%s\n' "$missing_docs" >&2

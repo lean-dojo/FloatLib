@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.BinaryInterchangeSpec
-public meta import FloatLib.Tactic.FloatFormat.Attribute
+public meta import FloatLib.Tactic.BinaryInterchangeSpec -- shake: keep (public reexport)
+public meta import FloatLib.Tactic.FloatFormat.Attribute -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Error
 public import FloatLib.Floats.Formats.BinaryInterchange.Proof.Exact
 public import FloatLib.Floats.Formats.BinaryInterchange.Proof.Finite

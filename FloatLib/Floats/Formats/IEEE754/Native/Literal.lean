@@ -14,7 +14,6 @@ public import FloatLib.Floats.Formats.IEEE754.Native.MulDiv
 
 import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Proof
 import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Basic
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.Branches
 
 /-!
 # Lean's scientific literals are decimals rounded once
@@ -31,11 +30,12 @@ for `e > 2 ^ w`, and a zero for `e < -(2 ^ w + log₂ m)`, with `w` the exponent
   short mantissa and exponent Lean multiplies or divides by an entry of a table of powers of
   ten instead of calling its model: the operands are exact there, so that is one rounding too.
 * `toModel_ofFloat32_ofUInt64`, `toModel_ofFloat_ofUInt64`: the conversion of an unsigned 64-bit
-  integer, which that short path starts from.
+  integer, which that short path starts from. The same integer-import law holds for `UInt8`,
+  `UInt16`, `UInt32` and `USize`.
 
-The premise on the fraction width is needed for the lower cutoff: a format with exponent width
-`2` and fraction width `100` has subnormals down to `2 ^ -100`, and the model returns `+0` for
-`1e-5` there. Every interchange format satisfies it.
+The fraction-width bound suffices for the lower cutoff; without any width restriction the
+agreement is false. With two exponent bits and 32 fraction bits, the model returns `+0` for
+`1e-5`, but nearest-even rounding in units of `2 ^ -32` gives fraction field `42950`.
 -/
 
 @[expose] public section
@@ -250,23 +250,25 @@ local macro "native_literal " carrier:ident conversion:ident target:ident format
   let read := Lean.mkIdent (Lean.Name.mkSimple s!"toModel_{conversion.getId}")
   let packed := Lean.mkIdent (`Model ++ Lean.Name.mkSimple s!"{model.getId}_pack")
   let word := Lean.mkIdent (`Model ++ model.getId)
-  let convertUnsigned := Lean.mkIdent (`UInt64 ++ Lean.Name.mkSimple s!"to{carrier.getId}")
-  `(/-- Lean's table of powers of ten holds them exactly, with a clear sign bit. -/
+  let unsignedLaws ← #[`UInt8, `UInt16, `UInt32, `UInt64, `USize].mapM fun type => do
+    let convert := Lean.mkIdent (type ++ Lean.Name.mkSimple s!"to{carrier.getId}")
+    let law := Lean.mkIdent (Lean.Name.mkSimple s!"toModel_{conversion.getId}_of{type}")
+    let type := Lean.mkIdent type
+    `(/-- Importing the native unsigned conversion gives `ofRat` of the integer's value,
+      rounded once to nearest even. -/
+      theorem $law (n : $type) :
+          toModel ($conversion ($convert n) : $target) = Model.ofRat $format (n.toNat : ℚ) := by
+        rw [$read:ident]
+        change Model.ofModel $format
+          (Float.Model.UnpackedFloat.ofNat (FloatFormat.toModel $format) n.toNat) = _
+        exact Model.ofModel_ofNat_eq_ofRat (by decide) n.toNat)
+  let scientific ← `(/-- Lean's table of powers of ten holds them exactly, with a clear sign bit. -/
     private theorem $powers : ∀ e : Fin $entries,
         Model.toRat? (toModel ($conversion ($table[e.val]'(by
           have := e.isLt; simp [$table:ident])) : $target)) = some ((10 : ℚ) ^ e.val) ∧
           Model.signBit (toModel ($conversion ($table[e.val]'(by
             have := e.isLt; simp [$table:ident])) : $target)) = false := by
       decide +kernel
-    /-- The import of a native conversion of an unsigned 64-bit integer is the conversion of
-    that integer. -/
-    theorem $unsigned (n : UInt64) :
-        toModel ($conversion ($convertUnsigned n) : $target) =
-          Model.ofRat $format (n.toNat : ℚ) := by
-      rw [$read:ident]
-      change Model.ofModel $format
-        (Float.Model.UnpackedFloat.ofNat (FloatFormat.toModel $format) n.toNat) = _
-      exact Model.ofModel_ofNat_eq_ofRat (by decide) n.toNat
     /-- **A native scientific literal is the decimal rounded once.** Its import is the
     configured literal, the conversion of the rational `m * 10 ^ ±e` to nearest even, for
     every mantissa and exponent: a subnormal, a zero and an infinity included. -/
@@ -312,6 +314,7 @@ local macro "native_literal " carrier:ident conversion:ident target:ident format
         rw [$pack:ident, $packed:ident]
         exact (Model.ofModel_ofScientific (fmt := $format) (by decide) (by decide) m _).trans
           (congrArg (Model.ofRat $format) (Model.decimal_eq_ofScientific m s e)))
+  return ⟨Lean.mkNullNode ((unsignedLaws.map (·.raw)).push scientific.raw)⟩
 
 native_literal Float32 ofFloat32 Binary32 FloatFormat.binary32 ofFloat32Model 23 11
 native_literal Float ofFloat Binary64 FloatFormat.binary64 ofFloatModel 53 23

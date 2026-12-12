@@ -73,16 +73,12 @@ theorem expBounds_def (I : Interval ℚ) (terms : Nat) :
 /-- Enclose the logarithm when the entire input interval is strictly positive. -/
 def logBounds? (I : Interval ℚ) (terms : Nat) : Option (Interval ℚ) :=
   if 0 < I.lo then
-    some (monotoneBounds (fun x =>
-      let J := Enclosure.log x terms
-      ⟨J.lo, J.hi⟩) I)
+    some (monotoneBounds (fun x => Enclosure.log x terms) I)
   else none
 
 /-- Enclose arctangent on the whole interval, using the reduced rational point kernel. -/
 def atanBounds (I : Interval ℚ) (terms : Nat) : Interval ℚ :=
-  monotoneBounds (fun x =>
-    let J := Enclosure.atan x terms
-    ⟨J.lo, J.hi⟩) I
+  monotoneBounds (fun x => Enclosure.atan x terms) I
 
 /--
 Enclose a function with Lipschitz constant one and range in `[-1, 1]`.
@@ -111,20 +107,10 @@ theorem lipschitzUnitBounds_def (enclose : ℚ → Interval ℚ) (I : Interval �
   simp only [Kernel.Q.casesOn_le, Kernel.Q.divPow2_eq, Kernel.Q.max_eq, Kernel.Q.min_eq,
     Kernel.Q.sub_eq, Kernel.Q.add_eq, pow_one]
 
-/--
-Share the period certificate and turn count between the value and error bounds
-(`Internal.reducedTrigBounds_def`).
--/
-def Internal.reducedTrigBounds (taylor : ℚ → Nat → ℚ) (x : ℚ)
-    (terms : Nat) : RationalInterval :=
-  let pi := Enclosure.piQuarter terms
-  let quarter := Kernel.Q.max (Kernel.Q.divPow2 1 1) (Kernel.Q.min 1 pi.lo)
-  let turns : Int :=
-    Kernel.Q.floor (Kernel.Q.add (Kernel.Q.div x (Kernel.Q.mul 8 quarter)) (Kernel.Q.divPow2 1 1))
-  let arg := Kernel.Q.sub x (Kernel.Q.mul (Kernel.Q.mul 8 (turns : ℚ)) quarter)
-  let radius := Kernel.Q.add (Enclosure.trigRadius arg terms)
-    (Kernel.Q.mul (Kernel.Q.mul 8 (Kernel.Q.abs (turns : ℚ))) (Kernel.Q.sub pi.hi quarter))
-  Enclosure.restrictUnit (RationalInterval.around (taylor arg terms) radius)
+/-- The interval evaluator's name for `Enclosure.reducedTrigBounds.kernel`.
+`Internal.reducedTrigBounds_def` gives the same bounds in ordinary notation. -/
+def Internal.reducedTrigBounds (taylor : ℚ → Nat → ℚ) (x : ℚ) (terms : Nat) : RationalInterval :=
+  Enclosure.reducedTrigBounds.kernel taylor x terms
 
 /-- The reduced trigonometric bounds, in ordinary notation. -/
 theorem Internal.reducedTrigBounds_def (taylor : ℚ → Nat → ℚ) (x : ℚ) (terms : Nat) :
@@ -136,10 +122,8 @@ theorem Internal.reducedTrigBounds_def (taylor : ℚ → Nat → ℚ) (x : ℚ) 
        let radius :=
          Enclosure.trigRadius arg terms + 8 * |(turns : ℚ)| * (pi.hi - quarter)
        Enclosure.restrictUnit (RationalInterval.around (taylor arg terms) radius)) := by
-  unfold Internal.reducedTrigBounds
-  simp only [Kernel.Q.max_eq, Kernel.Q.min_eq, Kernel.Q.floor_eq, Kernel.Q.add_eq,
-    Kernel.Q.div_eq, Kernel.Q.divPow2_eq, Kernel.Q.sub_eq, Kernel.Q.mul_eq, Kernel.Q.abs_eq,
-    pow_one]
+  rw [Internal.reducedTrigBounds, ← Enclosure.reducedTrigBounds_eq_kernel]
+  rfl
 
 /--
 Enclose sine for every real in the interval, including intervals crossing an extremum.
@@ -149,34 +133,30 @@ and the resulting period error is included in the point enclosure.
 -/
 def sinBounds (I : Interval ℚ) (terms : Nat) : Interval ℚ :=
   lipschitzUnitBounds (fun x =>
-    let J := Bool.casesOn (motive := fun _ => RationalInterval) (Kernel.Q.le (Kernel.Q.abs x) 4)
-      (Internal.reducedTrigBounds Enclosure.sinTaylor x terms) (Enclosure.sin x terms)
-    ⟨J.lo, J.hi⟩) I
+    Bool.casesOn (motive := fun _ => Interval ℚ) (Kernel.Q.le (Kernel.Q.abs x) 4)
+      (Internal.reducedTrigBounds Enclosure.sinTaylor x terms) (Enclosure.sin x terms)) I
 
 /-- The sine bounds, in ordinary notation. -/
 theorem sinBounds_def (I : Interval ℚ) (terms : Nat) :
     sinBounds I terms =
       lipschitzUnitBounds (fun x =>
-        let J := if |x| ≤ 4 then Enclosure.sin x terms
-          else Internal.reducedTrigBounds Enclosure.sinTaylor x terms
-        ⟨J.lo, J.hi⟩) I := by
+        if |x| ≤ 4 then Enclosure.sin x terms
+        else Internal.reducedTrigBounds Enclosure.sinTaylor x terms) I := by
   unfold sinBounds
   simp only [Kernel.Q.casesOn_le, Kernel.Q.abs_eq]
 
 /-- Enclose cosine by the midpoint Lipschitz bound, without assuming endpoint monotonicity. -/
 def cosBounds (I : Interval ℚ) (terms : Nat) : Interval ℚ :=
   lipschitzUnitBounds (fun x =>
-    let J := Bool.casesOn (motive := fun _ => RationalInterval) (Kernel.Q.le (Kernel.Q.abs x) 4)
-      (Internal.reducedTrigBounds Enclosure.cosTaylor x terms) (Enclosure.cos x terms)
-    ⟨J.lo, J.hi⟩) I
+    Bool.casesOn (motive := fun _ => Interval ℚ) (Kernel.Q.le (Kernel.Q.abs x) 4)
+      (Internal.reducedTrigBounds Enclosure.cosTaylor x terms) (Enclosure.cos x terms)) I
 
 /-- The cosine bounds, in ordinary notation. -/
 theorem cosBounds_def (I : Interval ℚ) (terms : Nat) :
     cosBounds I terms =
       lipschitzUnitBounds (fun x =>
-        let J := if |x| ≤ 4 then Enclosure.cos x terms
-          else Internal.reducedTrigBounds Enclosure.cosTaylor x terms
-        ⟨J.lo, J.hi⟩) I := by
+        if |x| ≤ 4 then Enclosure.cos x terms
+        else Internal.reducedTrigBounds Enclosure.cosTaylor x terms) I := by
   unfold cosBounds
   simp only [Kernel.Q.casesOn_le, Kernel.Q.abs_eq]
 

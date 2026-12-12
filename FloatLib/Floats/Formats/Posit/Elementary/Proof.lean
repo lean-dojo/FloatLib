@@ -11,6 +11,7 @@ public import FloatLib.Floats.Formats.Posit.Rounding.Comparison.Proof
 public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Proof
 public import FloatLib.Numerics.Exact.Elementary.Proof
 import Mathlib.Tactic.Bound
+public import Aesop
 
 /-!
 # Correct rounding of natural posit elementary functions

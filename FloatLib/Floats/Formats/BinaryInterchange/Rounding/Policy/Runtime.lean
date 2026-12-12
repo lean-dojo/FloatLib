@@ -196,17 +196,14 @@ def roundRatGeneralOfDenNeZero (fmt : FloatFormat) (policy : QuantizationPolicy)
         | some true => Model.ofFields fmt sign 0 1
         | some false => Model.zero fmt sign
         | none =>
-            let shift := fmt.exponentBias + precision - 1
+            let shift := fmt.subnormalAlignExp
             let fraction :=
               roundQuot policy.rounding sign entropy (Nat.shiftLeft num shift) den
             Model.packRoundedSubnormal fmt sign (Model.zero fmt sign) fraction
       else
         let shift : Int := Int.ofNat precision - exponent
-        let (scaledNum, scaledDen) :=
-          match shift with
-          | .ofNat amount => (Nat.shiftLeft num amount, den)
-          | .negSucc amount => (num, Nat.shiftLeft den (amount + 1))
-        let rounded := roundQuot policy.rounding sign entropy scaledNum scaledDen
+        let rounded := Numerics.RationalBinary.applyScaled (roundQuot policy.rounding sign entropy)
+          num den shift
         Model.packRoundedNormal fmt sign overflow exponent rounded
   applyUnderflow fmt policy.underflow gradual
 

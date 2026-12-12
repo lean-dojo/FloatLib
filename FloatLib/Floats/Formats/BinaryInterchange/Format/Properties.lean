@@ -145,13 +145,17 @@ Dyadic exponent of the least positive subnormal in the conventional IEEE reading
 @[inline] def ieeeMinSubnormalExponent (fmt : FloatFormat) : Int :=
   (1 : Int) - Int.ofNat fmt.bias - Int.ofNat fmt.fracWidth
 
+/-- Shared formula for `normalMantissaExpOffset` and its compiler substitution. -/
+@[inline] def Internal.normalMantissaExpOffset (fmt : FloatFormat) : Nat :=
+  fmt.exponentBias + fmt.fracWidth
+
 /--
 Offset from the biased exponent field to the dyadic exponent of an integer normal significand:
 a normal word with biased exponent `e` and fraction `f` denotes
 `(2^fracWidth + f) * 2^(e - normalMantissaExpOffset)` (binary32: `150`).
 -/
 @[inline] def normalMantissaExpOffset (fmt : FloatFormat) : Nat :=
-  fmt.exponentBias + fmt.fracWidth
+  Internal.normalMantissaExpOffset fmt
 
 /--
 Largest unbiased normal exponent in the conventional IEEE reading of the layout
@@ -182,12 +186,30 @@ theorem minSubnormalExponent_eq_ieee
   simp [minSubnormalExponent, minNormalExponent, ieeeMinSubnormalExponent,
     exponentBias_eq_bias_of_isIEEE fmt hfmt]
 
+/-- Shared formula for `subnormalAlignExp` and its compiler substitution. -/
+@[inline] def Internal.subnormalAlignExp (fmt : FloatFormat) : Nat :=
+  fmt.exponentBias + fmt.fracWidth - 1
+
 /--
 Shift that aligns a subnormal fraction field with its dyadic exponent under the declared bias
 (binary32: `149`).
 -/
 @[inline] def subnormalAlignExp (fmt : FloatFormat) : Nat :=
-  fmt.exponentBias + fmt.fracWidth - 1
+  Internal.subnormalAlignExp fmt
+
+/-- Adding one to the subnormal alignment exponent recovers the bias plus the fraction width. -/
+theorem subnormalAlignExp_add_one (fmt : FloatFormat) :
+    fmt.subnormalAlignExp + 1 = fmt.exponentBias + fmt.fracWidth := by
+  have := fmt.fracWidth_pos
+  unfold subnormalAlignExp Internal.subnormalAlignExp
+  omega
+
+/-- The natural alignment shift cancels the signed exponent of the subnormal grid. -/
+theorem intCast_subnormalAlignExp (fmt : FloatFormat) :
+    (fmt.subnormalAlignExp : Int) = -fmt.minSubnormalExponent := by
+  have := fmt.subnormalAlignExp_add_one
+  simp only [minSubnormalExponent, minNormalExponent, Int.ofNat_eq_natCast]
+  omega
 
 /--
 Layout-derived counterpart of `normalMantissaExpOffset`, using the conventional bias `fmt.bias`.
@@ -203,14 +225,15 @@ Layout-derived counterpart of `normalMantissaExpOffset`, using the conventional 
 theorem normalMantissaExpOffset_eq_ieee
     (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) :
     fmt.normalMantissaExpOffset = fmt.ieeeNormalMantissaExpOffset := by
-  simp [normalMantissaExpOffset, ieeeNormalMantissaExpOffset,
+  simp [normalMantissaExpOffset, Internal.normalMantissaExpOffset, ieeeNormalMantissaExpOffset,
     exponentBias_eq_bias_of_isIEEE fmt hfmt]
 
 /-- For an IEEE descriptor, the subnormal alignment shift is the conventional one. -/
 theorem subnormalAlignExp_eq_ieee
     (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) :
     fmt.subnormalAlignExp = fmt.ieeeSubnormalAlignExp := by
-  simp [subnormalAlignExp, ieeeSubnormalAlignExp, exponentBias_eq_bias_of_isIEEE fmt hfmt]
+  simp [subnormalAlignExp, Internal.subnormalAlignExp, ieeeSubnormalAlignExp,
+    exponentBias_eq_bias_of_isIEEE fmt hfmt]
 
 /-!
 ## Layout formulas
@@ -225,6 +248,11 @@ From the top bit down, a word holds the sign, then the exponent, then the low fr
 /-- All-ones exponent field alone (binary32: `255`). -/
 @[inline] def expAllOnesNat (fmt : FloatFormat) : Nat :=
   (2 ^ fmt.expWidth) - 1
+
+/-- The all-ones exponent field fits in its declared width. -/
+theorem expAllOnesNat_lt_two_pow (fmt : FloatFormat) :
+    fmt.expAllOnesNat < 2 ^ fmt.expWidth :=
+  Nat.sub_lt (Nat.two_pow_pos fmt.expWidth) (by decide)
 
 /-- The all-ones exponent field is twice the conventional layout-derived bias plus one. -/
 theorem expAllOnesNat_eq_two_mul_bias_add_one (fmt : FloatFormat) :
@@ -248,6 +276,11 @@ theorem expAllOnesNat_pos (fmt : FloatFormat) :
 /-- Fraction mask in low bits (binary32: `2^23 - 1`). -/
 @[inline] def fracMaskNat (fmt : FloatFormat) : Nat :=
   (2 ^ fmt.fracWidth) - 1
+
+/-- The all-ones fraction field fits in its declared width. -/
+theorem fracMaskNat_lt_two_pow (fmt : FloatFormat) :
+    fmt.fracMaskNat < 2 ^ fmt.fracWidth :=
+  Nat.sub_lt (Nat.two_pow_pos fmt.fracWidth) (by decide)
 
 /-- A valid fraction field has a nonzero low-bit mask. -/
 theorem fracMaskNat_pos (fmt : FloatFormat) :
@@ -286,10 +319,8 @@ theorem maxFiniteExpField_lt_two_pow (fmt : FloatFormat) :
 /-- The largest finite fraction field fits in the stored fraction width. -/
 theorem maxFiniteFracField_lt_two_pow (fmt : FloatFormat) :
     fmt.maxFiniteFracField < 2 ^ fmt.fracWidth := by
-  have hpow : 0 < 2 ^ fmt.fracWidth := Nat.two_pow_pos _
-  cases hencoding : fmt.encoding <;>
-    simp only [maxFiniteFracField, hencoding, fracMaskNat, gt_iff_lt] <;>
-    omega
+  have hmask := fmt.fracMaskNat_lt_two_pow
+  cases hencoding : fmt.encoding <;> simp only [maxFiniteFracField, hencoding] <;> omega
 
 /-- Largest unbiased exponent occurring among finite normal values. -/
 @[inline] def maxNormalExponent (fmt : FloatFormat) : Int :=

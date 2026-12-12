@@ -9,7 +9,7 @@ Authors: FloatLib Team
 -- definitions in the imported `Proof` modules.
 module
 
-public import FloatLib.Numerics.Executable.ModelCodec
+public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Runtime
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Limb.Packed.Add.Proof
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Limb.Packed.Fma.Proof
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Limb.Packed.Mul.Proof
@@ -53,22 +53,22 @@ Exact-dyadic addition backend.
 Finite inputs are aligned, added, and rounded entirely as signed binary integers.
 -/
 @[noinline] def dyadicAdd :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     Model.DirectDyadicArithmetic.add
 
 /-- Exact-dyadic subtraction backend. -/
 @[noinline] def dyadicSub :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     Model.DirectDyadicArithmetic.sub
 
 /-- Exact-dyadic multiplication backend. -/
 @[noinline] def dyadicMul :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     Model.DirectDyadicArithmetic.mul
 
 /-- Width-generic quotient-prefix division backend. -/
 @[noinline] def dyadicDiv :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     Model.DirectDyadicArithmetic.div
 
 /--
@@ -78,12 +78,12 @@ The kernel is `DirectDyadicSquareRoot`: one destination-width integer root prefi
 square remainder jammed into the sticky bit before the single rounding step.
 -/
 @[noinline] def dyadicSqrt :=
-  ModelCodec.liftUnary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftUnary (plan := plan) (code := code)
     Model.DirectDyadicArithmetic.sqrt
 
 /-- Exact-dyadic fused multiply-add backend with one final rounding step. -/
 @[noinline] def dyadicFma :=
-  ModelCodec.liftTernary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftTernary (plan := plan) (code := code)
     Model.DirectDyadicArithmetic.fma
 
 /-! ## Representation-independent two-limb kernels -/
@@ -91,25 +91,25 @@ square remainder jammed into the sticky bit before the single rounding step.
 /-- Two-limb-rounded addition for formats of at most 128 bits. -/
 @[noinline] def nativeLimbAdd
     (heligible : Model.NativeLimb.Eligible format) :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     (Model.NativeLimbArithmetic.add heligible)
 
 /-- Two-limb-rounded subtraction for formats of at most 128 bits. -/
 @[noinline] def nativeLimbSub
     (heligible : Model.NativeLimb.Eligible format) :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     (Model.NativeLimbArithmetic.sub heligible)
 
 /-- Two-limb-rounded multiplication for formats of at most 128 bits. -/
 @[noinline] def nativeLimbMul
     (heligible : Model.NativeLimb.Eligible format) :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     (Model.NativeLimbArithmetic.mul heligible)
 
 /-- Two-limb-rounded fused multiply-add for formats of at most 128 bits. -/
 @[noinline] def nativeLimbFma
     (heligible : Model.NativeLimb.Eligible format) :=
-  ModelCodec.liftTernary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftTernary (plan := plan) (code := code)
     (Model.NativeLimbArithmetic.fma heligible)
 
 /-! ## Direct built-in packed-storage kernels

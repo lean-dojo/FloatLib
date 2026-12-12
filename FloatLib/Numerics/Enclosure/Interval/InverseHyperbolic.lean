@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Interval.Hyperbolic
+public import FloatLib.Numerics.Enclosure.Interval.Hyperbolic -- shake: keep (public reexport)
 
 /-!
 # Rational enclosures for inverse hyperbolic functions
@@ -25,17 +25,17 @@ namespace FloatLib.Numerics.Interval
 /-- The logarithmic formula for inverse hyperbolic sine, used at nonnegative endpoints. -/
 def Internal.asinhFormulaBounds? (I : Interval ℚ) (terms precision : Nat) :
     Option (Interval ℚ) := do
-  let square ← pow? Internal.rationalOutwardRounding I 2
-  let radicand ← add? Internal.rationalOutwardRounding (point 1) square
+  let square ← pow? .exact I 2
+  let radicand ← add? .exact (point 1) square
   let root ← sqrtBounds? radicand precision
-  let argument ← add? Internal.rationalOutwardRounding I root
+  let argument ← add? .exact I root
   logBounds? argument terms
 
 /-- Use odd symmetry before evaluating the logarithmic formula at a negative endpoint. -/
 def Internal.asinhPointBounds? (x : ℚ) (terms precision : Nat) : Option (Interval ℚ) :=
   if x < 0 then do
     let J ← asinhFormulaBounds? (point (-x)) terms precision
-    neg? rationalOutwardRounding J
+    neg? .exact J
   else asinhFormulaBounds? (point x) terms precision
 
 /-- Enclose inverse hyperbolic sine by monotonicity and stable endpoint values. -/
@@ -47,10 +47,10 @@ def asinhBounds? (I : Interval ℚ) (terms precision : Nat) : Option (Interval �
 /-- Enclose inverse hyperbolic cosine on intervals with lower endpoint at least one. -/
 def acoshBounds? (I : Interval ℚ) (terms precision : Nat) : Option (Interval ℚ) :=
   if 1 ≤ I.lo then do
-    let square ← pow? Internal.rationalOutwardRounding I 2
-    let radicand ← sub? Internal.rationalOutwardRounding square (point 1)
+    let square ← pow? .exact I 2
+    let radicand ← sub? .exact square (point 1)
     let root ← sqrtBounds? radicand precision
-    let argument ← add? Internal.rationalOutwardRounding I root
+    let argument ← add? .exact I root
     logBounds? argument terms
   else none
 
@@ -58,11 +58,11 @@ def acoshBounds? (I : Interval ℚ) (terms precision : Nat) : Option (Interval �
 Both poles and intervals reaching them are rejected. -/
 def atanhBounds? (I : Interval ℚ) (terms : Nat) : Option (Interval ℚ) :=
   if -1 < I.lo ∧ I.hi < 1 then do
-    let numerator ← add? Internal.rationalOutwardRounding (point 1) I
-    let denominator ← sub? Internal.rationalOutwardRounding (point 1) I
-    let quotient ← div? Internal.rationalOutwardRounding numerator denominator
+    let numerator ← add? .exact (point 1) I
+    let denominator ← sub? .exact (point 1) I
+    let quotient ← div? .exact numerator denominator
     let logarithm ← logBounds? quotient terms
-    mul? Internal.rationalOutwardRounding (point (1 / 2)) logarithm
+    mul? .exact (point (1 / 2)) logarithm
   else none
 
 end FloatLib.Numerics.Interval

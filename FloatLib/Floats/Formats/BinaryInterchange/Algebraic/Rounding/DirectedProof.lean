@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.DirectedRuntime
-public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.HalfUlp
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Grid

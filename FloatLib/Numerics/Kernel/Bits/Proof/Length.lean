@@ -9,6 +9,7 @@ module
 public import FloatLib.Numerics.Kernel.Bits.Proof.Lanes
 public import FloatLib.Tactic.CompiledAs
 public import Mathlib.Data.Nat.Size
+public import Std.Tactic.BVDecide.Normalize
 
 /-!
 # Correctness of bit-length searches

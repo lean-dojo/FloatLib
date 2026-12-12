@@ -9,10 +9,6 @@ module
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Core.Fields.Runtime
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Core.Primitive.Fields.Proof
 
-import Mathlib.Tactic.NormNum.Abs
-import Mathlib.Tactic.NormNum.DivMod
-import Mathlib.Tactic.NormNum.OfScientific
-import Mathlib.Tactic.NormNum.Pow
 
 /-!
 # Correctness of scalar-field posit decoding

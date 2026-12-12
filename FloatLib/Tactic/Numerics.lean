@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import Lean.Elab.Tactic.Omega
+public meta import Lean.Elab.Tactic.Omega -- shake: keep (public reexport)
 public import FloatLib.Numerics.Core.ExactSemantics
 public import FloatLib.Numerics.Operation
 public import FloatLib.Tactic.Numerics.Attribute

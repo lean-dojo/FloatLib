@@ -238,7 +238,21 @@ theorem roundMantissaAtExponentUp_eq_match
 
 /-! ## Exact rounded-real alignment -/
 
-/-- Downward rounded-real semantics of a nonnegative dyadic is floor alignment at its target. -/
+/-- On an IEEE grid, `up = true` rounds a nonnegative dyadic by ceiling alignment of its
+natural mantissa; `up = false` uses floor alignment at the same target exponent. -/
+theorem roundAt_directed_pos_eq (fmt : FloatFormat) (mantissa : Nat) (exponent : Int) (up : Bool)
+    (hfmt : fmt.isIEEE = true) :
+    roundAt fmt ((mantissa : ℝ) * bpow exponent) (if up then .up else .down) =
+      let target := dyadicTargetExponent fmt mantissa exponent
+      let align := if up then roundMantissaAtExponentUp else roundMantissaAtExponentDown
+      (align mantissa exponent target : ℝ) * bpow target := by
+  have h := roundAt_directed_dyadic_eq fmt ⟨false, mantissa, exponent⟩ up hfmt
+  cases up <;> simpa [Numerics.Dyadic.toReal, roundSignedMantissaAtExponentDown,
+    roundSignedMantissaAtExponentUp, bpow, Flocq.bpow, Numerics.binaryRadix,
+    Numerics.Radix.toReal] using h
+
+/-- On an IEEE grid, downward rounding of a nonnegative dyadic floors its mantissa at the
+target exponent. -/
 theorem roundAt_down_pos_eq
     (fmt : FloatFormat) (mantissa : Nat) (exponent : Int)
     (hfmt : fmt.isIEEE = true) :
@@ -247,13 +261,11 @@ theorem roundAt_down_pos_eq
         (Float.Model.totalExponent mantissa exponent)
     roundAt fmt ((mantissa : ℝ) * bpow exponent) .down =
       (roundMantissaAtExponentDown mantissa exponent target : ℝ) *
-        bpow target := by
-  let d : Numerics.Dyadic := { negative := false, significand := mantissa, exponent := exponent }
-  simpa [d, Numerics.Dyadic.toReal, roundSignedMantissaAtExponentDown,
-    bpow, Flocq.bpow, Numerics.binaryRadix, Numerics.Radix.toReal] using
-    roundAt_down_dyadic_eq fmt d hfmt
+        bpow target :=
+  roundAt_directed_pos_eq fmt mantissa exponent false hfmt
 
-/-- Upward rounded-real semantics of a nonnegative dyadic is ceiling alignment at its target. -/
+/-- On an IEEE grid, upward rounding of a nonnegative dyadic takes the ceiling of its mantissa
+at the target exponent. -/
 theorem roundAt_up_pos_eq
     (fmt : FloatFormat) (mantissa : Nat) (exponent : Int)
     (hfmt : fmt.isIEEE = true) :
@@ -262,11 +274,8 @@ theorem roundAt_up_pos_eq
         (Float.Model.totalExponent mantissa exponent)
     roundAt fmt ((mantissa : ℝ) * bpow exponent) .up =
       (roundMantissaAtExponentUp mantissa exponent target : ℝ) *
-        bpow target := by
-  let d : Numerics.Dyadic := { negative := false, significand := mantissa, exponent := exponent }
-  simpa [d, Numerics.Dyadic.toReal, roundSignedMantissaAtExponentUp,
-    bpow, Flocq.bpow, Numerics.binaryRadix, Numerics.Radix.toReal] using
-    roundAt_up_dyadic_eq fmt d hfmt
+        bpow target :=
+  roundAt_directed_pos_eq fmt mantissa exponent true hfmt
 
 /-- A mantissa whose leading bit lies below `bits + shift` keeps fewer than `bits` bits after a
 right shift by `shift`. -/

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Kernel.CBall.Exponential
+public import FloatLib.Numerics.Kernel.CBall.Exponential -- shake: keep (public reexport)
 public import FloatLib.Numerics.Kernel.CFix
 
 import Mathlib.Tactic.Positivity

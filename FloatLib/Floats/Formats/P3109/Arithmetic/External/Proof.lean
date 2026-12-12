@@ -8,8 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Value.CoreProof
 public import FloatLib.Floats.Formats.P3109.Arithmetic.External.Bounds
-public import FloatLib.Floats.Formats.P3109.Arithmetic.External.Rounding
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Mixed.Proof
+public import FloatLib.Floats.Formats.P3109.Arithmetic.External.Rounding -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Mixed.Proof -- shake: keep (public reexport)
 
 /-!
 # Exact encoding of external P3109 results

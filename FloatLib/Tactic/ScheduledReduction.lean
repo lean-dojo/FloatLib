@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public meta import Lean.Elab.Command
-public meta import Mathlib.Util.TermReduce
+public meta import Mathlib.Util.TermReduce -- shake: keep (public reexport)
+public import Mathlib.Util.TermReduce
 
 /-!
 # Scheduled IEEE reductions

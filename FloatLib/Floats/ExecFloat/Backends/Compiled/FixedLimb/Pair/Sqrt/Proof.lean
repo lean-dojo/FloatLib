@@ -9,7 +9,7 @@ module
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.FixedLimb.Pair.Core.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtNormalRounding
 public import FloatLib.Floats.Formats.BinaryInterchange.Spec.SquareRoot
-public import FloatLib.Kernels.FixedWord.RestoringSqrt.Proof
+public import FloatLib.Kernels.FixedWord.RestoringSqrt.Proof -- shake: keep (public reexport)
 
 import FloatLib.Kernels.FixedWord.CheckedSqrt.Proof
 
@@ -84,58 +84,6 @@ private theorem toModel_of_positive_normal (h : Eligible fmt)
   exact Model.toModel_eq_finite_positive_of_toDyadic?_eq_some h.isIEEE x mantissa _ hmantissa
     hdyadic
 
-/-- The model's smallest exponent is the negated subnormal alignment shift. -/
-private theorem model_minExponent (h : Eligible fmt) :
-    (FloatFormat.toModel fmt).minExponent = -Int.ofNat (fmt.bias + fmt.fracWidth - 1) := by
-  have hfrac := h.frac_gt
-  have hbiasInt : (fmt.bias : Int) = 2 ^ (fmt.expWidth - 1) - 1 := by
-    unfold FloatFormat.bias
-    rw [Nat.cast_sub Nat.one_le_two_pow]
-    push_cast
-    rfl
-  unfold Float.Model.Format.minExponent Float.Model.Format.mantissaBits FloatFormat.toModel
-  simp only [Int.ofNat_eq_natCast]
-  push_cast
-  omega
-
-/-- The model's significand width is `fracWidth + 1`, counting the implicit bit. -/
-private theorem model_mantissaBits :
-    ((FloatFormat.toModel fmt).mantissaBits : Int) = Int.ofNat (fmt.fracWidth + 1) := by
-  simp [Float.Model.Format.mantissaBits, FloatFormat.toModel, Nat.add_comm]
-
-private theorem sqrt_target_exponent (h : Eligible fmt)
-    (hbiasGe : fmt.fracWidth + 1 ≤ fmt.bias)
-    (m scale : Nat) (hleading : m.log2 < fmt.fracWidth + 1) :
-    let inputExponent := Int.ofNat scale - Int.ofNat (fmt.bias + fmt.fracWidth - 1)
-    let position := m.log2 + scale
-    let rootExponent :=
-      Int.ofNat ((position + (fmt.bias - fmt.fracWidth + 1)) / 2) - Int.ofNat fmt.bias
-    min (inputExponent.ediv 2)
-        ((FloatFormat.toModel fmt).targetExponent
-          ((Float.Model.totalExponent m inputExponent + 1).ediv 2)) =
-      rootExponent - Int.ofNat fmt.fracWidth := by
-  dsimp only
-  have hfrac := h.frac_gt
-  rw [Float.Model.Format.targetExponent, model_minExponent h, model_mantissaBits]
-  unfold Float.Model.totalExponent
-  exact target_exponent m.log2 scale (fmt.bias + fmt.fracWidth - 1)
-    (fmt.bias - fmt.fracWidth + 1) fmt.bias fmt.fracWidth
-    (by omega) (by omega) (by omega)
-
-private theorem sqrt_shift_amount (h : Eligible fmt)
-    (hbiasGe : fmt.fracWidth + 1 ≤ fmt.bias)
-    (m scale : Nat) :
-    let inputExponent := Int.ofNat scale - Int.ofNat (fmt.bias + fmt.fracWidth - 1)
-    let position := m.log2 + scale
-    let rootExponent :=
-      Int.ofNat ((position + (fmt.bias - fmt.fracWidth + 1)) / 2) - Int.ofNat fmt.bias
-    (inputExponent - 2 * (rootExponent - Int.ofNat fmt.fracWidth)).toNat =
-      (position + (fmt.bias - fmt.fracWidth + 1)) % 2 + 2 * fmt.fracWidth - m.log2 := by
-  dsimp only
-  have hfrac := h.frac_gt
-  exact shift_amount m.log2 scale (fmt.bias + fmt.fracWidth - 1)
-    (fmt.bias - fmt.fracWidth + 1) fmt.bias fmt.fracWidth (by omega)
-
 private def sqrtNormalSpec (fmt : FloatFormat) (exponent mantissa : Nat) : Model fmt :=
   let scale := exponent - 1
   let leading := mantissa.log2
@@ -170,9 +118,6 @@ private theorem sqrtNormalSpec_eq_model (h : Eligible fmt)
   have hallOnes := fmt.expAllOnesNat_eq_two_mul_bias_add_one
   have hmantissaNonzero : mantissa ≠ 0 :=
     Nat.ne_of_gt ((Nat.two_pow_pos _).trans_le hmantissaLower)
-  have hleading : mantissa.log2 < fmt.fracWidth + 1 := by
-    rw [Nat.log2_lt hmantissaNonzero]
-    exact hmantissaUpper
   have hleadingEq : mantissa.log2 = fmt.fracWidth :=
     (Nat.log2_eq_iff hmantissaNonzero).2 ⟨hmantissaLower, hmantissaUpper⟩
   have hinput :
@@ -188,8 +133,10 @@ private theorem sqrtNormalSpec_eq_model (h : Eligible fmt)
     (Nat.pos_of_ne_zero hmantissaNonzero)
     (by omega) (by omega)
     (by rw [hleadingEq]; omega) (by rw [hleadingEq]; omega)
-    (sqrt_target_exponent h hbiasGe mantissa (exponent - 1) hleading)
-    (sqrt_shift_amount h hbiasGe mantissa (exponent - 1))]
+    (by simpa only [show fmt.bias - fmt.fracWidth + 1 = fmt.bias + 1 - fmt.fracWidth by omega]
+        using min_targetExponent_sqrt_of_scale fmt hbiasGe mantissa (exponent - 1) (by omega))
+    (shift_amount mantissa.log2 (exponent - 1) (fmt.bias + fmt.fracWidth - 1)
+      (fmt.bias - fmt.fracWidth + 1) fmt.bias fmt.fracWidth (by omega))]
   simp only [sqrtNormalSpec]
 
 private theorem exponentShift_eq_modelShift

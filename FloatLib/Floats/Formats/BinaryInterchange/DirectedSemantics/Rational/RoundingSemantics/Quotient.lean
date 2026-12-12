@@ -7,8 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.NearestEven
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Packing.Downward
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Packing.Upward
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Packing.Downward -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Packing.Upward -- shake: keep (public reexport)
 
 /-!
 # Quotient and exponent semantics
@@ -142,7 +142,6 @@ theorem roundQuotientEven_subnormal_le
       Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator
         (exponent + Int.ofNat (FloatFormat.subnormalAlignExp fmt))
     roundQuotientEven scaled.1 scaled.2 ≤ pow2 fmt.fracWidth := by
-  dsimp only
   let shift :=
     exponent + Int.ofNat (FloatFormat.subnormalAlignExp fmt)
   let scaled := Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator shift
@@ -164,9 +163,9 @@ theorem neg_normalMantissaExpOffset_eq_minSubnormalExponent_sub_one
     (fmt : FloatFormat) :
     -Int.ofNat (FloatFormat.normalMantissaExpOffset fmt) =
       fmt.minSubnormalExponent - 1 := by
-  unfold FloatFormat.normalMantissaExpOffset FloatFormat.minSubnormalExponent
-    FloatFormat.minNormalExponent
-  simp only [Int.ofNat_eq_natCast, Int.natCast_add]
+  have h : fmt.normalMantissaExpOffset = fmt.subnormalAlignExp + 1 :=
+    fmt.subnormalAlignExp_add_one.symm
+  rw [h, Int.ofNat_eq_natCast, Nat.cast_add_one, fmt.intCast_subnormalAlignExp]
   omega
 
 /-- Values below the normal range use the descriptor's minimum-subnormal grid. -/

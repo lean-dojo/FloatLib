@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Runtime -- shake: keep (public reexport)
 
 /-!
 # Internal lemmas for directed rational packing

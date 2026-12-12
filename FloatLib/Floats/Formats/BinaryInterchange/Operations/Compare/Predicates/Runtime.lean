@@ -8,7 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Runtime
 public import FloatLib.Numerics.IEEEComparison
-public meta import FloatLib.Tactic.IEEENames
+public meta import FloatLib.Tactic.IEEENames -- shake: keep (public reexport)
+public import FloatLib.Tactic.IEEENames
 
 /-!
 # Quiet and signaling binary comparisons

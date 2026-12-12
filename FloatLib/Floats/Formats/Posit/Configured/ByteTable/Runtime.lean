@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.TinyTable.Generic.Certified
-public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Runtime -- shake: keep (public reexport)
 
 /-!
 # Runtime support for byte-sized posit tables

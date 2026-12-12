@@ -120,7 +120,7 @@ theorem scale_width (interval : RationalInterval) (factor : ℚ) :
   · rw [scaleNonnegative_def, abs_of_nonneg hfactor]
     ring
   · rw [scaleNonnegative_def, abs_of_neg (not_le.mp hfactor)]
-    simp only [RationalInterval.neg]
+    simp only [RationalInterval.neg_def, RationalInterval.lo, RationalInterval.hi]
     ring
 
 /-! ## The zeta function -/
@@ -261,7 +261,7 @@ theorem zetaAt_spec {s q : ℚ} (hs : 1 < s) (hq : 0 < q) {count k : ℕ} (hk : 
   have hdouble : (0 : ℚ) + 4 / 6 ^ (2 * k) - (0 - 4 / 6 ^ (2 * k)) = 8 / 6 ^ (2 * k) := by ring
   rw [hexpand] at hbudget
   rw [zetaAt, add_def, add_def, around_def]
-  simp only []
+  simp only [RationalInterval.lo, RationalInterval.hi]
   linarith
 
 /-- Enclosure `n` of `ζ (s, q)` at rationals `1 < s` and `0 < q`: `zetaAt` with the order

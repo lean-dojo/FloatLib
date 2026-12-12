@@ -10,6 +10,7 @@ public import Mathlib.Algebra.BigOperators.Group.List.Basic
 public import Mathlib.Data.Nat.Log
 
 import Mathlib.Algebra.Group.WithOne.Defs
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Parenthesized reductions

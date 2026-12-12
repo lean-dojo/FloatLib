@@ -6,6 +6,7 @@ Authors: FloatLib Team
 module
 
 public import Mathlib.Data.Rat.Floor
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Mode
 
 /-!
 # Exact rounding on a decimal coefficient grid
@@ -40,7 +41,7 @@ inductive RoundingMode where
 namespace RoundingMode
 
 /-- Whether an inexact result should increase in magnitude at a given integer grid point.
-`remainder` is the exact fractional part, between zero and one. -/
+For a nonnegative magnitude, `remainder` is its fractional part, in `[0, 1)`. -/
 def increment (mode : RoundingMode) (negative : Bool) (lower : Nat)
     (remainder : ℚ) : Bool :=
   match mode with
@@ -51,9 +52,9 @@ def increment (mode : RoundingMode) (negative : Bool) (lower : Nat)
   | .up => !negative && decide (0 < remainder)
   | .down => negative && decide (0 < remainder)
 
-/-- Round a nonnegative exact rational magnitude to an integer coefficient.
-The sign affects the directed modes, including rounding a negative value to zero.
-The integer remainder avoids constructing and normalizing a fractional rational. -/
+/-- Round `x.num.toNat / x.den` to an integer coefficient. The flag `negative` selects the
+direction in modes `up` and `down`; a negative value of `x` rounds as zero. Each constructor
+equation exposes its integer comparison. The compiler replacement is `quotientMagnitude`. -/
 def roundMagnitude (mode : RoundingMode) (negative : Bool) (x : ℚ) : Nat :=
   let numerator := x.num.toNat
   let lower := numerator / x.den
@@ -66,6 +67,35 @@ def roundMagnitude (mode : RoundingMode) (negative : Bool) (x : ℚ) : Nat :=
     | .up => !negative && decide (0 < remainder)
     | .down => negative && decide (0 < remainder)
   if increase then lower + 1 else lower
+
+/-- The member of the binary type of rounding directions with the same direction. -/
+def toIEEE : RoundingMode → BinaryInterchange.Model.IEEERoundingMode
+  | .nearest => .nearest
+  | .nearestAway => .nearestAway
+  | .towardZero => .towardZero
+  | .up => .up
+  | .down => .down
+
+/-- Round the unsigned numerator and positive denominator with the integer quotient kernel. -/
+def quotientMagnitude (mode : RoundingMode) (negative : Bool) (x : ℚ) : Nat :=
+  Numerics.roundQuotient (mode.toIEEE.magnitudeRounding negative) x.num.toNat x.den
+
+/-- The quotient kernel gives the same coefficient in all five directions. -/
+@[csimp] theorem roundMagnitude_eq_quotientMagnitude : roundMagnitude = quotientMagnitude := by
+  funext mode negative x
+  unfold roundMagnitude quotientMagnitude
+  have hd := x.den_nz
+  generalize x.num.toNat = n
+  generalize x.den = d at hd ⊢
+  cases mode <;> cases negative <;>
+    simp only [toIEEE, BinaryInterchange.Model.IEEERoundingMode.magnitudeRounding,
+      Numerics.roundQuotient_down, Numerics.roundQuotient_nearestEven,
+      Numerics.roundQuotientEven_eq_quotient_add, Numerics.nearestEvenRoundsUp,
+      Numerics.roundQuotient_nearestAway_eq_div_add _ _ hd, Numerics.roundQuotient_up_eq, hd,
+      Bool.decide_or, Bool.decide_and, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+      Bool.false_eq_true, Bool.not_false, Bool.not_true, Bool.true_and, Bool.false_and,
+      beq_iff_eq, ↓reduceIte] <;>
+    split_ifs <;> first | rfl | omega
 
 /-- Apply the sign after rounding. Callers keep the sign on its own for signed zero. -/
 def roundSigned (mode : RoundingMode) (negative : Bool) (x : ℚ) : ℚ :=

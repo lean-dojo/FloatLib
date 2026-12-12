@@ -7,8 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.FormatOf
-public meta import FloatLib.Tactic.IeeeExtrema
+public meta import FloatLib.Tactic.IeeeExtrema -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
+public import FloatLib.Tactic.IeeeExtrema
 
 /-!
 # `remainder` on encodings

@@ -16,11 +16,10 @@ Division produces an exact rational, which in general is not a dyadic. These rou
 `(num / den) * 2^exponent` as it stands, using integer quotient rounding and descriptor-derived
 normal, subnormal, and overflow thresholds.
 
-We compute the leading exponent before scaling, and a quotient below half the least subnormal is
-recognized from that exponent alone, so a format with a very wide exponent range never
-materializes an enormous shifted numerator or denominator. Conventional IEEE descriptors use the
-proof-facing thresholds where convenient, and custom biases and finite encodings follow the
-general path with the same one-rounding contract.
+Both rounders compute the leading exponent before scaling. When that exponent already settles
+overflow or puts the quotient strictly below half the least subnormal, neither rounder needs the
+alignment shift. `roundRatScaled` selects the IEEE or the general rounder from the descriptor;
+it does not first round the rational to a dyadic.
 -/
 
 @[expose] public section
@@ -42,7 +41,8 @@ appropriate rounder from the complete descriptor.
 This is the division analogue of `roundDyadic`, with the same overflow, subnormal, and normal
 cases and a mantissa from `roundQuotientEven` in place of the integer `roundShiftRightEven`. The
 normal-path mantissa scale is `fracWidth - ⌊log₂(num/den)⌋`, in which the external exponent
-cancels, so wide-exponent formats do not materialize an enormous shifted numerator or denominator.
+cancels. The shift can still be large when the input numerator and denominator differ greatly
+in size.
 A quotient below half the least subnormal returns signed zero before any shift. A zero denominator
 is not a rational value and returns the format's invalid-operation result.
 -/
@@ -115,7 +115,7 @@ the full exponent range.
       zero fmt sign
     else if totalExponent < fmt.minNormalExponent then
       let subnormalShift :=
-        exponent + Int.ofNat (fmt.exponentBias + precision - 1)
+        exponent + Int.ofNat fmt.subnormalAlignExp
       let (scaledNum, scaledDen) :=
         Numerics.RationalBinary.scaleByPowerOfTwo num den subnormalShift
       let fraction := roundQuotientEven scaledNum scaledDen

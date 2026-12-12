@@ -8,7 +8,9 @@ module
 
 public import FloatLib.Numerics.Enclosure.Interval.Bounds
 public import FloatLib.Floats.Interval.Rounders
-public import Mathlib.Analysis.SpecialFunctions.Artanh
+public import Mathlib.Analysis.SpecialFunctions.Artanh -- shake: keep (public reexport)
+import FloatLib.Numerics.Enclosure.Elementary.Slopes
+meta import Mathlib.Tactic.DSimpPercent
 
 /-!
 # Quantized real intervals and unbounded division enclosures
@@ -66,8 +68,9 @@ $x\in I\iff I.\mathtt{lo}\le x\land x\le I.\mathtt{hi}$. -/
 @[inline] def point (x : ℝ) : RInterval := ⟨x, x⟩
 
 /-- Membership in a point interval is equality. -/
-theorem mem_point (x y : ℝ) : x ∈ point y ↔ x = y :=
-  ⟨fun h => le_antisymm h.2 h.1, fun h => h ▸ ⟨le_rfl, le_rfl⟩⟩
+theorem mem_point (x y : ℝ) : x ∈ point y ↔ x = y := by
+  change x ∈ Set.Icc y y ↔ x = y
+  simp only [Set.Icc_self, Set.mem_singleton_iff]
 
 /-- Interval negation:
 $-[\mathtt{lo},\mathtt{hi}]=[-\mathtt{hi},-\mathtt{lo}]$. -/
@@ -129,36 +132,39 @@ theorem mem_mul {R : Rounder} {A B : RInterval} {x y : ℝ}
   · exact le_trans (R.down_le _) hbounds.1
   · exact le_trans hbounds.2 (R.le_up _)
 
+/-- Apply `f` to both endpoints and round them outward. This encloses the image when `f` is
+monotone on the interval. -/
+def mapEndpoints (R : Rounder) (f : ℝ → ℝ) (A : RInterval) : RInterval :=
+  ⟨R.down (f A.lo), R.up (f A.hi)⟩
+
+/-- A monotone function on the input interval lies between the rounded endpoint values. -/
+theorem mem_mapEndpoints {R : Rounder} {f : ℝ → ℝ} {A : RInterval} {x : ℝ}
+    (hf : MonotoneOn f (Set.Icc A.lo A.hi)) (hx : x ∈ A) : f x ∈ mapEndpoints R f A := by
+  have hle := hx.1.trans hx.2
+  exact ⟨(R.down_le _).trans (hf (Set.left_mem_Icc.mpr hle) hx hx.1),
+    (hf hx (Set.right_mem_Icc.mpr hle) hx.2).trans (R.le_up _)⟩
+
 /-- Outward-rounded interval enclosure for `Real.exp`, using monotonicity. -/
 noncomputable def exp (R : Rounder) (A : RInterval) : RInterval :=
-  ⟨R.down (Real.exp A.lo), R.up (Real.exp A.hi)⟩
+  dsimp% only [mapEndpoints] mapEndpoints R Real.exp A
 
 /-- Soundness of `exp`: membership is preserved by `Real.exp`. -/
 theorem mem_exp {R : Rounder} {A : RInterval} {x : ℝ} (hx : x ∈ A) :
     Real.exp x ∈ exp R A :=
-  ⟨(R.down_le _).trans (Real.exp_monotone hx.1), (Real.exp_monotone hx.2).trans (R.le_up _)⟩
-
-private theorem tanh_monotone {x y : ℝ} (hxy : x ≤ y) :
-    Real.tanh x ≤ Real.tanh y := by
-  have hx : Real.tanh x ∈ Set.Ioo (-1) 1 :=
-    ⟨Real.neg_one_lt_tanh x, Real.tanh_lt_one x⟩
-  have hy : Real.tanh y ∈ Set.Ioo (-1) 1 :=
-    ⟨Real.neg_one_lt_tanh y, Real.tanh_lt_one y⟩
-  apply (Real.artanh_le_artanh_iff hx hy).mp
-  simpa only [Real.artanh_tanh] using hxy
+  mem_mapEndpoints (R := R) (Real.exp_monotone.monotoneOn _) hx
 
 /-- Outward-rounded interval enclosure for the monotone function `Real.tanh`. -/
 noncomputable def tanh (R : Rounder) (A : RInterval) : RInterval :=
-  ⟨R.down (Real.tanh A.lo), R.up (Real.tanh A.hi)⟩
+  dsimp% only [mapEndpoints] mapEndpoints R Real.tanh A
 
 /-- Soundness of `tanh`: membership is preserved by `Real.tanh`. -/
 theorem mem_tanh {R : Rounder} {A : RInterval} {x : ℝ} (hx : x ∈ A) :
     Real.tanh x ∈ tanh R A :=
-  ⟨(R.down_le _).trans (tanh_monotone hx.1), (tanh_monotone hx.2).trans (R.le_up _)⟩
+  mem_mapEndpoints (R := R) (Numerics.Interval.tanh_monotone.monotoneOn _) hx
 
 /-- Outward-rounded interval enclosure for `Real.sqrt`. It is informative when $0\le\mathtt{lo}$. -/
 noncomputable def sqrt (R : Rounder) (A : RInterval) : RInterval :=
-  ⟨R.down (Real.sqrt A.lo), R.up (Real.sqrt A.hi)⟩
+  dsimp% only [mapEndpoints] mapEndpoints R Real.sqrt A
 
 /--
 Soundness of `sqrt`: membership is preserved by `Real.sqrt`.
@@ -169,18 +175,17 @@ informative.
 -/
 theorem mem_sqrt {R : Rounder} {A : RInterval} {x : ℝ} (hx : x ∈ A) :
     Real.sqrt x ∈ sqrt R A :=
-  ⟨(R.down_le _).trans (Real.sqrt_le_sqrt hx.1), (Real.sqrt_le_sqrt hx.2).trans (R.le_up _)⟩
+  mem_mapEndpoints (R := R) (Real.sqrt_monotone.monotoneOn _) hx
 
-/-- Outward-rounded interval enclosure for `Real.log` (requires
-$0<\mathtt{lo}$). -/
+/-- Apply `Real.log` to both endpoints and round outward. When `0 < A.lo`, `mem_log` shows
+that the result encloses the image of the interval. -/
 noncomputable def log (R : Rounder) (A : RInterval) : RInterval :=
-  ⟨R.down (Real.log A.lo), R.up (Real.log A.hi)⟩
+  dsimp% only [mapEndpoints] mapEndpoints R Real.log A
 
 /-- Soundness of `log`: membership is preserved by `Real.log` on positive intervals. -/
 theorem mem_log {R : Rounder} {A : RInterval} {x : ℝ} (hA : 0 < A.lo) (hx : x ∈ A) :
     Real.log x ∈ log R A :=
-  ⟨(R.down_le _).trans (Real.log_le_log hA hx.1),
-    (Real.log_le_log (hA.trans_le hx.1) hx.2).trans (R.le_up _)⟩
+  mem_mapEndpoints (R := R) (Real.strictMonoOn_log.monotoneOn.mono fun _ h => hA.trans_le h.1) hx
 
 end RInterval
 

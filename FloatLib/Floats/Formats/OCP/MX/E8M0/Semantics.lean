@@ -6,12 +6,13 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.ReferencePaths
+public meta import FloatLib.Tactic.ReferencePaths -- shake: keep (public reexport)
 
 public import FloatLib.Floats.Formats.OCP.MX.E8M0.Core
 public import FloatLib.Numerics.Core.Proof
 public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Runtime
 public import FloatLib.Numerics.Operation.Semantics
+public import FloatLib.Tactic.ReferencePaths
 
 /-!
 # Numerical semantics of E8M0 scaling

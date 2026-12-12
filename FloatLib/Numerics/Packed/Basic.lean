@@ -7,6 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Kernel.Z
+public import FloatLib.Numerics.Kernel.Bits
+import Std.Data.DTreeMap.Internal.Operations
 
 /-!
 # Packed rows
@@ -111,7 +113,7 @@ namespace FloatLib.Numerics.Packed
 /-! ### Kernel programs -/
 
 /-- `2 ^ k`, computed by one shift. -/
-def pow2 (k : Nat) : Nat := Nat.shiftLeft 1 k
+def pow2 := FloatLib.Numerics.Kernel.singleBit
 
 /-- The number with a one at the bottom of each of `n` lanes of width `w`,
 `∑ k < n, 2 ^ (w * k)`, computed by one division. -/
@@ -248,7 +250,7 @@ def Fits (w : Nat) (x : Int) : Prop := -2 ^ (w - 1) ≤ x ∧ x < 2 ^ (w - 1)
 /-! ### The kernel programs as arithmetic -/
 
 /-- `pow2` is a power of two. -/
-theorem pow2_eq (k : Nat) : pow2 k = 2 ^ k := by simp [pow2, Nat.shiftLeft_eq]
+theorem pow2_eq : ∀ k : Nat, Packed.pow2 k = 2 ^ k := Kernel.singleBit_eq_two_pow
 
 /-- A lane is a digit in base `2 ^ w`. -/
 theorem lane_eq (w k u : Nat) : lane w k u = u / 2 ^ (w * k) % 2 ^ w := by

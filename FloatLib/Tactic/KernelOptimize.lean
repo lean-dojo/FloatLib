@@ -35,8 +35,8 @@ tags it is imported.
   The theorem itself is the rule, with no mirrored copy.
 * The proof must be complete (`Provenance.requireProved`): no `sorry`, no axiom beyond the
   standard three. The same holds for an unfolded selector and what it depends on.
-* `(cost := n)` declares the kernel cost of one use in microseconds. A rule without a declared
-  cost is tried after every rule with one. `#kernel_cost t` (`FloatLib.Tactic.KernelCost`)
+* `(cost := n)` declares the kernel cost of one use in microseconds. Rules without a cost and
+  rules costing at least `costCeiling` tie for last. `#kernel_cost t` (`FloatLib.Tactic.KernelCost`)
   measures a term as written and after the rewrite with the tagged rules, so that a declared
   cost can be chosen and checked.
 * `@[kernel_optimize unfold]` goes on a **definition** that only selects among operations (a

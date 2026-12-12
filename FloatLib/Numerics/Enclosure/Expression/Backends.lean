@@ -106,6 +106,11 @@ def ofRounding (R : OutwardRounding α ℚ) (config : Config := {}) : Backend α
 def rational (config : Config := {}) : Backend ℚ :=
   ofRounding Internal.rationalOutwardRounding config
 
+/-- The rational backend reads each rational endpoint without rounding or failure. -/
+@[simp] theorem rational_decode (config : Config) : (rational config).decode = some := by
+  change Internal.rationalOutwardRounding.decode = _
+  rw [Internal.rationalOutwardRounding_eq_exact, OutwardRounding.decode_exact]
+
 /--
 Integer endpoints representing multiples of `2^(-config.precision)`.
 
@@ -128,10 +133,7 @@ def binaryGrid (config : Config := {}) : Backend Int where
     | _ =>
       match elementaryBounds? config op (I.map (BinaryGrid.toRat config.precision)) with
       | none => none
-      | some b =>
-        let lo := BinaryGrid.enclose config.precision b.lo
-        let hi := BinaryGrid.enclose config.precision b.hi
-        some ⟨lo.lo, hi.hi⟩
+      | some b => some (gridOfRational config.precision b)
   binary? op I J :=
     match op with
     | .add => some (BinaryGrid.add I J)

@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Kernel.Root
+public import FloatLib.Numerics.Kernel.Bits
 
 /-!
 # Posit operations on natural-number encodings
@@ -64,7 +65,8 @@ def regimeBias (p : Nat) : Nat := Nat.mul 8 (Nat.succ p)
 def bias (p es : Nat) : Nat := Nat.shiftLeft (regimeBias p) es
 
 /-- The NaR encoding `2 ^ p`, which is also the sign bit. -/
-def nar (p : Nat) : Nat := Nat.shiftLeft 1 p
+def nar (p : Nat) : Nat :=
+  FloatLib.Numerics.Kernel.singleBit p
 
 /-- The magnitude of an encoding: the encoding itself below the sign bit, and its two's
 complement in `p + 1` bits otherwise. -/

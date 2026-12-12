@@ -9,7 +9,7 @@ module
 public import FloatLib.Numerics.Kernel.Bits
 public import FloatLib.Tactic.CompiledAs
 public import Mathlib.Algebra.Order.Floor.Div
-public import Mathlib.Data.Nat.Bitwise
+public import Mathlib.Data.Nat.Bitwise -- shake: keep (public reexport)
 public import Mathlib.Data.Nat.Factorial.Basic
 
 import Mathlib.Tactic.Ring
@@ -25,15 +25,21 @@ extrema and factorial agree with their mathematical specifications.
 
 namespace FloatLib.Numerics.Kernel
 
+/-- Natural division notation selects the kernel's quotient, also for a zero divisor. -/
+theorem nat_div_eq (a b : Nat) : Nat.div a b = a / b := rfl
+
+/-- Natural remainder notation selects the kernel's remainder, also for a zero divisor. -/
+theorem nat_mod_eq (a b : Nat) : Nat.mod a b = a % b := rfl
+
 /-- The fast operations of Lean's kernel, in the notation of the library. -/
 theorem fast_eq (a b : Nat) :
     Nat.add a b = a + b ∧ Nat.sub a b = a - b ∧ Nat.mul a b = a * b ∧ Nat.div a b = a / b ∧
     Nat.mod a b = a % b ∧ Nat.shiftLeft a b = a * 2 ^ b ∧ Nat.shiftRight a b = a / 2 ^ b ∧
     Nat.succ a = a + 1 ∧ Nat.land a b = a &&& b ∧ Nat.lor a b = a ||| b ∧
     Nat.xor a b = a ^^^ b ∧ (Nat.ble a b = true) = (a ≤ b) ∧ (Nat.beq a b = true) = (a = b) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, Nat.shiftLeft_eq a b, Nat.shiftRight_eq_div_pow a b, rfl, rfl, rfl,
-    rfl, Nat.ble_eq, Nat.beq_eq⟩
-
+  ⟨Nat.add_eq, Nat.sub_eq, Nat.mul_eq, nat_div_eq a b, nat_mod_eq a b, Nat.shiftLeft_eq a b,
+    Nat.shiftRight_eq_div_pow a b, Nat.succ_eq_add_one a, Nat.land_eq, Nat.lor_eq, Nat.xor_eq,
+    Nat.ble_eq, Nat.beq_eq⟩
 
 /-- `bit n i` is bit `i` of `n`, as zero or one. -/
 theorem bit_eq (n i : Nat) : bit n i = (n.testBit i).toNat := by

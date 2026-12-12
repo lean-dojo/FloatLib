@@ -7,8 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Executable.Conversion.Runtime
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime
-public import FloatLib.Floats.Formats.P3109.Conversion.Runtime
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.P3109.Conversion.Runtime -- shake: keep (public reexport)
 
 /-!
 # Mixed-format P3109 arithmetic

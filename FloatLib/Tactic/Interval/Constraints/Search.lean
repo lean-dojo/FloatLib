@@ -8,6 +8,7 @@ module
 
 public meta import FloatLib.Tactic.Interval.Constraints.Reify
 public meta import FloatLib.Numerics.Enclosure.Expression.Extensions
+public import FloatLib.Tactic.Interval.Constraints.Reify
 
 /-!
 # The search for a refutation

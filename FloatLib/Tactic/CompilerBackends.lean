@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public meta import FloatLib.Tactic.CompilerOptimize
+public import FloatLib.Tactic.CompilerOptimize
 
 /-!
 # `#compiler_backends`

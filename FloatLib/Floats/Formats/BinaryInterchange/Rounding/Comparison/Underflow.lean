@@ -7,7 +7,6 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Comparison.Overflow
-import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Decode
 
 /-!
 # The underflow flag of a rounding by comparisons

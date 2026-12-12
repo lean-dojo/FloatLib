@@ -46,8 +46,7 @@ literals round the same way, and no value passes through a host float.
 @[inline] def negate
     (value : FloatLib.Floats.ExecFloat (Configured.Family format code plan)) :
     FloatLib.Floats.ExecFloat (Configured.Family format code plan) :=
-  FloatLib.Floats.ExecFloat.ModelCodec.liftUnary
-    (Model := Model format) (plan := plan) Model.negate value
+  Configured.Family.liftUnary Model.negate value
 
 /-- Configured posits print their mathematical value rather than their packed carrier. -/
 instance :

@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Selection
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Selection -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Projection.Comparison.Report
 
 /-!
@@ -31,14 +31,8 @@ theorem sqrt_floorLog2_eq_log (numerator denominator : Nat)
     (hn : numerator ≠ 0) (hd : denominator ≠ 0) :
     RationalBinary.floorLog2 numerator denominator / 2 =
       Int.log 2 (Real.sqrt ((numerator : ℝ) / denominator)) := by
-  have hpositive : 0 < Real.sqrt ((numerator : ℝ) / denominator) :=
-    Real.sqrt_pos.mpr (div_pos (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn))
-      (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hd)))
-  have h := sqrt_floorLog2_bounds numerator denominator hn hd
-  change (2 : ℝ) ^ _ ≤ _ ∧ _ < (2 : ℝ) ^ _ at h
-  have hl := (Int.zpow_le_iff_le_log (by decide : 1 < 2) hpositive).mp h.1
-  have hu := (Int.lt_zpow_iff_log_lt (by decide : 1 < 2) hpositive).mp h.2
-  omega
+  obtain ⟨hl, hu⟩ := sqrt_floorLog2_bounds numerator denominator hn hd
+  exact (RationalBinary.log_eq_of_zpow_bounds (by decide : 1 < 2) hl hu).symm
 
 /-- P3109 interim report v4.1, §§4.7.4, 4.10.8: integer square-root rounding equals the
     independent real formula,

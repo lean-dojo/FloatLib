@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Mixed.Runtime
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Mixed.Runtime -- shake: keep (public reexport)
 
 /-!
 # P3109 comparisons and extrema

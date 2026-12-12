@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Decode
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.RoundingKernel.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Config
+public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Runtime
 
 /-!
 # Format-generic executable exponential and logarithm
@@ -27,9 +28,7 @@ namespace Transcendentals
 
 /-- Exact dyadic multiplication without rounding. -/
 @[inline] def mulDyadic (left right : Numerics.Dyadic) : Numerics.Dyadic :=
-  { negative := Bool.xor left.negative right.negative
-    significand := left.significand * right.significand
-    exponent := left.exponent + right.exponent }
+  Numerics.Dyadic.mul left right
 
 /-- Embed an integer as an exact dyadic. -/
 @[inline] def dyadicOfInt (value : Int) : Numerics.Dyadic :=
@@ -43,7 +42,7 @@ namespace Transcendentals
 
 /-- Zero as a dyadic, with a clear sign, significand 0 and exponent 0. -/
 @[inline] def zeroDyadic : Numerics.Dyadic :=
-  { negative := false, significand := 0, exponent := 0 }
+  Numerics.Dyadic.zero
 
 /--
 Evaluate ascending integer coefficients as an exact polynomial in a dyadic argument.
@@ -73,7 +72,7 @@ def roundDyadicDivNat
     roundRatScaled fmt value.negative value.significand denominator value.exponent
 
 /-- Bits kept beyond twice the destination precision by the small-argument exponential. -/
-def expGuardBits : Nat := 32
+alias expGuardBits := defaultGuardBits
 
 /--
 Degree of the Taylor polynomial of `exp` for an argument below `2^(-magnitude)`, with

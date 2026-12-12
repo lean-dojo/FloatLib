@@ -10,6 +10,7 @@ public import FloatLib.Numerics.Enclosure.Rational.Proof
 public import FloatLib.Numerics.Enclosure.Trigonometric.Runtime
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arctan
 
+
 /-!
 # Containment for rational arctangent enclosures
 
@@ -74,10 +75,7 @@ theorem contains_piQuarter (degree : Nat) :
   simpa [piQuarter_def, one_div, Real.four_mul_arctan_inv_5_sub_arctan_inv_239] using h
 
 /-- The transformed argument has magnitude below one for every positive `x`. -/
-theorem abs_atan_unit_argument_lt_one (x : ℚ) (hx : 0 < x) :
-    |(x - 1) / (x + 1)| < 1 := by
-  rw [abs_div, abs_of_pos (by linarith : (0 : ℚ) < x + 1), div_lt_one (by linarith), abs_lt]
-  constructor <;> linarith
+alias abs_atan_unit_argument_lt_one := abs_log_argument_lt_one
 
 /--
 On the reduced interval `1/2 ≤ x ≤ 1` of `atanUnit`, the transformed argument `(x - 1) / (x + 1)`

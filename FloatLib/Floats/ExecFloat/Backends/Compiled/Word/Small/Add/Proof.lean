@@ -6,6 +6,7 @@ Authors: FloatLib Team
 
 module
 
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ScaleAdd.Proof -- shake: keep (reexport moved declarations)
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Add.Runtime
 public import FloatLib.Numerics.ShiftRightJam
 
@@ -23,7 +24,9 @@ Declined inputs are handled by the dispatcher's generic fallback.
 
 `normalSpec?` describes the normal branch of `FiniteProductRound.round`. Native rounding is carried
 over to this specification with the shared carry and packing theorem `NativeWordProduct.finish_eq`,
-and then the proof deals with signed magnitudes, exponent alignment, and decoding.
+and then the proof deals with signed magnitudes, exponent alignment, and decoding. The final
+section proves that the model and storage-word addition entry points agree when the format
+uses at most 64 bits and both input words are below `2 ^ fmt.bitWidth`.
 -/
 
 @[expose] public section
@@ -116,8 +119,8 @@ theorem alignOffset_toNat (fmt : FloatFormat)
     (hexpWidth : fmt.expWidth ≤ 30) (hfracWidth : fmt.fracWidth ≤ 61) :
     (alignOffset fmt).toNat = fmt.exponentBias + fmt.fracWidth - 1 := by
   have hbias := exponentBias_lt fmt hexpWidth
-  unfold alignOffset
-  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt]
+  apply fmt.subnormalAlignExp64_toNat
+  have := fmt.subnormalAlignExp_add_one
   norm_num at hbias ⊢
   omega
 
@@ -156,10 +159,8 @@ private theorem roundMantissa_lt_eq_le (magnitude width leading : UInt64) :
       simp only [hlt, hnotle, ite_false]
 
 /--
-The machine-word rounder computes the natural-number normal specification.
-
-With a nonzero magnitude and a scale bounded by the exponent range, no intermediate position,
-shift or increment wraps around the word.
+The machine-word rounder computes the natural-number normal specification when the format
+uses at most 64 bits, the magnitude is nonzero and `scale.toNat + offset.toNat < 2 ^ 62`.
 -/
 theorem roundMagnitude_eq_normalSpec
     (fmt : FloatFormat)
@@ -415,27 +416,16 @@ theorem alignedMagnitude_lower (width high low gap : Nat) (sameSign : Bool)
     (hhighLower : 2 ^ width ≤ high) (hlow : low ≤ 2 ^ (width + gap - 1))
     (hpos : 0 < width + gap) :
     2 ^ (width + gap - 1) ≤
-      (if sameSign then high * 2 ^ gap + low else high * 2 ^ gap - low) := by
-  have hpowGap : 2 ^ (width + gap) = 2 ^ width * 2 ^ gap := Nat.pow_add _ _ _
-  have hhighGap : 2 ^ (width + gap) ≤ high * 2 ^ gap := by
-    rw [hpowGap]
-    exact Nat.mul_le_mul_right _ hhighLower
-  have hhalf : 2 ^ (width + gap) = 2 ^ (width + gap - 1) * 2 := by
-    rw [← Nat.pow_succ]
-    congr 1
-    omega
-  split <;> omega
+      (if sameSign then high * 2 ^ gap + low else high * 2 ^ gap - low) :=
+  (Numerics.aligned_magnitude_bounds width high low gap sameSign hhighLower hlow hpos).2
 
 /-- Under the bounds of `alignedMagnitude_lower`, the lower operand is below the aligned higher one,
 so their exact difference is positive. -/
 theorem low_lt_alignedHigh (width high low gap : Nat)
     (hhighLower : 2 ^ width ≤ high) (hlow : low ≤ 2 ^ (width + gap - 1))
     (hpos : 0 < width + gap) :
-    low < high * 2 ^ gap := by
-  have hbelow := alignedMagnitude_lower width high low gap false hhighLower hlow hpos
-  simp only [Bool.false_eq_true, ite_false] at hbelow
-  have hpositive : 0 < 2 ^ (width + gap - 1) := Nat.two_pow_pos _
-  omega
+    low < high * 2 ^ gap :=
+  (Numerics.aligned_magnitude_bounds width high low gap false hhighLower hlow hpos).1
 
 /-- Under the bounds of `alignedMagnitude_lower`, jamming away `gap - 3` bits leaves a nonzero
 magnitude. -/
@@ -444,9 +434,8 @@ theorem shiftRightJam_alignedMagnitude_ne_zero (width high low gap : Nat) (sameS
     (hpos : 0 < width + gap) :
     Numerics.shiftRightJam
         (if sameSign then high * 2 ^ gap + low else high * 2 ^ gap - low) (gap - 3) ≠ 0 :=
-  Numerics.shiftRightJam_ne_zero _ _ <|
-    (Nat.pow_le_pow_right (by decide) (by omega)).trans
-      (alignedMagnitude_lower width high low gap sameSign hhighLower hlow hpos)
+  (Numerics.shiftRightJam_ne_zero_iff _ _).2 <| ((Nat.two_pow_pos _).trans_le
+    (alignedMagnitude_lower width high low gap sameSign hhighLower hlow hpos)).ne'
 
 /-- The scale of a jammed magnitude, `scale + (gap - 3)`, is exact in machine words. -/
 theorem jammedScale_toNat (scale gap : UInt64) (hgap : 3 ≤ gap.toNat)
@@ -456,55 +445,6 @@ theorem jammedScale_toNat (scale gap : UInt64) (hgap : 3 ≤ gap.toNat)
     UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using hgap))
   rw [UInt64.toNat_add, hdiscard]
   exact Nat.mod_eq_of_lt (by omega)
-
-end Model.NativeSmallWordAdd
-
-/--
-With a normal larger significand, three guard positions and a sticky bit round like the exact sum:
-the exact magnitude keeps at least `fracWidth + 2` bits above the jammed positions. Below a gap of
-three nothing is jammed.
--/
-theorem Model.FiniteScaleAdd.roundMagnitude_shiftRightJam (fmt : FloatFormat) (roundOffset : Nat)
-    (highSign lowSign : Bool) (high low gap scale : Nat)
-    (hhighLower : 2 ^ fmt.fracWidth ≤ high) (hlow : low ≤ 2 ^ (fmt.fracWidth + gap - 1)) :
-    FiniteScaleAdd.roundMagnitude fmt roundOffset highSign
-        (Numerics.shiftRightJam
-          (if highSign == lowSign then high * 2 ^ gap + low else high * 2 ^ gap - low) (gap - 3))
-        (scale + (gap - 3)) =
-      FiniteScaleAdd.roundMagnitudes fmt roundOffset highSign lowSign (high <<< gap) low scale := by
-  have hround (magnitude : Nat) (hbound : 2 ^ (fmt.fracWidth + gap - 1) ≤ magnitude) :
-      FiniteScaleAdd.roundMagnitude fmt roundOffset highSign
-          (Numerics.shiftRightJam magnitude (gap - 3)) (scale + (gap - 3)) =
-        FiniteScaleAdd.roundMagnitude fmt roundOffset highSign magnitude scale := by
-    by_cases hgap : 3 ≤ gap
-    swap
-    · rw [show gap - 3 = 0 by omega, Nat.add_zero]
-      simp [Numerics.shiftRightJam, Nat.mod_one]
-    have hpositive := (Nat.two_pow_pos _).trans_le hbound
-    have hleading : gap - 3 + fmt.fracWidth + 2 ≤ magnitude.log2 := by
-      have := (Nat.le_log2 hpositive.ne').2 hbound
-      omega
-    unfold FiniteScaleAdd.roundMagnitude
-    rw [show scale + (gap - 3) + roundOffset = (scale + roundOffset) + (gap - 3) by omega]
-    exact FiniteProductRound.round_shiftRightJam fmt highSign magnitude
-      (scale + roundOffset) (gap - 3) hleading
-  have hpos : 0 < fmt.fracWidth + gap := by
-    have := fmt.fracWidth_pos
-    omega
-  rw [hround _ (Model.NativeSmallWordAdd.alignedMagnitude_lower fmt.fracWidth high low gap
-    (highSign == lowSign) hhighLower hlow hpos), Nat.shiftLeft_eq]
-  have hlowLt :=
-    Model.NativeSmallWordAdd.low_lt_alignedHigh fmt.fracWidth high low gap hhighLower hlow hpos
-  by_cases hsign : highSign = lowSign
-  · subst hsign
-    simp only [FiniteScaleAdd.roundMagnitudes, beq_self_eq_true, ite_true]
-  · have hsignBeq : (highSign == lowSign) = false := by simpa using hsign
-    simp only [hsignBeq, Bool.false_eq_true, ite_false, FiniteScaleAdd.roundMagnitudes,
-      beq_iff_eq, Nat.ne_of_gt hlowLt, Nat.not_lt_of_ge hlowLt.le]
-
-namespace Model.NativeSmallWordAdd
-
-open NativeSmallWord
 
 /-- The machine-word sticky magnitude is the natural-number jam of the exact aligned sum. -/
 private theorem jammedMagnitude_toNat (sameSign : Bool) (high low gap : UInt64)
@@ -693,8 +633,8 @@ private theorem addFields_eq_shift_alignment (fmt : FloatFormat)
 /--
 An accepted field addition is the exact unsigned-scale sum of the same fields.
 
-The exponent bounds keep every scale below `2 ^ 31` and the significand bounds keep the aligned
-same-sign sum below `2 ^ 64`, which is all the machine-word transfer needs.
+The exponent bounds keep every scale below `2 ^ 31`. In the exact branch the shift limit bounds
+the aligned sum; in the jammed branch the runtime checks `high < 2 ^ 60` before shifting by three.
 -/
 theorem addFields_refines
     (fmt : FloatFormat)
@@ -837,7 +777,7 @@ An accepted one-word addition, or subtraction, is the exact compact finite kerne
 
 With `negateRight` set the kernel toggles the right sign in machine words, and the theorem states
 the claim for `neg y`. Declines fall outside the statement, and the dispatcher handles them with
-the exact implementation. Only the capacity contract `Eligible` is assumed of the format.
+the exact implementation. The format must satisfy `Eligible`.
 -/
 theorem addFinite_refines {fmt : FloatFormat}
     (heligible : Eligible fmt)
@@ -877,10 +817,6 @@ theorem addFinite_refines {fmt : FloatFormat}
 
 /-! ## Storage-word entry points -/
 
-private theorem model_eq_of_toNatBits {fmt : FloatFormat} {x y : Model fmt}
-    (h : x.toNatBits = y.toNatBits) : x = y := by
-  rw [← ofNatBits_toNatBits x, ← ofNatBits_toNatBits y, h]
-
 /--
 For a format of at most 64 bits, the word `zeroWord fmt sign` decodes to `zero fmt sign`: negative
 zero when `sign` is set and the format has signed zeros, positive zero otherwise.
@@ -890,7 +826,7 @@ theorem ofWord_zeroWord {fmt : FloatFormat} (hwidth : fmt.bitWidth ≤ 64) (sign
   unfold zeroWord zero
   by_cases h : (sign && fmt.supportsSignedZero) = true
   · simp only [h, ite_true]
-    apply model_eq_of_toNatBits
+    apply Model.toNatBits_injective
     have hfield : fmt.expWidth + fmt.fracWidth < 64 := by
       unfold FloatFormat.bitWidth at hwidth; omega
     have hshift : ((1 : UInt64) <<< UInt64.ofNat (fmt.expWidth + fmt.fracWidth)).toNat =
@@ -907,7 +843,7 @@ theorem ofWord_zeroWord {fmt : FloatFormat} (hwidth : fmt.bitWidth ≤ 64) (sign
     rw [Nat.mod_eq_of_lt hlt, show 1 + fmt.expWidth + fmt.fracWidth - 1 =
       fmt.expWidth + fmt.fracWidth by omega, Nat.mod_eq_of_lt hlt]
   · simp only [h]
-    apply model_eq_of_toNatBits
+    apply Model.toNatBits_injective
     rw [toNatBits_ofWord]
     simp [posZero]
 
@@ -962,7 +898,8 @@ theorem addFields?_eq_map {fmt : FloatFormat} (hwidth : fmt.bitWidth ≤ 64)
   split_ifs <;> simp [roundAligned?_eq_map hwidth, roundJammed?_eq_map]
 
 /--
-On storage words below the radix, `addFinite?` is the `ofWord` image of `addFiniteWord?`.
+When `fmt.bitWidth ≤ 64` and both input words are below `2 ^ fmt.bitWidth`, `addFinite?` is
+the `ofWord` image of `addFiniteWord?`.
 -/
 theorem addFinite?_ofWord {fmt : FloatFormat} (hwidth : fmt.bitWidth ≤ 64)
     {xBits yBits : UInt64}

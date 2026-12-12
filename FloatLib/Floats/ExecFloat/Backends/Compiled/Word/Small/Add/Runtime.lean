@@ -8,6 +8,8 @@ module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.ProductRound.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Finite.Runtime
+import Batteries.Tactic.Alias
+
 /-!
 # Native one-word finite addition
 
@@ -75,8 +77,7 @@ coordinate: `fmt.exponentBias + fmt.fracWidth - 1`, the value of
 For every format that fits one machine word this constant is exact because the bias is below
 `2 ^ expWidth`.
 -/
-@[inline] def alignOffset (fmt : FloatFormat) : UInt64 :=
-  UInt64.ofNat (fmt.exponentBias + fmt.fracWidth - 1)
+@[inline] alias alignOffset := FloatFormat.subnormalAlignExp64
 
 /--
 Largest exponent-alignment shift the one-word kernel accepts.

@@ -166,7 +166,7 @@ theorem mul_mem_termRange (q : ℚ) {I : Interval ℚ} {x : ℝ} (hx : I.Contain
 theorem dot_mem_termsRange {box : Nat → Interval ℚ} {ε : Nat → ℝ} (hε : MemBox box ε)
     (cs : List ℚ) : (termsRange box cs).ContainsReal some (dot ε cs) := by
   induction cs generalizing box ε with
-  | nil => simpa [termsRange, dot] using Interval.containsReal_point 0
+  | nil => simp [termsRange, dot]
   | cons c cs ih =>
     exact Interval.Exact.containsReal_add (mul_mem_termRange c (hε 0)) (ih fun i => hε (i + 1))
 

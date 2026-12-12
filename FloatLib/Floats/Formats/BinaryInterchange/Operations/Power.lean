@@ -45,8 +45,10 @@ namespace Model
 
 namespace Power
 
-/-- Largest integer magnitude that `classifyInteger?` records in `smallMagnitude?`. -/
-def smallPowLimit : Nat := 256
+/-- Largest magnitude recorded in `smallMagnitude?`: 256, a direct-evaluation threshold,
+not a restriction on the storage width of the exponent. -/
+def smallPowLimit : Nat :=
+  UInt8.size
 
 /--
 Information needed to evaluate a finite integral floating-point exponent.
@@ -257,8 +259,10 @@ def attempt (fmt : FloatFormat) (precision : Nat) (negative reciprocal : Bool)
 @[inline] def integralValue (negative : Bool) (magnitude shift : Nat) : Int :=
   if negative then -((magnitude <<< shift : Nat) : Int) else ((magnitude <<< shift : Nat) : Int)
 
-/-- Exact results are computed through `pown` while their exact size is below this bit count. -/
-def exactBitBudget : Nat := 65536
+/-- Inclusive bit budget for the initial exact `pown` path: 65536 bits, independent of the
+input format. The fallback to `pown` after enclosure refinement has no such budget. -/
+def exactBitBudget : Nat :=
+  UInt16.size
 
 /--
 Decompose an integral dyadic as `±magnitude * 2^shift`, returning `none` for a non-integer.

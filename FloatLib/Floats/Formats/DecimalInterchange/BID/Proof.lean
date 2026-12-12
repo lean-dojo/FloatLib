@@ -123,7 +123,7 @@ theorem decodePayload_oversized (f : Format) (n : Nat) (h : f.payloadBound ≤ n
   simp [decodePayload, Nat.not_lt.mpr h]
 
 /-- The executable BID fields satisfy the shared codec laws. -/
-theorem lawful : codec.Lawful where
+theorem lawful : Codec.Lawful BID.codec where
   encodeFinite_lt := encodeFinite_lt
   decodeFinite_valid := decodeFinite_valid
   decodeFinite_encodeFinite := decodeFinite_encodeFinite

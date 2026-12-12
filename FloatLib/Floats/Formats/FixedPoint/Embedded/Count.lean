@@ -6,10 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.FixedPoint.Embedded.Operations
+public import FloatLib.Floats.Formats.FixedPoint.Embedded.Operations -- shake: keep (public reexport)
 public import Mathlib.Data.Nat.Find
-import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Algebra.Order.Ring.Int
 
 /-!
 # N1169's count of nonoverflowing left shifts

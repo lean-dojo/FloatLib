@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Exact.Tanh.Proof
-public import FloatLib.Numerics.Exact.Trigonometric.Proof
+public import FloatLib.Numerics.Exact.Trigonometric.Proof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Comparison.Cache
 
 /-!

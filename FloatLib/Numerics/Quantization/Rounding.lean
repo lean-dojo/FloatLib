@@ -9,7 +9,7 @@ module
 public import Mathlib.Algebra.Order.Field.Basic
 
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Scalar formats as rounding maps

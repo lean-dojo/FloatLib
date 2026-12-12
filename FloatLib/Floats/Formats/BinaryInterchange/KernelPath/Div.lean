@@ -8,7 +8,6 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Reference
 
-import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core
 import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.NearestAwayAgreement
 import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.ScaledDyadic
 
@@ -326,8 +325,8 @@ subnormal scale and the normal scale are those of the original operands, moved b
 theorem shiftLeft_exponents (fmt : FloatFormat) (n d a b : Nat) (e : Int) :
     RationalBinary.floorLog2 n d + (a : Int) - b + (e - a + b) =
         RationalBinary.floorLog2 n d + e ∧
-      e - (a : Int) + b + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1) =
-        (e + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1)) - a + b ∧
+      e - (a : Int) + b + Int.ofNat fmt.subnormalAlignExp =
+        (e + Int.ofNat fmt.subnormalAlignExp) - a + b ∧
       Int.ofNat fmt.fracWidth - (RationalBinary.floorLog2 n d + (a : Int) - b) =
         (Int.ofNat fmt.fracWidth - RationalBinary.floorLog2 n d) - a + b := by
   refine ⟨?_, ?_, ?_⟩ <;> omega
@@ -423,6 +422,14 @@ private theorem normalized_below {W na nb : Nat} (hna : 2 ^ W ≤ na ∧ na < 2 
     · simp only [h, ite_false]
       exact hratioBase
 
+private theorem subnormal_shift_counts (fmt : FloatFormat) (down up : Nat) :
+    ((down : Int) - up + fmt.subnormalAlignExp).toNat =
+        down + fmt.exponentBias + fmt.fracWidth - (up + 1) ∧
+      (-((down : Int) - up + fmt.subnormalAlignExp)).toNat =
+        up + 1 - (down + fmt.exponentBias + fmt.fracWidth) := by
+  have := fmt.subnormalAlignExp_add_one
+  constructor <;> omega
+
 /--
 The encoding of the reference rational rounding of `na / nb * 2 ^ (D - U)` for operands
 normalized to a common width of `W + 1` bits, in the quantities `divCore` computes: `t` is the
@@ -449,7 +456,6 @@ theorem roundRatScaledGeneral_bits (fmt : FloatFormat) (negative : Bool) (W na n
   have hnbpos : 0 < nb := Nat.pos_of_ne_zero hnb0
   have hexpPos := fmt.maxFiniteExpField_pos
   have hfracMax := fmt.maxFiniteFracField_lt_two_pow
-  have hbiasPos := fmt.exponentBias_pos
   have hfracPos := fmt.fracWidth_pos
   have hmaxge : 2 ^ fmt.fracWidth ≤ maxFinite fmt := by
     unfold maxFinite
@@ -510,12 +516,7 @@ theorem roundRatScaledGeneral_bits (fmt : FloatFormat) (negative : Bool) (W na n
       · -- Below the normal range the quantum is the least subnormal.
         have ht0 : t = 0 := by omega
         subst ht0
-        have hscaleL :
-            ((D : Int) - U + ((fmt.exponentBias + fmt.fracWidth - 1 : Nat) : Int)).toNat =
-            D + fmt.exponentBias + fmt.fracWidth - (U + 0 + 1) := by omega
-        have hscaleR : (-((D : Int) - U +
-            ((fmt.exponentBias + fmt.fracWidth - 1 : Nat) : Int))).toNat =
-            U + 0 + 1 - (D + fmt.exponentBias + fmt.fracWidth) := by omega
+        obtain ⟨hscaleL, hscaleR⟩ := subnormal_shift_counts fmt D U
         rw [ite_eq_left hsub, hscaleL, hscaleR, ← hmantissa]
         have hbound : mantissa ≤ 2 ^ fmt.fracWidth := by
           rw [hmantissa]
@@ -583,7 +584,6 @@ theorem ieeeRoundRatScaled_eq_general (fmt : FloatFormat) (hfmt : fmt.isIEEE = t
     simp only [FloatFormat.maxFiniteExpField, FloatFormat.Encoding.maxFiniteExponent, hencoding]
     omega
   have hpos : 0 < 2 ^ fmt.fracWidth := Nat.two_pow_pos _
-  rw [show fmt.exponentBias + fmt.fracWidth - 1 = fmt.subnormalAlignExp from rfl]
   generalize roundQuotientEven
       (RationalBinary.scaleByPowerOfTwo num den (e + Int.ofNat fmt.subnormalAlignExp)).1
       (RationalBinary.scaleByPowerOfTwo num den (e + Int.ofNat fmt.subnormalAlignExp)).2 =
@@ -600,7 +600,8 @@ theorem ieeeRoundRatScaled_eq_general (fmt : FloatFormat) (hfmt : fmt.isIEEE = t
   have hieeeMax : Int.ofNat fmt.ieeeMaxNormalExponent = (fmt.bias : Int) := rfl
   have hunder : -Int.ofNat fmt.normalMantissaExpOffset =
       -(((fmt.bias + fmt.fracWidth : Nat) : Int)) := by
-    simp [FloatFormat.normalMantissaExpOffset, hbias]
+    rw [FloatFormat.normalMantissaExpOffset_eq_ieee fmt hfmt]
+    rfl
   have hminSub : fmt.minSubnormalExponent = 1 - (fmt.bias : Int) - fmt.fracWidth := by
     simp [FloatFormat.minSubnormalExponent, FloatFormat.minNormalExponent, hbias]
   have hminNormal : fmt.minNormalExponent = 1 - (fmt.bias : Int) := by
@@ -723,7 +724,6 @@ theorem roundRatMagnitudeDirected_bits (fmt : FloatFormat) (up negative : Bool)
     exact Nat.mul_pos hnbpos (Nat.two_pow_pos _)
   have hexpPos := fmt.maxFiniteExpField_pos
   have hfracMax := fmt.maxFiniteFracField_lt_two_pow
-  have hbiasPos := fmt.exponentBias_pos
   have hfracPos := fmt.fracWidth_pos
   have hmaxge : 2 ^ fmt.fracWidth ≤ maxFinite fmt := by
     unfold maxFinite
@@ -791,12 +791,7 @@ theorem roundRatMagnitudeDirected_bits (fmt : FloatFormat) (up negative : Bool)
       · -- Below the normal range the quantum is the least subnormal.
         have ht0 : t = 0 := by omega
         subst ht0
-        have hscaleL :
-            ((D : Int) - U + ((fmt.exponentBias + fmt.fracWidth - 1 : Nat) : Int)).toNat =
-            D + fmt.exponentBias + fmt.fracWidth - (U + 0 + 1) := by omega
-        have hscaleR : (-((D : Int) - U +
-            ((fmt.exponentBias + fmt.fracWidth - 1 : Nat) : Int))).toNat =
-            U + 0 + 1 - (D + fmt.exponentBias + fmt.fracWidth) := by omega
+        obtain ⟨hscaleL, hscaleR⟩ := subnormal_shift_counts fmt D U
         rw [ite_eq_left hsub, hscaleL, hscaleR, ← hmantissa]
         have hbound : mantissa ≤ 2 ^ fmt.fracWidth := by
           rw [hmantissa, roundQuotDirected_eq up _ _ (hdenpos _).ne']
@@ -862,7 +857,7 @@ theorem rationalIsGridTie_shiftLeft (fmt : FloatFormat) (n d a b : Nat) (e : Int
     · simp only [hsubnormal, ite_true]
       rw [hsub]
       obtain ⟨h1, h2, hcross⟩ := scale_shiftLeft_cross n d a b
-        (e + Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1)) hd
+        (e + Int.ofNat fmt.subnormalAlignExp) hd
       exact tie_eq_of_cross h1 h2 hcross
     · simp only [hsubnormal, ite_false]
       rw [hnorm]
@@ -885,7 +880,6 @@ theorem rationalIsGridTie_normalized (fmt : FloatFormat) (W na nb D U : Nat)
   have hWpos : 0 < 2 ^ W := Nat.two_pow_pos _
   have hna0 : na ≠ 0 := by omega
   have hnb0 : nb ≠ 0 := by omega
-  have hbiasPos := fmt.exponentBias_pos
   have hfracPos := fmt.fracWidth_pos
   obtain ⟨below, hbelow, hbelowLe, hlog', hratio⟩ := normalized_below hna hnb
   rw [← hbelow] at ht
@@ -920,12 +914,7 @@ theorem rationalIsGridTie_normalized (fmt : FloatFormat) (W na nb D U : Nat)
     by_cases hsub : -(below : Int) + ((D : Int) - U) < 1 - (fmt.exponentBias : Int)
     · have ht0 : t = 0 := by omega
       subst ht0
-      have hscaleL :
-          ((D : Int) - U + ((fmt.exponentBias + fmt.fracWidth - 1 : Nat) : Int)).toNat =
-          D + fmt.exponentBias + fmt.fracWidth - (U + 0 + 1) := by omega
-      have hscaleR : (-((D : Int) - U +
-          ((fmt.exponentBias + fmt.fracWidth - 1 : Nat) : Int))).toNat =
-          U + 0 + 1 - (D + fmt.exponentBias + fmt.fracWidth) := by omega
+      obtain ⟨hscaleL, hscaleR⟩ := subnormal_shift_counts fmt D U
       rw [ite_eq_left hsub, hscaleL, hscaleR]
     · have hsl : D + fmt.exponentBias + fmt.fracWidth - (U + t + 1) =
           fmt.fracWidth + below := by omega
@@ -1122,11 +1111,9 @@ theorem divCore_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (negative
     exact Nat.mul_pos hnbpos (Nat.two_pow_pos _)
   have hsign : sign = signNat negative := hsign
   have hzs : decide (sign ≠ 0) = negative := by
-    subst hsign
-    cases negative <;> simp [signNat]
+    simp [hsign, signNat_eq_toNat]
   have hsw : sign * 2 ^ signPos fmt = if negative then 2 ^ signPos fmt else 0 := by
-    subst hsign
-    cases negative <;> simp [signNat]
+    rw [hsign, signNat_mul]
   rw [divCore_def fmt mode sign na nb D U 0 special (by rcases hna with h | h <;> omega)]
   unfold roundQuotient
   simp only [Nat.add_eq, Nat.sub_eq, Nat.shiftLeft_eq', div_def, mod_def,

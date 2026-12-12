@@ -139,9 +139,6 @@ private theorem generic_format_round_pos (rnd : ℝ → ℤ) [ValidRnd rnd]
   · exact (round_pos_large_bounds_and_generic
       (β := β) (fexp := fexp) rnd x hx (lt_of_not_ge hsmall)).2
 
-/-- Conjugate a rounding rule by negation. -/
-def negRound (rnd : ℝ → ℤ) : ℝ → ℤ := fun x => -rnd (-x)
-
 /-- Conjugating a valid rounding rule by negation gives a valid rounding rule. -/
 instance negRoundValid (rnd : ℝ → ℤ) [ValidRnd rnd] :
     ValidRnd (negRound rnd) where

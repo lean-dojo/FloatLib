@@ -9,10 +9,9 @@ module
 public import FloatLib.Numerics.Quantization.Rounding
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
-public import Mathlib.Data.Rat.Cast.CharZero
+public import Mathlib.Data.Rat.Cast.CharZero -- shake: keep (public reexport)
 
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Block-scaled formats

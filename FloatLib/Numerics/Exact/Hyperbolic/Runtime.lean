@@ -14,6 +14,7 @@ module
 public import FloatLib.Numerics.Enclosure.Hyperbolic.Proof
 public import FloatLib.Numerics.Exact.Elementary.Runtime
 import Mathlib.Tactic.Bound
+public import Aesop
 
 /-!
 # Exact comparisons for hyperbolic functions

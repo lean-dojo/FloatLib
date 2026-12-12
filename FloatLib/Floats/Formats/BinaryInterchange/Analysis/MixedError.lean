@@ -8,8 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Sterbenz
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Classification.Predicates
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Classification.Predicates -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal -- shake: keep (public reexport)
 public import FloatLib.Numerics.MixedError.Basic
 
 import FloatLib.Numerics.ErrorBound.Algebra
@@ -204,8 +204,7 @@ theorem mixedError_toReal_mul (hfmt : fmt.isIEEE = true) (hout : isFinite (mul x
       ((1 + unitRoundoffAt fmt) * (rx + ry + rx * ry) + unitRoundoffAt fmt)
       ((1 + unitRoundoffAt fmt) * ((1 + ry) * ax * |y₀| + (1 + rx) * ay * |x₀| + ax * ay) +
         underflowErrorAt fmt) := by
-  rw [toReal_mul_eq_roundAt x y hfmt hout]
-  exact (mixedError_roundAt fmt _).trans (ex.mul ey)
+  exact (MixedError.of_disjoint_errors (toReal_mul_standardModel x y hfmt hout)).trans (ex.mul ey)
 
 /--
 A finite quotient by a finite divisor with pure relative error `ry < 1` (absolute part zero) has
@@ -220,8 +219,8 @@ theorem mixedError_toReal_div (hfmt : fmt.isIEEE = true) (hy : isFinite y = true
     MixedError (toReal (div x y)) (x₀ / y₀)
       ((1 + unitRoundoffAt fmt) * ((rx + ry) / (1 - ry)) + unitRoundoffAt fmt)
       ((1 + unitRoundoffAt fmt) * (ax / ((1 - ry) * |y₀|)) + underflowErrorAt fmt) := by
-  rw [toReal_div_eq_roundAt x y hfmt hy hout]
-  exact (mixedError_roundAt fmt _).trans (ex.div ey hry)
+  exact (MixedError.of_disjoint_errors (toReal_div_standardModel x y hfmt hy hout)).trans
+    (ex.div ey hry)
 
 /--
 A finite fused multiply-add rounds once. With `u = unitRoundoffAt fmt` and
@@ -236,8 +235,9 @@ theorem mixedError_toReal_fma (hfmt : fmt.isIEEE = true) (hout : isFinite (fma x
       ((1 + unitRoundoffAt fmt) * ((rx + ry + rx * ry) * |x₀ * y₀| +
         ((1 + ry) * ax * |y₀| + (1 + rx) * ay * |x₀| + ax * ay) + (rz * |z₀| + az)) +
         underflowErrorAt fmt) := by
-  rw [toReal_fma_eq_roundAt x y z hfmt hout]
-  simpa only [mul_zero, zero_add] using (mixedError_roundAt fmt _).trans ((ex.mul ey).add ez)
+  simpa only [mul_zero, zero_add] using
+    (MixedError.of_disjoint_errors (toReal_fma_standardModel x y z hfmt hout)).trans
+      ((ex.mul ey).add ez)
 
 /-! ## Square root -/
 
@@ -252,8 +252,8 @@ theorem mixedError_toReal_sqrt (hfmt : fmt.isIEEE = true) (hx : isFinite x = tru
     (hx₀ : 0 ≤ x₀) :
     MixedError (toReal (sqrt x)) (√x₀) ((1 + unitRoundoffAt fmt) * r + unitRoundoffAt fmt)
       ((1 + unitRoundoffAt fmt) * √a + underflowErrorAt fmt) := by
-  rw [toReal_sqrt_eq_roundAt x hfmt hx hdomain]
-  exact (mixedError_roundAt fmt _).trans (ex.sqrt hx₀)
+  exact (MixedError.of_disjoint_errors (toReal_sqrt_standardModel x hfmt hx hdomain)).trans
+    (ex.sqrt hx₀)
 
 /--
 The square root of a finite value that is zero or has a clear sign bit, approximating an exact
@@ -265,8 +265,8 @@ theorem mixedError_toReal_sqrt_of_le (hfmt : fmt.isIEEE = true) (hx : isFinite x
     (hm : 0 < m) (hmx : m ≤ x₀) :
     MixedError (toReal (sqrt x)) (√x₀) ((1 + unitRoundoffAt fmt) * r + unitRoundoffAt fmt)
       ((1 + unitRoundoffAt fmt) * (a / √m) + underflowErrorAt fmt) := by
-  rw [toReal_sqrt_eq_roundAt x hfmt hx hdomain]
-  exact (mixedError_roundAt fmt _).trans (ex.sqrt_of_le hm hmx)
+  exact (MixedError.of_disjoint_errors (toReal_sqrt_standardModel x hfmt hx hdomain)).trans
+    (ex.sqrt_of_le hm hmx)
 
 /-! ## Conversion -/
 
@@ -279,8 +279,7 @@ theorem mixedError_toReal_cast {src dst : FloatFormat} {x : Model src}
     (ex : MixedError (toReal x) x₀ r a) :
     MixedError (toReal (cast src dst x)) x₀ ((1 + unitRoundoffAt dst) * r + unitRoundoffAt dst)
       ((1 + unitRoundoffAt dst) * a + underflowErrorAt dst) := by
-  rw [cast_eq_roundAt hdst x hout]
-  exact (mixedError_roundAt dst _).trans ex
+  exact (MixedError.of_disjoint_errors (toReal_cast_standardModel x hdst hout)).trans ex
 
 /--
 A finite cast into an IEEE destination whose grid contains the source's, with at least the
@@ -430,9 +429,10 @@ A left-to-right sum `l.foldl (fun acc i => add acc (term i)) seed` with nonnegat
 terms keeps relative accuracy. With `u = unitRoundoffAt fmt`, relative error `r` on the seed and
 every term, and absolute errors `d` and `err i`, the result has relative error
 `(1 + u) ^ l.length * (1 + r) - 1` and absolute error `(1 + u) ^ l.length * (d + Σ err i)`.
-For `r = 0` and an exact seed, `d = 0`, this reads
-`|Ŝ - S| ≤ ((1 + u) ^ n - 1) * S + (1 + u) ^ n * Σ err i`. Every partial sum must be finite, which
-`isFinite_of_mem_scanl_add` derives from a finite result.
+For `r = 0` and an exact seed (`d = 0`), the error between the computed sum and the exact sum `S`
+is at most `((1 + u) ^ n - 1) * S + (1 + u) ^ n * Σ err i`, where `n = l.length`.
+Every stored term and partial sum must be finite; `isFinite_of_mem_scanl_add` derives finiteness
+of the partial sums from a finite result in an IEEE format.
 -/
 theorem mixedError_toReal_foldl_add (hfmt : fmt.isIEEE = true)
     (hfinite : ∀ v ∈ l.scanl (fun acc i => add acc (term i)) seed, isFinite v = true)

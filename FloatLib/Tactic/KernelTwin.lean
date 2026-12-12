@@ -10,6 +10,8 @@ public meta import Lean.Compiler.NoncomputableAttr
 public meta import Lean.Elab.Command
 public meta import Lean.Meta.Tactic.Simp
 public import FloatLib.Tactic.KernelOptimize
+public meta import FloatLib.Tactic.KernelOptimize
+public import Lean.Meta.Tactic.Simp
 
 /-!
 # `kernel_twin`: a whole program rewritten for Lean's kernel, proved equal

@@ -56,7 +56,7 @@ oracle. -/
     (fmt : FloatFormat) (radicand : Rat) (degree : Nat) (exponent : Int) :
     Nat :=
   if degree = 0 then
-    truncatedMantissa fmt (Posit.Model.RootRounding.compareRoot radicand degree) exponent
+    truncatedMantissa fmt (Numerics.compareRoot radicand degree) exponent
   else
     let scaled := rootScale radicand degree exponent
     Numerics.IntegerRoot.root degree (scaled.1 / scaled.2)
@@ -81,7 +81,7 @@ before reaching this, and the correctness theorems assume `degree ≠ 0`. -/
   let scaled := rootScale radicand degree exponent
   let mantissa :=
     if degree = 0 then
-      truncatedMantissa fmt (Posit.Model.RootRounding.compareRoot radicand degree) exponent
+      truncatedMantissa fmt (Numerics.compareRoot radicand degree) exponent
     else Numerics.IntegerRoot.root degree (scaled.1 / scaled.2)
   ⟨mantissa, exponent, scaledRootAccuracy scaled.1 scaled.2 degree mantissa⟩
 
@@ -109,7 +109,7 @@ zero and nonpositive radicands retain the reference oracle's total behavior.
     if binade < lowerExponent fmt then zero fmt sign
     else if upperExponent fmt ≤ binade then nativeOverflow fmt sign
     else if binade = lowerExponent fmt ∧
-        Posit.Model.RootRounding.compareRoot radicand degree (powerOfTwo binade) = .eq then
+        Numerics.compareRoot radicand degree (powerOfTwo binade) = .eq then
       zero fmt sign
     else
       roundCertificate fmt sign

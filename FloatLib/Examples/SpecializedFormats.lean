@@ -6,10 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Block
+public import FloatLib.Floats.Formats.Block -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Codebook
 public import FloatLib.Floats.Formats.Logarithmic
-public import FloatLib.Floats.Formats.OCP.MX
+public import FloatLib.Floats.Formats.OCP.MX -- shake: keep (public reexport)
 
 /-!
 # Specialized formats

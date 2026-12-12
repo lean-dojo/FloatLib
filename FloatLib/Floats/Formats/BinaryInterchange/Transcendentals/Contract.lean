@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Interval.Quantized
 public import FloatLib.Numerics.Enclosure.Elementary.Proof
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp

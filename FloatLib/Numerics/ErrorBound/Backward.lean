@@ -288,8 +288,8 @@ theorem scale_div (B : ℝ) (hA : A * c = A') : A / B * c = A' / B := by
   rw [div_mul_eq_mul_div, hA]
 
 /-- A negated value is as close to its negated reference. -/
-theorem neg (hx : |x - R| ≤ A) : |-x - -R| ≤ A := by
-  rwa [neg_sub_neg, abs_sub_comm]
+theorem neg (hx : |x - R| ≤ A) : |-x - -R| ≤ A :=
+  neg_error hx
 
 /-- The square root of a value within `A` of its reference is within `√A` of the square root of
 the reference. -/
@@ -587,10 +587,8 @@ def foldBackwardAbsolute (step : α → β → α) (L : β → ℝ) (q : ℝ) (a
 /-- The first component of the loop that `backwardFoldStep` runs is the loop itself. -/
 theorem foldl_backwardFoldStep_fst (step : α → β → α) (L : β → ℝ) (q : ℝ) (a : α → β → ℝ)
     (initial : α) (budget : ℝ) (input : List β) :
-    (input.foldl (backwardFoldStep step L q a) (initial, budget)).1 = input.foldl step initial := by
-  induction input generalizing initial budget with
-  | nil => rfl
-  | cons value _ ih => exact ih _ _
+    (input.foldl (backwardFoldStep step L q a) (initial, budget)).1 = input.foldl step initial :=
+  (List.foldl_hom Prod.fst (fun _ _ => rfl)).symm
 
 /-- A loop without steps accumulates no absolute error. -/
 @[simp]

@@ -9,6 +9,7 @@ module
 public import FloatLib.Numerics.Order.Bisection.Runtime
 public import Mathlib.Data.Bool.Basic
 public import Mathlib.Order.Basic
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Range, cutoff and bracket theorems for bounded bisection

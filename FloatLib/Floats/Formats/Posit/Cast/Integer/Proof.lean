@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Cast.Integer.Runtime
-public import FloatLib.Floats.Formats.Posit.Rounding.Proof
+public import FloatLib.Floats.Formats.Posit.Rounding.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Proof
 public import FloatLib.Numerics.Representations.FixedInt.Semantics.Basic
 

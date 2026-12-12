@@ -20,55 +20,23 @@ formats with a single zero and for number variants.
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model
 
-/-- Positive and policy-selected negative zero compare equal numerically. -/
-@[simp] theorem compare_zero_false_true (fmt : FloatFormat) :
-    compare (zero fmt false) (zero fmt true) = some .eq := by
-  rw [compare_eq_some_cmpDyadic_of_toDyadic?
-    (zero fmt false) (zero fmt true)
-    (toDyadic?_zero fmt false) (toDyadic?_zero fmt true)]
-  simp [cmpDyadic]
-
-/--
-`minimum` selects policy-negative zero from a positive-zero/negative-zero tie.
-
-In a format without signed zero, both inputs and the result are the single positive zero.
--/
-theorem minimum_zero_false_true (fmt : FloatFormat) :
-    minimum (zero fmt false) (zero fmt true) = zero fmt true := by
-  have hchoose :=
-    chooseNaN2_none_of_not_isNaN
-      (zero fmt false) (zero fmt true)
-      (isNaN_zero fmt false) (isNaN_zero fmt true)
-  simp only [minimum, Internal.Value.minimum, compare_zero_false_true, Option.some.injEq,
-    compareNonNaN_eq_of_compare_eq_some, isZero_zero, Bool.and_self, ↓reduceIte, signBit_zero,
-    Bool.false_and, Bool.true_and, Bool.false_or, hchoose, withNaNSelection_of_none]
-  cases hfmt : fmt.supportsSignedZero <;> simp [zero, hfmt]
-
-/--
-`maximum` selects positive zero from a positive-zero/negative-zero tie.
-
-In a format without signed zero, both inputs already denote the single positive zero.
--/
-theorem maximum_zero_false_true (fmt : FloatFormat) :
-    maximum (zero fmt false) (zero fmt true) = zero fmt false := by
-  have hchoose :=
-    chooseNaN2_none_of_not_isNaN
-      (zero fmt false) (zero fmt true)
-      (isNaN_zero fmt false) (isNaN_zero fmt true)
-  simp [maximum, Internal.Value.maximum, hchoose, compare_zero_false_true, signBit_zero]
-
-/-- A zero is not a NaN, in every encoding. -/
-private theorem isNaN_eq_false_of_isZero {fmt : FloatFormat} {x : Model fmt}
-    (hx : isZero x = true) : isNaN x = false :=
-  isNaN_eq_false_of_isFinite_eq_true x (isFinite_eq_true_of_isZero_eq_true x hx)
-
 /-- Two zeros compare equal, whatever their signs and order. -/
 theorem compare_of_isZero {fmt : FloatFormat} {x y : Model fmt}
     (hx : isZero x = true) (hy : isZero y = true) :
     compare x y = some .eq := by
   rw [compare_eq_some_cmpDyadic_of_toDyadic? x y (toDyadic?_eq_zero_of_isZero_eq_true x hx)
     (toDyadic?_eq_zero_of_isZero_eq_true y hy)]
-  simp [cmpDyadic]
+  exact congrArg some (cmpDyadic_eq_eq_of_significand_eq_zero rfl rfl)
+
+/-- Positive and policy-selected negative zero compare equal numerically. -/
+@[simp] theorem compare_zero_false_true (fmt : FloatFormat) :
+    compare (zero fmt false) (zero fmt true) = some .eq :=
+  compare_of_isZero (isZero_zero fmt false) (isZero_zero fmt true)
+
+/-- A zero is not a NaN, in every encoding. -/
+private theorem isNaN_eq_false_of_isZero {fmt : FloatFormat} {x : Model fmt}
+    (hx : isZero x = true) : isNaN x = false :=
+  isNaN_eq_false_of_isFinite_eq_true x (isFinite_eq_true_of_isZero_eq_true x hx)
 
 /--
 On two zeros, `minimum` returns the zero whose sign is the disjunction of the operands' sign
@@ -112,6 +80,24 @@ argument orders and equal signs.
     maximum (zero fmt s) (zero fmt t) = zero fmt (s && t) := by
   rw [maximum_of_isZero (isZero_zero fmt s) (isZero_zero fmt t), signBit_zero, signBit_zero]
   cases s <;> cases t <;> cases hsigned : fmt.supportsSignedZero <;> simp [zero, hsigned]
+
+/--
+`minimum` selects policy-negative zero from a positive-zero/negative-zero tie.
+
+In a format without signed zero, both inputs and the result are the single positive zero.
+-/
+theorem minimum_zero_false_true (fmt : FloatFormat) :
+    minimum (zero fmt false) (zero fmt true) = zero fmt true :=
+  minimum_zero_zero fmt false true
+
+/--
+`maximum` selects positive zero from a positive-zero/negative-zero tie.
+
+In a format without signed zero, both inputs already denote the single positive zero.
+-/
+theorem maximum_zero_false_true (fmt : FloatFormat) :
+    maximum (zero fmt false) (zero fmt true) = zero fmt false :=
+  maximum_zero_zero fmt false true
 
 /--
 On two zeros, `minimumNumber` is `minimum`: the sign of the result is the disjunction of the

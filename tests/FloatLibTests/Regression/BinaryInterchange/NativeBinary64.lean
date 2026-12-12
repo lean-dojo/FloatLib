@@ -13,7 +13,7 @@ public import FloatLibTests.Regression.BinaryInterchange.NativeHarness
 
 This module validates the certified binary64 addition, subtraction, division, fused
 multiply-add, and square-root paths against their general semantic implementations. Each suite
-also checks that both specialized and baseline routes are exercised where applicable.
+also checks that both specialized and fallback routes are exercised where applicable.
 -/
 
 @[expose] public section
@@ -29,7 +29,7 @@ namespace FloatLibTests.Regression.BinaryInterchange.NativeBinary64Addition
 open Model
 open NativeHarness.Binary64
 
-/-- Same-sign normal pairs accepted by the native equal-exponent path. -/
+/-- Same-sign normal pairs, at equal or unequal exponents, accepted by the one-word adder. -/
 def acceptedPairs : Array (UInt64 × UInt64) :=
   #[
     (0x3ff0000000000000, 0x3ff0000000000000),
@@ -39,14 +39,15 @@ def acceptedPairs : Array (UInt64 × UInt64) :=
     (0xbff0000000000000, 0xbff0000000000000),
     (0xbff0000000000001, 0xbff0000000000002),
     (0x0010000000000000, 0x001fffffffffffff),
-    (0x7fd0000000000000, 0x7fdfffffffffffff)
+    (0x7fd0000000000000, 0x7fdfffffffffffff),
+    (0x3ff0000000000000, 0x4000000000000000)
   ]
 
-/-- Pairs that the equal-exponent path declines, counted as baseline cases. -/
+/-- Additional sums spanning signed zero, cancellation, subnormals, overflow and exceptional inputs.
+Membership in this fixture array does not predict which route accepts the pair. -/
 def baselinePairs : Array (UInt64 × UInt64) :=
   #[
     (0x3ff0000000000000, 0xbff0000000000000),
-    (0x3ff0000000000000, 0x4000000000000000),
     (0x0000000000000001, 0x0000000000000002),
     (0x0000000000000000, 0x8000000000000000),
     (0x7fe0000000000000, 0x7fe0000000000000),
@@ -86,14 +87,14 @@ def result : Thunk NativeHarness.RoutedResult := ⟨fun _ =>
     fun pair =>
     let x := fromBits pair.1
     let y := fromBits pair.2
-    NativeBinary64.addNormalSameExponent? x y⟩
+    NativeSmallWordAdd.addFinite? x y false⟩
 
 def totalFailures : Thunk Nat := ⟨fun _ =>
   result.get.totalFailures⟩
 
 /-- Executable fixture report consumed by the one-word finite runner. -/
 def report : Thunk String := ⟨fun _ =>
-  result.get.report "binary64 add" "pairs" "native accepted" "exact baseline"⟩
+  result.get.report "binary64 add" "pairs" "one-word accepted" "fallback"⟩
 
 end FloatLibTests.Regression.BinaryInterchange.NativeBinary64Addition
 
@@ -104,7 +105,7 @@ namespace FloatLibTests.Regression.BinaryInterchange.NativeBinary64Subtraction
 open Model
 open NativeHarness.Binary64
 
-/-- Normal pairs exercising signed Sterbenz and native-addition routes. -/
+/-- Normal pairs exercising shared one-word and signed Sterbenz routes. -/
 def acceptedPairs : Array (UInt64 × UInt64) :=
   #[
     (0x3ff8000000000000, 0x3ff0000000000000),
@@ -113,6 +114,9 @@ def acceptedPairs : Array (UInt64 × UInt64) :=
     (0x402fffffffffffff, 0x4028000000000000),
     (0x3ff0000000000000, 0x3ff8000000000000),
     (0x0018000000000000, 0x0010000000000000),
+    (0x0010000000000001, 0x0010000000000000),
+    (0x0020000000000000, 0x001fffffffffffff),
+    (0x8010000000000001, 0x8010000000000000),
     (0x4000000000000000, 0x3ff8000000000000),
     (0x3ff8000000000000, 0x4000000000000000),
     (0x0020000000000000, 0x0018000000000000),
@@ -125,11 +129,10 @@ def acceptedPairs : Array (UInt64 × UInt64) :=
     (0xbff8000000000000, 0x3ff0000000000000)
   ]
 
-/-- Signed, subnormal, distant-exponent, infinity, and NaN pairs that both routes decline. -/
+/-- Additional signed-zero, subnormal, distant-exponent, infinity and NaN pairs,
+classified at run time. -/
 def baselinePairs : Array (UInt64 × UInt64) :=
   #[
-    (0xbff8000000000000, 0x3ff0000000000000),
-    (0x3ff8000000000000, 0xbff0000000000000),
     (0x0000000000000001, 0x0010000000000000),
     (0x0010000000000000, 0x0000000000000001),
     (0x3ff0000000000000, 0x4020000000000000),
@@ -181,17 +184,23 @@ def mismatches : Thunk Nat := ⟨fun _ =>
       Model.AddBackend.generic x (Model.neg y))
     sameBits⟩
 
+/-- Results supplied by Sterbenz subtraction only after the general word kernel declines. -/
+def sterbenzRetry? (x y : NativeBinary64.Value) : Option NativeBinary64.Value :=
+  match NativeSmallWordAdd.addFinite? x y true with
+  | some _ => none
+  | none => NativeBinary64.subSignedSterbenz? x y
+
 def signedSterbenzAccepted : Thunk Nat := ⟨fun _ =>
   Harness.acceptedCount allPairs.get fun pair =>
     let x := fromBits pair.1
     let y := fromBits pair.2
-    NativeBinary64.subSignedSterbenz? x y⟩
+    sterbenzRetry? x y⟩
 
 def positiveSterbenzAccepted : Thunk Nat := ⟨fun _ =>
   allPairs.get.foldl (init := 0) fun count pair =>
     let x := fromBits pair.1
     let y := fromBits pair.2
-    match NativeBinary64.subSignedSterbenz? x y with
+    match sterbenzRetry? x y with
     | none => count
     | some _ =>
         if !NativeBinary64.signBit pair.1 then count + 1 else count⟩
@@ -199,13 +208,12 @@ def positiveSterbenzAccepted : Thunk Nat := ⟨fun _ =>
 def negativeSterbenzAccepted : Thunk Nat := ⟨fun _ =>
   signedSterbenzAccepted.get - positiveSterbenzAccepted.get⟩
 
+/-- First-route acceptances: the one-word adder with its subtraction flag set. -/
 def nativeAdditionAccepted : Thunk Nat := ⟨fun _ =>
   Harness.acceptedCount allPairs.get fun pair =>
     let x := fromBits pair.1
     let y := fromBits pair.2
-    match NativeBinary64.subSignedSterbenz? x y with
-    | some _ => none
-    | none => NativeBinary64.addNormalSameExponent? x (NativeBinary64.negate y)⟩
+    NativeSmallWordAdd.addFinite? x y true⟩
 
 def baselineCases : Thunk Nat := ⟨fun _ =>
   allPairs.get.size - signedSterbenzAccepted.get - nativeAdditionAccepted.get⟩
@@ -214,7 +222,7 @@ def sameExponentAccepted : Thunk Nat := ⟨fun _ =>
   allPairs.get.foldl (init := 0) fun count pair =>
     let x := fromBits pair.1
     let y := fromBits pair.2
-    match NativeBinary64.subSignedSterbenz? x y with
+    match sterbenzRetry? x y with
     | none => count
     | some _ =>
         if NativeBinary64.expField pair.1 ==
@@ -244,13 +252,13 @@ def totalFailures : Thunk Nat := ⟨fun _ =>
 def report : Thunk String := ⟨fun _ =>
   String.intercalate "\n"
     [ s!"pairs: {allPairs.get.size}",
-      s!"signed Sterbenz accepted: {signedSterbenzAccepted.get}",
-      s!"positive Sterbenz accepted: {positiveSterbenzAccepted.get}",
-      s!"negative Sterbenz accepted: {negativeSterbenzAccepted.get}",
-      s!"native-addition accepted: {nativeAdditionAccepted.get}",
-      s!"same-exponent accepted: {sameExponentAccepted.get}",
-      s!"adjacent-exponent accepted: {adjacentExponentAccepted.get}",
-      s!"exact baseline: {baselineCases.get}",
+      s!"Sterbenz after one-word decline: {signedSterbenzAccepted.get}",
+      s!"  positive: {positiveSterbenzAccepted.get}",
+      s!"  negative: {negativeSterbenzAccepted.get}",
+      s!"one-word subtraction accepted: {nativeAdditionAccepted.get}",
+      s!"Sterbenz same exponent: {sameExponentAccepted.get}",
+      s!"Sterbenz adjacent exponents: {adjacentExponentAccepted.get}",
+      s!"fallback: {baselineCases.get}",
       s!"mismatches: {mismatches.get}",
       s!"TOTAL: {totalFailures.get}" ]⟩
 

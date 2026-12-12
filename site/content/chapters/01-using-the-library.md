@@ -289,7 +289,7 @@ def total := Interval.add oneThird twoThirds
 -- (0.99999994, 1.0000001)
 ```
 
-The endpoints are themselves binary32 values. Interval addition computes the lower endpoint using downward rounding and the upper endpoint using upward rounding. If the supplied bounds are out of order or contain a NaN, `Interval.ofBounds` returns the whole range.
+The endpoints are themselves binary32 values. Interval addition computes the lower endpoint using downward rounding and the upper endpoint using upward rounding. If the supplied bounds are out of order or contain a NaN, this binary `Interval.ofBounds` returns the whole range. The exact rational intervals in [chapter 11](#/chapter/proving-numerical-bounds) instead keep the two supplied endpoints: reversed endpoints describe the empty set.
 
 The resulting interval contains the exact sum, even though neither input rational is representable in binary32. The lower endpoints add exactly to $1-2^{-24}$. The upper endpoints sum to $1+2^{-25}$, which rounds upward to $1+2^{-23}$. The final enclosure is therefore
 

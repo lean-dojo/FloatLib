@@ -337,8 +337,7 @@ Nearest-even rounding onto the grid of `fmt` has absolute error at most
 -/
 theorem abs_roundAt_sub_le_unitRoundoffAt (fmt : FloatFormat) (x : ℝ) :
     |roundAt fmt x - x| ≤ unitRoundoffAt fmt * |x| + underflowErrorAt fmt := by
-  obtain ⟨δ, η, hround, hδ, hη, -⟩ := roundAt_standardModel fmt x
-  exact (Numerics.MixedError.of_standardModel ⟨δ, η, hround, hδ, hη⟩).bound
+  exact (Numerics.MixedError.of_disjoint_errors (roundAt_standardModel fmt x)).bound
 
 /-- A real that rounds to zero is at most `underflowErrorAt fmt`, half the least subnormal. -/
 theorem abs_le_underflowErrorAt_of_roundAt_eq_zero (fmt : FloatFormat) {x : ℝ}
@@ -375,7 +374,7 @@ theorem roundAt_mem_Icc_zero_one (fmt : FloatFormat) {x : ℝ} (hx : x ∈ Set.I
 theorem roundAt_pos (fmt : FloatFormat) {x : ℝ} (hx : underflowErrorAt fmt < x) :
     0 < roundAt fmt x := by
   have hx₀ : 0 ≤ x := (underflowErrorAt_pos fmt).le.trans hx.le
-  refine (by simpa using roundAt_mono fmt hx₀ : 0 ≤ roundAt fmt x).lt_of_ne' fun hzero => ?_
+  refine (roundAt_nonneg fmt hx₀).lt_of_ne' fun hzero => ?_
   have := abs_le_underflowErrorAt_of_roundAt_eq_zero fmt hzero
   rw [abs_of_nonneg hx₀] at this
   exact hx.not_ge this
@@ -449,6 +448,13 @@ theorem toReal_sub_eq_mul_one_add {fmt : FloatFormat} (x y : Model fmt)
   exact roundAt_add_eq_mul_one_add fmt (toReal_genericFormat_of_isFinite x hx)
     (genericRepresentable_neg _ (toReal_genericFormat_of_isFinite y hy))
 
+private theorem abs_sub_le_of_relative_factor {actual reference bound : ℝ}
+    (h : ∃ δ : ℝ, actual = reference * (1 + δ) ∧ |δ| ≤ bound) :
+    |actual - reference| ≤ bound * |reference| := by
+  obtain ⟨δ, hδ, hbound⟩ := h
+  rw [hδ, mul_add, mul_one, add_sub_cancel_left, mul_comm]
+  exact Numerics.Backward.abs_mul_le_mul hbound le_rfl
+
 /--
 For an IEEE descriptor, addition with a finite result, which forces finite operands, has absolute
 error at most `2^(-precision) * |x + y|`.
@@ -457,9 +463,7 @@ theorem abs_toReal_add_sub_le_unitRoundoffAt {fmt : FloatFormat} (x y : Model fm
     (hfmt : fmt.isIEEE = true) (hout : isFinite (add x y) = true) :
     |toReal (add x y) - (toReal x + toReal y)| ≤
       unitRoundoffAt fmt * |toReal x + toReal y| := by
-  obtain ⟨δ, hδ, hbound⟩ := toReal_add_eq_mul_one_add x y hfmt hout
-  rw [hδ, mul_add, mul_one, add_sub_cancel_left, mul_comm]
-  exact Numerics.Backward.abs_mul_le_mul hbound le_rfl
+  exact abs_sub_le_of_relative_factor (toReal_add_eq_mul_one_add x y hfmt hout)
 
 /--
 For an IEEE descriptor, subtraction with a finite result, which forces finite operands, has
@@ -469,9 +473,7 @@ theorem abs_toReal_sub_sub_le_unitRoundoffAt {fmt : FloatFormat} (x y : Model fm
     (hfmt : fmt.isIEEE = true) (hout : isFinite (sub x y) = true) :
     |toReal (sub x y) - (toReal x - toReal y)| ≤
       unitRoundoffAt fmt * |toReal x - toReal y| := by
-  obtain ⟨δ, hδ, hbound⟩ := toReal_sub_eq_mul_one_add x y hfmt hout
-  rw [hδ, mul_add, mul_one, add_sub_cancel_left, mul_comm]
-  exact Numerics.Backward.abs_mul_le_mul hbound le_rfl
+  exact abs_sub_le_of_relative_factor (toReal_sub_eq_mul_one_add x y hfmt hout)
 
 /-! ## Standard model for finite IEEE executable operations -/
 

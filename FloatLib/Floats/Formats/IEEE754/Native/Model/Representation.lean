@@ -8,6 +8,8 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Lean
 
+import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Special
+
 /-!
 # Canonical representations in Lean's floating-point model
 
@@ -121,6 +123,12 @@ theorem pack_unpack_of_valid (spec : Format) (bits : BitVec spec.numBits)
     simp [hindex] at hbit
   simp [pack, packedNaN, unpack, hquiet]
 
+/-- At any descriptor's field widths, the canonical NaN layout unpacks as `.notANumber`. -/
+@[simp] theorem toModel_canonicalNaN (fmt : FloatFormat) :
+    toModel (canonicalNaN fmt) = .notANumber := by
+  rw [canonicalNaN_eq_ofModel_notANumber]
+  exact unpack_pack_notANumber _
+
 /-- Unpacking forgets the information NaN canonicalization discards, and nothing more. -/
 theorem unpack_pack_unpack (spec : Format) (bits : BitVec spec.numBits) :
     unpack spec (pack spec (unpack spec bits)) = unpack spec bits := by
@@ -159,6 +167,12 @@ theorem canonicalizeModel_eq_self_iff {fmt : FloatFormat} (value : Model fmt) :
     canonicalizeModel (ofModel fmt value) = ofModel fmt value :=
   canonicalizeModel_eq_self _ (isModelCanonical_ofModel fmt value)
 
+/-- A word with canonicalization `target` equals `target` exactly when it is canonical. -/
+theorem eq_iff_isModelCanonical_of_canonicalizeModel_eq {fmt : FloatFormat}
+    {word target : Model fmt} (h : canonicalizeModel word = target) :
+    word = target ↔ IsModelCanonical word := by
+  rw [← canonicalizeModel_eq_self_iff, h, eq_comm]
+
 /-- Canonicalization preserves the entire unpacked value, including the sign of zero. -/
 @[simp] theorem toModel_canonicalizeModel {fmt : FloatFormat} (value : Model fmt) :
     toModel (canonicalizeModel value) = toModel value :=
@@ -181,5 +195,41 @@ theorem eq_of_toModel_eq {fmt : FloatFormat} {left right : Model fmt}
     (h : toModel left = toModel right) : left = right := by
   simpa only [canonicalizeModel_eq_self left hleft, canonicalizeModel_eq_self right hright]
     using (toModel_eq_iff_canonicalizeModel_eq left right).1 h
+
+/-- A native representation has precisely one inhabitant for each canonical model word. -/
+abbrev CanonicalWordEquiv (fmt : FloatFormat) (Packed : Type*) :=
+  Packed ≃ {value : Model fmt // IsModelCanonical value}
+
+namespace CanonicalWordEquiv
+
+variable {fmt : FloatFormat} {Packed : Type*} (view : CanonicalWordEquiv fmt Packed)
+
+/-- Read the exact native word, without repacking its bits. -/
+abbrev read (value : Packed) : Model fmt := (view value).val
+
+/-- Export a model word by canonicalizing it before selecting the native representative. -/
+abbrev write (value : Model fmt) : Packed :=
+  view.symm ⟨canonicalizeModel value, isModelCanonical_canonicalizeModel value⟩
+
+/-- Every native word is determined by its exact model bits. -/
+theorem read_injective : Function.Injective (read view) :=
+  Subtype.val_injective.comp view.injective
+
+/-- Native words are already canonical, so export recovers the native representative. -/
+theorem write_read (value : Packed) : write view (read view value) = value :=
+  (congrArg view.symm (Subtype.ext (canonicalizeModel_eq_self _ (view value).property))).trans
+    (view.symm_apply_apply value)
+
+/-- Equality after native export compares unpacked values rather than the original NaN bits. -/
+theorem write_eq_iff (left right : Model fmt) :
+    write view left = write view right ↔ toModel left = toModel right := by
+  constructor
+  · intro h
+    exact (toModel_eq_iff_canonicalizeModel_eq left right).2
+      (congrArg Subtype.val (view.symm.injective h))
+  · intro h
+    exact congrArg view.symm (Subtype.ext ((toModel_eq_iff_canonicalizeModel_eq left right).1 h))
+
+end CanonicalWordEquiv
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model

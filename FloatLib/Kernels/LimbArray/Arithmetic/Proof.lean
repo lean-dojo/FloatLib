@@ -159,7 +159,7 @@ theorem carryLoop_spec (count index : Nat) (carry : UInt32) (out : Array UInt32)
         have hcarryLt := uint32_toNat_lt carry
         have hsumNat : sum.toNat = (out.getD index 0).toNat + carry.toNat :=
           uint64_add_toNat_eq (UInt32.toNat_toUInt64 _) (UInt32.toNat_toUInt64 _)
-            (by unfold radix at hlimb hcarryLt; omega)
+            (by simp only [radix_eq] at hlimb hcarryLt; omega)
         have hindex : index < out.size := by omega
         have hlimbEq : (⟨out⟩ : LimbArray).limb index = out.getD index 0 := rfl
         have hseg := segment_succ (⟨out⟩ : LimbArray) index count
@@ -174,7 +174,7 @@ theorem carryLoop_spec (count index : Nat) (carry : UInt32) (out : Array UInt32)
           rw [hsegOut', uint64_high_toNat, hsumNat]
           rw [hseg, hlimbEq, pow_succ] at hfit
           have hdiv := Nat.mod_add_div ((out.getD index 0).toNat + carry.toNat) radix
-          unfold radix at hfit hdiv ⊢
+          simp only [radix_eq] at hfit hdiv ⊢
           omega
         obtain ⟨ihseg, ihlimb⟩ := ih (index + 1) (sum >>> 32).toUInt32 out' hsize' hfit'
         constructor
@@ -182,7 +182,7 @@ theorem carryLoop_spec (count index : Nat) (carry : UInt32) (out : Array UInt32)
             limb_setIfInBounds, ite_eq_left ⟨rfl, hindex⟩, uint64_low_toNat, uint64_high_toNat,
             hsumNat, hseg, hlimbEq]
           have hdiv := Nat.mod_add_div ((out.getD index 0).toNat + carry.toNat) radix
-          unfold radix at hdiv ⊢
+          simp only [radix_eq] at hdiv ⊢
           omega
         · intro i hi
           rw [ihlimb i (by omega), hout', limb_setIfInBounds, ite_eq_right (by omega)]
@@ -346,9 +346,10 @@ theorem addLoop_spec (a b : LimbArray) (count index : Nat) (carry : UInt32)
       have hpair : ((a.limb index).toUInt64 + (b.limb index).toUInt64).toNat =
           (a.limb index).toNat + (b.limb index).toNat :=
         uint64_add_toNat_eq (UInt32.toNat_toUInt64 _) (UInt32.toNat_toUInt64 _)
-          (by unfold radix at ha hb; omega)
+          (by simp only [radix_eq] at ha hb; omega)
       have hsumNat : sum.toNat = (a.limb index).toNat + (b.limb index).toNat + carry.toNat :=
-        uint64_add_toNat_eq hpair (UInt32.toNat_toUInt64 _) (by unfold radix at ha hb hc; omega)
+        uint64_add_toNat_eq hpair (UInt32.toNat_toUInt64 _)
+          (by simp only [radix_eq] at ha hb hc; omega)
       have hsize' : index + 1 + count < out'.size := by
         rw [hout', Array.size_setIfInBounds]
         omega
@@ -359,7 +360,7 @@ theorem addLoop_spec (a b : LimbArray) (count index : Nat) (carry : UInt32)
           segment_succ a, segment_succ b]
         have hdiv := Nat.mod_add_div
           ((a.limb index).toNat + (b.limb index).toNat + carry.toNat) radix
-        unfold radix at hdiv ⊢
+        simp only [radix_eq] at hdiv ⊢
         omega
       · intro i hi
         rw [ihlimb i (by omega), hout', limb_setIfInBounds, ite_eq_right (by omega)]
@@ -426,7 +427,7 @@ theorem subLoop_spec (a b : LimbArray) (count index : Nat) (borrow : UInt32)
           (a.limb index).toNat + radix := by
         rw [uint64_add_toNat_of_lt, UInt32.toNat_toUInt64, h4]
         rw [UInt32.toNat_toUInt64, h4]
-        unfold radix at ha ⊢
+        simp only [radix_eq] at ha ⊢
         omega
       have hsub1 : ((a.limb index).toUInt64 + 4294967296 - (b.limb index).toUInt64).toNat =
           (a.limb index).toNat + radix - (b.limb index).toNat := by
@@ -444,12 +445,12 @@ theorem subLoop_spec (a b : LimbArray) (count index : Nat) (borrow : UInt32)
       have hstep : (a.limb index).toNat + radix * borrow'.toNat =
           difference.toUInt32.toNat + (b.limb index).toNat + borrow.toNat := by
         rw [uint64_low_toNat, hborrow'Nat, hdiffNat]
-        unfold radix at ha hb ⊢
+        simp only [radix_eq] at ha hb ⊢
         split <;> omega
       have hle' : segment b (index + 1) count + borrow'.toNat ≤ segment a (index + 1) count := by
         rw [segment_succ, segment_succ] at hle
         have hdigit := uint32_toNat_lt difference.toUInt32
-        unfold radix at hstep hle hdigit
+        simp only [radix_eq] at hstep hle hdigit
         omega
       have hsize' : index + 1 + count ≤ out'.size := by
         rw [hout', Array.size_setIfInBounds]
@@ -462,7 +463,7 @@ theorem subLoop_spec (a b : LimbArray) (count index : Nat) (borrow : UInt32)
       · have hlimbIndex : (⟨out'⟩ : LimbArray).limb index = difference.toUInt32 := by
           rw [hout', limb_setIfInBounds, ite_eq_left ⟨rfl, by omega⟩]
         rw [segment_succ, ihlimb index (by omega), hlimbIndex, segment_succ b, segment_succ a]
-        unfold radix at hstep ⊢
+        simp only [radix_eq] at hstep ⊢
         omega
       · intro i hi
         rw [ihlimb i (by omega), hout', limb_setIfInBounds, ite_eq_right (by omega)]
@@ -545,13 +546,15 @@ theorem mulRow_spec (b : LimbArray) (m : UInt32) (offset count j : Nat) (carry :
         Nat.mul_le_mul (by omega) (by omega)
       have hmul : (m.toUInt64 * (b.limb j).toUInt64).toNat = m.toNat * (b.limb j).toNat :=
         uint64_mul_toNat_eq (UInt32.toNat_toUInt64 _) (UInt32.toNat_toUInt64 _)
-          (by unfold radix at hprod; omega)
+          (by simp only [radix_eq] at hprod; omega)
       have hadd1 : (m.toUInt64 * (b.limb j).toUInt64 + (out.getD (offset + j) 0).toUInt64).toNat =
           m.toNat * (b.limb j).toNat + (out.getD (offset + j) 0).toNat :=
-        uint64_add_toNat_eq hmul (UInt32.toNat_toUInt64 _) (by unfold radix at hprod ho; omega)
+        uint64_add_toNat_eq hmul (UInt32.toNat_toUInt64 _)
+          (by simp only [radix_eq] at hprod ho; omega)
       have htermNat : term.toNat =
           m.toNat * (b.limb j).toNat + (out.getD (offset + j) 0).toNat + carry.toNat :=
-        uint64_add_toNat_eq hadd1 (UInt32.toNat_toUInt64 _) (by unfold radix at hprod ho hc; omega)
+        uint64_add_toNat_eq hadd1 (UInt32.toNat_toUInt64 _)
+          (by simp only [radix_eq] at hprod ho hc; omega)
       have hlimbEq : (⟨out⟩ : LimbArray).limb (offset + j) = out.getD (offset + j) 0 := rfl
       have hsize' : offset + (j + 1) + count < out'.size := by
         rw [hout', Array.size_setIfInBounds]
@@ -573,7 +576,7 @@ theorem mulRow_spec (b : LimbArray) (m : UInt32) (offset count j : Nat) (carry :
             m.toNat * (b.limb j).toNat + radix * (m.toNat * segment b (j + 1) count) := by
           ring
         rw [hdistrib]
-        unfold radix at hdiv ⊢
+        simp only [radix_eq] at hdiv ⊢
         omega
       · intro i hi
         rw [ihlimb i (by omega), hout', limb_setIfInBounds, ite_eq_right (by omega)]

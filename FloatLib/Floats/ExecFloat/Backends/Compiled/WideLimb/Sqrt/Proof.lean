@@ -48,44 +48,6 @@ private theorem toModel_pack_sqrt_fields (h : fmt.expWidth ≤ 32) (exponent fra
   simpa only [Model.signBit_ofFields, Model.expField_ofFields, Model.fracField_ofFields] using
     Model.ofFields_signBit_expField_fracField (Model.ofFields fmt false exponent fraction)
 
-private theorem sqrt_normal_target (fmt : FloatFormat) (m e : Nat)
-    (he : 0 < e) (hm : m.log2 = fmt.fracWidth) :
-    min (((e : Int) - (fmt.bias + fmt.fracWidth : Nat)).ediv 2)
-      ((FloatFormat.toModel fmt).targetExponent
-        ((Float.Model.totalExponent m ((e : Int) - (fmt.bias + fmt.fracWidth : Nat)) + 1).ediv
-          2)) =
-      ((e + fmt.bias) / 2 : Nat) - (fmt.bias : Int) - fmt.fracWidth := by
-  have hbias := fmt.bias_pos
-  have hfrac := fmt.fracWidth_pos
-  unfold Float.Model.Format.targetExponent Float.Model.totalExponent
-  rw [hm, toModel_minExponent, FloatFormat.ieeeMinSubnormalExponent]
-  simp only [Float.Model.Format.mantissaBits, FloatFormat.toModel]
-  push_cast
-  change min (((e : Int) - (fmt.bias + fmt.fracWidth)) / 2)
-      (max
-        ((((fmt.fracWidth : Int) + 1 + ((e : Int) - (fmt.bias + fmt.fracWidth)) + 1) / 2) -
-          (1 + fmt.fracWidth))
-        (1 - fmt.bias - fmt.fracWidth)) =
-    ((e : Int) + fmt.bias) / 2 - fmt.bias - fmt.fracWidth
-  have htotal :
-      ((fmt.fracWidth : Int) + 1 + ((e : Int) - (fmt.bias + fmt.fracWidth)) + 1) / 2 -
-        (1 + fmt.fracWidth) =
-      ((e : Int) + fmt.bias) / 2 - fmt.bias - fmt.fracWidth := by omega
-  have hnormal :
-      1 - (fmt.bias : Int) - fmt.fracWidth ≤
-        ((e : Int) + fmt.bias) / 2 - fmt.bias - fmt.fracWidth := by omega
-  have htarget :
-      ((e : Int) + fmt.bias) / 2 - fmt.bias - fmt.fracWidth ≤
-        ((e : Int) - (fmt.bias + fmt.fracWidth)) / 2 := by omega
-  rw [htotal, max_eq_left hnormal, min_eq_right htarget]
-
-private theorem sqrt_normal_shift (fmt : FloatFormat) (e : Nat) :
-    (((e : Int) - (fmt.bias + fmt.fracWidth : Nat)) -
-      2 * (((e + fmt.bias) / 2 : Nat) - (fmt.bias : Int) - fmt.fracWidth)).toNat =
-      fmt.fracWidth + (e + fmt.bias) % 2 := by
-  push_cast
-  omega
-
 private theorem sqrtNormalValue_eq_model (h : Eligible fmt) (exponent mantissa : Nat)
     (he : 0 < exponent) (hefinite : exponent < fmt.expAllOnesNat)
     (hlower : 2 ^ fmt.fracWidth ≤ mantissa)
@@ -99,14 +61,29 @@ private theorem sqrtNormalValue_eq_model (h : Eligible fmt) (exponent mantissa :
   have hm : 0 < mantissa := (Nat.two_pow_pos _).trans_le hlower
   have hleading : mantissa.log2 = fmt.fracWidth :=
     (Nat.log2_eq_iff hm.ne').2 ⟨hlower, hupper⟩
+  have hcoord : ((fmt.fracWidth : Int) + ((exponent : Int) - (fmt.bias + fmt.fracWidth : Nat))) / 2
+      - fmt.fracWidth = Int.ofNat ((exponent + fmt.bias) / 2) - Int.ofNat fmt.bias
+        - fmt.fracWidth := by
+    simp only [Int.ofNat_eq_natCast]
+    push_cast
+    omega
   have hbias := fmt.bias_pos
   have hallOnes := fmt.expAllOnesNat_eq_two_mul_bias_add_one
   have hround := Model.ofModel_sqrt_finite_positive_eq_ofFields fmt mantissa
     (fmt.fracWidth + (exponent + fmt.bias) % 2) ((exponent + fmt.bias) / 2)
     ((exponent : Int) - (fmt.bias + fmt.fracWidth : Nat)) hm
     (by omega) (by omega) (by omega) (by omega)
-    (sqrt_normal_target fmt mantissa exponent he hleading)
-    (sqrt_normal_shift fmt exponent)
+    (by
+      rw [min_targetExponent_sqrt] <;> rw [hleading]
+      · exact hcoord
+      · unfold FloatFormat.ieeeMinSubnormalExponent
+        simp only [Int.ofNat_eq_natCast, Nat.cast_add]; omega
+      · omega)
+    (by
+      rw [← hcoord,
+        FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic.toNat_sub_two_mul_half_eq]
+      push_cast
+      omega)
   rw [hround]
   unfold sqrtNormalValue
   dsimp only

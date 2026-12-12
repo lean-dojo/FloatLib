@@ -65,27 +65,60 @@ theorem isSet_flags_restoreFlags (environment : Environment) (saved group : Nume
     (saved group : Numerics.IEEEStatus) :
     (environment.restoreFlags saved group).rounding = environment.rounding := rfl
 
+/-- Recording an arithmetic outcome specializes `record` to its value and status. -/
+theorem accept_eq_record (environment : Environment) (outcome : Outcome) :
+    environment.accept outcome = environment.record outcome.value outcome.status := rfl
+
+/-- Recording any payload returns that payload. -/
+@[simp] theorem fst_record {α : Type*} (environment : Environment) (value : α)
+    (status : Numerics.IEEEStatus) : (environment.record value status).1 = value := rfl
+
+/-- Recording exceptions leaves the current rounding direction unchanged. -/
+@[simp] theorem rounding_record {α : Type*} (environment : Environment) (value : α)
+    (status : Numerics.IEEEStatus) :
+    (environment.record value status).2.rounding = environment.rounding := rfl
+
 /-- Exception accumulation never changes the operation's delivered datum. -/
 @[simp] theorem accept_value (environment : Environment) (outcome : Outcome) :
     (environment.accept outcome).1 = outcome.value := rfl
 
+/-- Recording any payload adds its flags, independently of the payload type. -/
+@[simp] theorem flags_record {α : Type*} (environment : Environment) (value : α)
+    (status : Numerics.IEEEStatus) :
+    (environment.record value status).2.flags = environment.flags.union status := rfl
+
+/-- The new state of an exception is the disjunction of the old and supplied flags. -/
+theorem isSet_flags_record {α : Type*} (environment : Environment) (value : α)
+    (status : Numerics.IEEEStatus) (exception : Numerics.IEEEException) :
+    (environment.record value status).2.flags.isSet exception =
+      (environment.flags.isSet exception || status.isSet exception) := by
+  rw [flags_record, Numerics.IEEEStatus.isSet_union]
+
+/-- Recording two results accumulates both sets of flags even when the payload types differ. -/
+theorem flags_record_record {α β : Type*} (environment : Environment) (first : α) (second : β)
+    (firstStatus secondStatus : Numerics.IEEEStatus) :
+    ((environment.record first firstStatus).2.record second secondStatus).2.flags =
+      environment.flags.union (firstStatus.union secondStatus) :=
+  Numerics.IEEEStatus.union_assoc _ _ _
+
 /-- An operation preserves the ambient rounding direction. -/
 @[simp] theorem run_rounding (environment : Environment) (operation : RoundingMode → Outcome) :
-    (environment.run operation).2.rounding = environment.rounding := rfl
+    (environment.run operation).2.rounding = environment.rounding :=
+  environment.rounding_record (operation environment.rounding).value _
 
 /-- A flag after execution is the disjunction of its previous and newly raised states. -/
 theorem run_isSet (environment : Environment) (operation : RoundingMode → Outcome)
     (exception : Numerics.IEEEException) :
     (environment.run operation).2.flags.isSet exception =
       (environment.flags.isSet exception ||
-        (operation environment.rounding).status.isSet exception) := by
-  simp [run, accept]
+        (operation environment.rounding).status.isSet exception) :=
+  environment.isSet_flags_record _ _ exception
 
 /-- Two operations accumulate the union of both outcomes and the initial flags. -/
 theorem accept_accept_flags (environment : Environment) (first second : Outcome) :
     ((environment.accept first).2.accept second).2.flags =
-      environment.flags.union (first.status.union second.status) :=
-  Numerics.IEEEStatus.union_assoc _ _ _
+      environment.flags.union (first.status.union second.status) := by
+  simp only [accept_eq_record, flags_record_record]
 
 /-- Scoped rounding restores the caller's direction, regardless of the inner computation. -/
 @[simp] theorem withRounding_rounding {α : Type*} (environment : Environment)

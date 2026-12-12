@@ -9,7 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.SquareRoot.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.Homogeneous
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Comparison.Directions
-public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Proof
+public import FloatLib.Numerics.Exact.RationalRoot.Proof
 
 import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Extrema
 
@@ -71,16 +71,16 @@ comparisons of squares locate. -/
 theorem formatOfSquareRoot_of_toRat?_pos {x : Model source} {q : ℚ}
     (hq : toRat? x = some q) (hpos : 0 < q) (mode : IEEERoundingMode) :
     formatOfSquareRoot destination x mode =
-      ComparisonRounding.deliver destination (Posit.Model.RootRounding.compareRoot q 2) mode := by
+      ComparisonRounding.deliver destination (Numerics.compareRoot q 2) mode := by
   obtain ⟨exact, hexact, hvalue, hsignificand, hnegative⟩ := exists_exact_of_toRat?_pos hq hpos
   simp [formatOfSquareRoot, Factor.ofValue_of_toDyadic?_eq_some hexact, hsignificand, hnegative,
     hvalue]
 
 /-- The comparisons of squares order the square root of a nonnegative rational. -/
 theorem compareRoot_two_eq_real {q : ℚ} (hq : 0 ≤ q) (candidate : ℚ) :
-    Posit.Model.RootRounding.compareRoot q 2 candidate =
+    Numerics.compareRoot q 2 candidate =
       cmp (Real.sqrt q) (candidate : ℝ) :=
-  Posit.Model.RootRounding.compareRoot_eq_real q 2 (Real.sqrt q) (Real.sqrt_nonneg _)
+  Numerics.compareRoot_eq_cmp q 2 (Real.sqrt q) (Real.sqrt_nonneg _)
     (by decide) (Real.sq_sqrt (by exact_mod_cast hq)) candidate
 
 /--

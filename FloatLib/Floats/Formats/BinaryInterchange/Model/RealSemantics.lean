@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Classification
-public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational
+public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Flocq.Theory.Core
 public import FloatLib.Numerics.Exact.Dyadic.Real
 
@@ -230,8 +230,17 @@ theorem toReal_eq_unpackedToReal_toModel {fmt : FloatFormat} (hfmt : fmt.isIEEE 
 /-! ## Rational decoding
 
 `toRat?` succeeds on the finite values and nowhere else, and its rational is their real value.
-These facts keep the `Algebraic` namespace of the rounding proofs that first used them.
+`cast_toRat_eq_toReal` also covers failed decodes: both observations then give zero.
 -/
+
+/-- Exact rational decoding agrees with the total real observation. Exceptional values decode
+as zero here, so numerical API entry points must establish finiteness on their own. -/
+theorem cast_toRat_eq_toReal {format : FloatFormat} (input : Model format) :
+    (((toRat? input).getD 0 : Rat) : ℝ) = toReal input := by
+  cases decoded : toDyadic? input with
+  | none => simp [toRat?, toReal_eq, decoded]
+  | some dyadic =>
+      simp [toRat?, toReal_eq, decoded, Numerics.Dyadic.cast_toRat]
 
 namespace Algebraic
 

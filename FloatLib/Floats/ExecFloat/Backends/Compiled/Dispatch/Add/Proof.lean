@@ -30,6 +30,8 @@ namespace Model
 
 namespace AddBackend
 
+open FiniteKernel (fallback_eq_of_refines eq_spec_of_add?_eq_some)
+
 /-- Compact generic addition equals the exact-dyadic `Spec.add` on every input. -/
 theorem generic_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
     generic x y = Spec.add x y := by
@@ -40,27 +42,21 @@ theorem generic_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
     simp only [beq_iff_eq] <;>
     rfl
 
-/-- A sum that the finite kernel accepts is the specification sum. -/
-private theorem eq_spec_of_finite {fmt : FloatFormat} {x y sum : Model fmt}
-    (hfinite : FiniteKernel.add? x y = some sum) : sum = Spec.add x y := by
-  simpa [generic, FiniteKernel.addRuntime_eq, hfinite] using generic_eq_spec x y
-
-/--
-A kernel whose accepted sums the finite kernel also returns, backed by a fallback equal to
-`Spec.add` for the inputs it declines, computes `Spec.add`.
-
-Subtraction uses it with the negated right operand, since `Spec.sub x y = Spec.add x (neg y)`.
--/
-private theorem fallback_eq_spec {fmt : FloatFormat} {x y fallback : Model fmt}
-    {fast : Option (Model fmt)}
-    (hfast : ∀ sum, fast = some sum → FiniteKernel.add? x y = some sum)
-    (hfallback : fallback = Spec.add x y) :
-    (match (generalizing := false) fast with
-      | some sum => sum
-      | none => fallback) = Spec.add x y := by
-  cases fast with
-  | none => exact hfallback
-  | some sum => exact eq_spec_of_finite (hfast sum rfl)
+/-- The binary64 fallback equals `Spec.add` on all inputs. For subtraction its right operand is
+`neg y`, as in the definition of `Spec.sub`. -/
+theorem binary64Tail_eq_spec {fmt : FloatFormat} (h64 : FloatFormat.IsBinary64 fmt)
+    (subtract : Bool) (x y : Model fmt) :
+    binary64Tail h64 subtract x y = Spec.add x (if subtract then neg y else y) := by
+  obtain rfl := FloatFormat.eq_binary64_of_isBinary64 h64
+  cases subtract <;> unfold binary64Tail <;> dsimp only <;> split
+  · apply eq_spec_of_add?_eq_some
+    simpa [NativeBinary64.addFinite_eq_addFiniteComponents, NativeBinary64.addFiniteComponents_eq]
+      using ‹NativeBinary64.addFinite? x y = _›
+  · exact generic_eq_spec x y
+  · apply eq_spec_of_add?_eq_some
+    simpa [NativeBinary64.subFinite_eq_addFiniteComponents_negate,
+      NativeBinary64.addFiniteComponents_eq] using ‹NativeBinary64.subFinite? x y = _›
+  · exact generic_eq_spec x (neg y)
 
 /--
 Native fixed-format and reusable one-word dispatch equals `Spec.add` for every descriptor and on
@@ -83,24 +79,19 @@ theorem word_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
   · rename_i h64
     have hfmt := FloatFormat.eq_binary64_of_isBinary64 h64
     subst fmt
-    refine fallback_eq_spec (fun sum hsum => by
+    refine fallback_eq_of_refines eq_spec_of_add?_eq_some (fun sum hsum => by
       simpa using NativeSmallWordAdd.addFinite_refines (by decide) x y sum false hsum) ?_
-    dsimp only
-    split
-    · rename_i sum hsum
-      exact eq_spec_of_finite (by
-        simpa [NativeBinary64.addFinite_eq_addFiniteComponents,
-          NativeBinary64.addFiniteComponents_eq] using hsum)
-    · exact generic_eq_spec x y
+    exact binary64Tail_eq_spec h64 false x y
   split
-  · exact fallback_eq_spec (fun sum hsum => by rwa [NativePair.addFinite_eq ‹_›] at hsum)
+  · exact fallback_eq_of_refines eq_spec_of_add?_eq_some
+      (fun sum hsum => by rwa [NativePair.addFinite_eq ‹_›] at hsum)
       (generic_eq_spec x y)
   split
-  · exact fallback_eq_spec (fun sum hsum => by
+  · exact fallback_eq_of_refines eq_spec_of_add?_eq_some (fun sum hsum => by
       simpa using NativeSmallWordAdd.addFinite_refines ‹_› x y sum false hsum)
       (generic_eq_spec x y)
   split
-  · exact fallback_eq_spec
+  · exact fallback_eq_of_refines eq_spec_of_add?_eq_some
       (fun sum hsum => by rwa [NativeSmallWordFinite.addFinite_eq ‹_›] at hsum)
       (generic_eq_spec x y)
   · exact generic_eq_spec x y
@@ -127,26 +118,20 @@ theorem subWord_eq_spec {fmt : FloatFormat} (x y : Model fmt) :
   · rename_i h64
     have hfmt := FloatFormat.eq_binary64_of_isBinary64 h64
     subst fmt
-    refine fallback_eq_spec (fun difference hdifference => by
+    refine fallback_eq_of_refines eq_spec_of_add?_eq_some (fun difference hdifference => by
       simpa using
         NativeSmallWordAdd.addFinite_refines (by decide) x y difference true hdifference) ?_
-    dsimp only
-    split
-    · rename_i difference hdifference
-      exact eq_spec_of_finite (by
-        simpa [NativeBinary64.subFinite_eq_addFiniteComponents_negate,
-          NativeBinary64.addFiniteComponents_eq] using hdifference)
-    · exact generic_eq_spec x (neg y)
+    exact binary64Tail_eq_spec h64 true x y
   split
-  · exact fallback_eq_spec
+  · exact fallback_eq_of_refines eq_spec_of_add?_eq_some
       (fun difference hdifference => by rwa [NativePair.subFinite_eq ‹_›] at hdifference)
       (generic_eq_spec x (neg y))
   split
-  · exact fallback_eq_spec (fun difference hdifference => by
+  · exact fallback_eq_of_refines eq_spec_of_add?_eq_some (fun difference hdifference => by
       simpa using NativeSmallWordAdd.addFinite_refines ‹_› x y difference true hdifference)
       (generic_eq_spec x (neg y))
   split
-  · exact fallback_eq_spec (fun difference hdifference => by
+  · exact fallback_eq_of_refines eq_spec_of_add?_eq_some (fun difference hdifference => by
       rwa [NativeSmallWordFinite.addFinite_eq ‹_›] at hdifference)
       (generic_eq_spec x (neg y))
   · exact generic_eq_spec x (neg y)

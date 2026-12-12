@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Projection.Comparison.Runtime
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime
-public import FloatLib.Numerics.Exact.Functions.Runtime
+public import FloatLib.Floats.Formats.P3109.Projection.Comparison.Runtime -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime -- shake: keep (public reexport)
+public import FloatLib.Numerics.Exact.Functions.Runtime -- shake: keep (public reexport)
 public meta import Lean.Elab.Command
 public meta import Lean.Elab.Term
 

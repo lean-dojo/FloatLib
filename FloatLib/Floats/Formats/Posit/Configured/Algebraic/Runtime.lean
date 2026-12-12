@@ -9,7 +9,7 @@ module
 public import FloatLib.Floats.Formats.Posit.Algebraic.Power.Runtime
 public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Runtime
 public import FloatLib.Floats.Formats.Posit.Algebraic.Runtime
-public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime -- shake: keep (public reexport)
 
 /-!
 # Configured posit algebraic functions
@@ -36,35 +36,35 @@ local notation "Value" =>
 /-- Posit Standard (2022), §5.5.
 Reciprocal square root, rounded once. Nonpositive inputs and NaR produce NaR. -/
 @[inline] def rSqrt (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.rSqrt value
+  Configured.Family.liftUnary Model.rSqrt value
 
 /-- Posit Standard (2022), §5.6.
 Euclidean hypotenuse, rounded once after an exact sum of squares. NaR propagates. -/
 @[inline] def hypot (left right : Value) : Value :=
-  ModelCodec.liftBinary (Model := Model format) (plan := plan) Model.hypot left right
+  Configured.Family.liftBinary Model.hypot left right
 
 /-- Posit Standard (2022), §5.7.
 Fused triple multiplication, with one final rounding and NaR propagation. -/
 @[inline] def fMM (left right third : Value) : Value :=
-  ModelCodec.liftTernary (Model := Model format) (plan := plan) Model.fMM left right third
+  Configured.Family.liftTernary Model.fMM left right third
 
 /-- Posit Standard (2022), §5.8.
 Integer root, rounded once, taking the signed real root for odd degrees. Degree zero, even
 roots of negative inputs, negative-degree roots of zero, and NaR inputs produce NaR. -/
 @[inline] def rootN (value : Value) (degree : Int) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan)
+  Configured.Family.liftUnary
     (fun x => Model.rootN x degree) value
 
 /-- Fixed integer power, rounded once. NaR and zero to a negative power produce NaR. -/
 @[inline] def powInt (value : Value) (exponent : Int) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan)
+  Configured.Family.liftUnary
     (fun x => Model.powInt x exponent) value
 
 /-- Posit Standard (2022), §5.8.
 Compound `(1 + x) ^ n`, rounding only the final result. NaR propagates, and `x = -1` with
 negative exponent produces NaR. Exponent zero gives one on every finite input. -/
 @[inline] def compound (value : Value) (exponent : Int) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan)
+  Configured.Family.liftUnary
     (fun x => Model.compound x exponent) value
 
 end ExecFloat.Posit

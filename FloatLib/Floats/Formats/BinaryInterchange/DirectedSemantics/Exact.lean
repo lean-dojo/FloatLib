@@ -617,14 +617,17 @@ theorem eq_of_toReal_eq_of_nonzero {fmt : FloatFormat} {x y : Model fmt}
     simp_all
   exact eq_of_toDyadic?_eq_some hdx (hdy.trans (congrArg some hd.symm))
 
-/-- Rounding an exact zero preserves its sign in every direction and every encoding. -/
-theorem Internal.Directed.roundDyadic_zero (fmt : FloatFormat)
-    (mode : IEEERoundingMode) (negative : Bool) (exponent : Int) :
-    Internal.Directed.roundDyadic fmt mode ⟨negative, 0, exponent⟩ = zero fmt negative := by
-  cases hfmt : fmt.isIEEE <;> cases negative <;> cases mode <;>
-    simp [Internal.Directed.roundDyadic, roundDyadicTowardZero, roundDyadicUp, roundDyadicDown,
-      roundDyadicNearestAway, roundDyadicAway, Model.roundDyadic, hfmt, Model.ieeeRoundDyadic,
-      roundDyadicGeneral, zero, modelSign, posZero_eq_ofModel_zero, negZero_eq_ofModel_zero]
+/-- Finite values with the same real value, and the same sign when it is zero, are equal. -/
+theorem eq_of_toReal_eq {fmt : FloatFormat} {x y : Model fmt} (hx : isFinite x = true)
+    (hy : isFinite y = true) (hvalue : toReal x = toReal y)
+    (hsign : toReal x = 0 → signBit x = signBit y) : x = y := by
+  by_cases hzero : toReal x = 0
+  · have hxzero := (isZero_eq_true_iff_toReal_eq_zero x hx).mpr hzero
+    have hyzero := (isZero_eq_true_iff_toReal_eq_zero y hy).mpr (hvalue ▸ hzero)
+    have hdecode := toDyadic?_eq_zero_of_isZero_eq_true y hyzero
+    rw [← hsign hzero] at hdecode
+    exact eq_of_toDyadic?_eq_some (toDyadic?_eq_zero_of_isZero_eq_true x hxzero) hdecode
+  · exact eq_of_toReal_eq_of_nonzero hvalue hzero
 
 /-- In a conventional IEEE format, rounding a decoded finite dyadic restores its complete word. -/
 theorem Internal.Directed.roundDyadic_toDyadic? {fmt : FloatFormat}

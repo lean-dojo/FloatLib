@@ -12,7 +12,7 @@ Adaptive comparisons carry erased proofs that interval refinement terminates.
 module
 
 public import FloatLib.Numerics.Enclosure.Trigonometric.Pi.Termination
-public import FloatLib.Numerics.Exact.Trigonometric.PiValues.Inverse
+public import FloatLib.Numerics.Exact.Trigonometric.PiValues.Inverse -- shake: keep (public reexport)
 
 /-!
 # Exact comparisons for pi-scaled trigonometric functions

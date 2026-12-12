@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Numerics.Executable.ModelCodec
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.NumericalSystem
+public import Aesop
 
 /-!
 # Binary-interchange descriptors in the universal carrier

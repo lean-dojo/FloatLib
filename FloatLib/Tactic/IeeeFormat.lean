@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public meta import Lean.Elab.Tactic.Basic
-public meta import Lean.Elab.Tactic.Decide
+public meta import Lean.Elab.Tactic.Decide -- shake: keep (public reexport)
 public meta import Lean.Elab.Tactic.ElabTerm
 public import Mathlib.Init -- Standard source linters.
 

@@ -66,10 +66,8 @@ theorem cast_stochasticUnit (fmt : FloatFormat) (x : ℚ) :
 
 /-- Rational decoding with the exceptional zero convention agrees with `toReal`. -/
 theorem cast_toRat_getD {fmt : FloatFormat} (v : Model fmt) :
-    ((toRat? v).getD 0 : ℝ) = toReal v := by
-  cases hd : toDyadic? v with
-  | none => simp [toRat?, toReal_eq, hd]
-  | some d => simp [toRat?, toReal_eq, hd, Numerics.Dyadic.cast_toRat]
+    ((toRat? v).getD 0 : ℝ) = toReal v :=
+  cast_toRat_eq_toReal v
 
 /-- The sign and magnitude supplied to the runtime denote the input rational. -/
 theorem signedRat_magnitude (x : ℚ) :

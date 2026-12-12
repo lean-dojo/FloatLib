@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime -- shake: keep (public reexport)
 
 /-!
 # Word fields and signed magnitudes for adjacency

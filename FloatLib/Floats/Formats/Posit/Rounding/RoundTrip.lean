@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Rounding.Proof
+public import FloatLib.Floats.Formats.Posit.Rounding.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Proof
 
 import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Core.Primitive.Fields.Proof

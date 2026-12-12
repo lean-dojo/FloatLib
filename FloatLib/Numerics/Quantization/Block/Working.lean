@@ -6,9 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Quantization.Block.Bounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+public import FloatLib.Numerics.Quantization.Block.Bounds -- shake: keep (public reexport)
 
 /-!
 # Quantization in a working arithmetic

@@ -125,7 +125,7 @@ first `x²` terms. The two sums enclose the value either way. -/
 def erfcxAsymptotic (x : ℚ) (n : ℕ) : RationalInterval :=
   let sums := erfcxScan (1 / x ^ 2) (1 / 2 ^ (n + 4)) (x.num.natAbs ^ 2 / x.den ^ 2 / 2 + 1) 0
     (0, 1)
-  (⟨sums.1 / (2 * x), (sums.1 + sums.2) / (2 * x)⟩ : RationalInterval).divPositive
+  RationalInterval.divPositive ⟨sums.1 / (2 * x), (sums.1 + sums.2) / (2 * x)⟩
     (sqrtPiQuarter (n + 4))
 
 /-- For `0 < x`, the enclosures of the asymptotic expansion contain `erfcx x`. -/
@@ -141,13 +141,13 @@ theorem contains_erfcxAsymptotic {x : ℚ} (hx : 0 < x) (n : ℕ) :
     rw [Real.sqrt_div Real.pi_pos.le, show (4 : ℝ) = 2 ^ 2 by norm_num,
       Real.sqrt_sq (by norm_num)]
     field_simp
-  have hnumerator : (⟨(erfcxScan (1 / x ^ 2) (1 / 2 ^ (n + 4))
+  have hnumerator : RationalInterval.Contains ⟨(erfcxScan (1 / x ^ 2) (1 / 2 ^ (n + 4))
       (x.num.natAbs ^ 2 / x.den ^ 2 / 2 + 1) 0 (0, 1)).1 / (2 * x),
       ((erfcxScan (1 / x ^ 2) (1 / 2 ^ (n + 4))
         (x.num.natAbs ^ 2 / x.den ^ 2 / 2 + 1) 0 (0, 1)).1 +
         (erfcxScan (1 / x ^ 2) (1 / 2 ^ (n + 4))
-          (x.num.natAbs ^ 2 / x.den ^ 2 / 2 + 1) 0 (0, 1)).2) / (2 * x)⟩ :
-        RationalInterval).Contains (√(Real.pi / 4) * Numerics.erfcx x) := by
+          (x.num.natAbs ^ 2 / x.den ^ 2 / 2 + 1) 0 (0, 1)).2) / (2 * x)⟩
+      (√(Real.pi / 4) * Numerics.erfcx x) := by
     rw [hvalue]
     constructor
     · push_cast

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.ErrorBound.Backward
-public import FloatLib.Tactic.Roundoff.Tactic
+public import FloatLib.Tactic.Roundoff.Tactic -- shake: keep (public reexport)
 
 /-!
 # The exact computation on perturbed inputs
@@ -203,9 +203,8 @@ def projections (term : Lean.Expr) (count : Nat) : MetaM (Array Lean.Expr) := do
 
 /-- The right-nested pair of `terms`, which are not empty. -/
 def tuple (terms : Array Lean.Expr) : MetaM Lean.Expr := do
-  match terms.toList.reverse with
-  | [] => throwError "roundoff: a loop step without a perturbation"
-  | last :: rest => rest.foldlM (fun nested term => mkAppM ``Prod.mk #[term, nested]) last
+  if terms.isEmpty then throwError "roundoff: a loop step without a perturbation"
+  Tuple.tupleValue terms.toList
 
 /-- The proofs of the `count` conjuncts of a right-nested conjunction. -/
 def conjuncts (proof : Lean.Expr) (count : Nat) : MetaM (Array Lean.Expr) := do
@@ -220,9 +219,10 @@ def conjuncts (proof : Lean.Expr) (count : Nat) : MetaM (Array Lean.Expr) := do
 
 /-- The proof of the right-nested conjunction of the statements that `proofs` prove. -/
 def conjunction (proofs : Array Lean.Expr) : MetaM Lean.Expr := do
-  match proofs.toList.reverse with
+  match proofs.toList with
   | [] => throwError "roundoff: a loop step without a perturbation"
-  | last :: rest => rest.foldlM (fun nested proof => mkAppM ``And.intro #[proof, nested]) last
+  | [proof] => return proof
+  | more => mkAndIntroN more
 
 /-- The entry `list[k]` of a list of perturbations, for `hp : k < list.length`. -/
 def listEntry (elementType list k hp : Lean.Expr) : MetaM Lean.Expr := do

@@ -24,13 +24,17 @@ comparisons of exact powers place the root against integer coefficients and agai
 
 namespace FloatLib.Floats.Formats.DecimalInterchange
 
-/-- The executable integer root of the rational floor agrees with Mathlib's `Nat.nthRoot`. -/
+/-- The floor root is `Nat.nthRoot` of the nonnegative integer floor of the radicand. -/
 theorem rootFloor_eq_nthRoot (degree : Nat) (radicand : ℚ) :
     rootFloor degree radicand = Nat.nthRoot degree ⌊radicand⌋₊ :=
   Numerics.IntegerRoot.root_eq_nthRoot degree _
 
 /-- The nonnegative real root used in the numerical specifications. -/
 noncomputable def realRoot (degree : Nat) (x : ℝ) : ℝ := x ^ (degree : ℝ)⁻¹
+
+/-- At degree two the real root agrees with `Real.sqrt`, even on negative inputs. -/
+theorem realRoot_two (x : ℝ) : realRoot 2 x = Real.sqrt x := by
+  simp [realRoot, Real.sqrt_eq_rpow, one_div]
 
 /-- The real root of a nonnegative number is nonnegative. -/
 theorem realRoot_nonneg (degree : Nat) {x : ℝ} (hx : 0 ≤ x) :

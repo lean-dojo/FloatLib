@@ -7,12 +7,11 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Layout
-public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Spec.Midpoint
+public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Spec.Midpoint -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Rounding.Direct.Candidate.Proof
 public import FloatLib.Floats.Formats.Posit.Rounding.Dyadic.Proof
 
 import FloatLib.Numerics.Exact.Dyadic.Order
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Candidate semantics for direct Posit field rounding
@@ -180,6 +179,10 @@ private theorem neg_ofNat_toNat_neg (regime : Int) (hregime : regime < 0) :
   simp only [Int.ofNat_eq_natCast]
   omega
 
+/-- Number of repeated regime bits before the terminator of an unsaturated posit regime. -/
+def regimeRunWidth (regime : Int) : Nat :=
+  if 0 ≤ regime then regime.toNat + 1 else (-regime).toNat
+
 /-- The direct positive-regime lower candidate denotes its retained tail at the regime scale. -/
 theorem lowerCandidateValue_positive
     (format : Format) (regime : Int)
@@ -232,6 +235,31 @@ theorem lowerCandidateValue_negative
   rwa [lowerCandidateFromFields_eq_negative format regime exponentField significand leading
     hregime hrun]
 
+/-- An interior candidate denotes its retained tail at the regime scale, for either regime sign. -/
+theorem lowerCandidateValue_of_run_lt
+    (format : Format) (regime : Int)
+    (exponentField significand leading : Nat)
+    (hrun : regimeRunWidth regime < format.payloadBits)
+    (hexponent : exponentField < 4)
+    (hlower : 2 ^ leading ≤ significand)
+    (hupper : significand < 2 ^ (leading + 1)) :
+    Model.nonnegativeRatAt format
+        (DirectDyadicPacking.lowerCandidateFromFields
+          format regime exponentField significand leading) =
+      Model.trailingRat
+          (format.payloadBits - regimeRunWidth regime - 1)
+          (DirectDyadicPacking.tailPrefix
+              exponentField significand leading
+              (format.payloadBits - regimeRunWidth regime - 1)) *
+        (2 : Rat) ^ (regime * 4) := by
+  by_cases hregime : 0 ≤ regime
+  · simp only [regimeRunWidth, hregime, ite_true] at hrun ⊢
+    exact lowerCandidateValue_positive format regime exponentField significand leading
+      hregime hrun hexponent hlower hupper
+  · simp only [regimeRunWidth, hregime, ite_false] at hrun ⊢
+    exact lowerCandidateValue_negative format regime exponentField significand leading
+      (lt_of_not_ge hregime) hrun hexponent hlower hupper
+
 /--
 A retained tail prefix of any length, placed at the regime scale, is never above the normalized
 exact target: truncating the finite exponent/fraction stream can only lower its value.
@@ -262,6 +290,26 @@ private theorem tailPrefix_value_le_normalized
         hexponent hlower hupper))
     (zpow_pos (by norm_num : (0 : Rat) < 2) _).le
 
+/-- Truncating an interior posit tail gives a lower bound on the normalized target. -/
+theorem lowerCandidateValue_le_normalized_of_run_lt
+    (format : Format) (targetExponent regime : Int)
+    (exponentField significand leading : Nat)
+    (hrun : regimeRunWidth regime < format.payloadBits)
+    (hexponent : exponentField < 4)
+    (hlower : 2 ^ leading ≤ significand)
+    (hupper : significand < 2 ^ (leading + 1))
+    (hscale :
+      targetExponent + Int.ofNat leading =
+        regime * 4 + Int.ofNat exponentField) :
+    Model.nonnegativeRatAt format
+        (DirectDyadicPacking.lowerCandidateFromFields
+          format regime exponentField significand leading) ≤
+      (significand : Rat) * (2 : Rat) ^ targetExponent := by
+  rw [lowerCandidateValue_of_run_lt format regime exponentField significand leading
+    hrun hexponent hlower hupper]
+  exact tailPrefix_value_le_normalized targetExponent regime exponentField significand leading _
+    hexponent hlower hupper hscale
+
 /--
 The direct positive-regime candidate is never above its normalized exact target.
 
@@ -282,11 +330,10 @@ theorem lowerCandidateValue_le_normalized_positive
     Model.nonnegativeRatAt format
         (DirectDyadicPacking.lowerCandidateFromFields
           format regime exponentField significand leading) ≤
-      (significand : Rat) * (2 : Rat) ^ targetExponent := by
-  rw [lowerCandidateValue_positive format regime
-    exponentField significand leading
-    hregime hrun hexponent hlower hupper]
-  exact tailPrefix_value_le_normalized targetExponent regime exponentField significand leading _
+      (significand : Rat) * (2 : Rat) ^ targetExponent :=
+  lowerCandidateValue_le_normalized_of_run_lt format targetExponent regime exponentField
+    significand leading
+    (by simpa only [regimeRunWidth, hregime, ite_true] using hrun)
     hexponent hlower hupper hscale
 
 /--
@@ -309,11 +356,10 @@ theorem lowerCandidateValue_le_normalized_negative
     Model.nonnegativeRatAt format
         (DirectDyadicPacking.lowerCandidateFromFields
           format regime exponentField significand leading) ≤
-      (significand : Rat) * (2 : Rat) ^ targetExponent := by
-  rw [lowerCandidateValue_negative format regime
-    exponentField significand leading
-    hregime hrun hexponent hlower hupper]
-  exact tailPrefix_value_le_normalized targetExponent regime exponentField significand leading _
+      (significand : Rat) * (2 : Rat) ^ targetExponent :=
+  lowerCandidateValue_le_normalized_of_run_lt format targetExponent regime exponentField
+    significand leading
+    (by simpa only [regimeRunWidth, not_le.mpr hregime, ite_false] using hrun)
     hexponent hlower hupper hscale
 
 /--
@@ -622,6 +668,31 @@ theorem lowerCandidateThreshold_negative
   rw [neg_ofNat_toNat_neg regime hregime] at hsemantic
   rwa [lowerCandidateFromFields_eq_negative format regime exponentField significand leading
     hregime hrun]
+
+/-- The boundary above an interior candidate appends a one to the retained tail. -/
+theorem lowerCandidateThreshold_of_run_lt
+    (format : Format) (regime : Int)
+    (exponentField significand leading : Nat)
+    (hrun : regimeRunWidth regime < format.payloadBits)
+    (hexponent : exponentField < 4)
+    (hlower : 2 ^ leading ≤ significand)
+    (hupper : significand < 2 ^ (leading + 1)) :
+    Model.nonnegativeRatAt format.nextPrecision
+        (2 * DirectDyadicPacking.lowerCandidateFromFields
+          format regime exponentField significand leading + 1) =
+      Model.trailingRat
+          (format.payloadBits - regimeRunWidth regime - 1 + 1)
+          (2 * DirectDyadicPacking.tailPrefix
+              exponentField significand leading
+              (format.payloadBits - regimeRunWidth regime - 1) + 1) *
+        (2 : Rat) ^ (regime * 4) := by
+  by_cases hregime : 0 ≤ regime
+  · simp only [regimeRunWidth, hregime, ite_true] at hrun ⊢
+    exact lowerCandidateThreshold_positive format regime exponentField significand leading
+      hregime hrun hexponent hlower hupper
+  · simp only [regimeRunWidth, hregime, ite_false] at hrun ⊢
+    exact lowerCandidateThreshold_negative format regime exponentField significand leading
+      (lt_of_not_ge hregime) hrun hexponent hlower hupper
 
 /--
 The successor of an interior positive-regime candidate remains below the posit sign bit.

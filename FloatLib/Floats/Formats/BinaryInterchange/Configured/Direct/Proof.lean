@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Fma.Proof
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Full.Fma.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Core.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Direct.Runtime
 
@@ -29,16 +29,12 @@ open FloatLib.Floats.ExecFloat
 
 namespace Backend
 
-private theorem model_eq_of_toNatBits {format : FloatFormat} {x y : Model format}
-    (h : x.toNatBits = y.toNatBits) : x = y := by
-  rw [← Model.ofNatBits_toNatBits x, ← Model.ofNatBits_toNatBits y, h]
-
 /-- The model value of a `word64` code is the one-word view of its stored word. -/
 theorem decode_word64 {format : FloatFormat} (hw : format.bitWidth ≤ 64)
     (value : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     ModelCodec.decode (Model := Model format) (plan := StoragePlan.word64 hw) value =
       Model.NativeSmallWord.ofWord value.raw.1 := by
-  apply model_eq_of_toNatBits
+  apply Model.toNatBits_injective
   rw [Model.NativeSmallWord.toNatBits_ofWord, Nat.mod_eq_of_lt value.raw.2]
   rfl
 
@@ -100,7 +96,13 @@ theorem binary64Add_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
     have hk := Model.NativeSmallWordAdd.addFinite?_ofWord hw left.raw.2 right.raw.2 false
     simp only [hbits, Option.map_some] at hk
     exact ofRaw_word64Code_eq_liftBinary hw left right (addWord_eq_of_addFinite? h64 hk)
-  · rfl
+  · have hagree : Model.AddBackend.binary64Tail h64 false = @Model.AddBackend.word format := by
+      funext x y
+      rw [Model.AddBackend.binary64Tail_eq_spec, Model.AddBackend.word_eq_spec]
+      rfl
+    unfold Internal.Fallback.binary64Add
+    rw [dite_eq_left_of_eq_true (eq_true h64), hagree]
+    rfl
 
 /-- Subtraction on stored binary64 words is word subtraction. -/
 theorem binary64Sub_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
@@ -113,7 +115,13 @@ theorem binary64Sub_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
     have hk := Model.NativeSmallWordAdd.addFinite?_ofWord hw left.raw.2 right.raw.2 true
     simp only [hbits, Option.map_some] at hk
     exact ofRaw_word64Code_eq_liftBinary hw left right (subWord_eq_of_addFinite? h64 hk)
-  · rfl
+  · have hagree : Model.AddBackend.binary64Tail h64 true = @Model.AddBackend.subWord format := by
+      funext x y
+      rw [Model.AddBackend.binary64Tail_eq_spec, Model.AddBackend.subWord_eq_spec]
+      rfl
+    unfold Internal.Fallback.binary64Sub
+    rw [dite_eq_left_of_eq_true (eq_true h64), hagree]
+    rfl
 
 /-- Binary64 multiplication returns an accepted two-word normal product unchanged. -/
 private theorem mulWord_eq_of_mulNormal? {format : FloatFormat}
@@ -121,10 +129,11 @@ private theorem mulWord_eq_of_mulNormal? {format : FloatFormat}
     {x y s : Model format}
     (h : Model.NativeTwoWordMul.mulNormal? x y = some s) :
     Model.MulBackend.word x y = s := by
-  have h32 := not_binary32_of_binary64 h64
-  unfold Model.MulBackend.word
-  simp only [h32, dite_false, h]
-  rw [dite_eq_left_of_eq_true (eq_true h64)]
+  have heligible : Model.NativeTwoWordMul.Eligible format :=
+    FloatFormat.eq_binary64_of_isBinary64 h64 ▸ Model.NativeTwoWordMul.binary64_eligible
+  have hfinite := Model.NativeTwoWordMul.mulNormal_refines heligible x y s h
+  rw [Model.MulBackend.word_eq_spec, ← Model.MulBackend.generic_eq_spec]
+  simp [Model.MulBackend.generic, Model.FiniteKernel.mulRuntime_eq, hfinite]
 
 /-- Multiplication on stored binary64 words is word multiplication. -/
 theorem binary64Mul_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
@@ -137,13 +146,16 @@ theorem binary64Mul_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
     have hk := Model.NativeTwoWordMul.mulNormal?_ofWord (fmt := format) left.raw.2 right.raw.2
     simp only [hbits, Option.map_some] at hk
     exact ofRaw_word64Code_eq_liftBinary hw left right (mulWord_eq_of_mulNormal? h64 hk)
-  · rfl
+  · have hagree : @Model.MulBackend.generic format = @Model.MulBackend.word format := by
+      funext x y
+      rw [Model.MulBackend.generic_eq_spec, Model.MulBackend.word_eq_spec]
+    simp only [Internal.Fallback.binary64Mul, wordMul, hagree]
 
 /-- For binary64 the one-word view and the native binary64 view of a word agree. -/
 theorem ofWord_eq_ofUInt64 (bits : UInt64) :
     Model.NativeSmallWord.ofWord (fmt := FloatFormat.binary64) bits =
       Model.NativeBinary64.ofUInt64 bits := by
-  apply model_eq_of_toNatBits
+  apply Model.toNatBits_injective
   rw [Model.NativeSmallWord.toNatBits_ofWord,
     Nat.mod_eq_of_lt (lt_of_lt_of_eq (UInt64.toNat_lt_size bits) (by decide))]
   rfl
@@ -243,7 +255,7 @@ theorem decode_pairCode {format : FloatFormat} (hgt : 64 < format.bitWidth)
         (FloatLib.Floats.ExecFloat.ofRaw (F := Family format (Code (.pair hgt hle)) (.pair hgt hle))
           (pairCode hgt hle words)) =
       Model.NativePair.ofWords format words := by
-  apply model_eq_of_toNatBits
+  apply Model.toNatBits_injective
   rw [toNatBits_decode_pair]
   unfold Model.NativePair.ofWords Model.toNatBits Model.ofBits
   simp only [BitVec.toNat_setWidth, BitVec.toNat_append, UInt64.toNat_toBitVec]
@@ -360,7 +372,7 @@ private theorem mulWord_eq_of_pairMulNormal? {format : FloatFormat}
     (h : Model.NativePair.mulNormalLimb? x y = some s) :
     Model.MulBackend.word x y = s := by
   unfold Model.MulBackend.word
-  simp only [not_binary32_of_pair hpair, not_binary64_of_pair hpair, dite_false]
+  simp only [not_binary32_of_pair hpair, dite_false]
   rw [dite_eq_left_of_eq_true (eq_true hpair)]
   simp [h]
 

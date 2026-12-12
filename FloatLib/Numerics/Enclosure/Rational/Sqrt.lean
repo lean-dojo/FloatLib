@@ -80,10 +80,8 @@ theorem Converges.sqrt {intervals : Nat → RationalInterval} {x : ℝ}
     (h : Converges intervals x) (hnonneg : ∀ n, 0 ≤ (intervals n).lo) {precision : Nat → Nat}
     (hprecision : Tendsto precision atTop atTop) :
     Converges (fun n => (intervals n).sqrt (precision n)) (√x) := by
-  have hstep : Tendsto (fun n => (1 : ℝ) / 2 ^ precision n) atTop (𝓝 0) := by
-    have hpow : Tendsto (fun n => ((1 : ℝ) / 2) ^ precision n) atTop (𝓝 0) :=
-      (tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num) (by norm_num)).comp hprecision
-    simpa [one_div, inv_pow] using hpow
+  have hstep : Tendsto (fun n => (1 : ℝ) / 2 ^ precision n) atTop (𝓝 0) :=
+    (tendsto_const_div_two_pow 1).comp hprecision
   have hhiNonneg : ∀ n, (0 : ℚ) ≤ (intervals n).hi := fun n => by
     have hlo : (0 : ℝ) ≤ (intervals n).lo := by exact_mod_cast hnonneg n
     have hreal : (0 : ℝ) ≤ (intervals n).hi :=

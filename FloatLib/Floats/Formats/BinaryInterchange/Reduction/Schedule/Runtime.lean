@@ -6,11 +6,12 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.ScheduledReduction
+public meta import FloatLib.Tactic.ScheduledReduction -- shake: keep (public reexport)
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Runtime
 public import FloatLib.Numerics.Reduction.Tree
+public import FloatLib.Tactic.ScheduledReduction
 
 /-!
 # The reductions of IEEE 754-2019 §9.4 in a chosen order and accumulator format

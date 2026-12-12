@@ -14,6 +14,8 @@ public import FloatLib.Floats.Formats.Flocq.Theory.Error.Addition
 public import FloatLib.Floats.Formats.Flocq.Theory.Error.Relative
 public import Mathlib.Algebra.Order.Algebra
 
+import Mathlib.Algebra.Order.Interval.Set.Group
+
 /-!
 # Error bounds for executable binary floats
 
@@ -71,9 +73,8 @@ theorem abs_roundAt_sub_le (fmt : FloatFormat) (x : ℝ) :
 theorem roundAt_mem_Icc (fmt : FloatFormat) (x : ℝ) :
     x ∈ Set.Icc
       (roundAt fmt x - halfUlpAt fmt x)
-      (roundAt fmt x + halfUlpAt fmt x) := by
-  have h := (abs_le.mp (abs_roundAt_sub_le fmt x))
-  constructor <;> linarith
+      (roundAt fmt x + halfUlpAt fmt x) :=
+  Set.mem_Icc_iff_abs_le.mp (abs_roundAt_sub_le fmt x)
 
 /--
 The FLT normal-range threshold `minSubnormalExponent + precision - 1` is the minimum normal
@@ -110,6 +111,16 @@ theorem relativeError_roundAt_le_of_normal (fmt : FloatFormat) (x : ℝ)
       (Int.ofNat (fmt.fracWidth + 1))
       hprec nearestEven x hx hnormal')
 
+/-- The exact sum lies in the half-ULP enclosure around a finite IEEE addition result. -/
+theorem add_exact_mem_Icc {fmt : FloatFormat} (x y : Model fmt)
+    (hfmt : fmt.isIEEE = true)
+    (hout : isFinite (add x y) = true) :
+    toReal x + toReal y ∈ Set.Icc
+      (toReal (add x y) - halfUlpAt fmt (toReal x + toReal y))
+      (toReal (add x y) + halfUlpAt fmt (toReal x + toReal y)) := by
+  rw [toReal_add_eq_roundAt x y hfmt hout]
+  exact roundAt_mem_Icc fmt (toReal x + toReal y)
+
 /--
 One IEEE addition with a finite result, which forces finite operands, is within half an ULP of the
 exact sum. Near zero the bound follows the subnormal grid.
@@ -118,9 +129,18 @@ theorem abs_toReal_add_sub_le {fmt : FloatFormat} (x y : Model fmt)
     (hfmt : fmt.isIEEE = true)
     (hout : isFinite (add x y) = true) :
     |toReal (add x y) - (toReal x + toReal y)| ≤
-      halfUlpAt fmt (toReal x + toReal y) := by
-  rw [toReal_add_eq_roundAt x y hfmt hout]
-  exact abs_roundAt_sub_le fmt (toReal x + toReal y)
+      halfUlpAt fmt (toReal x + toReal y) :=
+  Set.mem_Icc_iff_abs_le.mpr (add_exact_mem_Icc x y hfmt hout)
+
+/-- The exact difference lies in the half-ULP enclosure around a finite IEEE subtraction result. -/
+theorem sub_exact_mem_Icc {fmt : FloatFormat} (x y : Model fmt)
+    (hfmt : fmt.isIEEE = true)
+    (hout : isFinite (sub x y) = true) :
+    toReal x - toReal y ∈ Set.Icc
+      (toReal (sub x y) - halfUlpAt fmt (toReal x - toReal y))
+      (toReal (sub x y) + halfUlpAt fmt (toReal x - toReal y)) := by
+  rw [toReal_sub_eq_roundAt x y hfmt hout]
+  exact roundAt_mem_Icc fmt (toReal x - toReal y)
 
 /--
 One IEEE subtraction with a finite result, which forces finite operands, is within half an ULP of
@@ -130,9 +150,18 @@ theorem abs_toReal_sub_sub_le {fmt : FloatFormat} (x y : Model fmt)
     (hfmt : fmt.isIEEE = true)
     (hout : isFinite (sub x y) = true) :
     |toReal (sub x y) - (toReal x - toReal y)| ≤
-      halfUlpAt fmt (toReal x - toReal y) := by
-  rw [toReal_sub_eq_roundAt x y hfmt hout]
-  exact abs_roundAt_sub_le fmt (toReal x - toReal y)
+      halfUlpAt fmt (toReal x - toReal y) :=
+  Set.mem_Icc_iff_abs_le.mpr (sub_exact_mem_Icc x y hfmt hout)
+
+/-- The exact product lies in the half-ULP enclosure around a finite IEEE multiplication result. -/
+theorem mul_exact_mem_Icc {fmt : FloatFormat} (x y : Model fmt)
+    (hfmt : fmt.isIEEE = true)
+    (hout : isFinite (mul x y) = true) :
+    toReal x * toReal y ∈ Set.Icc
+      (toReal (mul x y) - halfUlpAt fmt (toReal x * toReal y))
+      (toReal (mul x y) + halfUlpAt fmt (toReal x * toReal y)) := by
+  rw [toReal_mul_eq_roundAt x y hfmt hout]
+  exact roundAt_mem_Icc fmt (toReal x * toReal y)
 
 /--
 One IEEE multiplication with a finite result, which forces finite operands, is within half an ULP
@@ -142,9 +171,21 @@ theorem abs_toReal_mul_sub_le {fmt : FloatFormat} (x y : Model fmt)
     (hfmt : fmt.isIEEE = true)
     (hout : isFinite (mul x y) = true) :
     |toReal (mul x y) - toReal x * toReal y| ≤
-      halfUlpAt fmt (toReal x * toReal y) := by
-  rw [toReal_mul_eq_roundAt x y hfmt hout]
-  exact abs_roundAt_sub_le fmt (toReal x * toReal y)
+      halfUlpAt fmt (toReal x * toReal y) :=
+  Set.mem_Icc_iff_abs_le.mpr (mul_exact_mem_Icc x y hfmt hout)
+
+/--
+For IEEE division with a finite divisor and a finite result, the exact quotient lies in the
+half-ULP enclosure around the result.
+-/
+theorem div_exact_mem_Icc {fmt : FloatFormat} (x y : Model fmt)
+    (hfmt : fmt.isIEEE = true)
+    (hy : isFinite y = true) (hout : isFinite (div x y) = true) :
+    toReal x / toReal y ∈ Set.Icc
+      (toReal (div x y) - halfUlpAt fmt (toReal x / toReal y))
+      (toReal (div x y) + halfUlpAt fmt (toReal x / toReal y)) := by
+  rw [toReal_div_eq_roundAt x y hfmt hy hout]
+  exact roundAt_mem_Icc fmt (toReal x / toReal y)
 
 /--
 One IEEE division by a finite divisor is within half an ULP of the exact quotient when the result
@@ -154,22 +195,42 @@ theorem abs_toReal_div_sub_le {fmt : FloatFormat} (x y : Model fmt)
     (hfmt : fmt.isIEEE = true)
     (hy : isFinite y = true) (hout : isFinite (div x y) = true) :
     |toReal (div x y) - toReal x / toReal y| ≤
-      halfUlpAt fmt (toReal x / toReal y) := by
-  rw [toReal_div_eq_roundAt x y hfmt hy hout]
-  exact abs_roundAt_sub_le fmt (toReal x / toReal y)
+      halfUlpAt fmt (toReal x / toReal y) :=
+  Set.mem_Icc_iff_abs_le.mpr (div_exact_mem_Icc x y hfmt hy hout)
+
+/-- For a finite IEEE input that is zero or has a clear sign bit, the real square root lies
+in the half-ULP enclosure around the executable result. -/
+theorem sqrt_exact_mem_Icc {fmt : FloatFormat} (x : Model fmt)
+    (hfmt : fmt.isIEEE = true)
+    (hx : isFinite x = true)
+    (hdomain : isZero x = true ∨ signBit x = false) :
+    Real.sqrt (toReal x) ∈ Set.Icc
+      (toReal (sqrt x) - halfUlpAt fmt (Real.sqrt (toReal x)))
+      (toReal (sqrt x) + halfUlpAt fmt (Real.sqrt (toReal x))) := by
+  rw [toReal_sqrt_eq_roundAt x hfmt hx hdomain]
+  exact roundAt_mem_Icc fmt (Real.sqrt (toReal x))
 
 /--
-Absolute error of one finite executable square root on a nonnegative input, including either
-signed zero.
+For a finite IEEE input that is zero or has a clear sign bit, the rounded square root differs
+from the real square root by at most half an ULP at the exact result.
 -/
 theorem abs_toReal_sqrt_sub_le {fmt : FloatFormat} (x : Model fmt)
     (hfmt : fmt.isIEEE = true)
     (hx : isFinite x = true)
     (hdomain : isZero x = true ∨ signBit x = false) :
     |toReal (sqrt x) - Real.sqrt (toReal x)| ≤
-      halfUlpAt fmt (Real.sqrt (toReal x)) := by
-  rw [toReal_sqrt_eq_roundAt x hfmt hx hdomain]
-  exact abs_roundAt_sub_le fmt (Real.sqrt (toReal x))
+      halfUlpAt fmt (Real.sqrt (toReal x)) :=
+  Set.mem_Icc_iff_abs_le.mpr (sqrt_exact_mem_Icc x hfmt hx hdomain)
+
+/-- The exact multiply-add lies in the half-ULP enclosure around a finite IEEE FMA result. -/
+theorem fma_exact_mem_Icc {fmt : FloatFormat} (x y z : Model fmt)
+    (hfmt : fmt.isIEEE = true)
+    (hout : isFinite (fma x y z) = true) :
+    toReal x * toReal y + toReal z ∈ Set.Icc
+      (toReal (fma x y z) - halfUlpAt fmt (toReal x * toReal y + toReal z))
+      (toReal (fma x y z) + halfUlpAt fmt (toReal x * toReal y + toReal z)) := by
+  rw [toReal_fma_eq_roundAt x y z hfmt hout]
+  exact roundAt_mem_Icc fmt (toReal x * toReal y + toReal z)
 
 /--
 One IEEE fused multiply-add, rounded once, is within half an ULP of `x * y + z` when the result is
@@ -179,9 +240,8 @@ theorem abs_toReal_fma_sub_le {fmt : FloatFormat} (x y z : Model fmt)
     (hfmt : fmt.isIEEE = true)
     (hout : isFinite (fma x y z) = true) :
     |toReal (fma x y z) - (toReal x * toReal y + toReal z)| ≤
-      halfUlpAt fmt (toReal x * toReal y + toReal z) := by
-  rw [toReal_fma_eq_roundAt x y z hfmt hout]
-  exact abs_roundAt_sub_le fmt (toReal x * toReal y + toReal z)
+      halfUlpAt fmt (toReal x * toReal y + toReal z) :=
+  Set.mem_Icc_iff_abs_le.mpr (fma_exact_mem_Icc x y z hfmt hout)
 
 /--
 A finite value whose magnitude fits in the destination's finite range stays finite under
@@ -212,81 +272,6 @@ theorem isFinite_cast_of_abs_toReal_le_posMaxFinite {src dst : FloatFormat} (x :
     · simpa only [finiteDyadic_eq_of_toDyadic _ hd] using hround
 
 /--
-A cast into an IEEE destination is within half a destination ULP of the source value when the
-delivered result is finite, which forces a finite source. The source may be any binary
-descriptor.
--/
-theorem abs_toReal_cast_sub_le {src dst : FloatFormat} (x : Model src)
-    (hdst : dst.isIEEE = true) (hout : isFinite (cast src dst x) = true) :
-    |toReal (cast src dst x) - toReal x| ≤ halfUlpAt dst (toReal x) := by
-  rw [cast_eq_roundAt hdst x hout]
-  exact abs_roundAt_sub_le dst (toReal x)
-
-/-- The exact sum lies in the half-ULP enclosure around a finite executable addition. -/
-theorem add_exact_mem_Icc {fmt : FloatFormat} (x y : Model fmt)
-    (hfmt : fmt.isIEEE = true)
-    (hout : isFinite (add x y) = true) :
-    toReal x + toReal y ∈ Set.Icc
-      (toReal (add x y) - halfUlpAt fmt (toReal x + toReal y))
-      (toReal (add x y) + halfUlpAt fmt (toReal x + toReal y)) := by
-  rw [toReal_add_eq_roundAt x y hfmt hout]
-  exact roundAt_mem_Icc fmt (toReal x + toReal y)
-
-/-- The exact difference lies in the half-ULP enclosure around a finite executable subtraction. -/
-theorem sub_exact_mem_Icc {fmt : FloatFormat} (x y : Model fmt)
-    (hfmt : fmt.isIEEE = true)
-    (hout : isFinite (sub x y) = true) :
-    toReal x - toReal y ∈ Set.Icc
-      (toReal (sub x y) - halfUlpAt fmt (toReal x - toReal y))
-      (toReal (sub x y) + halfUlpAt fmt (toReal x - toReal y)) := by
-  rw [toReal_sub_eq_roundAt x y hfmt hout]
-  exact roundAt_mem_Icc fmt (toReal x - toReal y)
-
-/-- The exact product lies in the half-ULP enclosure around a finite executable multiplication. -/
-theorem mul_exact_mem_Icc {fmt : FloatFormat} (x y : Model fmt)
-    (hfmt : fmt.isIEEE = true)
-    (hout : isFinite (mul x y) = true) :
-    toReal x * toReal y ∈ Set.Icc
-      (toReal (mul x y) - halfUlpAt fmt (toReal x * toReal y))
-      (toReal (mul x y) + halfUlpAt fmt (toReal x * toReal y)) := by
-  rw [toReal_mul_eq_roundAt x y hfmt hout]
-  exact roundAt_mem_Icc fmt (toReal x * toReal y)
-
-/--
-The exact quotient lies in the half-ULP enclosure around a finite executable division by a finite
-divisor.
--/
-theorem div_exact_mem_Icc {fmt : FloatFormat} (x y : Model fmt)
-    (hfmt : fmt.isIEEE = true)
-    (hy : isFinite y = true) (hout : isFinite (div x y) = true) :
-    toReal x / toReal y ∈ Set.Icc
-      (toReal (div x y) - halfUlpAt fmt (toReal x / toReal y))
-      (toReal (div x y) + halfUlpAt fmt (toReal x / toReal y)) := by
-  rw [toReal_div_eq_roundAt x y hfmt hy hout]
-  exact roundAt_mem_Icc fmt (toReal x / toReal y)
-
-/-- The exact square root lies in the half-ULP enclosure around executable square root. -/
-theorem sqrt_exact_mem_Icc {fmt : FloatFormat} (x : Model fmt)
-    (hfmt : fmt.isIEEE = true)
-    (hx : isFinite x = true)
-    (hdomain : isZero x = true ∨ signBit x = false) :
-    Real.sqrt (toReal x) ∈ Set.Icc
-      (toReal (sqrt x) - halfUlpAt fmt (Real.sqrt (toReal x)))
-      (toReal (sqrt x) + halfUlpAt fmt (Real.sqrt (toReal x))) := by
-  rw [toReal_sqrt_eq_roundAt x hfmt hx hdomain]
-  exact roundAt_mem_Icc fmt (Real.sqrt (toReal x))
-
-/-- The exact multiply-add lies in the half-ULP enclosure around a finite executable FMA. -/
-theorem fma_exact_mem_Icc {fmt : FloatFormat} (x y z : Model fmt)
-    (hfmt : fmt.isIEEE = true)
-    (hout : isFinite (fma x y z) = true) :
-    toReal x * toReal y + toReal z ∈ Set.Icc
-      (toReal (fma x y z) - halfUlpAt fmt (toReal x * toReal y + toReal z))
-      (toReal (fma x y z) + halfUlpAt fmt (toReal x * toReal y + toReal z)) := by
-  rw [toReal_fma_eq_roundAt x y z hfmt hout]
-  exact roundAt_mem_Icc fmt (toReal x * toReal y + toReal z)
-
-/--
 The source real value lies in the half-ULP enclosure around a finite cast into an IEEE
 destination. The source may be any binary descriptor.
 -/
@@ -297,6 +282,16 @@ theorem cast_exact_mem_Icc {src dst : FloatFormat} (x : Model src)
       (toReal (cast src dst x) + halfUlpAt dst (toReal x)) := by
   rw [cast_eq_roundAt hdst x hout]
   exact roundAt_mem_Icc dst (toReal x)
+
+/--
+A cast into an IEEE destination is within half a destination ULP of the source value when the
+delivered result is finite, which forces a finite source. The source may be any binary
+descriptor.
+-/
+theorem abs_toReal_cast_sub_le {src dst : FloatFormat} (x : Model src)
+    (hdst : dst.isIEEE = true) (hout : isFinite (cast src dst x) = true) :
+    |toReal (cast src dst x) - toReal x| ≤ halfUlpAt dst (toReal x) :=
+  Set.mem_Icc_iff_abs_le.mpr (cast_exact_mem_Icc x hdst hout)
 
 /--
 The residual of finite nearest-even addition lies on the precision and gradual-underflow grid of

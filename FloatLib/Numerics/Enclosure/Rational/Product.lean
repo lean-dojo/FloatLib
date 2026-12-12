@@ -24,20 +24,17 @@ namespace FloatLib.Numerics.RationalInterval
 
 /-- The product interval: the least and the greatest of the four endpoint products. -/
 def mul (left right : RationalInterval) : RationalInterval :=
-  ⟨min (min (left.lo * right.lo) (left.lo * right.hi))
-      (min (left.hi * right.lo) (left.hi * right.hi)),
-    max (max (left.lo * right.lo) (left.lo * right.hi))
-      (max (left.hi * right.lo) (left.hi * right.hi))⟩
+  Interval.Exact.mul left right
 
 /--
 The quotient by an interval of positive numbers: the product with the interval of the inverses.
 -/
 def divPositive (numerator denominator : RationalInterval) : RationalInterval :=
-  numerator.mul ⟨1 / denominator.hi, 1 / denominator.lo⟩
+  Interval.Exact.div numerator denominator
 
 /-- The part of an interval between two rationals: `[max lo lower, min hi upper]`. -/
 def clamp (lower upper : ℚ) (interval : RationalInterval) : RationalInterval :=
-  ⟨max interval.lo lower, min interval.hi upper⟩
+  Interval.Exact.intersect interval ⟨lower, upper⟩
 
 /-- The sequence `first` below `count`, and `rest` from there on. -/
 def prefixed (first : Nat → RationalInterval) (count : Nat) (rest : Nat → RationalInterval)

@@ -6,9 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # Opt-in transcendentals for configured binary values
@@ -202,7 +203,8 @@ without knowing the binary descriptor. `sqrt` and `abs` here are the certified o
 on the default import. The remaining fields are the approximations defined above.
 `CorrectlyRounded.mathFunctions` is the same dictionary with correctly rounded `exp` and `log`.
 -/
-instance : MathFunctions (ExecFloat (Configured.Family format code plan)) where
+instance instMathFunctionsFamily :
+    MathFunctions (ExecFloat (Configured.Family format code plan)) where
   exp := fun value => exp value
   tanh := tanh
   cosh := cosh
@@ -225,19 +227,12 @@ are the approximations. Pass it where a dictionary is expected, or select it as 
 with `open scoped FloatLib.Floats.Formats.BinaryInterchange.CorrectlyRoundedMath`.
 -/
 @[instance_reducible] def mathFunctions :
-    MathFunctions (ExecFloat (Configured.Family format code plan)) where
-  exp := fun value =>
-    if format.isIEEE then CorrectlyRounded.exp value else ExecFloat.Binary.exp value
-  tanh := ExecFloat.Binary.tanh
-  cosh := ExecFloat.Binary.cosh
-  sqrt := ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.sqrt
-  abs := ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.abs
-  log := fun value =>
-    if format.isIEEE then CorrectlyRounded.log value else ExecFloat.Binary.log value
-  pi := ofModel (Model.pi format)
-  cos := ExecFloat.Binary.cos
-  sin := ExecFloat.Binary.sin
-  sinh := ExecFloat.Binary.sinh
+    MathFunctions (ExecFloat (Configured.Family format code plan)) :=
+  { ExecFloat.Binary.instMathFunctionsFamily with
+    exp := fun value =>
+      if format.isIEEE then CorrectlyRounded.exp value else ExecFloat.Binary.exp value
+    log := fun value =>
+      if format.isIEEE then CorrectlyRounded.log value else ExecFloat.Binary.log value }
 
 /-- For an IEEE descriptor, the `exp` of `mathFunctions` is the correctly rounded exponential. -/
 theorem mathFunctions_exp_of_isIEEE (value : Value)

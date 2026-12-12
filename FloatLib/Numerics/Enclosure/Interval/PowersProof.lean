@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof
+public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Interval.Powers
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 
@@ -30,7 +30,7 @@ theorem containsReal_rpowBounds? {I J K : Interval ℚ} {terms : Nat}
   -- The two binds are opened by hand, which the kernel checks in milliseconds. It takes twenty
   -- seconds to check a rewriting of `rpowBounds?` by `simp`.
   have hbind : (logBounds? I terms).bind (fun logarithm =>
-      (mul? Internal.rationalOutwardRounding logarithm J).bind fun product =>
+      (mul? .exact logarithm J).bind fun product =>
         some (expBounds product terms)) = some K := h
   obtain ⟨L, hl, hrest⟩ := Option.bind_eq_some_iff.mp hbind
   obtain ⟨M, hm, hsome⟩ := Option.bind_eq_some_iff.mp hrest
@@ -43,7 +43,7 @@ theorem containsReal_rpowBounds? {I J K : Interval ℚ} {terms : Nat}
     (show (0 : ℝ) < (I.lo : ℝ) by exact_mod_cast hpos).trans_le
       ((containsReal_some_iff I x).mp hx).1
   have hlog := containsReal_logBounds? hl hx
-  have hproduct := containsReal_mul? Internal.rationalOutwardRounding hm hlog hy
+  have hproduct := containsReal_mul? .exact hm hlog hy
   rw [← heq, Real.rpow_def_of_pos hxpos]
   exact containsReal_expBounds M terms hproduct
 
@@ -58,9 +58,8 @@ theorem containsReal_logbBounds? {B I K : Interval ℚ} {terms : Nat}
     cases hlx : logBounds? I terms with
     | none => simp [logbBounds?, hlb, hlx] at h
     | some Lx =>
-      simpa only [Real.logb, Internal.rationalOutwardRounding] using
-        containsReal_div? Internal.rationalOutwardRounding
-          (by simpa [logbBounds?, hlb, hlx] using h)
-          (containsReal_logBounds? hlx hx) (containsReal_logBounds? hlb hb)
+      rw [Real.logb]
+      exact containsReal_div? .exact (by simpa [logbBounds?, hlb, hlx] using h)
+        (containsReal_logBounds? hlx hx) (containsReal_logBounds? hlb hb)
 
 end FloatLib.Numerics.Interval

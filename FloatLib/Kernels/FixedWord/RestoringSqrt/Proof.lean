@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Kernels.FixedWord.LimbRound.Proof
-public import FloatLib.Kernels.FixedWord.RestoringSqrt.Compiler
+public import FloatLib.Kernels.FixedWord.RestoringSqrt.Compiler -- shake: keep (public reexport)
 
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Tactic.NormNum.Abs
@@ -232,16 +232,6 @@ private theorem digitAt_limb3
     Nat.not_lt.mpr (by omega : 64 ≤ index),
     Nat.not_lt.mpr hlower]
 
-private theorem digitsValue_limb0
-    (radicand : UInt256) (steps : Nat) (hsteps : steps ≤ 32) :
-    digitsValue digitAt radicand steps =
-      wordDigits radicand.limb0 steps := by
-  induction steps with
-  | zero => rfl
-  | succ steps ih =>
-      rw [digitsValue, wordDigits,
-        digitAt_limb0 radicand steps (by omega), ih (by omega)]
-
 /--
 Past a word boundary at digit `base`, the reconstruction adds the digits of the next word at that
 boundary's place value.
@@ -253,19 +243,22 @@ private theorem digitsValue_add_word
     digitsValue digitAt radicand (base + steps) =
       wordDigits word steps * place base +
         digitsValue digitAt radicand base := by
-  induction steps with
-  | zero => simp [wordDigits]
-  | succ steps ih =>
-      change
-        (digitAt radicand (base + steps)).toNat *
-              place (base + steps) +
-            digitsValue digitAt radicand (base + steps) =
-          (wordDigit word steps * place steps +
-              wordDigits word steps) * place base +
-            digitsValue digitAt radicand base
-      rw [hdigit (base + steps) (by omega) (by omega), Nat.add_sub_cancel_left,
-        ih (fun index hlower hupper => hdigit index hlower (by omega)), place_add]
-      ring
+  have hread : (List.range steps).map (fun index => (digitAt radicand (base + index)).toNat) =
+      (List.range steps).map (fun index => (readDigit word index).toNat) := by
+    apply List.map_congr_left
+    intro index hindex
+    have hlt := List.mem_range.mp hindex
+    simpa [wordDigit] using hdigit (base + index) (by omega) (by omega)
+  simp only [wordDigits_eq_digitsValue, digitsValue_eq_ofDigits, List.range_add, List.map_append,
+    Nat.ofDigits_append, List.length_map, List.length_range, List.map_map, Function.comp_def, hread]
+  rw [place, Nat.pow_mul]
+  ac_rfl
+
+private theorem digitsValue_limb0
+    (radicand : UInt256) (steps : Nat) (hsteps : steps ≤ 32) :
+    digitsValue digitAt radicand steps = wordDigits radicand.limb0 steps := by
+  simpa [place, digitsValue] using digitsValue_add_word radicand radicand.limb0 0 steps
+    (fun index _ hupper => by simpa using digitAt_limb0 radicand index (by omega))
 
 private theorem digitsValue_limb1
     (radicand : UInt256) (steps : Nat) (hsteps : steps ≤ 32) :

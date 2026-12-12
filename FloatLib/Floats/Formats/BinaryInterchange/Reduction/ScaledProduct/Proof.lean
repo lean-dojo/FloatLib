@@ -7,10 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.ScaledProduct.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Dot.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Sum.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Dot.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Sum.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError
-import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof
 
 /-!
 # Contracts of the scaled products

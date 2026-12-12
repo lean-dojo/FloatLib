@@ -23,10 +23,6 @@ endpoints enclose the real value.
 
 namespace FloatLib.Numerics.Interval
 
-/-- The interval of the grid of `precision` fractional bits around a rational interval. -/
-def gridOfRational (precision : Nat) (interval : RationalInterval) : Interval Int :=
-  ⟨(BinaryGrid.enclose precision interval.lo).lo, (BinaryGrid.enclose precision interval.hi).hi⟩
-
 /--
 Enclose the real value of an expression between rationals, evaluating on the grid of
 `precision` fractional bits with elementary functions of the given `degree`. The variable `i`

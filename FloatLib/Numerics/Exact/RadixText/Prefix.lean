@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Exact.RadixText.Runtime
+public import FloatLib.Numerics.Exact.RadixText.Runtime -- shake: keep (public reexport)
 public import Mathlib.Data.Nat.Find
 
 /-!

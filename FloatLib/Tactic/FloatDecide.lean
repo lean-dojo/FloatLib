@@ -6,9 +6,11 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.KernelCheck
+public meta import FloatLib.Tactic.KernelCheck -- shake: keep (public reexport)
 public meta import Lean.Elab.Tactic.Simp
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Loop -- shake: keep
+public import FloatLib.Tactic.KernelCheck
+public import Lean.Elab.Tactic.Simp
 
 /-!
 # `float_decide`

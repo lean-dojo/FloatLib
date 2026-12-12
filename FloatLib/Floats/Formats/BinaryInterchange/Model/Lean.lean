@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Carrier
 
-public import Mathlib.Data.Nat.Bitwise
+public import Mathlib.Data.Nat.Bitwise -- shake: keep (public reexport)
 
 /-!
 # Lean floating-point model bridge

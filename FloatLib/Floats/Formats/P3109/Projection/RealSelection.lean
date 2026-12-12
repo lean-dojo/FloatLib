@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Projection.Rational.Selection
+public import FloatLib.Floats.Formats.P3109.Projection.Rational.Selection -- shake: keep (public reexport)
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 
 /-!

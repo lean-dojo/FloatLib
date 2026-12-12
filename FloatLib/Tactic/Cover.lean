@@ -10,6 +10,8 @@ public meta import Lean.Elab.SyntheticMVars
 public meta import Lean.Elab.Term
 public meta import Mathlib.Data.Nat.Factors
 public import FloatLib.Numerics.Kernel.Multiplicative
+public import Mathlib.Data.Nat.Prime.Defs
+public import Mathlib.Tactic.Finiteness.Attr
 
 /-!
 # `cover% ν y`: a checked split, written out as a literal

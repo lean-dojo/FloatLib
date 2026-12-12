@@ -6,10 +6,12 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Util.Packed
+public meta import FloatLib.Util.Packed -- shake: keep (public reexport)
 public meta import Mathlib.Tactic.NormNum.Core
-public meta import Mathlib.Tactic.Ring
+public meta import Mathlib.Tactic.Ring -- shake: keep (public reexport)
 public import FloatLib.Numerics.Coeff.Bound
+public import FloatLib.Util.KernelReduction
+public import Qq
 
 /-!
 # Reading a goal as series for `interval`

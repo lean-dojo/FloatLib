@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Command
+public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Command -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.NumericalSystem
 public import FloatLib.Tactic.FloatInfo.BinaryInterchange.Profile
 
@@ -25,7 +25,7 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.ExecComplex.FloatInfo
 open FloatLib.Floats.ExecFloat
 
 /-- Descriptor summary reused by the complex-format inspection report. -/
-meta abbrev BinarySummary :=
+@[reducible] meta alias BinarySummary :=
   FloatLib.Floats.Formats.BinaryInterchange.FloatInfo.Summary
 
 /-- Build the execution and proof profile for two-component binary complex values. -/

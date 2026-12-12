@@ -9,8 +9,8 @@ module
 public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Profile
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Family.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Backends
-public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Plan.Instances
-public import FloatLib.Floats.Formats.BinaryInterchange.StaticByte
+public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Plan.Instances -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.StaticByte -- shake: keep (public reexport)
 public import FloatLib.Tactic.FloatInfo.BinaryInterchange.Profile
 
 /-!
@@ -45,13 +45,6 @@ private meta def extractModelFormat? (type : Expr) : MetaM (Option Expr) := do
 private meta def descriptorFormat? (family : Expr) : Option Expr :=
   if family.isAppOfArity ``Descriptor 1 then
     some family.getAppArgs[0]!
-  else
-    none
-
-/-- Recover the descriptor and certified storage plan of a configured binary family. -/
-private meta def configuredFormatPlan? (family : Expr) : Option (Expr × Expr) :=
-  if family.isAppOfArity ``Configured.Family 3 then
-    some (family.getAppArgs[0]!, family.getAppArgs[2]!)
   else
     none
 
@@ -116,7 +109,7 @@ elab_rules : command
         | some family => do
             let family ← withTransparency .reducible <| whnf family
             let (summary, standard, storage, carrier) ←
-              match configuredFormatPlan? family with
+              match Inspection.configuredFormatPlan? ``Configured.Family family with
               | some (format, plan) => do
                   let summary ← FloatInfo.inspectSummary format
                   pure

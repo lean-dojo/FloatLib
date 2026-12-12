@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.ERealSemantics -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Semantics
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof
 public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Proof

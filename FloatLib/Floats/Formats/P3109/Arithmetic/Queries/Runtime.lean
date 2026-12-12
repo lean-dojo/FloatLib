@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime -- shake: keep (public reexport)
 
 /-!
 # P3109 queries and adjacent values

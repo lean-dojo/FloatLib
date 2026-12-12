@@ -9,7 +9,6 @@ module
 public import FloatLib.Floats.Formats.Flocq.Theory.Error.Exactness
 public import FloatLib.Floats.Formats.Flocq.Theory.Format.Theorems
 public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Order
-import Mathlib.Tactic.Abel
 
 /-!
 # Exactness of Addition Errors

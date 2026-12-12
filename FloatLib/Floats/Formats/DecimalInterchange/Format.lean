@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import Mathlib.Data.Int.Basic
+public import Mathlib.Data.Int.Basic -- shake: keep (public reexport)
 
 /-!
 # Decimal interchange layouts

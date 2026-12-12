@@ -7,21 +7,23 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Certified
-public import FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Enclosure.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Recommended.Runtime
 public import FloatLib.Numerics.Enclosure.Refinement
 public import FloatLib.Numerics.Exact.Elementary.Runtime
 
 /-!
-# Certified decimal exp-minus-one and log-plus-one
+# Certified nearest-even rounding of decimal unary functions
 
 Computing `exp x - 1` as written loses most of its digits to cancellation when `x` is tiny, and
-`log (1 + x)` has the same problem. These kernels use outward-rounded binary-grid enclosures that
-keep the cancellation and the small increment, at a precision that follows the decimal
-coefficient width. A result is accepted when both rational endpoints round to the same finite
-nearest-even decimal datum. While the interval shrinks quickly, refinement raises the Taylor
+`log (1 + x)` has the same problem. `expm1` and `logp1` use outward-rounded binary-grid
+enclosures that keep the cancellation and the small increment, at a precision that follows the
+decimal coefficient width. A result is accepted when both rational endpoints round to the same
+finite nearest-even decimal datum. While the interval shrinks quickly, refinement raises the Taylor
 degree, and when that progress stalls it raises the working precision.
 
-The kernels return `none` for:
+`applyUnary` selects the binary-grid kernels for `expm1` and `logp1`. For each of the other
+28 unary functions it tries the two expression grids in `applyExpr`. Neither path promises an
+answer. The `expm1` and `logp1` kernels return `none` for:
 
 * invalid or nonfinite inputs
 * logarithm arguments at or below minus one
@@ -39,6 +41,7 @@ namespace FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Certified
 
 open FloatLib.Numerics
 open FloatLib.Floats.Certified
+open BinaryInterchange.Model.Transcendentals.CorrectlyRounded (UnaryFunction)
 
 /-- Return the first finite endpoint agreement within the supplied attempt budget. -/
 @[inline] def refine (f : Format) (enclose : Nat → Nat → RationalInterval)
@@ -51,7 +54,7 @@ def expm1TailBound (f : Format) : ℚ :=
 
 /-- A narrow interval above minus one for sufficiently negative exponential arguments. -/
 def expm1TailInterval (f : Format) : RationalInterval :=
-  (⟨0, expm1TailBound f⟩ : RationalInterval).sub (RationalInterval.point 1)
+  RationalInterval.sub ⟨0, expm1TailBound f⟩ (RationalInterval.point 1)
 
 /-- First power of ten above the finite range, before adding back the subtracted one. -/
 def expm1UpperBound (f : Format) : ℚ :=
@@ -113,20 +116,19 @@ minus one return `none`. Exact zero can succeed without any refinement attempts.
 
 /-- Certify `exp x - 1` for a valid finite datum, preserving its encoding when it is zero. -/
 @[inline] def expm1 (f : Format) (input : Datum) (budget : Budget := {}) : Option Datum :=
-  if ¬input.Valid f then none
-  else if input.isZero then some input
-  else
-    match input.toRat? with
-    | none => none
-    | some argument => expm1Rat f argument budget
+  onFinite f true (fun argument => expm1Rat f argument budget) input
 
 /-- Certify `log (1 + x)` for a valid finite datum, preserving a zero's sign and quantum. -/
 @[inline] def logp1 (f : Format) (input : Datum) (budget : Budget := {}) : Option Datum :=
-  if ¬input.Valid f then none
-  else if input.isZero then some input
-  else
-    match input.toRat? with
-    | none => none
-    | some argument => logp1Rat f argument budget
+  onFinite f true (fun argument => logp1Rat f argument budget) input
+
+/-- Try nearest-even certification. The shifted natural functions use `budget`; all other
+members use the two expression grids. Failure is `none`, not an IEEE exception. -/
+def applyUnary (f : Format) (function : UnaryFunction) (input : Datum) (budget : Budget := {}) :
+    Option Datum :=
+  match function with
+  | .expm1 => expm1 f input budget
+  | .logp1 => logp1 f input budget
+  | member => applyExpr f member input
 
 end FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Certified

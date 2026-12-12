@@ -419,13 +419,8 @@ theorem beq_sign (p q : Bool) :
 
 /-- A value that is not finite has no exact dyadic value. -/
 theorem toDyadic?_eq_none_of_isFinite_eq_false {fmt : FloatFormat} (x : Model fmt)
-    (h : Model.isFinite x = false) : Model.toDyadic? x = none := by
-  have hsome := Model.toDyadic?_isSome_eq_isFinite x
-  rw [h] at hsome
-  cases hd : Model.toDyadic? x
-  · rfl
-  · rw [hd] at hsome
-    exact Bool.noConfusion hsome
+    (h : Model.isFinite x = false) : Model.toDyadic? x = none :=
+  Model.toDyadic?_eq_none_of_isFinite_eq_false h
 
 /--
 The NaN branch of a one-operand operation on encodings: with a NaN operand the result is the

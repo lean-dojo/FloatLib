@@ -7,6 +7,8 @@ Authors: FloatLib Team
 module
 
 public import Mathlib.Algebra.Order.Field.Basic
+public import Mathlib.Data.Rat.Cast.Defs
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Quotient and offset comparisons in ordered fields
@@ -33,6 +35,13 @@ theorem cmp_neg_left {α : Type*} [AddCommGroup α] [LinearOrder α] [IsOrderedA
   simp only [cmp, cmpUsing, neg_lt, lt_neg]
 
 variable {α : Type*} [Field α] [LinearOrder α] [IsStrictOrderedRing α]
+
+/-- An exact comparison with rational boundaries also compares the negated target:
+negate the boundary, then swap the answer. -/
+theorem swap_cmp_neg_right {compare : ℚ → Ordering} {target : α}
+    (hcompare : ∀ q : ℚ, compare q = cmp target (q : α)) (q : ℚ) :
+    (compare (-q)).swap = cmp (-target) (q : α) := by
+  rw [hcompare, cmp_swap, Rat.cast_neg, cmp_neg_left]
 
 /-- A positive denominator preserves the ordering of the quotient's linear residual. -/
 theorem cmp_div_of_pos (s c b : α) (hc : 0 < c) :

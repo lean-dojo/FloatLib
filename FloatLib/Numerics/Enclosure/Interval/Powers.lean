@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Interval.Hyperbolic
+public import FloatLib.Numerics.Enclosure.Interval.Hyperbolic -- shake: keep (public reexport)
 
 /-!
 # Real powers and logarithms with a specified base
@@ -29,7 +29,7 @@ enclose it. Negative and zero exponents are allowed when the base interval is po
 -/
 def rpowBounds? (I J : Interval ℚ) (terms : Nat) : Option (Interval ℚ) := do
   let logarithm ← logBounds? I terms
-  let product ← mul? Internal.rationalOutwardRounding logarithm J
+  let product ← mul? .exact logarithm J
   return expBounds product terms
 
 /--
@@ -40,6 +40,6 @@ enclosure, is rejected by the interval division.
 def logbBounds? (B I : Interval ℚ) (terms : Nat) : Option (Interval ℚ) := do
   let baseLog ← logBounds? B terms
   let argumentLog ← logBounds? I terms
-  div? Internal.rationalOutwardRounding argumentLog baseLog
+  div? .exact argumentLog baseLog
 
 end FloatLib.Numerics.Interval

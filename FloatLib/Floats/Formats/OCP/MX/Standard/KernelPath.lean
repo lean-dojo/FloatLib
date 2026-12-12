@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.OCP.MX.Standard.ElementKernel
 public import FloatLib.Floats.Formats.OCP.MX.Standard.Format
-public import FloatLib.Kernels.Block.Maximum
+public import FloatLib.Kernels.Block.Maximum -- shake: keep (public reexport)
 
 /-!
 # Kernel paths for stored MX values

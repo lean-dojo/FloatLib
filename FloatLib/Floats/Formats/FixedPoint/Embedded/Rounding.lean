@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.FixedPoint.Embedded.Format
+public import FloatLib.Floats.Formats.FixedPoint.Embedded.Format -- shake: keep (public reexport)
 
 /-!
 # N1169's implementation-defined adjacent rounding

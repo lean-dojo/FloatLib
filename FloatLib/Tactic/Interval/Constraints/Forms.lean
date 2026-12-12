@@ -7,9 +7,11 @@ Authors: FloatLib Team
 module
 
 public meta import FloatLib.Tactic.Interval.Constraints.Search
-public meta import FloatLib.Util.Polynomial
+public meta import FloatLib.Util.Polynomial -- shake: keep (public reexport)
 public meta import Mathlib.Tactic.Positivity
 public meta import Mathlib.Tactic.Ring
+public import FloatLib.Tactic.Interval.Constraints.Search
+public import FloatLib.Util.Polynomial
 
 /-!
 # Quadratic forms of comparisons

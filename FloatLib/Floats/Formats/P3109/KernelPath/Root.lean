@@ -153,7 +153,7 @@ theorem roundSqrtRatToPrecision_eq (format : Format) (mode : RoundingMode) (n d 
   unfold sqrtRoundedOf
   rw [size_sub_one hd]
   kernel_notation
-  rw [isqrt_eq, hbeta, Nat.shiftLeft_eq, Nat.shiftLeft_eq]
+  rw [isqrt_eq, hbeta]
   have hnum : n * 2 ^ (2 * (beta - Qb)) = q.num.natAbs * 2 ^ (2 * (beta - Qb)) * c := by
     rw [hnc, Nat.mul_right_comm]
   have hden : d * 2 ^ (2 * (Qb - beta)) = q.den * 2 ^ (2 * (Qb - beta)) * c := by

@@ -11,6 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal
 
 import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Core
 import Mathlib.Tactic.Bound
+public import Aesop
 
 /-!
 # Order of interval endpoints
@@ -31,12 +32,8 @@ section
 /-- The proposition-valued and Boolean executable non-strict orders agree. -/
 theorem le_iff_leB_eq_true
     {fmt : FloatFormat} (x y : Model fmt) :
-    Model.Le x y ↔ leB x y = true := by
-  unfold Model.Le leB
-  cases hcompare : compare x y with
-  | none => simp
-  | some order =>
-      cases order <;> simp
+    Model.Le x y ↔ leB x y = true :=
+  le_iff_compare_any_isLE x y
 
 /-- On non-NaN values, executable comparison agrees with extended-real `≤`. -/
 theorem le_iff_toEReal_le_of_isNaN_eq_false
@@ -45,15 +42,9 @@ theorem le_iff_toEReal_le_of_isNaN_eq_false
     Model.Le x y ↔ toEReal x ≤ toEReal y := by
   obtain ⟨ex, hex⟩ := exists_toEReal?_of_isNaN_eq_false x hx
   obtain ⟨ey, hey⟩ := exists_toEReal?_of_isNaN_eq_false y hy
-  have hxTotal : toEReal x = ex := toEReal_of_toEReal? hex
-  have hyTotal : toEReal y = ey := toEReal_of_toEReal? hey
-  rcases lt_trichotomy ex ey with hlt | heq | hgt
-  · have hcompare := (compare_eq_some_lt_iff_toEReal_lt hex hey).2 hlt
-    simp [Model.Le, hcompare, hxTotal, hyTotal, hlt.le]
-  · have hcompare := (compare_eq_some_eq_iff_toEReal_eq hex hey).2 heq
-    simp [Model.Le, hcompare, hxTotal, hyTotal, heq.le]
-  · have hcompare := (compare_eq_some_gt_iff_toEReal_gt hex hey).2 hgt
-    simp [Model.Le, hcompare, hxTotal, hyTotal, not_le_of_gt hgt]
+  rw [le_iff_compare_any_isLE, compare_eq_of_toEReal? hex hey, Option.any_some,
+    Ordering.isLE_iff_eq_lt_or_eq_eq, compare_lt_iff_lt, compare_eq_iff_eq,
+    toEReal_of_toEReal? hex, toEReal_of_toEReal? hey, le_iff_lt_or_eq]
 
 /-- Boolean endpoint comparison agrees with extended-real order on non-NaN values. -/
 theorem leB_eq_true_iff_toEReal_le_of_isNaN_eq_false

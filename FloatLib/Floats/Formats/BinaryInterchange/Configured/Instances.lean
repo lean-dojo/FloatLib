@@ -195,22 +195,19 @@ theorem lt_iff_lt_toModel :
     left < right ↔ Model.Lt (toModel left) (toModel right) :=
   lt_iff_compare_eq_lt
 
+/-- `≤` on configured values is `Model.Le` on their models. -/
+theorem le_iff_le_toModel :
+    left ≤ right ↔ Model.Le (toModel left) (toModel right) := by
+  rw [le_iff_compareLessEqual, FloatLib.Floats.ExecFloat.compareLessEqual_eq_any_isLE,
+    compare_eq_compare_toModel, Model.le_iff_compare_any_isLE]
+
 /-- `≤` holds if and only if the model comparison returns `some .lt` or `some .eq`. -/
 theorem le_iff_compare_eq_lt_or_eq :
     left ≤ right ↔
       Model.compare (toModel left) (toModel right) = some .lt ∨
         Model.compare (toModel left) (toModel right) = some .eq := by
-  rw [le_iff_compareLessEqual, FloatLib.Floats.ExecFloat.compareLessEqual,
-    compare_eq_compare_toModel]
-  generalize Model.compare (toModel left) (toModel right) = order
-  rcases order with _ | (_ | _ | _) <;> simp
-
-/-- `≤` on configured values is `Model.Le` on their models. -/
-theorem le_iff_le_toModel :
-    left ≤ right ↔ Model.Le (toModel left) (toModel right) := by
-  rw [le_iff_compare_eq_lt_or_eq, Model.Le]
-  generalize Model.compare (toModel left) (toModel right) = order
-  rcases order with _ | (_ | _ | _) <;> simp
+  rw [le_iff_le_toModel, Model.le_iff_compare_any_isLE]
+  cases Model.compare (toModel left) (toModel right) <;> simp [Ordering.isLE_iff_eq_lt_or_eq_eq]
 
 /-- `≤` is `<` or numerical equality `==`. -/
 theorem le_iff_lt_or_compareEqual :
@@ -222,14 +219,13 @@ theorem le_iff_lt_or_compareEqual :
 /-- Nothing is strictly below or above a NaN. -/
 theorem not_lt_of_isNaN (h : isNaN left = true ∨ isNaN right = true) :
     ¬ left < right := by
-  rw [lt_iff_compare_eq_lt, (Model.compare_eq_none_iff _ _).2 h]
-  exact nofun
+  simp [lt_iff_compareLess, FloatLib.Floats.ExecFloat.compareLess, compare_eq_none_of_isNaN h]
 
 /-- Nothing is weakly below or above a NaN. -/
 theorem not_le_of_isNaN (h : isNaN left = true ∨ isNaN right = true) :
     ¬ left ≤ right := by
-  rw [le_iff_compare_eq_lt_or_eq, (Model.compare_eq_none_iff _ _).2 h]
-  rintro (h | h) <;> cases h
+  simp [le_iff_compareLessEqual, FloatLib.Floats.ExecFloat.compareLessEqual,
+    compare_eq_none_of_isNaN h]
 
 /-- Strict order is irreflexive, for NaN because it is unordered and otherwise by equality. -/
 theorem lt_irrefl (value : FloatLib.Floats.ExecFloat (Configured.Family format code plan)) :

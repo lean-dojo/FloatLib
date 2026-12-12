@@ -53,11 +53,8 @@ theorem roundRatGeneralOfDenNeZero_nearest_eq_roundRatScaledGeneral
     first
     | rfl
     | omega
-    | cases hshift : Int.ofNat fmt.fracWidth - RationalBinary.floorLog2 num den <;>
-        simpa only [RationalBinary.scaleByPowerOfTwo, hshift] using
-          congrArg (packRoundedNormal fmt sign (nativeOverflow fmt sign)
-            (RationalBinary.floorLog2 num den))
-            (hq (Int.ofNat fmt.fracWidth - RationalBinary.floorLog2 num den))
+    | exact congrArg (packRoundedNormal fmt sign (nativeOverflow fmt sign)
+        (RationalBinary.floorLog2 num den)) (hq _)
 
 /-- Every nearest-even overflow result has the signed finite endpoint when it is finite. -/
 theorem toReal_overflowResult_nearest (fmt : FloatFormat) (overflow : OverflowMode)
@@ -130,10 +127,8 @@ theorem roundRatGeneral_nearest_eq_pack_of_normal
     (RationalBinary.scaleByPowerOfTwo_snd_ne_zero num den _ hd)
   simp only [roundRatGeneralOfDenNeZero, applyUnderflow, beq_iff_eq, hn,
     ite_false, not_lt.mpr hmin, not_lt.mpr hmax]
-  cases hshift : Int.ofNat fmt.fracWidth - RationalBinary.floorLog2 num den <;>
-    simpa only [RationalBinary.scaleByPowerOfTwo, hshift] using
-      congrArg (packRoundedNormal fmt sign (overflowResult fmt overflow .nearest sign)
-        (RationalBinary.floorLog2 num den)) hq
+  exact congrArg (packRoundedNormal fmt sign (overflowResult fmt overflow .nearest sign)
+    (RationalBinary.floorLog2 num den)) hq
 
 /-- OCP OFP8 revision 1.0, §5.2.1, generalized to every descriptor and rational input:
 finite nearest-even results denote real grid rounding, clipped exactly for a finite overflow
@@ -178,17 +173,12 @@ theorem toReal_roundRatGeneral_nearest
       simp [roundRatGeneralOfDenNeZero, applyUnderflow, hn, he, hs, ht,
         tinyRoundsMagnitudeUp?, hz, clampAt, hM]
     · have halign := subnormalAlignExp_add_minSubnormalExponent fmt
-      have hshift : -fmt.minSubnormalExponent =
-          Int.ofNat (fmt.exponentBias + fmt.fracWidth - 1) := by
-        simpa only [FloatFormat.subnormalAlignExp] using
-          (show -fmt.minSubnormalExponent =
-            Int.ofNat (FloatFormat.subnormalAlignExp fmt) by omega)
+      have hshift : -fmt.minSubnormalExponent = Int.ofNat fmt.subnormalAlignExp := by omega
       rw [hshift] at hround
       simp only [RationalBinary.scaleByPowerOfTwo] at hround
-      have hq : roundQuotientEven (Nat.shiftLeft num
-          (fmt.exponentBias + fmt.fracWidth - 1)) den ≤
+      have hq : roundQuotientEven (Nat.shiftLeft num fmt.subnormalAlignExp) den ≤
           pow2 fmt.fracWidth := by
-        simpa only [Int.zero_add, FloatFormat.subnormalAlignExp,
+        simpa only [subnormalGridMantissa, RationalBinary.applyScaled, Int.zero_add,
           RationalBinary.scaleByPowerOfTwo] using
           roundQuotientEven_subnormal_le fmt num den 0 hn hd (by simpa using hs)
       have hbounded : |roundAt fmt (signedScaledRatToReal sign num den 0)| ≤

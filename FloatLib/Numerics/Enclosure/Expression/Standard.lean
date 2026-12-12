@@ -36,8 +36,7 @@ An enclosure of `π` narrower than `2 ^ (-precision)`: four times Machin's enclo
 (`Enclosure.piQuarter`) at degree `precision / 4 + 1`.
 -/
 def piBounds (precision : Nat) : Interval ℚ :=
-  let pi := (Enclosure.piQuarter (precision / 4 + 1)).scaleNonnegative 4
-  ⟨pi.lo, pi.hi⟩
+  (Enclosure.piQuarter (precision / 4 + 1)).scaleNonnegative 4
 
 /-- The constant `π` as a registered call, enclosed by `piBounds` at the configured precision. -/
 def piExtension : Extension :=
@@ -48,8 +47,7 @@ An enclosure of `e = exp 1`: FloatLib's enclosure of the exponential at `1` (`En
 degree `precision / 2 + 1`.
 -/
 def eBounds (precision : Nat) : Interval ℚ :=
-  let e := Enclosure.exp 1 (precision / 2 + 1)
-  ⟨e.lo, e.hi⟩
+  Enclosure.exp 1 (precision / 2 + 1)
 
 /-- The constant `e` as a registered call, enclosed by `eBounds` at the configured precision. -/
 def eExtension : Extension :=

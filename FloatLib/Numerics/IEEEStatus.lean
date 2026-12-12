@@ -32,7 +32,15 @@ structure IEEEStatus where
   underflow : Bool := false
   /-- The delivered result differs from the exact result. -/
   inexact : Bool := false
-  deriving DecidableEq, Inhabited
+  deriving DecidableEq
+
+/-- No exception was raised. -/
+def IEEEStatus.clear : IEEEStatus := {}
+
+/-- The default status has all five indicators clear. -/
+def instInhabitedIEEEStatus.default : IEEEStatus := IEEEStatus.clear
+
+instance instInhabitedIEEEStatus : Inhabited IEEEStatus := ⟨instInhabitedIEEEStatus.default⟩
 
 /-- The five IEEE floating-point exceptions, individually addressable as flags. -/
 inductive IEEEException where
@@ -57,9 +65,6 @@ instance : Repr IEEEStatus where
         ("overflow", flags.overflow), ("underflow", flags.underflow), ("inexact", flags.inexact)]
 
 namespace IEEEStatus
-
-/-- No exception was raised. -/
-def clear : IEEEStatus := {}
 
 /-- Accumulate exceptions, preserving every flag raised by either computation. -/
 def union (earlier raised : IEEEStatus) : IEEEStatus where

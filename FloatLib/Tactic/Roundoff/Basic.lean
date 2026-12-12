@@ -15,6 +15,7 @@ public meta import Lean.Meta.Match.MatcherInfo
 public meta import Lean.Meta.RecursorInfo
 public meta import Mathlib.Util.Qq
 public import FloatLib.Tactic.Roundoff.Rules
+public import Qq
 
 /-!
 # Data of the `roundoff` analysis
@@ -890,9 +891,31 @@ def keptRule? (seed : UInt64) (name : Name) (kind : Nat) :
     CoreM (Option (Option (Option IndexedRule))) :=
   return ((← indexedRules.get).get? seed).bind (·.get? (name, kind))
 
+/-- The distinct entries the roundoff index can prepare for a single rule. -/
+inductive RuleTree where
+  /-- A local error or exactness rule. -/
+  | numerical
+  /-- A mixed-error rule. -/
+  | mixed
+  /-- A finiteness rule without container reads. -/
+  | finiteness
+  /-- An exact operation indexed among the mixed-error rules. -/
+  | exactOperation
+  /-- A finiteness rule whose container reads are normalized. -/
+  | containerFiniteness
+  /-- An order fact as stated. -/
+  | order
+  /-- The traversal form of an order fact. -/
+  | traversedOrder
+  /-- The mixed-error projection of a generated rule. -/
+  | generatedMixed
+  /-- The finiteness projection of a generated rule. -/
+  | generatedFiniteness
+
 /-- The trees of `indexedRules` for the goals whose context takes no part in preparing a rule
 (`inert`) follow the trees for every goal at this distance. -/
-def inertKinds : Nat := 16
+def inertKinds : Nat :=
+  Nat.nextPowerOfTwo (by_elab return mkNatLit (← getConstInfoInduct ``RuleTree).numCtors)
 
 /-- The number of entries that `indexedRule` computed in this process without keeping them. An
 analysis during which it stays the same read or kept every entry of its index. -/

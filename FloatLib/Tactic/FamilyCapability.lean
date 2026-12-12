@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Kernels.Execution.Capability
-public import FloatLib.Floats.Formats.BinaryInterchange.StaticByte.Backend.Proof
+public import FloatLib.Kernels.Execution.Capability -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.StaticByte.Backend.Proof -- shake: keep (public reexport)
 
 /-!
 # The `family_capability` command

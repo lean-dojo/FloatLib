@@ -50,6 +50,8 @@ specification for every integer format, rounding direction and datum.
 
 namespace FloatLib.Floats.Formats.DecimalInterchange.KernelPath
 
+open FloatLib.Numerics.Kernel (nat_div_eq)
+
 open FloatLib.Numerics FloatLib.Numerics.Representations
 
 /--
@@ -418,7 +420,6 @@ theorem deliverRounded_eq (f : Format) (mode : RoundingMode) (negative : Bool)
   subst hpair
   have hfull : 10 ^ (3 * f.declets + 1) = f.coefficientBound := (Format.coefficientBound_eq f).symm
   have hbound : 3 * 2 ^ f.exponentBits = f.exponentBound := rfl
-  have hdiv : ∀ m n : Nat, Nat.div m n = m / n := fun _ _ => rfl
   have hsucc : (shift : Int) - f.bias + 1 = ((shift + 1 : Nat) : Int) - f.bias := by
     push_cast
     ring
@@ -427,7 +428,7 @@ theorem deliverRounded_eq (f : Format) (mode : RoundingMode) (negative : Bool)
     unfold Format.maxQuantum
     omega
   unfold deliverRounded
-  simp only [Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one, hdiv, hfull, hbound,
+  simp only [Nat.mul_eq, Nat.pow_eq, Nat.succ_eq_add_one, nat_div_eq, hfull, hbound,
     coefficientBound_div_ten, natBeq_eq, natBle_eq f.exponentBound, quantumAt_eq, hsucc]
   by_cases hcarry : rounded = f.coefficientBound
   · rw [decide_eq_true hcarry, ite_eq_left hcarry]

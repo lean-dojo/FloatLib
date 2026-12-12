@@ -6,11 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Packed.Proof.Products
-public import FloatLib.Numerics.Packed.Proof.Sums
-public import FloatLib.Numerics.Packed.Proof.Unsigned
+public import FloatLib.Numerics.Packed.Proof.Products -- shake: keep (public reexport)
+public import FloatLib.Numerics.Packed.Proof.Sums -- shake: keep (public reexport)
+public import FloatLib.Numerics.Packed.Proof.Unsigned -- shake: keep (public reexport)
 
-import Mathlib.Tactic.Ring
 
 /-!
 # Arithmetic on all lanes of a row at once

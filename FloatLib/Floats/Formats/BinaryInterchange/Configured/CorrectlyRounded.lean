@@ -7,11 +7,12 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Real
-public meta import FloatLib.Tactic.IeeeConfiguredFunctions
+public meta import FloatLib.Tactic.IeeeConfiguredFunctions -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.CorrectlyRounded.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Proof
 public meta import FloatLib.Tactic.IEEENames
+public import FloatLib.Tactic.IeeeConfiguredFunctions
 
 /-!
 # Correctly rounded exponential and logarithm for configured binary values
@@ -44,9 +45,12 @@ The other recommended functions of IEEE 754-2019 §9.2 are here too, from
 `tanPi`, `asin`, `acos`, `atan`, `asinPi`, `acosPi`, `atanPi`, `sinh`, `cosh`, `tanh`, `asinh`,
 `acosh`, `atanh`, and `atan2`, `atan2Pi`, `powr`, `pow`, `compound`. Each returns an
 `IEEEOutcome`, the value with its flags, and rounds the exact result once by exact comparisons,
-with no budget, in the direction `mode` (nearest-even by default). For the 26 functions of one
-argument, `toReal_apply` states the correct rounding to nearest-even and `apply_roundsTo` the
-correct rounding in every direction.
+with no budget, in the direction `mode` (nearest-even by default). `applyUnary` covers these 26
+unary functions and the natural `exp`, `expm1`, `log` and `logp1`. On an IEEE descriptor,
+`toReal_applyUnary` identifies a finite result at a finite argument in the domain as the
+nearest-even rounding of the real function. For any descriptor, `applyUnary_roundsTo` gives the
+contract in every direction when the real result is nonzero. `toReal_apply` and `apply_roundsTo`
+specialize these theorems to the 26 members of `Function`.
 
 ```lean
 (ExecFloat.Binary.CorrectlyRounded.sinPi x).value
@@ -690,7 +694,13 @@ theorem isFinite_logp1_of_isZero {value : Value} (hzero : isZero value = true)
 
 /-! ## The recommended functions of IEEE 754-2019 §9.2 -/
 
-open Model.Transcendentals.CorrectlyRounded (Function)
+open Model.Transcendentals.CorrectlyRounded (Function UnaryFunction)
+
+/-- Apply a flagged unary operation through the configured storage codec. -/
+@[inline] def applyUnary (function : UnaryFunction) (value : Value)
+    (mode : Model.IEEERoundingMode := .nearest) :
+    IEEEOutcome (format := format) (plan := plan) (code := code) :=
+  IEEEOutcome.ofModel (function.apply (ExecFloat.Binary.toModel value) mode)
 
 /--
 A recommended function of one argument on a configured value: `Function.apply` of
@@ -700,7 +710,7 @@ and ternary value.
 @[inline] def apply (function : Function) (value : Value)
     (mode : Model.IEEERoundingMode := .nearest) :
     IEEEOutcome (format := format) (plan := plan) (code := code) :=
-  IEEEOutcome.ofModel (function.apply (ExecFloat.Binary.toModel value) mode)
+  applyUnary (.recommended function) value mode
 
 ieee_recommended apply (value : Value) (mode : Model.IEEERoundingMode := .nearest) :
     IEEEOutcome (format := format) (plan := plan) (code := code) :=
@@ -746,46 +756,70 @@ the storage codec, the value with its flags.
   IEEEOutcome.ofModel
     (Model.Transcendentals.CorrectlyRounded.compound (ExecFloat.Binary.toModel value) n mode)
 
+/-- Decoding a configured unary outcome recovers the model outcome, including its flags. -/
+@[simp] theorem toModel_applyUnary (function : UnaryFunction) (value : Value)
+    (mode : Model.IEEERoundingMode) :
+    IEEEOutcome.toModel (applyUnary function value mode) = function.apply (toModel value) mode := by
+  simp [applyUnary]
+
 /-- Decoding a configured recommended function of one argument gives the model function. -/
 @[simp] theorem toModel_apply (function : Function) (value : Value)
     (mode : Model.IEEERoundingMode) :
-    IEEEOutcome.toModel (apply function value mode) = function.apply (toModel value) mode := by
-  simp [apply]
+    IEEEOutcome.toModel (apply function value mode) = function.apply (toModel value) mode :=
+  toModel_applyUnary (.recommended function) value mode
 
 /--
-**The recommended functions of one argument are correctly rounded on configured values.** For
+**Nearest-even rounding of all 30 unary functions on configured values.** For
 an IEEE format and a finite value whose exact value `q` is in the function's domain, a finite
 result denotes `roundAt format` of the real function at `q`.
 -/
+theorem toReal_applyUnary (function : UnaryFunction) {value : Value} {q : ℚ}
+    (hvalue : toRat? value = some q) (hdomain : function.Domain q)
+    (hfinite : isFinite (applyUnary function value).value = true)
+    (hformat : format.isIEEE = true := by ieee_format) :
+    toReal (applyUnary function value).value = Model.roundAt format (function.real q) := by
+  unfold isFinite toReal at *
+  have hmodel : toModel (applyUnary function value).value =
+      (function.apply (toModel value)).value :=
+    congrArg Model.IEEEOutcome.value (toModel_applyUnary function value .nearest)
+  rw [hmodel] at hfinite ⊢
+  exact function.toReal_apply hformat hvalue hdomain hfinite
+
+/-- At a finite configured IEEE argument with exact value `q` in the domain of `function`, a
+finite result denotes the real function at `q` rounded to nearest-even. -/
 theorem toReal_apply (function : Function) {value : Value} {q : ℚ}
     (hvalue : toRat? value = some q) (hdomain : function.Domain q)
     (hfinite : isFinite (apply function value).value = true)
     (hformat : format.isIEEE = true := by ieee_format) :
-    toReal (apply function value).value = Model.roundAt format (function.real q) := by
-  unfold isFinite toReal at *
-  have hmodel : toModel (apply function value).value = (function.apply (toModel value)).value :=
-    congrArg Model.IEEEOutcome.value (toModel_apply function value .nearest)
-  rw [hmodel] at hfinite ⊢
-  exact Function.toReal_apply hformat function hvalue hdomain hfinite
+    toReal (apply function value).value = Model.roundAt format (function.real q) :=
+  toReal_applyUnary (.recommended function) hvalue hdomain hfinite hformat
 
 /--
-**The recommended functions of one argument are correctly rounded in every direction on
-configured values.** For every format descriptor, a finite value whose exact value `q` is in
-the function's domain with a real value that is not zero, and each rounding direction `mode`,
+**All 30 unary functions are correctly rounded in every direction on configured values.**
+For every descriptor, a finite argument `q` in the domain with nonzero real result, and each `mode`,
 the decoded result meets the contract `Model.RoundsTo`: it is finite and denotes
 `roundAt format (function.real q) mode` when that value is at most the largest finite magnitude,
 it is the overflow result of the direction otherwise, and in a format with signed zeros it has
 the sign of the real value.
 -/
+theorem applyUnary_roundsTo (function : UnaryFunction) {value : Value} {q : ℚ}
+    (hvalue : toRat? value = some q) (hdomain : function.Domain q) (hne : function.real q ≠ 0)
+    (mode : Model.IEEERoundingMode) :
+    Model.RoundsTo format mode (function.real q) (decide (function.real q < 0))
+      (toModel (applyUnary function value mode).value) := by
+  have hmodel : toModel (applyUnary function value mode).value =
+      (function.apply (toModel value) mode).value :=
+    congrArg Model.IEEEOutcome.value (toModel_applyUnary function value mode)
+  rw [hmodel]
+  exact function.apply_roundsTo hvalue hdomain hne
+
+/-- For every descriptor, at a finite configured argument in the domain with nonzero real
+result, the decoded output meets `Model.RoundsTo` in the chosen direction. -/
 theorem apply_roundsTo (function : Function) {value : Value} {q : ℚ}
     (hvalue : toRat? value = some q) (hdomain : function.Domain q) (hne : function.real q ≠ 0)
     (mode : Model.IEEERoundingMode) :
     Model.RoundsTo format mode (function.real q) (decide (function.real q < 0))
-      (toModel (apply function value mode).value) := by
-  have hmodel : toModel (apply function value mode).value =
-      (function.apply (toModel value) mode).value :=
-    congrArg Model.IEEEOutcome.value (toModel_apply function value mode)
-  rw [hmodel]
-  exact Function.apply_roundsTo function hvalue hdomain hne
+      (toModel (apply function value mode).value) :=
+  applyUnary_roundsTo (.recommended function) hvalue hdomain hne mode
 
 end FloatLib.Floats.ExecFloat.Binary.CorrectlyRounded

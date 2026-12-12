@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Conversion.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Conversion.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Mixed.Runtime
 
 /-!
@@ -205,7 +205,8 @@ P3109 interim report v4.1 (14 September 2026), §4.14; unapproved draft.
 
 P3109 interim report v4.1 (14 September 2026), §4.14; unapproved draft.
 -/
-@[inline] def MinPositiveOf (format : FloatFormat) : Model format := Model.ofNatBits 1
+@[inline] def MinPositiveOf (format : FloatFormat) : Model format :=
+  Model.posMinSubnormal format
 
 /-- Largest positive external subnormal.
 

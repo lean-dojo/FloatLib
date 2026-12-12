@@ -12,7 +12,7 @@ public import FloatLib.Floats.ExecFloat.Backends.Compiled.Dispatch.Fma.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Dispatch.Mul.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Dispatch.Sqrt.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Core.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Family.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Family.Runtime -- shake: keep (public reexport)
 
 /-!
 # Correctness of configured binary kernels

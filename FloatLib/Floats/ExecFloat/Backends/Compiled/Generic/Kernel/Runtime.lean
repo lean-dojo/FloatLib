@@ -47,7 +47,7 @@ structure Components where
 
 /-- Common nonnegative offset used by the compact finite-field scale. -/
 @[inline] def finiteScaleOffset (fmt : FloatFormat) : Nat :=
-  fmt.exponentBias + fmt.fracWidth - 1
+  fmt.subnormalAlignExp
 
 /-- Signed dyadic exponent associated with a finite exponent field, including subnormals. -/
 @[inline] def dyadicExponent (fmt : FloatFormat) (encoded : Nat) : Int :=

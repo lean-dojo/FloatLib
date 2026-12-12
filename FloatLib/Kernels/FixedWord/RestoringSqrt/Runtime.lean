@@ -42,13 +42,13 @@ namespace FloatLib.Numerics.FixedWord.RestoringSquareRoot
 @[inline] def digitAt
     (radicand : FloatLib.Numerics.FixedWord.UInt256) (index : Nat) : UInt64 :=
   if index < 32 then
-    (radicand.limb0 >>> UInt64.ofNat (2 * index)) &&& 3
+    BaseFour.readDigit radicand.limb0 index
   else if index < 64 then
-    (radicand.limb1 >>> UInt64.ofNat (2 * (index - 32))) &&& 3
+    BaseFour.readDigit radicand.limb1 (index - 32)
   else if index < 96 then
-    (radicand.limb2 >>> UInt64.ofNat (2 * (index - 64))) &&& 3
+    BaseFour.readDigit radicand.limb2 (index - 64)
   else
-    (radicand.limb3 >>> UInt64.ofNat (2 * (index - 96))) &&& 3
+    BaseFour.readDigit radicand.limb3 (index - 96)
 
 /-- One base-four restoring square-root step. -/
 @[inline] def rootStep (digit : UInt64)

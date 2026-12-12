@@ -12,6 +12,9 @@ public meta import FloatLib.Numerics.Packed.Window
 public meta import FloatLib.Tactic.Interval.Series
 public meta import Mathlib.Tactic.Linarith
 public import FloatLib.Numerics.Coeff.Bound
+public import Aesop
+public import FloatLib.Tactic.Interval.Series
+public import FloatLib.Util.Packed
 
 /-!
 # The coefficient route of `interval`

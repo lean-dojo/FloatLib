@@ -6,8 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Kernels.Execution.Proof
+public import FloatLib.Kernels.Execution.Proof -- shake: keep (public reexport)
 public import FloatLib.Tactic.KernelOptimize
+public import FloatLib.Util.Declaration
 
 /-!
 # The `form_rule` command

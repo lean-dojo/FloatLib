@@ -10,7 +10,6 @@ public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.AddDyadic.Proo
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ProductRound.Proof
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ScaleAdd.Runtime
 
-import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Special
 import FloatLib.Numerics.ShiftRightJam.Proof
 
 /-!
@@ -75,6 +74,59 @@ theorem roundMagnitudes_eq
       · simp [hsign, heq, hlt, roundMagnitude_eq fmt hfmt]
       · simp [hsign, heq, hlt, roundMagnitude_eq fmt hfmt]
 
+/-- A sticky shift that retains two rounding positions preserves the rounded scaled magnitude. -/
+private theorem roundMagnitude_shiftRightJam_of_le_log2 (fmt : FloatFormat) (roundOffset : Nat)
+    (sign : Bool) (magnitude scale discard : Nat)
+    (hleading : discard + fmt.fracWidth + 2 ≤ magnitude.log2) :
+    roundMagnitude fmt roundOffset sign (Numerics.shiftRightJam magnitude discard)
+        (scale + discard) =
+      roundMagnitude fmt roundOffset sign magnitude scale := by
+  unfold roundMagnitude
+  rw [show scale + discard + roundOffset = (scale + roundOffset) + discard by omega]
+  exact FiniteProductRound.round_shiftRightJam fmt sign magnitude (scale + roundOffset)
+    discard hleading
+
+/--
+Suppose `high ≥ 2^fracWidth` and `low ≤ 2^(fracWidth + gap - 1)`. Rounding the jammed sum or
+difference gives the same model value as rounding the exact aligned magnitudes. For `gap > 3`,
+the aligned magnitude has at least `fracWidth + 3` bits at or above the position receiving the
+sticky bit: `fracWidth + 1` significand bits and two rounding bits. For `gap ≤ 3` the shift is zero.
+-/
+theorem roundMagnitude_shiftRightJam (fmt : FloatFormat) (roundOffset : Nat)
+    (highSign lowSign : Bool) (high low gap scale : Nat)
+    (hhighLower : 2 ^ fmt.fracWidth ≤ high) (hlow : low ≤ 2 ^ (fmt.fracWidth + gap - 1)) :
+    FiniteScaleAdd.roundMagnitude fmt roundOffset highSign
+        (Numerics.shiftRightJam
+          (if highSign == lowSign then high * 2 ^ gap + low else high * 2 ^ gap - low) (gap - 3))
+        (scale + (gap - 3)) =
+      FiniteScaleAdd.roundMagnitudes fmt roundOffset highSign lowSign (high <<< gap) low scale := by
+  have hround (magnitude : Nat) (hbound : 2 ^ (fmt.fracWidth + gap - 1) ≤ magnitude) :
+      FiniteScaleAdd.roundMagnitude fmt roundOffset highSign
+          (Numerics.shiftRightJam magnitude (gap - 3)) (scale + (gap - 3)) =
+        FiniteScaleAdd.roundMagnitude fmt roundOffset highSign magnitude scale := by
+    by_cases hgap : 3 ≤ gap
+    swap
+    · rw [show gap - 3 = 0 by omega, Nat.add_zero]
+      simp [Numerics.shiftRightJam, Nat.mod_one]
+    have hpositive := (Nat.two_pow_pos _).trans_le hbound
+    have hleading : gap - 3 + fmt.fracWidth + 2 ≤ magnitude.log2 := by
+      have := (Nat.le_log2 hpositive.ne').2 hbound
+      omega
+    exact roundMagnitude_shiftRightJam_of_le_log2 fmt roundOffset highSign magnitude scale _
+      hleading
+  have hpos : 0 < fmt.fracWidth + gap := by
+    have := fmt.fracWidth_pos
+    omega
+  obtain ⟨hlowLt, hbound⟩ := Numerics.aligned_magnitude_bounds fmt.fracWidth high low gap
+    (highSign == lowSign) hhighLower hlow hpos
+  rw [hround _ hbound, Nat.shiftLeft_eq]
+  by_cases hsign : highSign = lowSign
+  · subst hsign
+    simp only [FiniteScaleAdd.roundMagnitudes, beq_self_eq_true, ite_true]
+  · have hsignBeq : (highSign == lowSign) = false := by simpa using hsign
+    simp only [hsignBeq, Bool.false_eq_true, ite_false, FiniteScaleAdd.roundMagnitudes,
+      beq_iff_eq, Nat.ne_of_gt hlowLt, Nat.not_lt_of_ge hlowLt.le]
+
 /-- Bounded alignment preserves the result of aligning the complete significands. -/
 theorem roundAligned_eq (fmt : FloatFormat) (roundOffset : Nat)
     (highSign lowSign : Bool) (high low gap scale : Nat) :
@@ -122,11 +174,9 @@ theorem roundAligned_eq (fmt : FloatFormat) (roundOffset : Nat)
     have hround (magnitude : Nat) (hbound : 2 ^ (gap - 1) ≤ magnitude) :
         roundMagnitude fmt roundOffset highSign (Numerics.shiftRightJam magnitude discard)
             (scale + discard) =
-          roundMagnitude fmt roundOffset highSign magnitude scale := by
-      unfold roundMagnitude
-      rw [show scale + discard + roundOffset = (scale + roundOffset) + discard by omega]
-      exact FiniteProductRound.round_shiftRightJam fmt highSign magnitude
-        (scale + roundOffset) discard (hleading magnitude hbound)
+          roundMagnitude fmt roundOffset highSign magnitude scale :=
+      roundMagnitude_shiftRightJam_of_le_log2 fmt roundOffset highSign magnitude scale discard
+        (hleading magnitude hbound)
     change
       roundMagnitude fmt roundOffset highSign
           (if highSign == lowSign then
@@ -224,5 +274,24 @@ theorem roundSum_eq
         exact roundMagnitudes_eq fmt hfmt roundOffset leftSign rightSign
           (leftMantissa <<< (leftScale - rightScale)) rightMantissa
           rightScale
+
+/-- Rounding an exact sum in unsigned scale coordinates gives the same result in either order. -/
+theorem roundSum_comm {fmt : FloatFormat} (roundOffset : Nat) (aSign bSign : Bool)
+    (a sa b sb : Nat) :
+    FiniteScaleAdd.roundSum fmt roundOffset aSign bSign a sa b sb =
+      FiniteScaleAdd.roundSum fmt roundOffset bSign aSign b sb a sa := by
+  unfold FiniteScaleAdd.roundSum
+  simp only [FiniteScaleAdd.roundAligned_eq, beq_iff_eq]
+  by_cases ha : a = 0 <;> by_cases hb : b = 0
+  · simp [ha, hb, Bool.and_comm]
+  · simp [ha, hb]
+  · simp [ha, hb]
+  · by_cases hab : sa ≤ sb <;> by_cases hba : sb ≤ sa
+    · obtain rfl : sa = sb := le_antisymm hab hba
+      simp only [ha, hb, le_refl, ite_true, ite_false, Nat.sub_self, Nat.shiftLeft_zero]
+      exact FiniteScaleAdd.roundMagnitudes_comm _ _ _ _ _ _ _
+    · simp [ha, hb, hab, hba]
+    · simp [ha, hb, hab, hba]
+    · omega
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.FiniteScaleAdd

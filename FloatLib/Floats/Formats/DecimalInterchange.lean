@@ -68,9 +68,13 @@ are in `DecimalInterchange.Reduction.Schedule.Proof`.
 
 The functions of §9.2 as total functions with flags, in the five rounding directions, are
 `Transcendentals.CorrectlyRounded.exp`, `sin`, `pow`, `atan2` and the others, behind the import
-`DecimalInterchange.Transcendentals.CorrectlyRounded.Proof`: each rounds the real function once
-by exact comparisons, and its theorem `*_roundsTo` states the value and the flags for every
-finite operand of every decimal format.
+`DecimalInterchange.Transcendentals.CorrectlyRounded.Proof`. The functions return an outcome
+for every datum. For a finite operand in the domain, `applyUnary_roundsTo` specifies the rounded
+value and flags when the exact **result** is nonzero. Thus `exp_roundsTo` includes zero as an
+input, while `log_roundsTo` needs a positive input other than one. When `vanishesAtZero` is
+true, `applyUnary_zero` shows that a zero input keeps its sign, clamps its quantum and raises no
+flags. The two-operand theorems assume finite inputs: `pow` covers a positive base or a negative
+base with an integral exponent, and `atan2` and `atan2Pi` require a nonzero `y`.
 
 `KernelPath` computes sums, differences, products and fused multiply-adds on the fields of the
 data, and its theorems `add_eq`, `sub_eq`, `mul_eq` and `fma_eq`, tagged `@[kernel_optimize]`,

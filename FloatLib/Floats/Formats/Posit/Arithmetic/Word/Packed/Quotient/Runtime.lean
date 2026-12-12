@@ -200,13 +200,7 @@ are handled by the same direct guard/sticky call as the word-valued API.
     (left right : UInt64)
     (hleft : left.toNat < format.modulus)
     (hright : right.toNat < format.modulus) : UInt64 :=
-  NativeWord.withTwoDyadicWordFieldsValid format
-      heligible
-      left hleft right hright (NativeWord.signMaskWord format)
-    fun leftNegative leftSignificand leftExponent
-        rightNegative rightSignificand rightExponent =>
-      roundFieldsWord format
-        leftNegative leftSignificand leftExponent
-        rightNegative rightSignificand rightExponent
+  NativeWord.mapWordPair heligible (PackedQuotient.roundFieldsWord format)
+    left right hleft hright
 
 end FloatLib.Floats.Formats.Posit.Model.NativeWordArithmetic.PackedQuotient

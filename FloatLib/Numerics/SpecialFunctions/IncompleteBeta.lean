@@ -10,6 +10,7 @@ public import FloatLib.Numerics.SpecialFunctions.Gamma
 public import FloatLib.Numerics.SpecialFunctions.PowerSlope
 public import Mathlib.Analysis.SpecificLimits.Normed
 public import Mathlib.Probability.Distributions.Beta
+public import Aesop
 
 /-!
 # The regularized incomplete beta function

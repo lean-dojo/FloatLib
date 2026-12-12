@@ -23,13 +23,6 @@ namespace FloatLib.Numerics.Interval
 
 variable {α β : Type*}
 
-/-- Binary exponentiation computes the monoid power. -/
-theorem binaryPow_eq_pow {M : Type*} [Monoid M] (x : M) (n : ℕ) :
-    npowBinRec n x = x ^ n := by
-  induction n with
-  | zero => simp [npowBinRec_zero]
-  | succ n ih => rw [npowBinRec_succ, ih, pow_succ]
-
 section Order
 
 variable [LinearOrder β]

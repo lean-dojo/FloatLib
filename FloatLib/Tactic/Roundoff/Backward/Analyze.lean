@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Tactic.Roundoff.Backward.Tree
+public meta import FloatLib.Tactic.Roundoff.Backward.Tree
 
 /-!
 # Backward error from the implementation

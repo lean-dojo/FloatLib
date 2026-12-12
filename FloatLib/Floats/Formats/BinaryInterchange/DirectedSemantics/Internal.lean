@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Dyadic.Core.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Dyadic.Packing
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Dyadic.Core.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Dyadic.Packing -- shake: keep (public reexport)
 
 /-!
 # Shared internal facts for directed binary semantics

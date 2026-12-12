@@ -29,9 +29,6 @@ variable {format : Format}
 
 /-! ## Exponent clamping -/
 
-private theorem minPositiveRat_pos' (format : Format) : 0 < minPositiveRat format :=
-  nonnegativeRatAt_pos format (by decide) format.one_lt_signMaskNat
-
 private theorem minPositiveRat_le_maxPositive (format : Format) :
     minPositiveRat format ≤ nonnegativeRatAt format (format.signMaskNat - 1) := by
   have h := format.one_lt_signMaskNat
@@ -78,7 +75,7 @@ theorem maxPositive_le_of_saturationExponent_le (s : Nat) (e : Int) (hs : s ≠ 
     (he : decimalSaturationExponent format ≤ e) :
     nonnegativeRatAt format (format.signMaskNat - 1) ≤ (s : Rat) * (10 : Rat) ^ e := by
   set M := nonnegativeRatAt format (format.signMaskNat - 1)
-  have hM : 0 < M := (minPositiveRat_pos' format).trans_le (minPositiveRat_le_maxPositive format)
+  have hM : 0 < M := (minPositiveRat_pos format).trans_le (minPositiveRat_le_maxPositive format)
   set k := M.num.natAbs.log2 + 1
   have hk : decimalSaturationExponent format = (k : Int) := by
     simp [decimalSaturationExponent, M, k]
@@ -100,7 +97,7 @@ theorem lt_minPositive_of_le_vanishingExponent (s : Nat) (e : Int)
     (he : e ≤ decimalVanishingExponent format s) :
     (s : Rat) * (10 : Rat) ^ e < minPositiveRat format := by
   set m := minPositiveRat format
-  have hm : 0 < m := minPositiveRat_pos' format
+  have hm : 0 < m := minPositiveRat_pos format
   set a := s.log2 + 1
   set b := m.den.log2 + 1
   have hv : decimalVanishingExponent format s = -((a + b : Nat) : Int) := by

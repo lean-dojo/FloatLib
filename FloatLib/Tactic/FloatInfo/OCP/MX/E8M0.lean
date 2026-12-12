@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public meta import Lean.Elab.Command
-public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
+public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.OCP.MX.E8M0.Semantics
 public import FloatLib.Tactic.FloatInfo
 

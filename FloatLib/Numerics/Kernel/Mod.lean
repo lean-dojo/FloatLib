@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Kernel.Bits
+public import FloatLib.Numerics.Kernel.Bits -- shake: keep (public reexport)
 
 /-!
 # Modular powers and inverses for Lean's kernel

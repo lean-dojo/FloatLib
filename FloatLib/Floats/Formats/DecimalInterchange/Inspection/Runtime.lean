@@ -5,12 +5,13 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.TotalOrder.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.TotalOrder.Runtime -- shake: keep (public reexport)
 
 /-!
 # Executable decimal inspection
 
-This module has the executable inspection operations, without proofs:
+This import re-exports the executable inspection operations from `TotalOrder.Runtime` and its
+dependencies:
 
 * stored-bit and datum sign operations
 * the ten-way classification and all classification predicates

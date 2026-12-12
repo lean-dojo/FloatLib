@@ -7,7 +7,6 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Layout
-import Mathlib.Algebra.Order.Ring.Int
 
 /-!
 # N1169 fixed-point limits and coefficient integer types

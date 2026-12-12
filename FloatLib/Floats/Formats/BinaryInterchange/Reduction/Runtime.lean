@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Runtime
 public import FloatLib.Numerics.Reduction
+public import Aesop
 
 /-!
 # Correctly rounded binary reductions

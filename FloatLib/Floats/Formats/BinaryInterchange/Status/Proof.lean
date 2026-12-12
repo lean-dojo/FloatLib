@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Status.Tininess
-public import FloatLib.Numerics.IEEEStatus.Proof
+public import FloatLib.Numerics.IEEEStatus.Proof -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SqrtSemantics
 import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
@@ -1134,7 +1134,8 @@ theorem sqrt_status_of_toDyadic {fmt : FloatFormat} {x : Model fmt} {exact : Num
     rw [sqrt_status_of_isZero mode hxZero,
       sqrt_of_isZero hxZero]
     have hternary : dyadicSqrtTernary exact x = .eq := by
-      simp [dyadicSqrtTernary, hx, cmpDyadic, hzeroTrue]
+      simp only [dyadicSqrtTernary, hx]
+      exact cmpDyadic_eq_eq_of_significand_eq_zero (by simp [hzeroTrue]) hzeroTrue
     simp [outcomeWithInvalid, hternary, Numerics.IEEEStatus.clear]
   have hzero : exact.significand ≠ 0 := hzeroTrue
   have hsignBit : signBit x = false := (sign_eq_signBit_of_toDyadic?_some hx).symm.trans hsign

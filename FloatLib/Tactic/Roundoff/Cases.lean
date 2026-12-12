@@ -8,6 +8,7 @@ module
 
 public meta import Lean.Meta.Tactic.Split
 public import FloatLib.Tactic.Roundoff.Apply
+public import Lean
 
 /-!
 # A `match` in `roundoff`

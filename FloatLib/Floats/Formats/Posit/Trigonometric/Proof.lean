@@ -10,7 +10,6 @@ public import FloatLib.Floats.Formats.Posit.Rounding.Comparison.Proof
 public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Proof
 public import FloatLib.Floats.Formats.Posit.Trigonometric.Runtime
 public import FloatLib.Numerics.Exact.Trigonometric.Proof
-import Mathlib.Tactic.Order
 
 /-!
 # Real semantics of posit trigonometric operations

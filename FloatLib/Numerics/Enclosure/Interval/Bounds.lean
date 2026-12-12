@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import Mathlib.Algebra.Order.Field.Basic
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Ordered-field interval corner bounds

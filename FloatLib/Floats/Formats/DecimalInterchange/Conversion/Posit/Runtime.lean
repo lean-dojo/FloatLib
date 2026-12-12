@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Format.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Format.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Rounding.Runtime
 public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Runtime
 

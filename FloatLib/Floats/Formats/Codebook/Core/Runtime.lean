@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Core.System
-public import Mathlib.Data.BitVec
+public import Mathlib.Data.BitVec -- shake: keep (public reexport)
 
 /-!
 # Exact finite-codebook runtime model

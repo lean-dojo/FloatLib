@@ -7,8 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.FormattedProof
-public meta import FloatLib.Tactic.Roundoff.Extension
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
 public import FloatLib.Numerics.MixedError.Basic
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # N1169 contracts for `roundoff`

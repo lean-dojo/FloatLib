@@ -12,6 +12,7 @@ public import FloatLib.Kernels.Selection.Report
 public import FloatLib.Numerics.Executable.Conversion.Core
 public import FloatLib.Kernels.Execution.Operations
 public import FloatLib.Tactic.FloatInfo.Profile
+public import Aesop
 
 /-!
 # Inspecting proof-carrying capabilities and backend plans
@@ -210,6 +211,12 @@ meta def execFamily? (valueType : Expr) : MetaM (Option Expr) := do
   unless tag.isAppOfArity ``FloatLib.Floats.ExecFloatTag 1 do
     return none
   return some tag.getAppArgs[0]!
+
+/-- Read the descriptor and plan of a configured family applied to descriptor, code and plan. -/
+meta def configuredFormatPlan? (familyName : Name) (family : Expr) : Option (Expr × Expr) :=
+  if family.isAppOfArity familyName 3 then
+    some (family.getAppArgs[0]!, family.getAppArgs[2]!)
+  else none
 
 /--
 Recover an `ExecFloat` family that is an application of `familyName` to `arity` arguments,

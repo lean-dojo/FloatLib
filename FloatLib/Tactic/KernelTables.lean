@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Lanes
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Lanes -- shake: keep (public reexport)
 
 /-!
 # Certified kernel operation tables

@@ -8,16 +8,17 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Exact
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.ThroughFunction
-public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof -- shake: keep (public reexport)
 
 /-!
 # The recommended functions of a narrow format, through a wider one
 
-The functions of one argument of `Function` are correctly rounded in every format, an 8-bit one
-included. A caller that computes one of them in a wider format and rounds the result back, as
-`Model.through` does, gets the same word wherever the single-rounding check of
-`Conversion.Cast.ThroughFunction` passes (`Function.through_apply`): both words meet the
-contract of one rounding of the same real, and that contract determines the word.
+Computing in a wider format and casting back can round twice. `UnaryFunction.through_apply`
+gives a sufficient test for recovering the word obtained by rounding directly, for all 30 unary
+functions; `Function.through_apply` specializes it to the 26 recommended entries. The wide format
+must be IEEE and extend the narrow format; the narrow encoding cannot be `.finite`. At a finite
+operand in the domain with nonzero real result and finite wide output, passing the neighbour
+check makes both words satisfy the same single-rounding contract, which determines the word.
 
 `Model.throughFailures` computes the words that fail the neighbour check, and Lean's kernel
 evaluates it for a format with few words. A listed word can still round correctly when the wide
@@ -49,13 +50,13 @@ theorem toRat?_cast_of_extends (hext : narrow.Extends wide) (hwide : wide.isIEEE
   rw [hq', Rat.cast_injective hreal]
 
 /--
-**A recommended function computed through a wider format is the function of the narrow
-format.** For an IEEE format `wide` that extends `narrow`, a finite argument with the exact
-value `q` in the domain of the function, a nonzero exact result, and a finite wide result, the
+**A unary function computed through a wider format is the function of the narrow
+format.** For an IEEE format `wide` extending a `narrow` not encoded as `.finite`, a finite
+argument with exact value `q` in the domain, a nonzero exact result, and a finite wide result, the
 function of `wide` at the converted argument, rounded to `narrow`, is the function of `narrow`
 at the argument, at every word that `throughFailures` does not list.
 -/
-theorem Function.through_apply (function : Function) (hwide : wide.isIEEE = true)
+theorem UnaryFunction.through_apply (function : UnaryFunction) (hwide : wide.isIEEE = true)
     (hnarrow : narrow.encoding ≠ .finite) (hext : narrow.Extends wide) {x : Model narrow}
     {q : ℚ} (hq : toRat? x = some q) (hdomain : function.Domain q)
     (hne : function.real q ≠ 0)
@@ -71,6 +72,22 @@ theorem Function.through_apply (function : Function) (hwide : wide.isIEEE = true
     function.apply_roundsTo (mode := .nearest) hq hdomain hne
   exact (through_roundsTo (f := fun y => (function.apply y).value) hwide hnarrow hwideContract
     hfinite hx).unique hnarrowContract
+
+/--
+**A recommended function computed through a wider format is the function of the narrow
+format.** For an IEEE `wide` extending a `narrow` not encoded as `.finite`, a finite argument
+of exact value `q` in the domain, a nonzero exact result, and a finite wide result: evaluating
+in `wide` at the converted argument and rounding to `narrow` agrees with evaluating in `narrow`
+at every word that `throughFailures` does not list.
+-/
+theorem Function.through_apply (function : Function) (hwide : wide.isIEEE = true)
+    (hnarrow : narrow.encoding ≠ .finite) (hext : narrow.Extends wide) {x : Model narrow}
+    {q : ℚ} (hq : toRat? x = some q) (hdomain : function.Domain q)
+    (hne : function.real q ≠ 0)
+    (hfinite : isFinite (function.apply (cast narrow wide x)).value = true)
+    (hx : x.toNatBits ∉ throughFailures narrow wide fun y => (function.apply y).value) :
+    through narrow wide (fun y => (function.apply y).value) x = (function.apply x).value :=
+  UnaryFunction.through_apply (.recommended function) hwide hnarrow hext hq hdomain hne hfinite hx
 
 end Transcendentals.CorrectlyRounded
 end FloatLib.Floats.Formats.BinaryInterchange.Model

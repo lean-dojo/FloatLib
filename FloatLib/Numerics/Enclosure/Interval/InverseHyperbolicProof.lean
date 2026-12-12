@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof
+public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Interval.InverseHyperbolic
 public import Mathlib.Analysis.SpecialFunctions.Arcosh
 public import Mathlib.Analysis.SpecialFunctions.Arsinh
@@ -28,11 +28,11 @@ private theorem containsReal_asinhFormulaBounds? {I K : Interval ℚ} {terms pre
     (hx : I.ContainsReal some x) : K.ContainsReal some (Real.arsinh x) := by
   simp only [Internal.asinhFormulaBounds?, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
   obtain ⟨S, hs, R, hr, T, ht, A, ha, hl⟩ := h
-  have hsq := containsReal_pow? Internal.rationalOutwardRounding 2 hs hx
-  have hrad := containsReal_add? Internal.rationalOutwardRounding hr
+  have hsq := containsReal_pow? .exact 2 hs hx
+  have hrad := containsReal_add? .exact hr
     (containsReal_point 1) hsq
   have hroot := containsReal_sqrtBounds? ht hrad
-  have harg := containsReal_add? Internal.rationalOutwardRounding ha hx hroot
+  have harg := containsReal_add? .exact ha hx hroot
   simpa only [Real.arsinh, Rat.cast_one] using containsReal_logBounds? hl harg
 
 private theorem containsReal_asinhPointBounds? {q : ℚ} {K : Interval ℚ}
@@ -43,8 +43,8 @@ private theorem containsReal_asinhPointBounds? {q : ℚ} {K : Interval ℚ}
   · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨J, hj, hn⟩ := h
     have hvalue := containsReal_asinhFormulaBounds? hj (containsReal_point (-q))
-    simpa only [Internal.rationalOutwardRounding, Rat.cast_neg, Real.arsinh_neg, neg_neg]
-      using containsReal_neg? Internal.rationalOutwardRounding hn hvalue
+    simpa only [OutwardRounding.exact, Rat.cast_neg, Real.arsinh_neg, neg_neg]
+      using containsReal_neg? .exact hn hvalue
   · exact containsReal_asinhFormulaBounds? h (containsReal_point q)
 
 /-- Successful inverse hyperbolic sine bounds contain the image of every enclosed real value. -/
@@ -69,11 +69,11 @@ theorem containsReal_acoshBounds? {I K : Interval ℚ} {terms precision : Nat}
   split at h
   · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨S, hs, R, hr, T, ht, A, ha, hl⟩ := h
-    have hsq := containsReal_pow? Internal.rationalOutwardRounding 2 hs hx
-    have hrad := containsReal_sub? Internal.rationalOutwardRounding hr hsq
+    have hsq := containsReal_pow? .exact 2 hs hx
+    have hrad := containsReal_sub? .exact hr hsq
       (containsReal_point 1)
     have hroot := containsReal_sqrtBounds? ht hrad
-    have harg := containsReal_add? Internal.rationalOutwardRounding ha hx hroot
+    have harg := containsReal_add? .exact ha hx hroot
     simpa only [Real.arcosh, Rat.cast_one] using containsReal_logBounds? hl harg
   · simp at h
 
@@ -86,13 +86,13 @@ theorem containsReal_atanhBounds? {I K : Interval ℚ} {terms : Nat}
   · rename_i hdomain
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨N, hn, D, hd, Q, hq, L, hl, hm⟩ := h
-    have hnum := containsReal_add? Internal.rationalOutwardRounding hn
+    have hnum := containsReal_add? .exact hn
       (containsReal_point 1) hx
-    have hden := containsReal_sub? Internal.rationalOutwardRounding hd
+    have hden := containsReal_sub? .exact hd
       (containsReal_point 1) hx
-    have hquot := containsReal_div? Internal.rationalOutwardRounding hq hnum hden
+    have hquot := containsReal_div? .exact hq hnum hden
     have hlog := containsReal_logBounds? hl hquot
-    have hresult := containsReal_mul? Internal.rationalOutwardRounding hm
+    have hresult := containsReal_mul? .exact hm
       (containsReal_point (1 / 2)) hlog
     have hxr := (containsReal_some_iff I x).mp hx
     have hdomainReal : (-1 : ℝ) < (I.lo : ℝ) ∧ (I.hi : ℝ) < 1 := by
@@ -100,7 +100,7 @@ theorem containsReal_atanhBounds? {I K : Interval ℚ} {terms : Nat}
     rw [Real.artanh_eq_half_log ⟨(hdomainReal.1.trans_le hxr.1).le,
       (hxr.2.trans_lt hdomainReal.2).le⟩]
     simpa only [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat,
-      Internal.rationalOutwardRounding] using hresult
+      OutwardRounding.exact] using hresult
   · simp at h
 
 end FloatLib.Numerics.Interval

@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Trigonometric.AtanProof
-public import FloatLib.Numerics.Enclosure.Trigonometric.SinCosProof
+public import FloatLib.Numerics.Enclosure.Trigonometric.AtanProof -- shake: keep (public reexport)
+public import FloatLib.Numerics.Enclosure.Trigonometric.SinCosProof -- shake: keep (public reexport)
 
 /-!
 # Rational trigonometric containment

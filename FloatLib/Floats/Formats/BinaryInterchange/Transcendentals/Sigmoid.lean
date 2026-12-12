@@ -6,11 +6,12 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.DirectedRange
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.SigmoidProof
 public import Mathlib.Analysis.SpecialFunctions.Sigmoid
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # Correctly rounded sigmoid function of a real argument

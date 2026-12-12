@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.OCP.FP8.Classification
+public import FloatLib.Floats.Formats.OCP.FP8.Classification -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Overflow
 
 /-!

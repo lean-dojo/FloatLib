@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Interval.Elementary
-public import FloatLib.Numerics.Enclosure.Interval.Operations
+public import FloatLib.Numerics.Enclosure.Interval.Exact.Bridges
 
 /-!
 # Rational intervals for tangent and hyperbolic functions
@@ -24,42 +24,6 @@ containment for every real member of the input interval.
 @[expose] public section
 
 namespace FloatLib.Numerics.Interval
-
-/-- Exact rational endpoints need no outward adjustment. -/
-def Internal.rationalOutwardRounding : OutwardRounding ℚ ℚ where
-  decode := some
-  enclose? q := some (point q)
-  sound := by
-    intro q I h
-    cases Option.some.inj h
-    exact ⟨q, q, rfl, rfl, le_rfl, le_rfl⟩
-
-/--
-Four-corner division of rational intervals for a denominator strictly on one side of zero, and
-`none` otherwise, on the kernel rational functions. It is the division `div?` with exact
-rational endpoints (`Internal.divRational?_def`).
--/
-def Internal.divRational? (a b : Interval ℚ) : Option (Interval ℚ) :=
-  (fun quotient =>
-    Bool.casesOn (motive := fun _ => Option (Interval ℚ)) (Kernel.Q.lt b.hi 0)
-      (Bool.casesOn (motive := fun _ => Option (Interval ℚ)) (Kernel.Q.lt 0 b.lo) none quotient)
-      quotient)
-    ((fun p q r s =>
-      some ⟨Kernel.Q.min (Kernel.Q.min p q) (Kernel.Q.min r s),
-        Kernel.Q.max (Kernel.Q.max p q) (Kernel.Q.max r s)⟩)
-      (Kernel.Q.div a.lo b.lo) (Kernel.Q.div a.lo b.hi) (Kernel.Q.div a.hi b.lo)
-      (Kernel.Q.div a.hi b.hi))
-
-/-- `Internal.divRational?` is the generic division at exact rational endpoints. -/
-theorem Internal.divRational?_def (a b : Interval ℚ) :
-    Internal.divRational? a b = div? Internal.rationalOutwardRounding a b := by
-  unfold Internal.divRational? div?
-  simp only [Kernel.Q.casesOn_lt, Kernel.Q.min_eq, Kernel.Q.max_eq, Kernel.Q.div_eq]
-  by_cases h₁ : b.hi < 0
-  · simp [h₁, decode?, encloseInterval?, Internal.rationalOutwardRounding, point]
-  · by_cases h₂ : 0 < b.lo
-    · simp [h₁, h₂, decode?, encloseInterval?, Internal.rationalOutwardRounding, point]
-    · simp [h₁, h₂, decode?, Internal.rationalOutwardRounding]
 
 /--
 Enclose tangent when the cosine enclosure lies strictly on one side of zero.

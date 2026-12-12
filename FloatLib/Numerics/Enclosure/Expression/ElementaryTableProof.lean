@@ -93,9 +93,10 @@ theorem containsReal_elementaryWith (s : ElementarySettings) {op : UnaryOp}
       · rename_i hdiv
         cases h
         rw [Internal.divRational?_def] at hdiv
-        simpa only [UnaryOp.eval, Real.tan_eq_sin_div_cos, Internal.rationalOutwardRounding] using
-          containsReal_div? Internal.rationalOutwardRounding hdiv
-            (containsReal_sharpSinBounds I _ _ hx) (containsReal_sharpCosBounds I _ _ hx)
+        change ContainsReal some _ (Real.tan x)
+        rw [Real.tan_eq_sin_div_cos]
+        exact containsReal_div? .exact hdiv
+          (containsReal_sharpSinBounds I _ _ hx) (containsReal_sharpCosBounds I _ _ hx)
       · exact containsReal_tanBounds? h hx
     · exact containsReal_tanBounds? h hx
   | asin =>

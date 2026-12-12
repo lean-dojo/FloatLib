@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Runtime
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ProductRound.Proof
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ProductRound.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.TwoWordMul.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
 public import FloatLib.Kernels.FixedWord.LimbRound.Proof
@@ -36,7 +36,9 @@ open NativeSmallWord
 theorem binary64_eligible : Eligible FloatFormat.binary64 := by
   decide
 
-private theorem productLeading_toNat
+/-- For normalized significands with 32 to 62 fraction bits, the high-limb test computes the
+floor of the base-two logarithm of their exact product. -/
+theorem productLeading_toNat
     (fmt : FloatFormat)
     (hfracLower : 32 ≤ fmt.fracWidth)
     (hfracUpper : fmt.fracWidth ≤ 62)

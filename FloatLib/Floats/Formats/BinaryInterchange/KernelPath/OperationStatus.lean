@@ -10,7 +10,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Add
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fma
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Mul
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Status
-public import FloatLib.Floats.Formats.BinaryInterchange.Status.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Status.Proof -- shake: keep (public reexport)
 
 import Mathlib.Tactic.Positivity
 
@@ -277,21 +277,14 @@ theorem toRat_eq_zero_of_magnitude {d : Numerics.Dyadic} {sign E : Nat} {c : Int
 
 /-- A value with an exact dyadic value is finite. -/
 theorem isFinite_of_toDyadic? {fmt : FloatFormat} {x : Model fmt} {d : Numerics.Dyadic}
-    (hd : Model.toDyadic? x = some d) : Model.isFinite x = true := by
-  rw [← Model.toDyadic?_isSome_eq_isFinite, hd]
-  rfl
+    (hd : Model.toDyadic? x = some d) : Model.isFinite x = true :=
+  Model.isFinite_eq_true_of_toDyadic?_some hd
 
 /-- A value without an exact dyadic value is not finite. -/
 theorem isFinite_eq_false_of_toDyadic? {fmt : FloatFormat} {x : Model fmt}
     (hd : Model.toDyadic? x = none) : Model.isFinite x = false := by
   rw [← Model.toDyadic?_isSome_eq_isFinite, hd]
   rfl
-
-/-- A natural number that is not zero fails the test for zero. -/
-theorem beq_zero_of_ne {n : Nat} (hn : n ≠ 0) : Nat.beq n 0 = false := by
-  cases n
-  · exact absurd rfl hn
-  · rfl
 
 /--
 The rational value of the exact product of two decoded finite values, on the scale of a status

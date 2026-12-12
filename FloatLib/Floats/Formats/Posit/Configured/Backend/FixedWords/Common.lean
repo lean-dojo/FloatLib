@@ -68,9 +68,8 @@ theorem packedAdd_lt_modulus
     (hleft : left.toNat < format.modulus)
     (hright : right.toNat < format.modulus) :
     (Model.NativeWordArithmetic.PackedSignedSum.addWordsCodeWordValid
-      eligible left right hleft hright).toNat < format.modulus := by
-  rw [Model.NativeWordArithmetic.PackedSignedSum.addWordsCodeWordValid_toNat]
-  exact Model.NativeWordArithmetic.addWordsCodeFlatValid_lt_modulus
+      eligible left right hleft hright).toNat < format.modulus :=
+  Model.NativeWordArithmetic.PackedSignedSum.addWordsCodeWordValid_lt_modulus
     eligible left right hleft hright
 
 /-- Packed native-word subtraction returns a valid posit code. -/
@@ -80,9 +79,8 @@ theorem packedSub_lt_modulus
     (hleft : left.toNat < format.modulus)
     (hright : right.toNat < format.modulus) :
     (Model.NativeWordArithmetic.PackedSignedSum.subWordsCodeWordValid
-      eligible left right hleft hright).toNat < format.modulus := by
-  rw [Model.NativeWordArithmetic.PackedSignedSum.subWordsCodeWordValid_toNat]
-  exact Model.NativeWordArithmetic.subWordsCodeFlatValid_lt_modulus
+      eligible left right hleft hright).toNat < format.modulus :=
+  Model.NativeWordArithmetic.PackedSignedSum.subWordsCodeWordValid_lt_modulus
     eligible left right hleft hright
 
 /-- Packed native-word multiplication returns a valid posit code. -/
@@ -129,9 +127,8 @@ theorem packedFma_lt_modulus
     (haddend : addend.toNat < format.modulus) :
     (Model.NativeWordArithmetic.PackedSignedSum.fmaWordsCodeWordValid
       eligible left right addend hleft hright haddend).toNat <
-        format.modulus := by
-  rw [Model.NativeWordArithmetic.PackedSignedSum.fmaWordsCodeWordValid_toNat]
-  exact Model.NativeWordArithmetic.fmaWordsCodeFlatValid_lt_modulus
+        format.modulus :=
+  Model.NativeWordArithmetic.PackedSignedSum.fmaWordsCodeWordValid_lt_modulus
     eligible left right addend hleft hright haddend
 
 end FloatLib.Floats.Formats.Posit.Configured.Backend.FixedWords

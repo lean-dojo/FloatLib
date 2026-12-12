@@ -40,8 +40,8 @@ theorem natAbs_negOfNat (n : Nat) : (Z.negOfNat n).natAbs = n := by
   cases n <;> rfl
 
 /-- `Z.natAbs` is the absolute value. -/
-theorem natAbs_natAbs (x : Int) : Z.natAbs x = x.natAbs := by
-  cases x <;> rfl
+theorem natAbs_natAbs (x : Int) : Z.natAbs x = x.natAbs :=
+  Z.natAbs_eq x
 
 /-- The absolute value of a quotient rounded toward zero is the quotient of the absolute value. -/
 theorem natAbs_tdivNat (x : Int) (d : Nat) : (Z.tdivNat x d).natAbs = x.natAbs / d := by
@@ -148,10 +148,10 @@ noncomputable def beq (a b : Rat) : Bool :=
   Bool.rec (motive := fun _ => Bool) false (Nat.beq a.den b.den) (Int.beq' a.num b.num)
 
 /-- The smaller of `a` and `b`. -/
-noncomputable def min (a b : Rat) : Rat := Bool.rec (motive := fun _ => Rat) b a (le a b)
+noncomputable def min (a b : Rat) : Rat := Bool.casesOn (motive := fun _ => Rat) (le a b) b a
 
 /-- The larger of `a` and `b`. -/
-noncomputable def max (a b : Rat) : Rat := Bool.rec (motive := fun _ => Rat) a b (le a b)
+noncomputable def max (a b : Rat) : Rat := Bool.casesOn (motive := fun _ => Rat) (le a b) a b
 
 /-- The largest integer at most `a`. -/
 noncomputable def floor (a : Rat) : Int := Z.floorDiv a.num a.den

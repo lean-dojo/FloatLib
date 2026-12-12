@@ -288,24 +288,6 @@ theorem powAngle_of_axis {x y : Rat} (hne : ¬(x = 0 ∧ y = 0)) (hy : 0 ≤ y) 
 
 /-! ## Enclosures of the general case -/
 
-/-- The real part of the logarithm of a nonzero complex rational. -/
-theorem log_re_mk (x y : Rat) :
-    (Complex.log ⟨(x : ℝ), (y : ℝ)⟩).re =
-      ((1 / 2 : Rat) : ℝ) * Real.log ((x * x + y * y : Rat) : ℝ) := by
-  have hq : 0 ≤ x * x + y * y := add_nonneg (mul_self_nonneg x) (mul_self_nonneg y)
-  rw [Complex.log_re, Complex.norm_eq_sqrt_sq_add_sq,
-    show (x : ℝ) ^ 2 + (y : ℝ) ^ 2 = ((x * x + y * y : Rat) : ℝ) by push_cast; ring,
-    Real.log_sqrt (by exact_mod_cast hq)]
-  push_cast
-  ring
-
-/-- A sum of squares of rationals that are not both zero is positive. -/
-theorem sumSq_pos {x y : Rat} (hne : ¬(x = 0 ∧ y = 0)) : 0 < x * x + y * y := by
-  rcases lt_or_eq_of_le (add_nonneg (mul_self_nonneg x) (mul_self_nonneg y)) with h | h
-  · exact h
-  · exact absurd ⟨by nlinarith [mul_self_nonneg x, mul_self_nonneg y],
-      by nlinarith [mul_self_nonneg x, mul_self_nonneg y]⟩ hne
-
 /-- The angle of a complex rational with a nonnegative imaginary part is the arctangent of the
 slope of `axisReduction` and its quarter turns. -/
 theorem axisReduction_eq_arg {x y : Rat} (hy : 0 ≤ y) (hne : ¬(x = 0 ∧ y = 0)) :

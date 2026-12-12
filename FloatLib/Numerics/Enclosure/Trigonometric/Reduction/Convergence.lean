@@ -6,10 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Trigonometric.Convergence
+public import FloatLib.Numerics.Enclosure.Trigonometric.Convergence -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Trigonometric.Reduction.Proof
 
-import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
 # Convergence with rational period reduction

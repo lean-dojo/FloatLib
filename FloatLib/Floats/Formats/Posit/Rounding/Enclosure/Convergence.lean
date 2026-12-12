@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Rounding.Enclosure.Proof
+public import FloatLib.Floats.Formats.Posit.Rounding.Enclosure.Proof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Elementary.Convergence
 public import Mathlib.NumberTheory.Real.Irrational
 
@@ -100,7 +100,7 @@ theorem eventually_roundPositiveCode_eq (format : Format) {x : ℝ} (hx : Irrati
   filter_upwards [eventually_lowerCode_eq format hx, hzero, hminimum, hthreshold]
     with y hlower hzero hminimum hthreshold
   simp only [RealRounding.roundPositiveCode, hlower, hzero, hminimum,
-    hthreshold.1, hthreshold.2]
+    FloatLib.Numerics.nearestCodeAt_congr _ hthreshold.1 hthreshold.2]
 
 /--
 Converging rational endpoints eventually certify the posit rounding of an irrational target.

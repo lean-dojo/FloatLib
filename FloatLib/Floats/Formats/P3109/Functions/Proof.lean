@@ -6,12 +6,14 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.ReferencePaths
+public meta import FloatLib.Tactic.ReferencePaths -- shake: keep (public reexport)
 
 public import FloatLib.Floats.Formats.P3109.Functions.Runtime
-public meta import FloatLib.Tactic.P3109FunctionProofs
+public meta import FloatLib.Tactic.P3109FunctionProofs -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Projection.Comparison.Report
 public import FloatLib.Numerics.Exact.Functions.Proof
+public import FloatLib.Tactic.P3109FunctionProofs
+public import FloatLib.Tactic.ReferencePaths
 
 /-!
 # P3109 elementary function certificates

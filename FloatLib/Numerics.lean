@@ -39,11 +39,11 @@ public import FloatLib.Numerics.Reduction.Blocked
 public import FloatLib.Numerics.Reduction.Error
 public import FloatLib.Numerics.Representations
 public import FloatLib.Numerics.ShiftRightJam.Proof
-public import FloatLib.Tactic.Cover
-public import FloatLib.Tactic.FloatFormat
+public import FloatLib.Tactic.Cover -- shake: keep (public reexport)
+public import FloatLib.Tactic.FloatFormat -- shake: keep (public reexport)
 public import FloatLib.Tactic.Interval
-public import FloatLib.Tactic.Interval.Constraints
-public import FloatLib.Tactic.LaneTable
+public import FloatLib.Tactic.Interval.Constraints -- shake: keep (public reexport)
+public import FloatLib.Tactic.LaneTable -- shake: keep (public reexport)
 public import FloatLib.Tactic.Numerics
 public import FloatLib.Util.Packed
 

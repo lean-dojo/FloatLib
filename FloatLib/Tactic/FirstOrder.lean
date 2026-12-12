@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Automatic
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Automatic -- shake: keep (public reexport)
 
 /-!
 # The `first_order` command

@@ -25,7 +25,9 @@ This module proves, for every IEEE format, that this procedure agrees with
 
 Each kernel then proves that its word arithmetic implements these steps, that the scaled radicand
 and encoded exponent satisfy the stated bounds, and that its scaling constants satisfy `htarget` and
-`hshift`. `Backends.SqrtArithmetic` supplies the shared affine exponent identities, and the word
+`hshift`. `min_targetExponent_sqrt` identifies the unclipped exponent between its two limits;
+`min_targetExponent_sqrt_of_scale` gives it in biased scale coordinates.
+`Backends.SqrtArithmetic` supplies the shared affine exponent identities, and the word
 lemmas below (`sqrt_shiftLeft_bounds`, `sqrtRemainder_toNat`, `roundedRoot_toNat`,
 `mod_two_beq_zero_of_toNat_eq`, `sqrtCarry_toNat`) give the steps that every `UInt64` kernel
 repeats.
@@ -36,6 +38,35 @@ repeats.
 namespace FloatLib.Floats.Formats.BinaryInterchange.Model
 
 open FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic
+
+/-- The root exponent is half the input's leading exponent minus the fraction width when that
+quantity is at least the minimum subnormal exponent and at most half the input scale. -/
+theorem min_targetExponent_sqrt (fmt : FloatFormat) (mantissa : Nat) (input : Int)
+    (hlower : fmt.ieeeMinSubnormalExponent ≤ ((mantissa.log2 : Int) + input) / 2 - fmt.fracWidth)
+    (hupper : ((mantissa.log2 : Int) + input) / 2 - fmt.fracWidth ≤ input / 2) :
+    min (input.ediv 2) (fmt.toModel.targetExponent
+      ((Float.Model.totalExponent mantissa input + 1).ediv 2)) =
+      ((mantissa.log2 : Int) + input) / 2 - fmt.fracWidth := by
+  rw [Float.Model.Format.targetExponent, toModel_minExponent]
+  exact min_max_half_eq mantissa.log2 fmt.fracWidth input _ hlower hupper
+
+/-- In biased scale coordinates, `fracWidth + 1 ≤ bias` and `mantissa.log2 ≤ fracWidth` put the
+root exponent between its two clipping bounds. -/
+theorem min_targetExponent_sqrt_of_scale (fmt : FloatFormat) (hbias : fmt.fracWidth + 1 ≤ fmt.bias)
+    (mantissa scale : Nat) (hleading : mantissa.log2 ≤ fmt.fracWidth) :
+    let input := Int.ofNat scale - Int.ofNat (fmt.bias + fmt.fracWidth - 1)
+    min (input.ediv 2) (fmt.toModel.targetExponent
+      ((Float.Model.totalExponent mantissa input + 1).ediv 2)) =
+      Int.ofNat ((mantissa.log2 + scale + (fmt.bias + 1 - fmt.fracWidth)) / 2) -
+        Int.ofNat fmt.bias - fmt.fracWidth := by
+  dsimp only
+  simp only [Int.ofNat_eq_natCast]
+  rw [min_targetExponent_sqrt]
+  · omega
+  · unfold FloatFormat.ieeeMinSubnormalExponent
+    simp only [Int.ofNat_eq_natCast]
+    omega
+  · omega
 
 /--
 On an IEEE format, a value that decodes to a positive dyadic with nonzero significand `mantissa`

@@ -185,7 +185,7 @@ theorem logLarge_def (x : ℚ) (degree : Nat) :
   | true =>
     have hzero : logScale x = 0 := Nat.eq_of_beq_eq_true h
     change logSeries x degree = _
-    simp [hzero, RationalInterval.add, RationalInterval.scaleNonnegative]
+    simp [hzero, RationalInterval.add_def, RationalInterval.scaleNonnegative_def]
 
 /-- Omit the `log 2` enclosure when its coefficient is zero. -/
 def logLargeReduced (x : ℚ) (degree : Nat) : RationalInterval :=
@@ -202,7 +202,7 @@ theorem logLarge_eq_reduced : logLarge = logLargeReduced := by
   rw [logLarge_def]
   dsimp only [logLargeReduced]
   split_ifs with h
-  · simp [h, RationalInterval.add, RationalInterval.scaleNonnegative]
+  · simp [h, RationalInterval.add_def, RationalInterval.scaleNonnegative_def]
   · rfl
 
 /--

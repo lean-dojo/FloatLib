@@ -35,8 +35,7 @@ open FloatLib.Numerics.FixedWord
 Offset from a compact finite scale to the product rounder's coordinate:
 `fmt.exponentBias + fmt.fracWidth - 1`, the value of `FiniteKernel.finiteScaleOffset fmt`.
 -/
-@[inline] def alignOffset (fmt : FloatFormat) : UInt64 :=
-  UInt64.ofNat (fmt.exponentBias + fmt.fracWidth - 1)
+@[inline] alias alignOffset := FloatFormat.subnormalAlignExp64
 
 /--
 Largest alignment shift that is done exactly, by a left shift. A significand has at most

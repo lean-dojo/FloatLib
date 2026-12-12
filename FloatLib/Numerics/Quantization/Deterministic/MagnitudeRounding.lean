@@ -7,9 +7,8 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Quantization.Deterministic.ShiftRight
+public import Mathlib.Algebra.Order.Floor.Div
 
-import Mathlib.Algebra.Order.Group.Nat
-import Mathlib.Algebra.Order.Sub.Basic
 import Mathlib.Tactic.Ring.RingNF
 
 /-!
@@ -495,6 +494,23 @@ theorem roundShiftRight_eq_roundQuotient (rule : MagnitudeRounding) (value shift
             simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, add_zero, right_eq_ite_iff,
             zero_ne_one, imp_false, not_le, gt_iff_lt, mul_one, left_eq_ite_iff, one_ne_zero,
             not_lt, ge_iff_le] <;> omega
+
+/-- Upward quotient rounding is natural ceiling division, also at the totalized zero divisor. -/
+theorem roundQuotient_up_eq_ceilDiv (numerator denominator : ℕ) :
+    roundQuotient .up numerator denominator = numerator ⌈/⌉ denominator := by
+  rcases denominator.eq_zero_or_pos with rfl | hd
+  · simp [roundQuotient]
+  rcases numerator.eq_zero_or_pos with rfl | hn
+  · simp [roundQuotient]
+  simp only [roundQuotient, beq_iff_eq, Bool.or_eq_true, hn.ne', hd.ne', or_self, ite_false,
+    Nat.ceilDiv_eq_add_pred_div]
+  rw [show numerator + denominator - 1 = numerator - 1 + denominator by omega,
+    Nat.add_div_right _ hd]
+
+/-- A ceiling shift is natural ceiling division by the corresponding power of two. -/
+theorem shiftRightCeil_eq_ceilDiv (value shift : ℕ) :
+    shiftRightCeil value shift = value ⌈/⌉ 2 ^ shift :=
+  (roundShiftRight_eq_roundQuotient .up value shift).trans (roundQuotient_up_eq_ceilDiv _ _)
 
 /--
 Nearest-away shift rounding is nearest-even shift rounding with an exact tie sent to the ceiling.

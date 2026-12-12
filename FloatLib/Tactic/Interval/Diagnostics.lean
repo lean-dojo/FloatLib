@@ -11,9 +11,10 @@ public meta import FloatLib.Numerics.Enclosure.Expression.Check
 public meta import FloatLib.Numerics.Enclosure.Expression.Diagnose
 public meta import Lean.Meta.LitValues
 public meta import Mathlib.Util.Qq
-public import FloatLib.Numerics.Enclosure.Expression.Backends
+public import FloatLib.Numerics.Enclosure.Expression.Backends -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Expression.Check
-public import FloatLib.Numerics.Enclosure.Expression.Diagnose
+public import FloatLib.Numerics.Enclosure.Expression.Diagnose -- shake: keep (public reexport)
+public import Qq
 
 /-!
 # Failure diagnostics for interval proofs

@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Trigonometric.Termination
+public import FloatLib.Numerics.Enclosure.Trigonometric.Termination -- shake: keep (public reexport)
 public import FloatLib.Numerics.Exact.Trigonometric.Atan2.Argument
 
 /-!

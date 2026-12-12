@@ -64,16 +64,8 @@ theorem mulFields_eq
     mulFields leftNegative leftSignificand leftExponent
         rightNegative rightSignificand rightExponent =
       mul
-        {
-          negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent
-        }
-        {
-          negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent
-        } :=
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ :=
   rfl
 
 /-- Scalar-field addition agrees with record-based dyadic addition. -/
@@ -83,16 +75,8 @@ theorem addFields_eq
     addFields leftNegative leftSignificand leftExponent
         rightNegative rightSignificand rightExponent =
       add
-        {
-          negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent
-        }
-        {
-          negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent
-        } :=
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ :=
   rfl
 
 /-- Scalar-field subtraction agrees with record-based dyadic subtraction. -/
@@ -102,16 +86,8 @@ theorem subFields_eq
     subFields leftNegative leftSignificand leftExponent
         rightNegative rightSignificand rightExponent =
       sub
-        {
-          negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent
-        }
-        {
-          negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent
-        } :=
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ :=
   rfl
 
 /-- Scalar-field FMA is multiplication followed by exact addition, with no intermediate rounding. -/
@@ -124,21 +100,9 @@ theorem fmaFields_eq
         addendNegative addendSignificand addendExponent =
       add
         (mul
-          {
-            negative := leftNegative
-            significand := leftSignificand
-            exponent := leftExponent
-          }
-          {
-            negative := rightNegative
-            significand := rightSignificand
-            exponent := rightExponent
-          })
-        {
-          negative := addendNegative
-          significand := addendSignificand
-          exponent := addendExponent
-      } :=
+          ⟨leftNegative, leftSignificand, leftExponent⟩
+          ⟨rightNegative, rightSignificand, rightExponent⟩)
+        ⟨addendNegative, addendSignificand, addendExponent⟩ :=
   rfl
 
 /-! ## Structural addition laws -/
@@ -340,16 +304,10 @@ theorem add_align_right_to_left_exponent
     (hleft : leftSignificand ≠ 0)
     (hexponents : leftExponent ≤ rightExponent) :
     add
-        { negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent }
-        { negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent } =
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ =
       add
-        { negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent }
+        ⟨leftNegative, leftSignificand, leftExponent⟩
         { negative := rightNegative
           significand :=
             rightSignificand.shiftLeft
@@ -380,41 +338,25 @@ theorem add_align_left_to_right_exponent
     (hright : rightSignificand ≠ 0)
     (hexponents : rightExponent < leftExponent) :
     add
-        { negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent }
-        { negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent } =
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ =
       add
         { negative := leftNegative
           significand :=
             leftSignificand.shiftLeft
               (Int.toNat (leftExponent - rightExponent))
           exponent := rightExponent }
-        { negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent } := by
+        ⟨rightNegative, rightSignificand, rightExponent⟩ := by
   calc
     add
-        { negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent }
-        { negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent } =
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ =
       add
-        { negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent }
-        { negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent } :=
+        ⟨rightNegative, rightSignificand, rightExponent⟩
+        ⟨leftNegative, leftSignificand, leftExponent⟩ :=
       add_comm _ _
     _ = add
-        { negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent }
+        ⟨rightNegative, rightSignificand, rightExponent⟩
         { negative := leftNegative
           significand :=
             leftSignificand.shiftLeft
@@ -429,9 +371,7 @@ theorem add_align_left_to_right_exponent
             leftSignificand.shiftLeft
               (Int.toNat (leftExponent - rightExponent))
           exponent := rightExponent }
-        { negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent } :=
+        ⟨rightNegative, rightSignificand, rightExponent⟩ :=
       add_comm _ _
 
 /--
@@ -714,26 +654,18 @@ theorem add_of_significand_eq_zero (a b : Dyadic) (h : (a.add b).significand = 0
 that one is not zero. -/
 theorem add_eq_right_of_significand_eq_zero (a b : Dyadic) (ha : a.significand = 0)
     (hb : b.significand ≠ 0) : a.add b = b := by
-  rcases a with ⟨sa, ma, ea⟩
-  rcases b with ⟨sb, mb, eb⟩
-  obtain rfl : ma = 0 := ha
-  have hmb : mb ≠ 0 := hb
-  simp [add, addFields, hmb]
+  rw [add_of_left_significand_eq_zero _ _ ha, ite_eq_right hb]
 
 /-- A dyadic with a zero significand adds nothing: the exact sum is the left operand, when that
 one is not zero. -/
 theorem add_eq_left_of_significand_eq_zero (a b : Dyadic) (hb : b.significand = 0)
     (ha : a.significand ≠ 0) : a.add b = a := by
-  rw [add_comm, add_eq_right_of_significand_eq_zero b a hb ha]
+  rw [add_of_right_significand_eq_zero _ _ hb, ite_eq_right ha]
 
 /-- The exact sum of two dyadics with zero significands has a zero significand. -/
 theorem significand_add_of_significand_eq_zero (a b : Dyadic) (ha : a.significand = 0)
     (hb : b.significand = 0) : (a.add b).significand = 0 := by
-  rcases a with ⟨sa, ma, ea⟩
-  rcases b with ⟨sb, mb, eb⟩
-  obtain rfl : ma = 0 := ha
-  obtain rfl : mb = 0 := hb
-  simp [add, addFields]
+  rw [add_of_significands_eq_zero a b ha hb]
 
 end Dyadic
 end FloatLib.Numerics

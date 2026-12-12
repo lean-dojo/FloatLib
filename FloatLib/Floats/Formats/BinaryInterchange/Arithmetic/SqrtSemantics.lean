@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Basic
+public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Basic -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Finite
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Accuracy.Proof
 
@@ -95,22 +95,6 @@ theorem accuracyRepresents_natSqrt (n : Nat) :
         nlinarith [hsqrtSq]
       · exact Real.real_sqrt_lt_nat_sqrt_succ
 
-private theorem log2_sqrt (n : Nat) (hn : n ≠ 0) :
-    (Nat.sqrt n).log2 = n.log2 / 2 := by
-  have hsqrtPos : 0 < Nat.sqrt n := (Nat.sqrt_pos).2 (Nat.pos_of_ne_zero hn)
-  apply (Nat.log2_eq_iff (Nat.ne_of_gt hsqrtPos)).2
-  constructor
-  · rw [Nat.le_sqrt, ← Nat.pow_add]
-    calc
-      2 ^ (n.log2 / 2 + n.log2 / 2) ≤ 2 ^ n.log2 :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      _ ≤ n := Nat.log2_self_le hn
-  · rw [Nat.sqrt_lt, ← Nat.pow_add]
-    calc
-      n < 2 ^ (n.log2 + 1) := Nat.lt_log2_self
-      _ ≤ 2 ^ ((n.log2 / 2 + 1) + (n.log2 / 2 + 1)) :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-
 private theorem totalExponent_sqrt_shift
     (mantissa shift root : Nat) (exponent target : Int)
     (hmantissa : mantissa ≠ 0)
@@ -118,11 +102,8 @@ private theorem totalExponent_sqrt_shift
     (hroot : root = Nat.sqrt (mantissa <<< shift)) :
     Float.Model.totalExponent root target =
       (Float.Model.totalExponent mantissa exponent + 1).ediv 2 := by
-  have hscaled : mantissa <<< shift ≠ 0 := by
-    simp [Nat.shiftLeft_eq, hmantissa]
   unfold Float.Model.totalExponent
-  rw [hroot, log2_sqrt _ hscaled,
-    Nat.log2_shiftLeft_of_ne_zero mantissa shift hmantissa]
+  rw [hroot, Nat.log2_sqrt, Nat.log2_shiftLeft_of_ne_zero mantissa shift hmantissa]
   change Int.ofNat ((mantissa.log2 + shift) / 2) + 1 + target =
     (Int.ofNat mantissa.log2 + 1 + exponent + 1) / 2
   simp only [Int.ofNat_eq_natCast] at *

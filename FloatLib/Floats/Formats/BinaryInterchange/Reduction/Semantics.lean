@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Runtime -- shake: keep (public reexport)
 
 /-!
 # Rational specifications of binary sums and dots

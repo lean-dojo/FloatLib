@@ -8,6 +8,7 @@ module
 
 public meta import Lean.Elab.Term
 public import Mathlib.Init -- Standard source linters.
+public import Lean.Structure
 
 /-!
 # Primitive projections for kernel reduction

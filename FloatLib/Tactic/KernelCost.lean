@@ -6,8 +6,11 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.KernelOptimize
-public meta import FloatLib.Util.KernelReduction
+public meta import FloatLib.Tactic.KernelOptimize -- shake: keep (public reexport)
+public meta import FloatLib.Util.KernelReduction -- shake: keep (public reexport)
+public import FloatLib.Tactic.KernelOptimize
+public import FloatLib.Util.KernelReduction
+public import Lean.Meta.Tactic.Simp
 
 /-!
 # Kernel costs of registered rewrites

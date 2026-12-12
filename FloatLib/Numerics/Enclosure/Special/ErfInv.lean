@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Enclosure.Elementary.Image
+public import FloatLib.Numerics.Enclosure.Elementary.Image -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Increasing
 public import FloatLib.Numerics.Enclosure.Interval.Rounding
 public import FloatLib.Numerics.Enclosure.Special.Erf

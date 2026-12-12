@@ -7,7 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Carrier
-public import Mathlib.Data.Nat.Bitwise
+public import Mathlib.Data.Nat.Bitwise -- shake: keep (public reexport)
+
+import FloatLib.Numerics.Bitwise
 
 /-!
 # Optimized field access for binary models
@@ -27,36 +29,21 @@ Semantic facts about the public field operations are in `Model.Fields.Proof`.
 namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model
 
-/-- A value that fits a field no wider than the storage word fits the storage word. -/
-private theorem lt_storage_of_lt_two_pow {fmt : FloatFormat} {n width : Nat}
-    (hwidth : width ≤ fmt.bitWidth) (h : n < 2 ^ width) : n < 2 ^ fmt.bitWidth :=
-  Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) hwidth)
-
 private theorem signPower_lt_storage (fmt : FloatFormat) :
     2 ^ (fmt.expWidth + fmt.fracWidth) < 2 ^ fmt.bitWidth := by
   apply Nat.pow_lt_pow_right (by decide)
   unfold FloatFormat.bitWidth
   omega
 
-private theorem fracMaskNat_lt_field (fmt : FloatFormat) :
-    FloatFormat.fracMaskNat fmt < 2 ^ fmt.fracWidth := by
-  unfold FloatFormat.fracMaskNat
-  have hpos : 0 < 2 ^ fmt.fracWidth := Nat.two_pow_pos fmt.fracWidth
-  omega
-
-private theorem expAllOnesNat_lt_field (fmt : FloatFormat) :
-    FloatFormat.expAllOnesNat fmt < 2 ^ fmt.expWidth := by
-  unfold FloatFormat.expAllOnesNat
-  have hpos : 0 < 2 ^ fmt.expWidth := Nat.two_pow_pos fmt.expWidth
-  omega
-
 private theorem fracMaskNat_lt_storage (fmt : FloatFormat) :
     FloatFormat.fracMaskNat fmt < 2 ^ fmt.bitWidth :=
-  lt_storage_of_lt_two_pow (by unfold FloatFormat.bitWidth; omega) (fracMaskNat_lt_field fmt)
+  Nat.lt_two_pow_of_lt_two_pow_of_le fmt.fracMaskNat_lt_two_pow
+    (by unfold FloatFormat.bitWidth; omega)
 
 private theorem expAllOnesNat_lt_storage (fmt : FloatFormat) :
     FloatFormat.expAllOnesNat fmt < 2 ^ fmt.bitWidth :=
-  lt_storage_of_lt_two_pow (by unfold FloatFormat.bitWidth; omega) (expAllOnesNat_lt_field fmt)
+  Nat.lt_two_pow_of_lt_two_pow_of_le fmt.expAllOnesNat_lt_two_pow
+    (by unfold FloatFormat.bitWidth; omega)
 
 /-- Masked sign, exponent, and fraction fields always fit their declared storage word. -/
 theorem packedFields_lt_storage (fmt : FloatFormat) (sign : Bool)
@@ -67,18 +54,18 @@ theorem packedFields_lt_storage (fmt : FloatFormat) (sign : Bool)
       2 ^ fmt.bitWidth := by
   have hExponentField :
       exponent &&& FloatFormat.expAllOnesNat fmt < 2 ^ fmt.expWidth :=
-    Nat.and_lt_two_pow exponent (expAllOnesNat_lt_field fmt)
+    Nat.and_lt_two_pow exponent fmt.expAllOnesNat_lt_two_pow
   have hExponent :
       Nat.shiftLeft (exponent &&& FloatFormat.expAllOnesNat fmt) fmt.fracWidth <
         2 ^ fmt.bitWidth :=
-    lt_storage_of_lt_two_pow (by unfold FloatFormat.bitWidth; omega)
-      (Nat.shiftLeft_lt (m := fmt.fracWidth) hExponentField)
+    Nat.lt_two_pow_of_lt_two_pow_of_le (Nat.shiftLeft_lt (m := fmt.fracWidth) hExponentField)
+      (by unfold FloatFormat.bitWidth; omega)
   have hFractionField :
       fraction &&& FloatFormat.fracMaskNat fmt < 2 ^ fmt.fracWidth :=
-    Nat.and_lt_two_pow fraction (fracMaskNat_lt_field fmt)
+    Nat.and_lt_two_pow fraction fmt.fracMaskNat_lt_two_pow
   have hFraction :
       fraction &&& FloatFormat.fracMaskNat fmt < 2 ^ fmt.bitWidth :=
-    lt_storage_of_lt_two_pow (by unfold FloatFormat.bitWidth; omega) hFractionField
+    Nat.lt_two_pow_of_lt_two_pow_of_le hFractionField (by unfold FloatFormat.bitWidth; omega)
   have hSign :
       (if sign then Nat.shiftLeft 1 (fmt.expWidth + fmt.fracWidth) else 0) <
         2 ^ fmt.bitWidth := by

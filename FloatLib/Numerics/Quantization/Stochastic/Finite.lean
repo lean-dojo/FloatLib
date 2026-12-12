@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Numerics.Quantization.Stochastic.Cell
 public import Mathlib.Probability.Distributions.Uniform
+public import Aesop
 
 /-!
 # Stochastic rounding with finite uniform entropy

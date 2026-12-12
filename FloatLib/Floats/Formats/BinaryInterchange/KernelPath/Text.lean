@@ -96,24 +96,13 @@ theorem decimalWordExact_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
     decimalWordExact fmt mode d =
       (Model.convertDecimalTextExact fmt mode d).value.toNatBits := by
   have hden : 10 ^ (-d.exponent).toNat ≠ 0 := by positivity
-  obtain ⟨g, hg, hnum, hdenEq, -⟩ :=
-    exists_common_factor _ _ _ hden (decimal_magnitude_eq d.significand d.exponent)
-  have hgcd : Nat.gcd (d.significand * 10 ^ d.exponent.toNat) (10 ^ (-d.exponent).toNat) = g := by
-    conv_lhs => rw [hnum, hdenEq]
-    rw [Nat.gcd_mul_right, Nat.Coprime.gcd_eq_one (Rat.reduced _), Nat.one_mul]
-  have hn : d.significand * 10 ^ d.exponent.toNat / g =
-      ((d.significand : ℚ) * (10 : ℚ) ^ d.exponent).num.natAbs := by
-    conv_lhs => rw [hnum]
-    exact Nat.mul_div_cancel _ hg
-  have hd : 10 ^ (-d.exponent).toNat / g = ((d.significand : ℚ) * (10 : ℚ) ^ d.exponent).den := by
-    conv_lhs => rw [hdenEq]
-    exact Nat.mul_div_cancel _ hg
+  obtain ⟨hn, hd⟩ := reduced_of_ratio _ _ _ hden (decimal_magnitude_eq d.significand d.exponent)
   change ofRatio fmt mode (signNat d.negative)
       (d.significand * 10 ^ d.exponent.toNat /
         Nat.gcd (d.significand * 10 ^ d.exponent.toNat) (10 ^ (-d.exponent).toNat))
       (10 ^ (-d.exponent).toNat /
         Nat.gcd (d.significand * 10 ^ d.exponent.toNat) (10 ^ (-d.exponent).toNat)) = _
-  rw [hgcd, hn, hd, ofRatio_eq_directed]
+  rw [hn, hd, ofRatio_eq_directed]
   rfl
 
 /--

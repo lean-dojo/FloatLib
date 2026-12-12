@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
+public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Trigonometric.Runtime
 
 /-!
@@ -34,32 +34,32 @@ local notation "Value" =>
 /-- Posit Standard (2022), §5.5.
 Correctly rounded sine of a radian argument. -/
 @[inline] def sin (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.sin value
+  Configured.Family.liftUnary Model.sin value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded cosine of a radian argument. -/
 @[inline] def cos (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.cos value
+  Configured.Family.liftUnary Model.cos value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded tangent of a radian argument. -/
 @[inline] def tan (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.tan value
+  Configured.Family.liftUnary Model.tan value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded inverse sine. Inputs outside `[-1, 1]` produce NaR. -/
 @[inline] def arcSin (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcSin value
+  Configured.Family.liftUnary Model.arcSin value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded inverse cosine. Inputs outside `[-1, 1]` produce NaR. -/
 @[inline] def arcCos (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcCos value
+  Configured.Family.liftUnary Model.arcCos value
 
 /-- Posit Standard (2022), §5.5.
 Correctly rounded inverse tangent on its principal branch. -/
 @[inline] def arcTan (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.arcTan value
+  Configured.Family.liftUnary Model.arcTan value
 
 end ExecFloat.Posit
 end FloatLib.Floats

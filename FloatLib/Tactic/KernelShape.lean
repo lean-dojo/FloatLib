@@ -28,12 +28,12 @@ integers.
   scope (the kernel arithmetic of `Int` and `Rat`, and `g.kernel` for every stage `g` that has
   one) and then put in its kernel shape (`kernelShape`: recursors for `casesOn` and matchers,
   literals for numerals, operations on literals computed). It is `noncomputable`: compiled code
-  runs `f`;
+  runs `f`. When its body is already in this shape, `f.kernel` is an alias for `f`;
 * `f.kernel_eq : @f = @f.kernel`, tagged `@[kernel_optimize]`, so that `float_decide` evaluates
   `f.kernel` wherever a rule has put `f`.
 
-`kernel_shape f inlining [g, h]` also unfolds the applications of `g` and `h` in the body first,
-as `kernel_inline%` does, and the definitions tagged `@[kernel_inline]` are always unfolded.
+`kernel_shape f inlining [g, h]` also unfolds applications of the listed and `@[kernel_inline]`
+definitions whose bodies are available, as `kernel_inline%` does.
 Declare the shapes in the order of the definitions: a stage declared after the stages it calls
 reaches their shapes. For a `private` definition the shape and the
 rule are private, and the rule is in the rewrite set to the end of the section.
@@ -54,8 +54,10 @@ namespace FloatLib.Floats.ExecFloat.KernelPath
 open Lean Elab Term Meta Command
 
 /--
-The body of the definition `name` after unfolding the applications of `inlined`, rewritten with
-the tagged kernel rules, and the proof that the rewriting produced, if any rule applied.
+Rewrite the value of `name` with the tagged kernel rules; fail if `name` has no value.
+First `unfoldConstants` expands listed or tagged definitions and substitutes registered copies
+unless the source is explicitly listed. The simplifier returns the rewritten expression and an
+optional proof.
 -/
 def stagedValue (name : Name) (inlined : Array Name) : MetaM Simp.Result := do
   let info ← getConstInfo name
@@ -75,11 +77,11 @@ def inlinedConstants (names : Option (Syntax.TSepArray `ident ",")) : TermElabM 
 
 /-- The type of the constant `c`: the type of its kernel shape. -/
 elab "kernel_shape_type% " c:ident : term => do
-  return (← getConstInfo (← realizeGlobalConstNoOverloadWithInfo c)).type
+  elabTerm (← `(kernel_constant_type% $c)) none
 
 /--
-The kernel shape of the definition `c`: its body, after unfolding the constants after
-`inlining` and rewriting with the tagged kernel rules, in the shape of `kernelShape`.
+Unfold listed or tagged definitions in the value of `c`, substitute registered copies, and
+apply the tagged kernel rules before computing its shape. If unchanged, use `c` itself.
 -/
 syntax (name := kernelShapeValue) "kernel_shape_value% " ident (" inlining " "[" ident,* "]")? :
   term
@@ -88,7 +90,8 @@ syntax (name := kernelShapeValue) "kernel_shape_value% " ident (" inlining " "["
 elab_rules : term
   | `(kernel_shape_value% $c:ident $[inlining [$names,*]]?) => do
   let name ← realizeGlobalConstNoOverloadWithInfo c
-  kernelShape (← stagedValue name (← inlinedConstants names)).expr
+  let shape ← kernelShape (← stagedValue name (← inlinedConstants names)).expr
+  return shareUnchangedShape (← getConstInfo name) shape
 
 /--
 The proof of `@c = @c.kernel`: the proof of the rewriting of the body of `c` with the tagged
@@ -108,9 +111,11 @@ elab_rules : term <= expected
 `kernel_shape f` declares `f.kernel`, the definition `f` as Lean's kernel evaluates it best (its
 body rewritten with the tagged kernel rules in scope, with recursors for `casesOn` and matchers,
 literals for the numerals of `Nat` and operations on literals computed) and the rule
-`f.kernel_eq : @f = @f.kernel`, tagged `@[kernel_optimize]`. `kernel_shape f inlining [g, h]`
-unfolds the applications of `g` and `h` in the body first. `f.kernel` is `noncomputable`:
-compiled code runs `f`.
+`f.kernel_eq : @f = @f.kernel`, tagged `@[kernel_optimize]`. If shaping leaves the body
+unchanged, `f.kernel` is an alias for `f`. The copy inherits the source's visibility and
+exposure; a private source has a private equation and a locally registered rule.
+`kernel_shape f inlining [g, h]` unfolds the listed definitions first when their bodies are
+available; otherwise the calls remain. `f.kernel` is `noncomputable`: compiled code runs `f`.
 -/
 syntax (name := kernelShapeCommand) "kernel_shape " ident (" inlining " "[" ident,* "]")? : command
 
@@ -121,31 +126,21 @@ elab_rules : command
   let info ← getConstInfo name
   unless info.hasValue do
     throwError "`kernel_shape` is for a definition, and `{.ofConstName name}` has no value"
-  let levels := info.levelParams.toArray.map mkIdent
-  -- A private definition gets a private shape, and its rule holds to the end of the section.
   let user := privateToUserName name
-  let reference := mkIdent (`_root_ ++ user)
-  let shape := mkIdent (`_root_ ++ user ++ `kernel)
-  let rule := mkIdent (`_root_ ++ user ++ `kernel_eq)
-  let shapeId ← if levels.isEmpty then `(Lean.Parser.Command.declId| $shape:ident)
-    else `(Lean.Parser.Command.declId| $shape:ident.{$levels,*})
-  let ruleId ← if levels.isEmpty then `(Lean.Parser.Command.declId| $rule:ident)
-    else `(Lean.Parser.Command.declId| $rule:ident.{$levels,*})
   let shapeDoc := generatedDoc
     s!"`{user}` as Lean's kernel evaluates it best: its body with recursors, literals and the \
-      kernel forms of what it calls (`{user ++ `kernel_eq}`). "
+      kernel forms of what it calls (`{user ++ `kernel_eq}`). If the body is unchanged, this is \
+      an alias for `{user}`. "
   let ruleDoc := generatedDoc s!"`{user}` is `{user ++ `kernel}`, which Lean's kernel evaluates. "
-  if isPrivateName name then
-    elabCommand (← `($shapeDoc:docComment private noncomputable def $shapeId :
-      kernel_shape_type% $reference :=
-        no_implicit_lambda% (kernel_shape_value% $reference $[inlining [$names,*]]?)))
-    elabCommand (← `($ruleDoc:docComment @[local kernel_optimize] private theorem $ruleId :
-      @$reference = @$shape := kernel_shape_proof% $reference $[inlining [$names,*]]?))
-  else
-    elabCommand (← `($shapeDoc:docComment noncomputable def $shapeId :
-      kernel_shape_type% $reference :=
-        no_implicit_lambda% (kernel_shape_value% $reference $[inlining [$names,*]]?)))
-    elabCommand (← `($ruleDoc:docComment @[kernel_optimize] theorem $ruleId :
-      @$reference = @$shape := kernel_shape_proof% $reference $[inlining [$names,*]]?))
+  let c := mkCIdentFrom c name
+  let names ← names.mapM fun inputs => do
+    let resolved ← inputs.getElems.mapM fun input => do
+      return mkCIdentFrom input (← liftCoreM <| realizeGlobalConstNoOverloadWithInfo input)
+    return Syntax.TSepArray.ofElems resolved
+  let (_, rule) ← declareKernelCopy info shapeDoc ruleDoc
+    (← `(kernel_shape_value% $c $[inlining [$names,*]]?))
+    (← `(kernel_shape_proof% $c $[inlining [$names,*]]?))
+  if isPrivateName name then elabCommand (← `(attribute [local kernel_optimize] $rule))
+  else elabCommand (← `(attribute [kernel_optimize] $rule))
 
 end FloatLib.Floats.ExecFloat.KernelPath

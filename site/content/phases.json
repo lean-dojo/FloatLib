@@ -337,7 +337,10 @@
         {
           "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.roundAt_toReal_eq",
           "title": "Rounding a finite word is the identity"
-        }
+        },
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.ofModel_ofInt_eq_roundDyadic",
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.ofModel_ofInt_eq_convertFromInt",
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.ofModel_ofNat_eq_ofRat"
       ]
     },
     {
@@ -507,7 +510,8 @@
         "FloatLib.Floats.Formats.BinaryInterchange.Model.cast_rounding_policy",
         "FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_augmentedAddition_add",
         "FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_formatOfAddition",
-        "FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_mul_cast_exact"
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_mul_cast_exact",
+        "FloatLib.Floats.Formats.BinaryInterchange.ExecComplex.pow_parts_of_not_certified"
       ]
     },
     {
@@ -737,7 +741,8 @@
         "FloatLib.Numerics.Interval.le_of_deriv_nonneg",
         "FloatLib.Numerics.Interval.lt_of_deriv_pos",
         "FloatLib.Numerics.Interval.le_of_deriv_nonpos",
-        "FloatLib.Numerics.Interval.lt_of_deriv_neg"
+        "FloatLib.Numerics.Interval.lt_of_deriv_neg",
+        "FloatLib.Numerics.OutwardRounding.exact"
       ]
     },
     {
@@ -865,7 +870,9 @@
         "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.Function.apply_encloses",
         "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.Function.toReal_apply",
         "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.Function.apply_roundsTo",
-        "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.pow_roundsTo_of_pos"
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.pow_roundsTo_of_pos",
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.UnaryFunction.apply_roundsTo",
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.UnaryFunction.isZero_apply"
       ]
     },
     {
@@ -1101,7 +1108,8 @@
         {
           "name": "FloatLib.Floats.ExecFloat.ConversionProof.preparedSpec_roundOnce",
           "title": "Exact expression, one rounding"
-        }
+        },
+        "FloatLib.Floats.ExecFloat.Binary.Conversion.value_addExact"
       ]
     },
     {
@@ -1150,7 +1158,7 @@
         },
         {
           "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.NativeSmallWord.Eligible",
-          "title": "Capacity conditions for one-word kernels"
+          "title": "Sufficient 30-bit field bounds for normal division"
         },
         {
           "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.NativeSmallWordAdd.Eligible",
@@ -1186,7 +1194,7 @@
         },
         {
           "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.NativeBinary64.addFinite_eq_addFiniteComponents",
-          "title": "Binary64 fast addition is bit-exact"
+          "title": "Binary64 finite addition uses the shared component kernel"
         },
         {
           "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.NativeBinary64.subSterbenz_refines",
@@ -1458,7 +1466,9 @@
         "FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.apply_roundsTo",
         "FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.atan2_roundsTo",
         "FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.scaledProd_eq_project",
-        "FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.abs_reduceAlong_sub_le"
+        "FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.abs_reduceAlong_sub_le",
+        "FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Certified.applyUnary_spec",
+        "FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.applyUnary_roundsTo"
       ]
     },
     {
@@ -1703,7 +1713,8 @@
         {
           "name": "FloatLib.Floats.ExecFloat.Posit.Quire",
           "title": "The configured quire"
-        }
+        },
+        "FloatLib.Floats.ExecFloat.Posit.nearestInt_of_int"
       ]
     },
     {
@@ -1789,7 +1800,10 @@
         {
           "name": "FloatLib.Floats.ExecFloat.P3109.Conversion.status_overflow_implies_outside",
           "title": "Overflow implies the input was outside the finite range"
-        }
+        },
+        "FloatLib.Floats.Formats.P3109.Format.encodePositiveFinite_le_maxFiniteBits",
+        "FloatLib.Floats.Formats.P3109.Format.sameDatum_decode_encodeFinite",
+        "FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_eq_rational"
       ]
     },
     {

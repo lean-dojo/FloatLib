@@ -6,9 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Util.Packed
+public meta import FloatLib.Util.Packed -- shake: keep (public reexport)
 public meta import Lean.Elab.Command
 public import FloatLib.Numerics.Packed.Basic
+public import FloatLib.Util.Packed
 
 /-!
 # Packed row literals

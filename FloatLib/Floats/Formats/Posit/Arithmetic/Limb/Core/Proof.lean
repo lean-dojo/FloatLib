@@ -26,8 +26,8 @@ theorem signMaskWord_toNat (format : Format)
     (heligible : Eligible format) :
     (signMaskWord format).toNat = format.signMaskNat := by
   apply FloatLib.Numerics.FixedWord.UInt128.toNat_ofNat
-  unfold Format.signMaskNat Format.signIndex
   apply Nat.pow_lt_pow_right (by decide)
+  have := format.signIndex_add_one
   unfold Eligible at heligible
   omega
 
@@ -35,8 +35,8 @@ theorem signMaskWord_toNat (format : Format)
 theorem signMaskNat_le_two_pow_127 (format : Format)
     (heligible : Eligible format) :
     format.signMaskNat ≤ 2 ^ 127 := by
-  unfold Format.signMaskNat Format.signIndex
   apply Nat.pow_le_pow_right (by decide)
+  have := format.signIndex_add_one
   unfold Eligible at heligible
   omega
 

@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Comparison.Runtime
-public import FloatLib.Floats.Formats.Posit.Algebraic.Root.Runtime
+public import FloatLib.Numerics.Exact.RationalRoot.Runtime
 
 /-!
 # The square root with operand and result in different formats
@@ -20,7 +20,7 @@ square root of a `binary64` value rounded into `binary32` this way has no double
 unlike `cast` after `sqrt`.
 
 The root of a positive operand is located by exact comparisons of squares
-(`RootRounding.compareRoot`) and rounded by `ComparisonRounding.deliver`. The special cases
+(`Numerics.compareRoot`) and rounded by `ComparisonRounding.deliver`. The special cases
 are those of `Model.sqrt`: a zero gives the zero of the operand's sign, a negative nonzero
 operand and `-∞` are invalid, `+∞` gives `+∞`, and a NaN gives that NaN quieted and converted
 into the destination, with `invalid` when it was signaling.
@@ -47,7 +47,7 @@ def formatOfSquareRoot (destination : FloatFormat) {source : FloatFormat} (x : M
       else if exact.negative then outcomeWithInvalid (invalidResult destination) true
       else
         ComparisonRounding.deliver destination
-          (Posit.Model.RootRounding.compareRoot exact.toRat 2) mode
+          (Numerics.compareRoot exact.toRat 2) mode
   | .infinity negative =>
       if negative then outcomeWithInvalid (invalidResult destination) true
       else (Factor.infinity false).deliver mode false

@@ -7,17 +7,16 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Scaling
+public import FloatLib.Numerics.Exact.RationalLogarithm
 
 /-!
 # Binary exponent bounds for positive rational numbers
 
 Before it rounds a positive quotient, the executable rational rounder places it between
-consecutive powers of two with `Numerics.RationalBinary.floorLog2`. We prove that this placement
-is right, independently of any format, including the asymmetric numerator and denominator cases
-that make quotient normalization easy to get wrong.
-
-One result serves every exponent width and both directed rounding modes. Division and conversion
-proofs share this one rational lemma and don't repeat leading-bit arguments for each format.
+consecutive powers of two with `Numerics.RationalBinary.floorLog2`. The numerator and denominator
+may have different leading bits. `Numerics.RationalBinary` proves the bounds over a linearly
+ordered semifield; this file specializes them to the real powers `bpow` used by division and
+conversion.
 -/
 
 @[expose] public section
@@ -33,30 +32,16 @@ section
 /-! ## Executable power-of-two comparisons -/
 
 /--
-`Numerics.RationalBinary.lessThanPowerOfTwo` tests whether a natural quotient is below a binary
-power.
+For a nonzero denominator, `Numerics.RationalBinary.lessThanPowerOfTwo` tests whether the
+real quotient of the two natural numbers lies below a binary power.
 -/
 theorem lessThanPowerOfTwo_eq_true_iff
     (numerator denominator : Nat) (exponent : Int)
     (hdenominator : denominator ≠ 0) :
     Numerics.RationalBinary.lessThanPowerOfTwo numerator denominator exponent = true ↔
-      (numerator : Real) / (denominator : Real) < bpow exponent := by
-  have hdenominatorPos : (0 : Real) < denominator := by
-    exact_mod_cast Nat.pos_of_ne_zero hdenominator
-  rw [div_lt_iff₀ hdenominatorPos]
-  cases exponent with
-  | ofNat shift =>
-      rw [Int.ofNat_eq_natCast, bpow_natCast, mul_comm]
-      simp only [Numerics.RationalBinary.lessThanPowerOfTwo, decide_eq_true_eq]
-      rw [show Nat.shiftLeft denominator shift = denominator * 2 ^ shift from
-        Nat.shiftLeft_eq _ _]
-      norm_cast
-  | negSucc shift =>
-      rw [bpow_negSucc, ← div_eq_inv_mul, lt_div_iff₀ (by rw [pow2_eq_two_pow]; positivity)]
-      simp only [Numerics.RationalBinary.lessThanPowerOfTwo, decide_eq_true_eq, pow2_eq_two_pow]
-      rw [show Nat.shiftLeft numerator (shift + 1) = numerator * 2 ^ (shift + 1) from
-        Nat.shiftLeft_eq _ _]
-      norm_cast
+      (numerator : Real) / (denominator : Real) < bpow exponent :=
+  Numerics.RationalBinary.lessThanPowerOfTwo_eq_true_iff (K := ℝ)
+    numerator denominator exponent hdenominator
 
 /--
 `Numerics.RationalBinary.atLeastPowerOfTwo` tests whether a binary power is at most the real
@@ -66,24 +51,9 @@ theorem atLeastPowerOfTwo_eq_true_iff
     (numerator denominator : Nat) (exponent : Int)
     (hdenominator : denominator ≠ 0) :
     Numerics.RationalBinary.atLeastPowerOfTwo numerator denominator exponent = true ↔
-      bpow exponent ≤ (numerator : Real) / (denominator : Real) := by
-  have hdenominatorPos : (0 : Real) < denominator := by
-    exact_mod_cast Nat.pos_of_ne_zero hdenominator
-  rw [le_div_iff₀ hdenominatorPos]
-  cases exponent with
-  | ofNat shift =>
-      rw [Int.ofNat_eq_natCast, bpow_natCast, mul_comm]
-      simp only [Numerics.RationalBinary.atLeastPowerOfTwo, decide_eq_true_eq, ge_iff_le]
-      rw [show Nat.shiftLeft denominator shift = denominator * 2 ^ shift from
-        Nat.shiftLeft_eq _ _]
-      norm_cast
-  | negSucc shift =>
-      rw [bpow_negSucc, ← div_eq_inv_mul, div_le_iff₀ (by rw [pow2_eq_two_pow]; positivity)]
-      simp only [Numerics.RationalBinary.atLeastPowerOfTwo, decide_eq_true_eq, pow2_eq_two_pow,
-        ge_iff_le]
-      rw [show Nat.shiftLeft numerator (shift + 1) = numerator * 2 ^ (shift + 1) from
-        Nat.shiftLeft_eq _ _]
-      norm_cast
+      bpow exponent ≤ (numerator : Real) / (denominator : Real) :=
+  Numerics.RationalBinary.atLeastPowerOfTwo_eq_true_iff (K := ℝ)
+    numerator denominator exponent hdenominator
 
 /-! ## Coarse logarithm bounds -/
 
@@ -91,28 +61,15 @@ theorem atLeastPowerOfTwo_eq_true_iff
 theorem bpow_log2_sub_log2_sub_one
     (numeratorLog denominatorLog : Nat) :
     bpow (Int.ofNat numeratorLog - Int.ofNat denominatorLog - 1) =
-      (2 : Real) ^ numeratorLog / (2 : Real) ^ denominatorLog.succ := by
-  change (2 : ℝ) ^ (Int.ofNat numeratorLog - Int.ofNat denominatorLog - 1) =
-    (2 : ℝ) ^ numeratorLog / (2 : ℝ) ^ denominatorLog.succ
-  rw [zpow_sub₀ (two_ne_zero), zpow_sub₀ (two_ne_zero)]
-  simp only [Int.ofNat_eq_natCast, zpow_natCast, div_eq_mul_inv, zpow_ofNat, pow_succ, pow_zero,
-    one_mul, Nat.succ_eq_add_one, mul_inv_rev]
-  ac_rfl
+      (2 : Real) ^ numeratorLog / (2 : Real) ^ denominatorLog.succ :=
+  Numerics.RationalBinary.zpow_sub_sub_one 2 two_ne_zero numeratorLog denominatorLog
 
 /-- Closed form for the upper coarse exponent candidate. -/
 theorem bpow_log2_sub_log2_add_one
     (numeratorLog denominatorLog : Nat) :
     bpow (Int.ofNat numeratorLog - Int.ofNat denominatorLog + 1) =
-      (2 : Real) ^ numeratorLog.succ / (2 : Real) ^ denominatorLog := by
-  have hexponent :
-      Int.ofNat numeratorLog - Int.ofNat denominatorLog + 1 =
-        Int.ofNat numeratorLog.succ - Int.ofNat denominatorLog := by
-    simp [sub_eq_add_neg, add_assoc, add_left_comm, add_comm]
-  rw [hexponent]
-  change (2 : ℝ) ^ (Int.ofNat numeratorLog.succ - Int.ofNat denominatorLog) =
-    (2 : ℝ) ^ numeratorLog.succ / (2 : ℝ) ^ denominatorLog
-  rw [zpow_sub₀ (two_ne_zero)]
-  rw [Int.ofNat_eq_natCast, Int.ofNat_eq_natCast, zpow_natCast, zpow_natCast]
+      (2 : Real) ^ numeratorLog.succ / (2 : Real) ^ denominatorLog :=
+  Numerics.RationalBinary.zpow_sub_add_one 2 two_ne_zero numeratorLog denominatorLog
 
 /--
 The difference of the numerator and denominator leading-bit positions locates a positive quotient
@@ -126,68 +83,9 @@ theorem log2_sub_log2_bounds
     bpow (exponent - 1) ≤
         (numerator : Real) / (denominator : Real) ∧
       (numerator : Real) / (denominator : Real) <
-        bpow (exponent + 1) := by
-  let numeratorLog := Nat.log2 numerator
-  let denominatorLog := Nat.log2 denominator
-  let exponent := Int.ofNat numeratorLog - Int.ofNat denominatorLog
-  have hnumeratorLower : 2 ^ numeratorLog ≤ numerator := by
-    simpa [numeratorLog, Nat.log2_eq_log_two] using
-      Nat.pow_log_le_self (b := 2) (x := numerator) hnumerator
-  have hnumeratorUpper : numerator < 2 ^ numeratorLog.succ := by
-    simpa [numeratorLog, Nat.log2_eq_log_two] using
-      Nat.lt_pow_succ_log_self (by decide : 1 < 2) numerator
-  have hdenominatorLower : 2 ^ denominatorLog ≤ denominator := by
-    simpa [denominatorLog, Nat.log2_eq_log_two] using
-      Nat.pow_log_le_self (b := 2) (x := denominator) hdenominator
-  have hdenominatorUpper : denominator < 2 ^ denominatorLog.succ := by
-    simpa [denominatorLog, Nat.log2_eq_log_two] using
-      Nat.lt_pow_succ_log_self (by decide : 1 < 2) denominator
-  have hnumeratorLowerReal :
-      (2 : Real) ^ numeratorLog ≤ numerator := by
-    exact_mod_cast hnumeratorLower
-  have hnumeratorUpperReal :
-      (numerator : Real) < (2 : Real) ^ numeratorLog.succ := by
-    exact_mod_cast hnumeratorUpper
-  have hdenominatorLowerReal :
-      (2 : Real) ^ denominatorLog ≤ denominator := by
-    exact_mod_cast hdenominatorLower
-  have hdenominatorUpperReal :
-      (denominator : Real) < (2 : Real) ^ denominatorLog.succ := by
-    exact_mod_cast hdenominatorUpper
-  have hdenominatorPos : (0 : Real) < denominator := by
-    exact_mod_cast Nat.pos_of_ne_zero hdenominator
-  have hlower :
-      (2 : Real) ^ numeratorLog / (2 : Real) ^ denominatorLog.succ ≤
-        (numerator : Real) / denominator := by
-    have hpowerPos : (0 : Real) < (2 : Real) ^ denominatorLog.succ :=
-      pow_pos (by norm_num) _
-    have hdenominatorLe :
-        (denominator : Real) ≤ (2 : Real) ^ denominatorLog.succ :=
-      hdenominatorUpperReal.le
-    exact
-      (div_le_div_of_nonneg_right hnumeratorLowerReal hpowerPos.le).trans
-        (div_le_div_of_nonneg_left
-          (Nat.cast_nonneg numerator) hdenominatorPos hdenominatorLe)
-  have hupper :
-      (numerator : Real) / denominator <
-        (2 : Real) ^ numeratorLog.succ / (2 : Real) ^ denominatorLog := by
-    have hpowerPos : (0 : Real) < (2 : Real) ^ denominatorLog :=
-      pow_pos (by norm_num) _
-    exact
-      (div_lt_div_of_pos_right hnumeratorUpperReal hdenominatorPos).trans_le
-        (div_le_div_of_nonneg_left
-          (le_of_lt (pow_pos (by norm_num) _)) hpowerPos hdenominatorLowerReal)
-  refine ⟨?_, ?_⟩
-  · rw [show bpow (exponent - 1) =
-        (2 : Real) ^ numeratorLog / (2 : Real) ^ denominatorLog.succ by
-      simpa [exponent] using
-        bpow_log2_sub_log2_sub_one numeratorLog denominatorLog]
-    exact hlower
-  · rw [show bpow (exponent + 1) =
-        (2 : Real) ^ numeratorLog.succ / (2 : Real) ^ denominatorLog by
-      simpa [exponent] using
-        bpow_log2_sub_log2_add_one numeratorLog denominatorLog]
-    exact hupper
+        bpow (exponent + 1) :=
+  Numerics.RationalBinary.log2_sub_log2_bounds (K := ℝ)
+    numerator denominator hnumerator hdenominator
 
 /-! ## Exact floor-logarithm characterization -/
 
@@ -198,19 +96,10 @@ theorem bpow_interval_exponent_unique
     (hleftUpper : value < bpow (left + 1))
     (hrightLower : bpow right ≤ value)
     (hrightUpper : value < bpow (right + 1)) :
-    left = right := by
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with hleftRight | hrightLeft
-  · have hsuccessor : left + 1 ≤ right := by grind
-    have hpower : bpow (left + 1) ≤ bpow right := by
-      simpa [bpow, bpow, Numerics.binaryRadix, Numerics.Radix.toReal] using
-        (zpow_le_zpow_iff_right₀ (by norm_num : (1 : Real) < 2)).2 hsuccessor
-    exact (not_lt_of_ge (hpower.trans hrightLower)) hleftUpper
-  · have hsuccessor : right + 1 ≤ left := by grind
-    have hpower : bpow (right + 1) ≤ bpow left := by
-      simpa [bpow, bpow, Numerics.binaryRadix, Numerics.Radix.toReal] using
-        (zpow_le_zpow_iff_right₀ (by norm_num : (1 : Real) < 2)).2 hsuccessor
-    exact (not_lt_of_ge (hpower.trans hleftLower)) hrightUpper
+    left = right :=
+  (Numerics.RationalBinary.log_eq_of_zpow_bounds (by decide : 1 < 2)
+    hleftLower hleftUpper).symm.trans
+    (Numerics.RationalBinary.log_eq_of_zpow_bounds (by decide : 1 < 2) hrightLower hrightUpper)
 
 /--
 `Numerics.RationalBinary.floorLog2` places a positive quotient between consecutive powers of two.
@@ -220,62 +109,17 @@ theorem floorLog2_bounds
     (hnumerator : numerator ≠ 0) (hdenominator : denominator ≠ 0) :
     let exponent := Numerics.RationalBinary.floorLog2 numerator denominator
     bpow exponent ≤ (numerator : Real) / (denominator : Real) ∧
-      (numerator : Real) / (denominator : Real) < bpow (exponent + 1) := by
-  let ratio : Real := (numerator : Real) / denominator
-  let initialExponent :=
-    Int.ofNat (Nat.log2 numerator) - Int.ofNat (Nat.log2 denominator)
-  let lowerExponent :=
-    if Numerics.RationalBinary.lessThanPowerOfTwo numerator denominator initialExponent then
-      initialExponent - 1
-    else
-      initialExponent
-  have hinitial :
-      bpow (initialExponent - 1) ≤ ratio ∧
-        ratio < bpow (initialExponent + 1) := by
-    simpa [ratio, initialExponent] using
-      log2_sub_log2_bounds numerator denominator hnumerator hdenominator
-  have hbounds : bpow lowerExponent ≤ ratio ∧ ratio < bpow (lowerExponent + 1) := by
-    by_cases hlt : Numerics.RationalBinary.lessThanPowerOfTwo numerator denominator
-      initialExponent = true
-    · have hratio : ratio < bpow initialExponent :=
-        (lessThanPowerOfTwo_eq_true_iff
-          numerator denominator initialExponent hdenominator).1 hlt
-      simpa [lowerExponent, hlt] using And.intro hinitial.1 hratio
-    · have hratio : bpow initialExponent ≤ ratio :=
-        le_of_not_gt fun h => hlt <|
-          (lessThanPowerOfTwo_eq_true_iff
-            numerator denominator initialExponent hdenominator).2 h
-      simpa [lowerExponent, hlt] using And.intro hratio hinitial.2
-  have hfinalFalse :
-      Numerics.RationalBinary.atLeastPowerOfTwo numerator denominator (lowerExponent + 1) =
-        false := by
-    apply Bool.eq_false_iff.mpr
-    intro htrue
-    exact (not_le_of_gt hbounds.2) <|
-      (atLeastPowerOfTwo_eq_true_iff
-        numerator denominator (lowerExponent + 1) hdenominator).1 htrue
-  have hfloor :
-      Numerics.RationalBinary.floorLog2 numerator denominator = lowerExponent := by
-    rw [Numerics.RationalBinary.floorLog2_eq_log2]
-    change (if Numerics.RationalBinary.atLeastPowerOfTwo
-      numerator denominator (lowerExponent + 1) then lowerExponent + 1 else lowerExponent) = _
-    simp [hfinalFalse]
-  simpa [hfloor, ratio] using hbounds
+      (numerator : Real) / (denominator : Real) < bpow (exponent + 1) :=
+  Numerics.RationalBinary.floorLog2_bounds (K := ℝ) numerator denominator hnumerator hdenominator
 
 /-- The shift-based rational logarithm agrees with Mathlib's integer logarithm on positive
 inputs. -/
 theorem floorLog2_eq_int_log (numerator denominator : Nat)
     (hnumerator : numerator ≠ 0) (hdenominator : denominator ≠ 0) :
     Numerics.RationalBinary.floorLog2 numerator denominator =
-      Int.log 2 ((numerator : ℝ) / denominator) := by
-  have hratio : 0 < (numerator : ℝ) / denominator :=
-    div_pos (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hnumerator))
-      (Nat.cast_pos.mpr (Nat.pos_of_ne_zero hdenominator))
-  have h := floorLog2_bounds numerator denominator hnumerator hdenominator
-  change (2 : ℝ) ^ _ ≤ _ ∧ _ < (2 : ℝ) ^ _ at h
-  have hl := (Int.zpow_le_iff_le_log (by decide : 1 < 2) hratio).mp h.1
-  have hu := (Int.lt_zpow_iff_log_lt (by decide : 1 < 2) hratio).mp h.2
-  omega
+      Int.log 2 ((numerator : ℝ) / denominator) :=
+  Numerics.RationalBinary.floorLog2_eq_int_log (K := ℝ)
+    numerator denominator hnumerator hdenominator
 
 /-- Viewing a positive natural number as a quotient by one preserves its floor binary logarithm. -/
 theorem floorLog2_den_one (n : Nat) (hn : n ≠ 0) :
@@ -302,12 +146,8 @@ theorem floorLog2_eq_of_bounds
   have hdenominator : denominator ≠ 0 := by
     rintro rfl
     simp at hpositive
-  have hfloor :=
-    floorLog2_bounds numerator denominator hnumerator hdenominator
-  exact bpow_interval_exponent_unique
-    ((numerator : Real) / (denominator : Real))
-    (Numerics.RationalBinary.floorLog2 numerator denominator) exponent
-    hfloor.1 hfloor.2 hlower hupper
+  exact (floorLog2_eq_int_log numerator denominator hnumerator hdenominator).trans
+    (Numerics.RationalBinary.log_eq_of_zpow_bounds (by decide : 1 < 2) hlower hupper)
 
 /--
 The leading exponent of a scaled positive rational bounds its exact real value between

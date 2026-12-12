@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Quantization.Deterministic
+public import FloatLib.Numerics.Quantization.Deterministic -- shake: keep (public reexport)
 /-!
 # Shared fixed-word runtime primitives
 
@@ -26,6 +26,11 @@ go to an approximate host operation.
 universe u
 
 namespace FloatLib.Numerics.FixedWord
+
+/-- The low two bits after shifting a word right by `2 * index`. For `index < 32` this is the
+base-four digit at that position; larger indices follow the machine shift convention. -/
+@[inline] def BaseFour.readDigit (value : UInt64) (index : Nat) : UInt64 :=
+  (value >>> UInt64.ofNat (2 * index)) &&& 3
 
 /-- Encode a finite exponent as the nonnegative scale used by compact arithmetic kernels. -/
 @[inline] def finiteScale (exponent : UInt64) : UInt64 :=

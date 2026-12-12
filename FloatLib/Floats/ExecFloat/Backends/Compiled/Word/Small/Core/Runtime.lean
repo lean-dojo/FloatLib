@@ -27,8 +27,8 @@ namespace Model.NativeSmallWord
 /--
 Capacity contract for native decoding of a complete floating-point storage word.
 
-It bounds the storage word, while `Eligible` also bounds the arithmetic intermediates, so it suits
-operations that just decode fields in `UInt64` before entering an exact shared kernel.
+`NativeSmallWordDiv.divNormal_refines_of_storage` uses this contract: the fields fit in `UInt64`,
+while the shared quotient kernel does not need the separate 30-bit bounds of `Eligible`.
 -/
 def StorageEligible (fmt : FloatFormat) : Prop :=
   fmt.isIEEE = true ∧ fmt.bitWidth ≤ 64
@@ -43,10 +43,10 @@ the check.
   if h : fmt.isIEEE = true ∧ fmt.bitWidth ≤ 64 then isTrue h else isFalse h
 
 /--
-Conservative capacity contract for one-word native kernels.
+Conservative capacity contract retained for `NativeSmallWordDiv.divNormal_refines`.
 
-The IEEE condition selects the exact binary semantics, and the width bounds keep storage, exponent
-arithmetic and normalized significands inside the flat `UInt64` implementations.
+It implies `StorageEligible` and separately limits both fields to 30 bits. This is not the
+dispatch condition for normal division or for the operation-specific addition and product kernels.
 -/
 def Eligible (fmt : FloatFormat) : Prop :=
   fmt.isIEEE = true ∧
@@ -54,7 +54,7 @@ def Eligible (fmt : FloatFormat) : Prop :=
     fmt.expWidth ≤ 30 ∧
     fmt.fracWidth ≤ 30
 
-/-- Kernel eligibility is decided from the descriptor fields, inlined as for `StorageEligible`. -/
+/-- Check the IEEE descriptor, the 64-bit word bound and the 30-bit bounds on both fields. -/
 @[inline] instance (fmt : FloatFormat) : Decidable (Eligible fmt) :=
   if h : fmt.isIEEE = true ∧ fmt.bitWidth ≤ 64 ∧ fmt.expWidth ≤ 30 ∧ fmt.fracWidth ≤ 30 then
     isTrue h
@@ -90,6 +90,11 @@ theorem powTwo_sub_one_toNat (k : Nat) (hk : k < 64) :
   rw [UInt64.toNat_sub_of_le, hshift, UInt64.toNat_one]
   rw [UInt64.le_iff_toNat_le, hshift, UInt64.toNat_one]
   exact Nat.one_le_two_pow
+
+/-- The exponent mask represents the descriptor's all-ones field below the machine width. -/
+theorem exponentMask64_toNat {fmt : FloatFormat} (hw : fmt.expWidth < 64) :
+    fmt.exponentMask64.toNat = fmt.expAllOnesNat :=
+  powTwo_sub_one_toNat fmt.expWidth hw
 
 /--
 The storage mask lies below the format's radix.
@@ -142,8 +147,7 @@ adds `biasInt fmt` to encode the result. `Core.Proof` proves `biasInt_eq`.
   Int.ofNat (biasWord fmt).toNat
 
 /-- One-word mask for the stored exponent field, `2 ^ expWidth - 1`, computed by one shift. -/
-@[inline] def exponentMask (fmt : FloatFormat) : UInt64 :=
-  ((1 : UInt64) <<< UInt64.ofNat fmt.expWidth) - 1
+@[inline] alias exponentMask := FloatFormat.exponentMask64
 
 /-- One-word mask for the stored fraction field, `2 ^ fracWidth - 1`, computed by one shift. -/
 @[inline] def fractionMask (fmt : FloatFormat) : UInt64 :=

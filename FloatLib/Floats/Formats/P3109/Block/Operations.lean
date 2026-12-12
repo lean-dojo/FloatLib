@@ -7,8 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.P3109.Block.Proof
-public meta import FloatLib.Tactic.P3109Block
+public meta import FloatLib.Tactic.P3109Block -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Block.Root.Proof
+public import FloatLib.Tactic.P3109Block
 
 /-!
 # Named P3109 block operations

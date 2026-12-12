@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Power
 public import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Bounds
+public import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Bounds -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Dyadic
 
 /-!
@@ -16,7 +16,9 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Dyadic
 
 Directed dyadic and rational rounding proofs both use the arithmetic facts collected here. There
 are also closed forms for the smallest positive subnormal and a strict power-of-two bound for the
-largest finite value. Every statement is uniform in `FloatFormat`.
+largest finite value. `Internal.Directed.roundDyadic_zero` shows that rounding an exact zero
+returns `Model.zero fmt negative` in every mode. This constructor selects `posZero fmt` for
+either sign when `fmt.supportsSignedZero` is false.
 -/
 
 @[expose] public section
@@ -28,20 +30,25 @@ open FloatLib.Floats
 
 section
 
-/-- Increasing a natural exponent by one does not decrease its power of two. -/
-theorem pow2_le_pow2_succ (exponent : Nat) :
-    pow2 exponent ≤ pow2 (exponent + 1) := by
-  simp [pow2, Nat.shiftLeft_succ]
-
-/-- Natural powers of two are positive. -/
-theorem pow2_pos (exponent : Nat) : 0 < pow2 exponent := by
-  simp [pow2_eq_two_pow]
+/-- In every rounding mode, an exact zero gives the format's zero for the requested sign. -/
+theorem Internal.Directed.roundDyadic_zero (fmt : FloatFormat)
+    (mode : IEEERoundingMode) (negative : Bool) (exponent : Int) :
+    Internal.Directed.roundDyadic fmt mode ⟨negative, 0, exponent⟩ = zero fmt negative := by
+  cases hfmt : fmt.isIEEE <;> cases negative <;> cases mode <;>
+    simp [Internal.Directed.roundDyadic, roundDyadicTowardZero, roundDyadicUp, roundDyadicDown,
+      roundDyadicNearestAway, roundDyadicAway, Model.roundDyadic, hfmt, Model.ieeeRoundDyadic,
+      roundDyadicGeneral, zero, modelSign, posZero_eq_ofModel_zero, negZero_eq_ofModel_zero]
 
 /-- Natural powers of two grow strictly with the exponent. -/
 theorem pow2_lt_pow2_succ (exponent : Nat) :
     pow2 exponent < pow2 (exponent + 1) := by
   simpa only [pow2_eq_two_pow] using
     Nat.pow_lt_pow_right (by decide : 1 < (2 : Nat)) (Nat.lt_succ_self exponent)
+
+/-- Increasing a natural exponent by one does not decrease its power of two. -/
+theorem pow2_le_pow2_succ (exponent : Nat) :
+    pow2 exponent ≤ pow2 (exponent + 1) :=
+  (pow2_lt_pow2_succ exponent).le
 
 /-- Split a natural power of two across an exponent sum. -/
 theorem pow2_add (left right : Nat) :
@@ -64,85 +71,21 @@ theorem shiftRight_mul_pow2_le (n shift : Nat) :
 /-- A ceiling right shift, followed by restoration of its scale, covers the original number. -/
 theorem le_shiftRightCeil_mul_pow2 (n shift : Nat) :
     n ≤ Numerics.shiftRightCeil n shift * pow2 shift := by
-  classical
-  cases shift with
-  | zero =>
-      simp [Numerics.shiftRightCeil, pow2_eq_two_pow]
-  | succ shift =>
-      set divisor : Nat := pow2 (Nat.succ shift)
-      have hdivisor : 0 < divisor := pow2_pos (Nat.succ shift)
-      set quotient : Nat := n / divisor
-      set remainder : Nat := n % divisor
-      have hn : n = quotient * divisor + remainder := by
-        simpa [quotient, remainder, Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using
-          (Nat.div_add_mod n divisor).symm
-      have hremainder : remainder < divisor := Nat.mod_lt n hdivisor
-      have hshift : Nat.shiftRight n (Nat.succ shift) = quotient := by
-        simp [quotient, divisor, Nat.shiftRight_eq_div_pow, pow2_eq_two_pow]
-      have hrem : n - Nat.shiftLeft quotient (Nat.succ shift) = remainder := by
-        have hleft : Nat.shiftLeft quotient (Nat.succ shift) = quotient * divisor := by
-          simp [Nat.shiftLeft_eq, divisor, pow2_eq_two_pow]
-        rw [hleft, hn]
-        simp
-      have hshift' : n >>> (shift + 1) = quotient := by
-        simpa [Nat.succ_eq_add_one] using hshift
-      have hrem' : n - quotient <<< (shift + 1) = remainder := by
-        simpa [Nat.succ_eq_add_one] using hrem
-      by_cases hzero : remainder = 0
-      · have hn' : n = quotient * divisor := by
-          simp [hn, hzero]
-        have hceil : Numerics.shiftRightCeil n (Nat.succ shift) = quotient := by
-          have hshiftNonzero : (Nat.succ shift == 0) = false := by
-            simp
-          simp (config := { zeta := true }) only [Numerics.shiftRightCeil, Nat.succ_eq_add_one,
-            hshiftNonzero, Bool.false_eq_true, ↓reduceIte, Nat.shiftRight_eq', Nat.shiftLeft_eq',
-            beq_iff_eq]
-          rw [hshift', hrem']
-          simp [hzero]
-        have hceil' :
-            Numerics.shiftRightCeil (quotient * divisor) (Nat.succ shift) = quotient := by
-          simpa [hn'] using hceil
-        simp [hn', hceil', divisor]
-      · have hnle : n ≤ (quotient + 1) * divisor := by
-          have hsum :
-              quotient * divisor + remainder ≤ quotient * divisor + divisor :=
-            Nat.add_le_add_left (Nat.le_of_lt hremainder) (quotient * divisor)
-          have hmul : (quotient + 1) * divisor = quotient * divisor + divisor := by
-            simp [Nat.add_mul]
-          have : n ≤ quotient * divisor + divisor := by
-            simpa [hn] using hsum
-          simpa [hmul] using this
-        have hceil : Numerics.shiftRightCeil n (Nat.succ shift) = quotient + 1 := by
-          have hshiftNonzero : (Nat.succ shift == 0) = false := by
-            simp
-          simp (config := { zeta := true }) only [Numerics.shiftRightCeil, Nat.succ_eq_add_one,
-            hshiftNonzero, Bool.false_eq_true, ↓reduceIte, Nat.shiftRight_eq', Nat.shiftLeft_eq',
-            beq_iff_eq]
-          rw [hshift', hrem']
-          simp [hzero]
-        simp [hceil, hnle, divisor]
+  rw [Numerics.shiftRightCeil_eq_ceilDiv, pow2_eq_two_pow, Nat.mul_comm]
+  exact (ceilDiv_le_iff_le_mul (Nat.two_pow_pos shift)).mp le_rfl
 
 /-- A ceiling shift is at most one larger than the corresponding floor shift. -/
 theorem _root_.FloatLib.Numerics.shiftRightCeil_le_shiftRight_add_one (n shift : Nat) :
     Numerics.shiftRightCeil n shift ≤ Nat.shiftRight n shift + 1 := by
-  cases shift with
-  | zero =>
-      simp [Numerics.shiftRightCeil]
-  | succ shift =>
-      simp (config := { zeta := true }) only [Numerics.shiftRightCeil, Nat.reduceBeqDiff,
-        Bool.false_eq_true, ↓reduceIte, Nat.shiftRight_eq', Nat.shiftLeft_eq', beq_iff_eq]
-      split <;> omega
+  rw [Numerics.shiftRightCeil_eq_ceilDiv, Nat.shiftRight_eq', Nat.shiftRight_eq_div_pow]
+  exact (ceilDiv_le_iff_le_mul (Nat.two_pow_pos shift)).mpr
+    (Nat.lt_mul_div_succ n (Nat.two_pow_pos shift)).le
 
 /-- A floor right shift never exceeds the corresponding ceiling right shift. -/
 theorem _root_.FloatLib.Numerics.shiftRight_le_shiftRightCeil (n shift : Nat) :
     Nat.shiftRight n shift ≤ Numerics.shiftRightCeil n shift := by
-  cases shift with
-  | zero =>
-      simp [Numerics.shiftRightCeil]
-  | succ shift =>
-      simp (config := { zeta := true }) only [Nat.shiftRight_eq', Numerics.shiftRightCeil,
-        Nat.reduceBeqDiff, Bool.false_eq_true, ↓reduceIte, Nat.shiftLeft_eq', beq_iff_eq]
-      split <;> omega
+  rw [Numerics.shiftRightCeil_eq_ceilDiv, Nat.shiftRight_eq', Nat.shiftRight_eq_div_pow]
+  exact floorDiv_le_ceilDiv (a := (2 : ℕ) ^ shift) (b := n)
 
 /-- The leading power of two does not exceed a nonzero natural number. -/
 theorem pow2_log2_le {n : Nat} (hn : n ≠ 0) :

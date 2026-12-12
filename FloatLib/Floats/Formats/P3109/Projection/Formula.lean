@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.P3109.Projection.Runtime
 public import Mathlib.Algebra.Order.Floor.Ring
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Fractional-part formulas for P3109 rounding

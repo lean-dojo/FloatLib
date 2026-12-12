@@ -7,18 +7,18 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Executable.Conversion.Runtime
-public import FloatLib.Util.Packed
+public import FloatLib.Util.Packed -- shake: keep (public reexport)
 
 /-!
 # Packed rows of format values
 
 A certificate about numbers that some program computed, such as the coefficients of a polynomial
-in binary64, needs those numbers in a packed row. Every FloatLib value that has an exact rational
-meaning decodes to it exactly through `ExactDecoder` and `ExactMap`: binary and decimal formats of
-any width, the small ML formats, posits, fixed point, rationals and dyadics. A list of such values
-with the common denominator `d` is an integer row divided by `d`, and `link w d vs u` checks in
-the kernel that the biased row `u` of width `w` holds the decoded values `vs`, with the same
-cross-multiplication `Packed.linked` that `interval` uses for coefficient bounds.
+in binary64, needs those numbers in a packed row. For each finite scalar, `ExactLanes` obtains a
+rational from the installed `ExactDecoder` and `ExactMap`. At a common denominator `d`, these
+rationals form an integer row divided by `d`. For lanes of `w` bits, `link w d vs u` checks that
+the biased row `u` holds the decoded values `vs`, using the same cross-multiplication
+`Packed.linked` as `interval` uses for coefficient bounds. The check compares the row with the
+decoder's result; it does not prove that a new decoder or map preserves the source format's value.
 
 For example, the binary32 values `1.5`, `-0.25` and `3` are `6/4`, `-1/4` and `12/4`, so their
 row is `[6, -1, 12]` with the denominator `4`.

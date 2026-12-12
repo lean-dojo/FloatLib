@@ -8,8 +8,6 @@ module
 
 public import FloatLib.Floats.Formats.P3109.KernelPath.Arithmetic
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Extrema.Runtime
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # The kernel P3109 comparisons and extrema compute the reference ones
@@ -185,12 +183,12 @@ theorem ratio_eq_iff (sa sb na nb da db : Nat) (hsa : sa ≤ 1) (hsb : sb ≤ 1)
 /-! ## Comparisons of closed values -/
 
 /-- The kernel test of equality is the decision of the equality. -/
-theorem beq_eq_decide (a b : Nat) : Nat.beq a b = decide (a = b) := by
-  rw [Bool.eq_iff_iff, Nat.beq_eq, decide_eq_true_eq]
+theorem beq_eq_decide (a b : Nat) : Nat.beq a b = decide (a = b) :=
+  Numerics.Kernel.natBeq_eq_decide a b
 
 /-- The kernel test of the order is the decision of the order. -/
-theorem ble_eq_decide (a b : Nat) : Nat.ble a b = decide (a ≤ b) := by
-  rw [Bool.eq_iff_iff, Nat.ble_eq, decide_eq_true_eq]
+theorem ble_eq_decide (a b : Nat) : Nat.ble a b = decide (a ≤ b) :=
+  Numerics.Kernel.natBle_eq_decide a b
 
 /-- `lessOf` with the notation of the library. -/
 theorem lessOf_eq (ca cb sa sb x y : Nat) :

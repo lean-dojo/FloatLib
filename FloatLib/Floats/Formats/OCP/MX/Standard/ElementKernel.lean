@@ -10,7 +10,8 @@ public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Plumbing
 public import FloatLib.Floats.Formats.OCP.MX.Standard.KernelPath.Nearest
 public import FloatLib.Tactic.KernelShape
-public meta import FloatLib.Tactic.NearestFlat
+public meta import FloatLib.Tactic.NearestFlat -- shake: keep (public reexport)
+public import FloatLib.Tactic.NearestFlat
 
 /-!
 # Flat forms of MX element rounding

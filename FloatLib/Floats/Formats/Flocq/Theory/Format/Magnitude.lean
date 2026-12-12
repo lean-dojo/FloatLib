@@ -7,9 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Flocq.Theory.Core
-public import Mathlib.Data.Int.Log
-
-import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
 
 /-!
 # Radix Magnitude
@@ -24,12 +22,16 @@ canonical exponents, and generic-format rounding.
 
 namespace FloatLib.Floats.Formats.Flocq
 
+/-- At zero the magnitude is zero; elsewhere it is one plus the floor of `log_β |x|`. -/
+theorem magnitude_eq_floor_log (β : Numerics.Radix) (x : ℝ) :
+    magnitude β x = if x = 0 then 0 else ⌊Real.log |x| / Real.log β.toReal⌋ + 1 := by
+  rw [magnitude, ← Real.floor_logb_natCast (b := β.base) (abs_nonneg x)]
+  rfl
+
 /-- Flocq magnitude is Mathlib's integer logarithm plus one away from zero. -/
 theorem magnitude_eq_int_log_add_one (β : Numerics.Radix) (x : ℝ) (hx : x ≠ 0) :
     magnitude β x = Int.log β.base |x| + 1 := by
-  simpa [magnitude, hx, Real.logb, Numerics.Radix.toReal] using
-    congrArg (fun n : ℤ ↦ n + 1)
-      (Real.floor_logb_natCast (b := β.base) (abs_nonneg x))
+  simp [magnitude, hx]
 
 /-- The logarithmic definition of `magnitude` satisfies the standard Flocq magnitude bounds. -/
 theorem magnitude_spec (β : Numerics.Radix) (x : ℝ) (hx : x ≠ 0) :

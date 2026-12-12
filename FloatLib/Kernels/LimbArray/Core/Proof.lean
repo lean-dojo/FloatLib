@@ -13,6 +13,7 @@ import FloatLib.Kernels.FixedWord.Core.Proof.Word
 
 import all Init.Data.Fin.Log2
 import all Init.Data.UInt.Log2
+public import Mathlib.Tactic.TypeStar
 
 /-!
 # Limb arrays: value semantics of the accessors
@@ -162,7 +163,7 @@ theorem segment_eq_zero_iff {v : LimbArray} {s n : Nat} :
         rw [segment_succ] at h
         have hlimb : (v.limb s).toNat = 0 := by omega
         have hrest : segment v (s + 1) n = 0 := by
-          unfold radix at h
+          rw [radix_eq] at h
           omega
         intro i hi
         cases i with

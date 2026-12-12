@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Kernels.Selection.Scoring
+public import Std.Data.DTreeMap.Internal.Operations
 
 /-!
 # Backend-selection reports

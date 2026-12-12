@@ -8,7 +8,6 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Core
 
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Bounds for normal field packing

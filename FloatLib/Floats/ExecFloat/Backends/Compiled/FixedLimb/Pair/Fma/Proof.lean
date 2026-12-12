@@ -356,16 +356,15 @@ theorem fmaFieldsWords_refines (h : Eligible fmt) (hfracWidth : fmt.fracWidth �
         have haddendLower := implicit_le_toNat h addend himplicit
         have hlow : product.toNat ≤ 2 ^ (fmt.fracWidth + gap.toNat - 1) :=
           hproduct.le.trans (Nat.pow_le_pow_right (by decide) (by omega))
-        have hlowLt := NativeSmallWordAdd.low_lt_alignedHigh fmt.fracWidth addend.toNat
-          product.toNat gap.toNat haddendLower hlow (by omega)
+        obtain ⟨hlowLt, hbound⟩ := Numerics.aligned_magnitude_bounds fmt.fracWidth addend.toNat
+          product.toNat gap.toNat (addendSign == productSign) haddendLower hlow (by omega)
         have hmag := jammedAddendWords_toNat (addendSign == productSign) addend product gap
           (haddend121.trans (by norm_num)) hlowLt hgap3
         have hscaleSum := NativeSmallWordAdd.jammedScale_toNat productScale gap hgap3 (by omega)
         have hmagNe : (jammedAddendWords (addendSign == productSign) addend product gap).toNat ≠
             0 := by
           rw [hmag]
-          exact NativeSmallWordAdd.shiftRightJam_alignedMagnitude_ne_zero fmt.fracWidth
-            addend.toNat product.toNat gap.toNat _ haddendLower hlow (by omega)
+          exact (Numerics.shiftRightJam_ne_zero_iff _ _).2 ((Nat.two_pow_pos _).trans_le hbound).ne'
         rw [roundMagnitudeWords_refines h 0 addendSign _ _ hmagNe
             (by rw [hscaleSum, UInt64.toNat_zero]; omega) words hresult,
           hmag, hscaleSum, UInt64.toNat_zero, ← hshiftNat]
@@ -428,16 +427,15 @@ theorem fmaFieldsWords_refines (h : Eligible fmt) (hfracWidth : fmt.fracWidth �
         have hproductLower := productAtLeastImplicit_le h product hproductBig
         have hlow : addend.toNat ≤ 2 ^ (fmt.fracWidth + gap.toNat - 1) :=
           haddend.le.trans (Nat.pow_le_pow_right (by decide) (by omega))
-        have hlowLt := NativeSmallWordAdd.low_lt_alignedHigh fmt.fracWidth product.toNat
-          addend.toNat gap.toNat hproductLower hlow (by omega)
+        obtain ⟨hlowLt, hbound⟩ := Numerics.aligned_magnitude_bounds fmt.fracWidth product.toNat
+          addend.toNat gap.toNat (productSign == addendSign) hproductLower hlow (by omega)
         have hmag := jammedProductWords_toNat (productSign == addendSign) product addend gap
           (hproduct242.trans (by norm_num)) hlowLt hgap3
         have hscaleSum := NativeSmallWordAdd.jammedScale_toNat addendScale gap hgap3 (by omega)
         have hmagNe :
             (jammedProductWords (productSign == addendSign) product addend gap).toNat ≠ 0 := by
           rw [hmag]
-          exact NativeSmallWordAdd.shiftRightJam_alignedMagnitude_ne_zero fmt.fracWidth
-            product.toNat addend.toNat gap.toNat _ hproductLower hlow (by omega)
+          exact (Numerics.shiftRightJam_ne_zero_iff _ _).2 ((Nat.two_pow_pos _).trans_le hbound).ne'
         rw [roundProductWords_refines h productSign _ _ hmagNe (by rw [hscaleSum]; omega) words
             hresult, hmag, hscaleSum, ← hshiftNat]
         exact FiniteScaleAdd.roundMagnitude_shiftRightJam fmt 0 productSign addendSign product.toNat
@@ -498,19 +496,20 @@ theorem fmaFiniteWords_refines (h : Eligible fmt) (x y z : Model fmt) (words : U
         FiniteKernel.scale xExponent.toNat + FiniteKernel.scale yExponent.toNat := by
     rw [UInt64.toNat_add, FiniteKernel.finiteScale_toNat_eq_scale,
       FiniteKernel.finiteScale_toNat_eq_scale, Nat.mod_eq_of_lt (by omega)]
+  have hoffsetLt : FiniteKernel.finiteScaleOffset fmt < 2 ^ 33 := by
+    change fmt.subnormalAlignExp < _
+    have := fmt.subnormalAlignExp_add_one
+    omega
   have haddendScale :
       (finiteScale zExponent + alignOffset fmt).toNat =
         FiniteKernel.scale zExponent.toNat + FiniteKernel.finiteScaleOffset fmt := by
     have hoffset := alignOffset_toNat h
-    have hoffsetLt : FiniteKernel.finiteScaleOffset fmt < 2 ^ 33 := by
-      unfold FiniteKernel.finiteScaleOffset
-      omega
     rw [UInt64.toNat_add, FiniteKernel.finiteScale_toNat_eq_scale, hoffset,
       Nat.mod_eq_of_lt (by omega)]
   have hk := fmaFieldsWords_refines h hfracWidth _ _ _ _ _ _
     (by rw [hproduct]; exact hproductLt) hzMantissa
     (by rw [hproductScale]; omega)
-    (by rw [haddendScale]; unfold FiniteKernel.finiteScaleOffset; omega)
+    (by rw [haddendScale]; omega)
     words hresult
   rw [hproduct, hproductScale, haddendScale] at hk
   unfold FiniteKernel.fma?
@@ -531,10 +530,12 @@ theorem fmaFinite?_of_words (x y z : Model fmt) (words : UInt128)
 /-- Two-word fused multiply-add and the generic finite kernel agree on every input. -/
 theorem fmaFinite_eq (h : Eligible fmt) (x y z : Model fmt) :
     fmaFinite? x y z = FiniteKernel.fma? x y z := by
-  unfold fmaFinite?
   cases hfast : fmaFiniteWords? fmt (toWords x) (toWords y) (toWords z) with
   | none =>
+      rw [fmaFinite?, hfast]
       exact (FiniteKernel.fmaRuntimeFlat_eq x y z).trans (FiniteKernel.fmaRuntime_eq x y z)
-  | some words => exact (fmaFiniteWords_refines h x y z words hfast).symm
+  | some words =>
+      exact (fmaFinite?_of_words x y z words hfast).trans
+        (fmaFiniteWords_refines h x y z words hfast).symm
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.NativePair

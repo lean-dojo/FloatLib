@@ -6,10 +6,12 @@ Authors: FloatLib Team
 
 module
 
+
 public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
 public import FloatLib.Floats.Formats.IEEE754.Native.Model.Representation
 
 import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Special
+import FloatLib.Floats.Formats.IEEE754.Native.Width
 
 /-!
 # Packed native floating-point models
@@ -33,198 +35,170 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model
 
 open Float.Model (UnpackedFloat)
 
-/-! ## Binary32 -/
+/-! ## The two native widths -/
 
-/-- Read the exact canonical word stored by Lean's packed binary32 model. -/
-@[inline] def ofFloat32Model (value : Float32.Model) : Model FloatFormat.binary32 :=
+native_width_pair
+  /-- Read the exact canonical word stored by Lean's packed binary32 model. -/
+  ofFloat32Model and
+  /-- Read the exact canonical word stored by Lean's packed binary64 model. -/
+  ofFloatModel where
+@[inline] def nativeLaw (value : NativeFloat.Model) : Model FloatFormat.nativeFormat :=
   ofModelBits value.toBits.toBitVec
 
-/-- Pack binary32 bits into Lean's model, canonicalizing any NaN sign and payload. -/
-@[inline] def toFloat32Model (value : Model FloatFormat.binary32) : Float32.Model :=
-  Float32.Model.pack (toModel value)
+native_width_pair
+  /-- Pack binary32 bits into Lean's model, canonicalizing any NaN sign and payload. -/
+  toFloat32Model and
+  /-- Pack binary64 bits into Lean's model, canonicalizing any NaN sign and payload. -/
+  toFloatModel where
+@[inline] def nativeLaw (value : Model FloatFormat.nativeFormat) : NativeFloat.Model :=
+  NativeFloat.Model.pack (toModel value)
 
-/-- Native packed binary32 always satisfies the generic canonical-word invariant. -/
-theorem isModelCanonical_ofFloat32Model (value : Float32.Model) :
-    IsModelCanonical (ofFloat32Model value) :=
+native_width_pair
+  /-- Native packed binary32 always satisfies the generic canonical-word invariant. -/
+  isModelCanonical_ofFloat32Model and
+  /-- Native packed binary64 always satisfies the generic canonical-word invariant. -/
+  isModelCanonical_ofFloatModel where
+theorem nativeLaw (value : NativeFloat.Model) :
+    IsModelCanonical (ofNativeFloatModel value) :=
   value.valid
 
-/-- Unpacking the exact native binary32 word agrees with Lean's unpacked interpretation. -/
-@[simp] theorem toModel_ofFloat32Model (value : Float32.Model) :
-    toModel (ofFloat32Model value) = value.unpack :=
+native_width_pair
+  /-- Packing identifies `Float32.Model` bijectively with the canonical binary32 words. -/
+  binary32CanonicalWordEquiv and
+  /-- Packing identifies `Float.Model` bijectively with the canonical binary64 words. -/
+  binary64CanonicalWordEquiv where
+def nativeLaw : CanonicalWordEquiv .nativeFormat NativeFloat.Model where
+  toFun value := ⟨ofNativeFloatModel value, isModelCanonical_ofNativeFloatModel value⟩
+  invFun word := ⟨StoredWord.ofBitVec (toModelBits word.val), word.property⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+native_width_pair
+  /-- Unpacking the exact native binary32 word agrees with Lean's unpacked interpretation. -/
+  toModel_ofFloat32Model and
+  /-- Unpacking the exact native binary64 word agrees with Lean's unpacked interpretation. -/
+  toModel_ofFloatModel where
+@[simp] theorem nativeLaw (value : NativeFloat.Model) :
+    toModel (ofNativeFloatModel value) = value.unpack :=
   rfl
 
-/-- Packing an unpacked value agrees across the binary32 representation boundary. -/
-@[simp] theorem ofFloat32Model_pack (value : UnpackedFloat) :
-    ofFloat32Model (Float32.Model.pack value) = ofModel FloatFormat.binary32 value :=
+native_width_pair
+  /-- Packing an unpacked value agrees across the binary32 representation boundary. -/
+  ofFloat32Model_pack and
+  /-- Packing an unpacked value agrees across the binary64 representation boundary. -/
+  ofFloatModel_pack where
+@[simp] theorem nativeLaw (value : UnpackedFloat) :
+    ofNativeFloatModel (NativeFloat.Model.pack value) = ofModel FloatFormat.nativeFormat value :=
   rfl
 
-/-- Converting to a packed native model and back does NaN canonicalization and nothing else. -/
-@[simp] theorem ofFloat32Model_toFloat32Model (value : Model FloatFormat.binary32) :
-    ofFloat32Model (toFloat32Model value) = canonicalizeModel value :=
+native_width_pair
+  /-- Converting to a packed native model and back does NaN canonicalization and nothing else. -/
+  ofFloat32Model_toFloat32Model and
+  /-- Converting to a packed native model and back does NaN canonicalization and nothing else. -/
+  ofFloatModel_toFloatModel where
+@[simp] theorem nativeLaw (value : Model FloatFormat.nativeFormat) :
+    ofNativeFloatModel (toNativeFloatModel value) = canonicalizeModel value :=
   rfl
 
-/-- Reading the exact binary32 word loses no information from a native packed model. -/
-theorem ofFloat32Model_injective : Function.Injective ofFloat32Model := by
-  intro left right h
-  cases left with
-  | mk left hleft =>
-    cases right with
-    | mk right hright =>
-      cases left
-      cases right
-      cases h
-      rfl
+native_width_pair
+  /-- Reading the exact binary32 word loses no information from a native packed model. -/
+  ofFloat32Model_injective and
+  /-- Reading the exact binary64 word loses no information from a native packed model. -/
+  ofFloatModel_injective where
+theorem nativeLaw : Function.Injective ofNativeFloatModel :=
+  CanonicalWordEquiv.read_injective nativeFormatCanonicalWordEquiv
 
-/-- Every native binary32 model round-trips unchanged through FloatLib's representation. -/
-@[simp] theorem toFloat32Model_ofFloat32Model (value : Float32.Model) :
-    toFloat32Model (ofFloat32Model value) = value := by
-  apply ofFloat32Model_injective
-  exact canonicalizeModel_eq_self _ (isModelCanonical_ofFloat32Model value)
+native_width_pair
+  /-- Every native binary32 model round-trips unchanged through FloatLib's representation. -/
+  toFloat32Model_ofFloat32Model and
+  /-- Every native binary64 model round-trips unchanged through FloatLib's representation. -/
+  toFloatModel_ofFloatModel where
+@[simp] theorem nativeLaw (value : NativeFloat.Model) :
+    toNativeFloatModel (ofNativeFloatModel value) = value :=
+  CanonicalWordEquiv.write_read nativeFormatCanonicalWordEquiv value
 
-/-- Canonicalization does not change the unpacked interpretation of a binary32 conversion. -/
-@[simp] theorem unpack_toFloat32Model (value : Model FloatFormat.binary32) :
-    (toFloat32Model value).unpack = toModel value :=
+native_width_pair
+  /-- Canonicalization does not change the unpacked interpretation of a binary32 conversion. -/
+  unpack_toFloat32Model and
+  /-- Canonicalization does not change the unpacked interpretation of a binary64 conversion. -/
+  unpack_toFloatModel where
+@[simp] theorem nativeLaw (value : Model FloatFormat.nativeFormat) :
+    (toNativeFloatModel value).unpack = toModel value :=
   toModel_canonicalizeModel value
 
-/-- Packing already packed model output agrees with the direct binary32 model constructor. -/
-@[simp] theorem toFloat32Model_ofModel (value : UnpackedFloat) :
-    toFloat32Model (ofModel FloatFormat.binary32 value) = Float32.Model.pack value := by
-  rw [← ofFloat32Model_pack, toFloat32Model_ofFloat32Model]
+native_width_pair
+  /-- Packing already packed model output agrees with the direct binary32 model constructor. -/
+  toFloat32Model_ofModel and
+  /-- Packing already packed model output agrees with the direct binary64 model constructor. -/
+  toFloatModel_ofModel where
+@[simp] theorem nativeLaw (value : UnpackedFloat) :
+    toNativeFloatModel (ofModel FloatFormat.nativeFormat value) = NativeFloat.Model.pack value := by
+  rw [← ofNativeFloatModel_pack, toNativeFloatModel_ofNativeFloatModel]
 
-/-- Equality of packed binary32 conversions is equality of their unpacked interpretations. -/
-theorem toFloat32Model_eq_iff (left right : Model FloatFormat.binary32) :
-    toFloat32Model left = toFloat32Model right ↔ toModel left = toModel right := by
-  constructor
-  · intro h
-    simpa only [unpack_toFloat32Model] using congrArg Float32.Model.unpack h
-  · exact congrArg Float32.Model.pack
-
-/-! ## Binary64 -/
-
-/-- Read the exact canonical word stored by Lean's packed binary64 model. -/
-@[inline] def ofFloatModel (value : Float.Model) : Model FloatFormat.binary64 :=
-  ofModelBits value.toBits.toBitVec
-
-/-- Pack binary64 bits into Lean's model, canonicalizing any NaN sign and payload. -/
-@[inline] def toFloatModel (value : Model FloatFormat.binary64) : Float.Model :=
-  Float.Model.pack (toModel value)
-
-/-- Native packed binary64 always satisfies the generic canonical-word invariant. -/
-theorem isModelCanonical_ofFloatModel (value : Float.Model) :
-    IsModelCanonical (ofFloatModel value) :=
-  value.valid
-
-/-- Unpacking the exact native binary64 word agrees with Lean's unpacked interpretation. -/
-@[simp] theorem toModel_ofFloatModel (value : Float.Model) :
-    toModel (ofFloatModel value) = value.unpack :=
-  rfl
-
-/-- Packing an unpacked value agrees across the binary64 representation boundary. -/
-@[simp] theorem ofFloatModel_pack (value : UnpackedFloat) :
-    ofFloatModel (Float.Model.pack value) = ofModel FloatFormat.binary64 value :=
-  rfl
-
-/-- Converting to a packed native model and back does NaN canonicalization and nothing else. -/
-@[simp] theorem ofFloatModel_toFloatModel (value : Model FloatFormat.binary64) :
-    ofFloatModel (toFloatModel value) = canonicalizeModel value :=
-  rfl
-
-/-- Reading the exact binary64 word loses no information from a native packed model. -/
-theorem ofFloatModel_injective : Function.Injective ofFloatModel := by
-  intro left right h
-  cases left with
-  | mk left hleft =>
-    cases right with
-    | mk right hright =>
-      cases left
-      cases right
-      cases h
-      rfl
-
-/-- Every native binary64 model round-trips unchanged through FloatLib's representation. -/
-@[simp] theorem toFloatModel_ofFloatModel (value : Float.Model) :
-    toFloatModel (ofFloatModel value) = value := by
-  apply ofFloatModel_injective
-  exact canonicalizeModel_eq_self _ (isModelCanonical_ofFloatModel value)
-
-/-- Canonicalization does not change the unpacked interpretation of a binary64 conversion. -/
-@[simp] theorem unpack_toFloatModel (value : Model FloatFormat.binary64) :
-    (toFloatModel value).unpack = toModel value :=
-  toModel_canonicalizeModel value
-
-/-- Packing already packed model output agrees with the direct binary64 model constructor. -/
-@[simp] theorem toFloatModel_ofModel (value : UnpackedFloat) :
-    toFloatModel (ofModel FloatFormat.binary64 value) = Float.Model.pack value := by
-  rw [← ofFloatModel_pack, toFloatModel_ofFloatModel]
-
-/-- Equality of packed binary64 conversions is equality of their unpacked interpretations. -/
-theorem toFloatModel_eq_iff (left right : Model FloatFormat.binary64) :
-    toFloatModel left = toFloatModel right ↔ toModel left = toModel right := by
-  constructor
-  · intro h
-    simpa only [unpack_toFloatModel] using congrArg Float.Model.unpack h
-  · exact congrArg Float.Model.pack
+native_width_pair
+  /-- Equality of packed binary32 conversions is equality of their unpacked interpretations. -/
+  toFloat32Model_eq_iff and
+  /-- Equality of packed binary64 conversions is equality of their unpacked interpretations. -/
+  toFloatModel_eq_iff where
+theorem nativeLaw (left right : Model FloatFormat.nativeFormat) :
+    toNativeFloatModel left = toNativeFloatModel right ↔ toModel left = toModel right :=
+  CanonicalWordEquiv.write_eq_iff nativeFormatCanonicalWordEquiv left right
 
 /-! ## Native constants -/
 
-/-- Lean's binary32 NaN has FloatLib's canonical IEEE quiet-NaN word. -/
-@[simp] theorem ofFloat32Model_nan :
-    ofFloat32Model Float32.Model.nan = canonicalNaN FloatFormat.binary32 :=
+native_width_pair
+  /-- Lean's binary32 NaN has FloatLib's canonical IEEE quiet-NaN word. -/
+  ofFloat32Model_nan and
+  /-- Lean's binary64 NaN has FloatLib's canonical IEEE quiet-NaN word. -/
+  ofFloatModel_nan where
+@[simp] theorem nativeLaw :
+    ofNativeFloatModel NativeFloat.Model.nan = canonicalNaN FloatFormat.nativeFormat :=
   rfl
 
-/-- Lean's binary64 NaN has FloatLib's canonical IEEE quiet-NaN word. -/
-@[simp] theorem ofFloatModel_nan :
-    ofFloatModel Float.Model.nan = canonicalNaN FloatFormat.binary64 :=
-  rfl
-
-/-- Lean's positive binary32 infinity has the ordinary all-ones-exponent encoding. -/
-@[simp] theorem ofFloat32Model_inf :
-    ofFloat32Model Float32.Model.inf = posInf FloatFormat.binary32 :=
+native_width_pair
+  /-- Lean's positive binary32 infinity has the ordinary all-ones-exponent encoding. -/
+  ofFloat32Model_inf and
+  /-- Lean's positive binary64 infinity has the ordinary all-ones-exponent encoding. -/
+  ofFloatModel_inf where
+@[simp] theorem nativeLaw :
+    ofNativeFloatModel NativeFloat.Model.inf = posInf FloatFormat.nativeFormat :=
   (posInf_eq_ofModel_infinity _).symm
 
-/-- Lean's positive binary64 infinity has the ordinary all-ones-exponent encoding. -/
-@[simp] theorem ofFloatModel_inf :
-    ofFloatModel Float.Model.inf = posInf FloatFormat.binary64 :=
-  (posInf_eq_ofModel_infinity _).symm
+native_width_pair
+  /-- The binary32 NaN constant converts back to Lean's packed NaN. -/
+  toFloat32Model_canonicalNaN and
+  /-- The binary64 NaN constant converts back to Lean's packed NaN. -/
+  toFloatModel_canonicalNaN where
+@[simp] theorem nativeLaw :
+    toNativeFloatModel (canonicalNaN FloatFormat.nativeFormat) = NativeFloat.Model.nan := by
+  rw [← ofNativeFloatModel_nan, toNativeFloatModel_ofNativeFloatModel]
 
-/-- The binary32 NaN constant converts back to Lean's packed NaN. -/
-@[simp] theorem toFloat32Model_canonicalNaN :
-    toFloat32Model (canonicalNaN FloatFormat.binary32) = Float32.Model.nan := by
-  rw [← ofFloat32Model_nan, toFloat32Model_ofFloat32Model]
+native_width_pair
+  /-- The binary32 positive-infinity constant converts back to Lean's packed infinity. -/
+  toFloat32Model_posInf and
+  /-- The binary64 positive-infinity constant converts back to Lean's packed infinity. -/
+  toFloatModel_posInf where
+@[simp] theorem nativeLaw :
+    toNativeFloatModel (posInf FloatFormat.nativeFormat) = NativeFloat.Model.inf := by
+  rw [← ofNativeFloatModel_inf, toNativeFloatModel_ofNativeFloatModel]
 
-/-- The binary64 NaN constant converts back to Lean's packed NaN. -/
-@[simp] theorem toFloatModel_canonicalNaN :
-    toFloatModel (canonicalNaN FloatFormat.binary64) = Float.Model.nan := by
-  rw [← ofFloatModel_nan, toFloatModel_ofFloatModel]
+native_width_pair
+  /-- Lean's native binary32 NaN denotes the unpacked model's single NaN value. -/
+  toModel_ofFloat32Model_nan and
+  /-- Lean's native binary64 NaN denotes the unpacked model's single NaN value. -/
+  toModel_ofFloatModel_nan where
+theorem nativeLaw :
+    toModel (ofNativeFloatModel NativeFloat.nan.toModel) = UnpackedFloat.notANumber := by
+  change toModel (ofNativeFloatModel NativeFloat.Model.nan) = _
+  rw [ofNativeFloatModel_nan, toModel_canonicalNaN]
 
-/-- The binary32 positive-infinity constant converts back to Lean's packed infinity. -/
-@[simp] theorem toFloat32Model_posInf :
-    toFloat32Model (posInf FloatFormat.binary32) = Float32.Model.inf := by
-  rw [← ofFloat32Model_inf, toFloat32Model_ofFloat32Model]
-
-/-- The binary64 positive-infinity constant converts back to Lean's packed infinity. -/
-@[simp] theorem toFloatModel_posInf :
-    toFloatModel (posInf FloatFormat.binary64) = Float.Model.inf := by
-  rw [← ofFloatModel_inf, toFloatModel_ofFloatModel]
-
-/-- Lean's native binary32 NaN denotes the unpacked model's single NaN value. -/
-theorem toModel_ofFloat32Model_nan :
-    toModel (ofFloat32Model Float32.nan.toModel) = UnpackedFloat.notANumber :=
-  unpack_pack_notANumber _
-
-/-- Lean's native binary64 NaN denotes the unpacked model's single NaN value. -/
-theorem toModel_ofFloatModel_nan :
-    toModel (ofFloatModel Float.nan.toModel) = UnpackedFloat.notANumber :=
-  unpack_pack_notANumber _
-
-/-- Lean's native binary32 infinity denotes positive infinity in the unpacked model. -/
-theorem toModel_ofFloat32Model_inf :
-    toModel (ofFloat32Model Float32.inf.toModel) = UnpackedFloat.infinity .positive :=
-  unpack_pack_infinity _ _
-
-/-- Lean's native binary64 infinity denotes positive infinity in the unpacked model. -/
-theorem toModel_ofFloatModel_inf :
-    toModel (ofFloatModel Float.inf.toModel) = UnpackedFloat.infinity .positive :=
+native_width_pair
+  /-- Lean's native binary32 infinity denotes positive infinity in the unpacked model. -/
+  toModel_ofFloat32Model_inf and
+  /-- Lean's native binary64 infinity denotes positive infinity in the unpacked model. -/
+  toModel_ofFloatModel_inf where
+theorem nativeLaw :
+    toModel (ofNativeFloatModel NativeFloat.inf.toModel) = UnpackedFloat.infinity .positive :=
   unpack_pack_infinity _ _
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model

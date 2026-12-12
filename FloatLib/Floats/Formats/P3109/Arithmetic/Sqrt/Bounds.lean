@@ -10,7 +10,6 @@ public import FloatLib.Floats.Formats.P3109.Arithmetic.Sqrt.Runtime
 public import FloatLib.Floats.Formats.P3109.Projection.Rounding
 public import Mathlib.Analysis.Real.Sqrt
 
-import FloatLib.Floats.Formats.P3109.Projection.Rational.Semantics
 import Mathlib.Tactic.Positivity.Finset
 
 /-!

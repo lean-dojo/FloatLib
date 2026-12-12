@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Family.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Storage.Family.Proof -- shake: keep (public reexport)
 
 /-!
 # Parameterized binary `ExecFloat` types

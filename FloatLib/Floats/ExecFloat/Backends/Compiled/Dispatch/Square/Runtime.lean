@@ -86,15 +86,6 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model.SquareBackend
     match binary32? x32 with
     | some result => Eq.mpr hcarrier result
     | none => generic x
-  else if h64 : FloatFormat.IsBinary64 fmt then
-    match twoWord? x with
-    | some result => result
-    | none =>
-        let hcarrier := congrArg Model (FloatFormat.eq_binary64_of_isBinary64 h64)
-        let x64 : NativeBinary64.Value := Eq.mp hcarrier x
-        match NativeBinary64.mulNormalLimb? x64 x64 with
-        | some result => Eq.mpr hcarrier result
-        | none => generic x
   else if _hpair : NativePair.Eligible fmt then
     match pair? x with
     | some result => result

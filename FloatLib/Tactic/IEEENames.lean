@@ -7,8 +7,10 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.IEEEComparison
-public meta import FloatLib.Util.Declaration
+public meta import FloatLib.Util.Declaration -- shake: keep (public reexport)
 public meta import Lean.Elab.Command
+public import FloatLib.Util.Declaration
+public import Lean.Parser.Term
 
 /-!
 # The operation names of IEEE 754-2019 for a family with a parameter

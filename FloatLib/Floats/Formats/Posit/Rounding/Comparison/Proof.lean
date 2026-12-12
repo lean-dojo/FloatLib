@@ -9,6 +9,8 @@ module
 public import FloatLib.Floats.Formats.Posit.Rounding.Comparison.Runtime
 public import FloatLib.Floats.Formats.Posit.Rounding.Real
 
+import FloatLib.Numerics.Order.RealComparison
+
 /-!
 # Correctness of comparator-based posit rounding
 
@@ -53,9 +55,8 @@ theorem round_eq_real (format : Format) (compareTarget : Rat → Ordering) (targ
 /-- Reversing comparisons with negated candidates compares the negated target. -/
 theorem compare_neg_eq_real (compareTarget : Rat → Ordering) (target : ℝ)
     (hcompare : ∀ q : Rat, compareTarget q = cmp target (q : ℝ)) (q : Rat) :
-    (compareTarget (-q)).swap = cmp (-target) (q : ℝ) := by
-  rw [hcompare, cmp_swap, Rat.cast_neg]
-  simp only [cmp, cmpUsing, neg_lt, lt_neg]
+    (compareTarget (-q)).swap = cmp (-target) (q : ℝ) :=
+  Numerics.swap_compare_neg_eq_cmp hcompare q
 
 /-- Exact target comparisons also suffice for the complete signed real rounding rule. -/
 theorem roundSigned_eq_real (format : Format) (compareTarget : Rat → Ordering) (target : ℝ)

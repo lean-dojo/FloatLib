@@ -104,16 +104,12 @@ theorem nanWord_eq (fmt : FloatFormat) (negative : Bool) (payload : Nat) :
     nanWord fmt (signNat negative) payload =
       (Model.propagatedNaN fmt negative payload).toNatBits := by
   have hfw := fmt.fracWidth_pos
-  have hexp : fmt.expAllOnesNat < 2 ^ fmt.expWidth := by
-    unfold FloatFormat.expAllOnesNat
-    have := Nat.two_pow_pos fmt.expWidth
-    omega
+  have hexp := fmt.expAllOnesNat_lt_two_pow
   have hquiet : 2 ^ fmt.fracWidth = 2 ^ (fmt.fracWidth - 1) + 2 ^ (fmt.fracWidth - 1) := by
     rw [← Nat.two_mul, ← Nat.pow_succ']
     congr 1
     omega
-  have hsign : signNat negative * 2 ^ signPos fmt = if negative then 2 ^ signPos fmt else 0 := by
-    cases negative <;> simp [signNat]
+  have hsign := signNat_mul negative (2 ^ signPos fmt)
   have hpos := Nat.two_pow_pos (fmt.fracWidth - 1)
   unfold nanWord Model.propagatedNaN
   simp only [invalidWord_eq]

@@ -57,13 +57,12 @@ def codec : Codec where
   decodePayload := fun f => decodeTrailing f.declets
 
 /-- Decode a DPD word at the selected interchange layout, including redundant declets. -/
-def decode (f : Format) (word : BitVec f.bitWidth) : Datum := codec.decode f word
+def decode := Codec.decode DPD.codec
 
 /-- Encode a datum as DPD without loss, and reject an unrepresentable input without rounding it. -/
-def encode? (f : Format) (d : Datum) : Option (BitVec f.bitWidth) := codec.encode? f d
+def encode? := Codec.encode? DPD.codec
 
 /-- Replace redundant declets and unused special bits by their canonical encodings. -/
-def canonicalize (f : Format) (word : BitVec f.bitWidth) : BitVec f.bitWidth :=
-  codec.canonicalize f word
+def canonicalize := Codec.canonicalize DPD.codec
 
 end FloatLib.Floats.Formats.DecimalInterchange.DPD

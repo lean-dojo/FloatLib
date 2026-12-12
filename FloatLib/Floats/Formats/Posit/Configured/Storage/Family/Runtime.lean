@@ -13,8 +13,10 @@ public import FloatLib.Floats.Formats.Posit.Configured.Storage.Core
 # Configured posit-family runtime conversion
 
 A configured posit `ExecFloat` value and its exact-width proof model are two forms of one number,
-and the storage codec converts between them. Nothing about the carrier or storage plan is decided
-at runtime, since both are fixed in the value's type.
+and the storage codec converts between them. The type `Family format code plan` fixes both
+the carrier `code` and the storage plan; its codec relates that carrier to `Model format`.
+`liftUnary`, `liftBinary` and `liftTernary` decode the operands, apply the model operation,
+and encode its result with the same codec.
 -/
 
 @[expose] public section
@@ -36,6 +38,21 @@ variable {format : Format} {plan : StoragePlan format} {code : Type}
     (value : Model format) : FloatLib.Floats.ExecFloat (Family format code plan) :=
   FloatLib.Floats.ExecFloat.ModelCodec.encode
     (F := Family format code plan) (plan := plan) value
+
+/-- Transport a unary operation on the posit model through this family's storage codec. -/
+abbrev liftUnary :=
+  FloatLib.Floats.ExecFloat.ModelCodec.liftUnary (F := Family format code plan)
+    (Model := Model format) (plan := plan)
+
+/-- Transport a binary operation on the posit model through this family's storage codec. -/
+abbrev liftBinary :=
+  FloatLib.Floats.ExecFloat.ModelCodec.liftBinary (F := Family format code plan)
+    (Model := Model format) (plan := plan)
+
+/-- Transport a ternary operation on the posit model through this family's storage codec. -/
+abbrev liftTernary :=
+  FloatLib.Floats.ExecFloat.ModelCodec.liftTernary (F := Family format code plan)
+    (Model := Model format) (plan := plan)
 
 end Family
 

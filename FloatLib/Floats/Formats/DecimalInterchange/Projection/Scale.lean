@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Format
-public import FloatLib.Floats.Formats.DecimalInterchange.Rounding.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Rounding.Runtime -- shake: keep (public reexport)
 public import Mathlib.Data.Nat.Log
 
 /-!

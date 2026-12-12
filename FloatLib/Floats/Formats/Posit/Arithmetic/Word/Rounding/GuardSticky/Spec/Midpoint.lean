@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
+
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Word.Rounding.GuardSticky.Spec.Tail
 
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Midpoint decisions for guard-and-sticky rounding

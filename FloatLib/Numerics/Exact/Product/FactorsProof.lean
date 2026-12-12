@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Exact.Product.Factors
-public import FloatLib.Numerics.Exact.Product.Proof
+public import FloatLib.Numerics.Exact.Product.Proof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Exact.Hyperbolic.Proof
 public import FloatLib.Numerics.Enclosure.Elementary.ExponentialSumIrrational
 public import FloatLib.Numerics.Enclosure.Elementary.TrigonometricIrrational

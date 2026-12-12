@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Core
 public import FloatLib.Numerics.Quantization.Affine.Real
 import Mathlib.Tactic.Bound
+public import Aesop
 
 /-!
 # Executable affine quantization and real rounding

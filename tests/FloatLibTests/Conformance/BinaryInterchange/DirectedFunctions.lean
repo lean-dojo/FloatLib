@@ -40,6 +40,17 @@ namespace FloatLibTests.Conformance.BinaryInterchange.DirectedFunctions
 open FloatLib.Floats.Formats.BinaryInterchange
 open FloatLib.Floats.Formats.BinaryInterchange.Model
 
+open Transcendentals in
+example (levels : Nat) (negative : Bool) (h : negative = true) :
+    Directed.expRule levels (.infinite negative) = .zero false := by
+  rw [Directed.expRule.eq_2, ite_eq_left h]
+
+open Transcendentals in
+example (fmt : FloatFormat) (offset q : ℚ) (negative : Bool) (h : 0 < q + offset) :
+    Directed.logHint fmt offset (.finite negative q) () =
+      CorrectlyRounded.nearest? fmt (.unary .log (.const (q + offset))) true := by
+  rw [Directed.logHint.eq_1 (q := q), ite_eq_left h]
+
 /-- The value of the format with the encoding `bits`. -/
 def value (fmt : FloatFormat) (bits : Nat) : Model fmt := Model.ofNatBits bits
 

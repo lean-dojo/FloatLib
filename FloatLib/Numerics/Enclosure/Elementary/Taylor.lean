@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Kernel.ZProof
-public import Mathlib.Algebra.BigOperators.Ring.Finset
+public import FloatLib.Numerics.Kernel.ZProof -- shake: keep (public reexport)
+public import Mathlib.Algebra.BigOperators.Ring.Finset -- shake: keep (public reexport)
 
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FieldSimp
@@ -21,7 +21,9 @@ multiplication operands, and rational normalization happens once, at the end.
 
 The resulting exponential, logarithm, arctangent, sine and cosine polynomials agree with their
 finite sums for every rational argument and every number of terms. No convergence assumption is
-involved. `ratioSum` is the same evaluation for any series whose consecutive terms have rational
+involved. The bound `abs_log_argument_lt_one` places `(x - 1) / (x + 1)` in the open unit
+interval about zero for every positive rational `x`; both logarithm and arctangent use it.
+`ratioSum` is the same evaluation for any series whose consecutive terms have rational
 ratios, given by its constants and ratios, and `blockProduct` is the product of the multipliers
 of the steps.
 
@@ -34,6 +36,17 @@ code runs `Compiled.split`, the recursion by pattern matching (`split_eq_compile
 -/
 
 @[expose] public section
+
+/-- The logarithm change of variable maps a positive input into `(-1, 1)`. -/
+theorem FloatLib.Numerics.Enclosure.abs_log_argument_lt_one (x : ℚ) (hx : 0 < x) :
+    |(x - 1) / (x + 1)| < 1 := by
+  have hden : 0 < x + 1 := by positivity
+  rw [abs_lt]
+  constructor
+  · apply (lt_div_iff₀ hden).mpr
+    linarith
+  · apply (div_lt_iff₀ hden).mpr
+    linarith
 
 namespace FloatLib.Numerics.Enclosure.Taylor
 
@@ -142,11 +155,10 @@ noncomputable def splitFuel (term : Nat → Block) (fuel : Nat) : Nat → Nat �
     (fun start length =>
       Nat.rec (motive := fun _ => Block) Block.identity (fun _ _ => term start) length)
     (fun _ next start length =>
-      Bool.rec (motive := fun _ => Block)
+      Bool.casesOn (motive := fun _ => Block) (Nat.ble length 1)
         ((next start (Nat.div length 2)).comp
           (next (Nat.add start (Nat.div length 2)) (Nat.div (Nat.add length 1) 2)))
-        (Nat.rec (motive := fun _ => Block) Block.identity (fun _ _ => term start) length)
-        (Nat.ble length 1))
+        (Nat.rec (motive := fun _ => Block) Block.identity (fun _ _ => term start) length))
     fuel
 
 /--

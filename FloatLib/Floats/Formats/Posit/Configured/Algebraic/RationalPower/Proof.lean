@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.Posit.Algebraic.RationalPower.Proof
 public import FloatLib.Floats.Formats.Posit.Configured.Algebraic.RationalPower.Runtime
-public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Proof
+public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Proof -- shake: keep (public reexport)
 
 /-!
 # Exact semantics of configured powers and fused minus-one exponentials

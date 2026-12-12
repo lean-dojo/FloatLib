@@ -7,16 +7,16 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Loop -- shake: keep
-public import FloatLib.Kernels.Execution.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.CastStatus
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fast.Multiplication
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fast.ShortAddition
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.IntegerStatus
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Lift
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.LiteralStatus
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.SqrtStatus
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.ToRat
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.TotalOrder
+public import FloatLib.Kernels.Execution.Proof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.CastStatus -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fast.Multiplication -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Fast.ShortAddition -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.IntegerStatus -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Lift -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.LiteralStatus -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.SqrtStatus -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.ToRat -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.TotalOrder -- shake: keep (public reexport)
 public import FloatLib.Tactic.FloatDecide -- shake: keep
 public import FloatLib.Tactic.KernelInline
 

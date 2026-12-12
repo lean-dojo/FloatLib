@@ -6,13 +6,13 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Tactic.Roundoff.Extension
+public meta import FloatLib.Tactic.Roundoff.Extension -- shake: keep (public reexport)
 public import Batteries.Data.Fin.Fold
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Attribute
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.CopySign
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Codec.Observation
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Expm1x
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Expm1x -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedError.Adjacent
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedError.Rounding
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.MixedPrecision
@@ -21,9 +21,10 @@ public import FloatLib.Floats.Formats.Flocq.Theory.Scalar.NF
 public import FloatLib.Numerics.Capabilities.Elementary
 public import FloatLib.Numerics.Enclosure.Interval.HyperbolicProof
 public import FloatLib.Numerics.ErrorBound.Containers
-public import FloatLib.Numerics.ErrorBound.RelationLoop
+public import FloatLib.Numerics.ErrorBound.RelationLoop -- shake: keep (public reexport)
 public import FloatLib.Numerics.MixedError.Elementary
 public import FloatLib.Numerics.MixedError.Integer
+public import FloatLib.Tactic.Roundoff.Extension
 
 /-!
 # FloatLib's rules for `roundoff`

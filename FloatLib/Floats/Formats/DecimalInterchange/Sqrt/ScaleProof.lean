@@ -8,8 +8,6 @@ module
 public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Root.ScaleProof
 public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.Runtime
 
-import Mathlib.Tactic.Positivity.Finset
-
 /-!
 # Coefficient range for decimal square root
 
@@ -28,9 +26,8 @@ theorem sqrtScaleShift_upper (p : Nat) (x : ℚ) :
   rootScaleShift_upper p (by decide) x
 
 /-- The square-root grid is never finer than the format's least quantum. -/
-theorem sqrtQuantum_ge_min (f : Format) (x : ℚ) : f.minQuantum ≤ sqrtQuantum f x := by
-  unfold sqrtQuantum
-  omega
+theorem sqrtQuantum_ge_min (f : Format) (x : ℚ) : f.minQuantum ≤ sqrtQuantum f x :=
+  rootQuantum_ge_min f 2 x
 
 /-- A fitting square bounds the grid shift without computing its root. -/
 theorem sqrtScaleShift_le_of_lt {p k : Nat} (hp : 0 < p) {x : ℚ} (hx : 0 ≤ x)
@@ -40,14 +37,8 @@ theorem sqrtScaleShift_le_of_lt {p k : Nat} (hp : 0 < p) {x : ℚ} (hx : 0 ≤ x
 /-- Every valid representation of an exact root is on a grid no finer than the selected grid. -/
 theorem sqrtQuantum_le_of_valid (f : Format) (s : Bool) (c : Nat) (q : Int)
     (hvalid : (Datum.finite s c q).Valid f) :
-    sqrtQuantum f (((c : ℚ) * (10 : ℚ) ^ q) ^ 2) ≤ q := by
-  have hcq := (Datum.valid_quantum_iff ..).mp hvalid
-  have hc : (c : ℚ) * (10 : ℚ) ^ q < (f.coefficientBound : ℚ) * (10 : ℚ) ^ q :=
-    mul_lt_mul_of_pos_right (by exact_mod_cast hcq.1) (zpow_pos (by norm_num) _)
-  refine rootQuantum_le f (by decide : 0 < 2) (sq_nonneg _) hcq.2.1 ?_
-  rw [Nat.cast_ofNat, mul_comm (2 : Int) q, zpow_mul, zpow_ofNat, ← mul_pow]
-  exact pow_lt_pow_left₀ hc (mul_nonneg (Nat.cast_nonneg c) (zpow_pos (by norm_num) q).le)
-    (by decide)
+    sqrtQuantum f (((c : ℚ) * (10 : ℚ) ^ q) ^ 2) ≤ q :=
+  rootQuantum_le_of_valid f (degree := 2) (by decide) hvalid
 
 /-- The radicand scaled to the selected square-root grid is strictly below the squared coefficient
 bound, so its root has at most `precision` digits. -/

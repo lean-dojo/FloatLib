@@ -6,10 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rounded
 
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Cast
 import FloatLib.Floats.Formats.BinaryInterchange.Operations.Classification.Predicates
 

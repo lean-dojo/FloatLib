@@ -7,11 +7,12 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Tactic.KernelInline
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.BitLength
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.BitLength -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Adjacent.Proof.Encoding
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Agreement
 
 import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.ScaledDyadic
+import FloatLib.Numerics.Kernel.ZProof
 
 /-!
 # Rounding and packing on natural-number encodings, in every rounding direction
@@ -325,14 +326,23 @@ theorem roundAt_exact (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
 /-! ## Quotient rounding in a direction -/
 
 /-- `Nat.div` is `/`. -/
-theorem div_def (a b : Nat) : Nat.div a b = a / b := rfl
+theorem div_def : ∀ a b : Nat, Nat.div a b = a / b := Kernel.nat_div_eq
 
 /-- `Nat.mod` is `%`. -/
-theorem mod_def (a b : Nat) : Nat.mod a b = a % b := rfl
+theorem mod_def : ∀ a b : Nat, Nat.mod a b = a % b := Kernel.nat_mod_eq
 
 /-- The sign of a result as a natural number. -/
 def signNat (negative : Bool) : Nat :=
   if negative then 1 else 0
+
+/-- The kernel's numeric sign bit is the natural-number value of the Boolean. -/
+theorem signNat_eq_toNat (negative : Bool) : signNat negative = negative.toNat :=
+  (cond_eq_ite negative 1 0).symm
+
+/-- Multiplication by the numeric sign bit selects the magnitude exactly for a negative sign. -/
+theorem signNat_mul (negative : Bool) (magnitude : Nat) :
+    signNat negative * magnitude = if negative then magnitude else 0 := by
+  simp only [signNat, ite_mul, one_mul, zero_mul]
 
 /--
 `roundUp` is the increment of the reference quotient rounding `Model.Policy.roundQuot`, in each of
@@ -583,11 +593,6 @@ theorem le_maxFinite_iff (fmt : FloatFormat) (exponent fraction : Nat)
     · intro hle; omega
     · rintro (h' | ⟨h', _⟩) <;> omega
 
-/-- A `Bool.casesOn` on naturals is an `if`. -/
-private theorem casesOn_eq_ite (c : Bool) (e t : Nat) :
-    Bool.casesOn (motive := fun _ => Nat) c e t = if c then t else e := by
-  cases c <;> rfl
-
 /-- `pack` as a case distinction on its guard, the rounded significand and the range. -/
 theorem pack_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
     (sign zeroSign t mantissa guard special : Nat) :
@@ -598,7 +603,7 @@ theorem pack_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
         sign * 2 ^ signPos fmt + (t * 2 ^ fmt.fracWidth + mantissa)
       else roundOverflowWord fmt mode (decide (zeroSign ≠ 0)) := by
   unfold pack packRare maxFiniteSucc
-  simp only [casesOn_eq_ite, Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.shiftLeft_eq',
+  simp only [Kernel.Z.casesOn_eq_ite Iff.rfl, Nat.add_eq, Nat.sub_eq, Nat.mul_eq, Nat.shiftLeft_eq',
     Nat.shiftLeft_eq, Nat.ble_eq, Nat.beq_eq]
   by_cases hg : guard = 0
   · subst hg
@@ -908,7 +913,7 @@ theorem roundRatPolicy_bits (fmt : FloatFormat) (mode : Model.IEEERoundingMode) 
       · have ha : (a : Int) = (fmt.fracWidth : Int) -
             ((L : Int) + ((Ep : Int) - Em + (1 - fmt.exponentBias - fmt.fracWidth))) := by
           rw [hshift]; rfl
-        simp only [Nat.shiftLeft_eq']
+        simp only [RationalBinary.applyScaled, RationalBinary.scaleByPowerOfTwo, Nat.shiftLeft_eq']
         rw [hrounded (num <<< a) den hdenPos (by
           rw [Nat.shiftLeft_eq]
           have := cross_of_balance (p := a) (s := L - fmt.fracWidth) (q := fmt.fracWidth - L)
@@ -916,7 +921,7 @@ theorem roundRatPolicy_bits (fmt : FloatFormat) (mode : Model.IEEERoundingMode) 
           rw [Nat.pow_zero, Nat.mul_one] at this
           exact this)]
         exact packRoundedNormal_bits fmt negative _ t mantissa _ (by omega) hlow hhigh
-      · simp only [Nat.shiftLeft_eq']
+      · simp only [RationalBinary.applyScaled, RationalBinary.scaleByPowerOfTwo, Nat.shiftLeft_eq']
         rw [hrounded num (den <<< (a + 1)) (by rw [Nat.shiftLeft_eq]; positivity) (by
           rw [Nat.shiftLeft_eq]
           have := cross_of_balance (p := 0) (s := L - fmt.fracWidth) (q := fmt.fracWidth - L)
@@ -929,12 +934,8 @@ theorem roundRatPolicy_bits (fmt : FloatFormat) (mode : Model.IEEERoundingMode) 
 theorem roundDyadic_zero (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (negative : Bool)
     (exponent : Int) :
     Model.Internal.Directed.roundDyadic fmt mode ⟨negative, 0, exponent⟩ =
-      Model.zero fmt negative := by
-  rw [← Model.Policy.roundDyadicGeneral_toRoundingMode fmt mode 0,
-    Model.Policy.roundDyadicGeneral_eq_roundRatGeneralOfDenNeZero]
-  have hscaled : (Numerics.RationalBinary.scaleByPowerOfTwo 0 1 exponent).1 = 0 := by
-    cases exponent <;> simp [Numerics.RationalBinary.scaleByPowerOfTwo]
-  simp [Model.Policy.roundRatGeneralOfDenNeZero, hscaled, Model.Policy.applyUnderflow]
+      Model.zero fmt negative :=
+  Model.Internal.Directed.roundDyadic_zero fmt mode negative exponent
 
 /--
 The encoding of the reference rounding of a nonzero magnitude in the direction `mode`, in the
@@ -1023,7 +1024,7 @@ theorem round_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
   subst hsig
   have hzs : decide (zeroSign ≠ 0) = negative := by
     subst hzero
-    cases negative <;> simp [signNat]
+    simp [signNat_eq_toNat]
   unfold round
   rw [roundAt_def]
   unfold roundQuotient
@@ -1042,8 +1043,7 @@ theorem round_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
     subst hexp'
     have hsw : sign = signNat negative := by rw [hsign', hzero]
     subst hsw
-    have hsw2 : signNat negative * 2 ^ signPos fmt = if negative then 2 ^ signPos fmt else 0 := by
-      cases negative <;> simp [signNat]
+    have hsw2 := signNat_mul negative (2 ^ signPos fmt)
     simp only [h0, ite_false]
     rw [roundDyadic_bits fmt mode 0 negative significand Ep Em h0 _ _ rfl rfl,
       ← roundUp_eq mode negative 0 _ _ (Nat.two_pow_pos _), hsw2]

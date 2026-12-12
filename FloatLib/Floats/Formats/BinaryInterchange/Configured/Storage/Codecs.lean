@@ -12,8 +12,9 @@ public import FloatLib.Numerics.Executable.ModelCodec
 /-!
 # Storage codecs for configured binary formats
 
-Every storage plan uses the same canonical `Code` conversion pair. The plan is reducible, so a
-closed executable format specializes to its ordinary unboxed carrier.
+Every storage plan uses the same canonical `Code` conversion pair. `codecForPlan` matches on
+the plan before constructing the record. The canonical record, by contrast, projects to the
+conversions even when the plan is a variable.
 -/
 
 @[expose] public section
@@ -36,10 +37,9 @@ abbrev canonicalCodec (format : FloatFormat) (plan : StoragePlan format) :
 /--
 The lossless codec selected by an arbitrary static storage plan.
 
-The match comes before the codec record because Lean's native compiler must see the selected
-primitive carrier before compiling the record projections. Otherwise a dependent `UInt8`,
-`UInt16`, `UInt32`, or `UInt64` result can be given the boxed calling convention. Every branch
-uses the same generic codec definition.
+Each branch passes its known plan constructor to the generic codec. The carrier depends on this
+plan, so this moves the choice of carrier outside the codec's conversion functions: each word
+branch knows its primitive width instead of converting an abstract `Code plan`.
 -/
 abbrev codecForPlan (format : FloatFormat) (plan : StoragePlan format) :
     FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) (Code plan) :=

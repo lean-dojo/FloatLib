@@ -38,6 +38,17 @@ abbrev custom37 : FloatFormat :=
 abbrev custom64 : FloatFormat :=
   FloatFormat.ieee 2 61
 
+/- At fraction width 63 the hidden bit still fits, but shifting the carry into position 64
+wraps the UInt64 shift count. This descriptor must not be admitted for one-word storage. -/
+example : let fmt := FloatFormat.ieee 2 63
+    (NativeSmallWord.hiddenBit fmt).toNat = 2 ^ 63 ∧ (NativeSmallWord.carryBit fmt).toNat = 1 ∧
+      ¬ NativeSmallWord.StorageEligible fmt := by
+  decide
+
+example : let fmt := FloatFormat.ieee 2 62
+    (NativeSmallWord.carryBit fmt).toNat = 2 ^ 63 ∧ ¬ NativeSmallWord.StorageEligible fmt := by
+  decide
+
 /-- The widest significand of the one-word `UInt64` FMA kernel, with a narrow exponent. -/
 abbrev custom36 : FloatFormat :=
   FloatFormat.ieee 6 29
@@ -207,7 +218,7 @@ open Model
 abbrev custom37 : FloatFormat :=
   FloatFormat.ieee 6 30
 
-/-- One fraction bit wider than `custom37`, past the 30-bit limit of `NativeSmallWord.Eligible`. -/
+/-- This 31-bit fraction exceeds `NativeSmallWord.Eligible`'s 30-bit field bound but fits a word. -/
 abbrev custom40 : FloatFormat :=
   FloatFormat.ieee 8 31
 

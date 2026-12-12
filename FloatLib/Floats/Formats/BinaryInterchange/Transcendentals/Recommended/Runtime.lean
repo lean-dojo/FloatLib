@@ -11,11 +11,13 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Enclosur
 public import FloatLib.Numerics.Enclosure.Expression.Backends
 public import FloatLib.Floats.Formats.Posit.Logarithm.Runtime
 public import FloatLib.Numerics.Exact.RationalPower.Runtime
+public import FloatLib.Numerics.Exact.Elementary.Runtime
 public import FloatLib.Numerics.Exact.Hyperbolic.Runtime
 public import FloatLib.Numerics.Exact.Trigonometric.Runtime
 public import FloatLib.Numerics.Exact.Trigonometric.Pi.Runtime
 public import FloatLib.Numerics.Exact.Trigonometric.Atan2.Runtime
-public meta import FloatLib.Tactic.IEEENames
+public meta import FloatLib.Tactic.IEEENames -- shake: keep (public reexport)
+public import FloatLib.Tactic.IEEENames
 
 /-!
 # The recommended functions of IEEE 754-2019 §9.2 for binary formats
@@ -31,20 +33,21 @@ provides, for every binary `FloatFormat`:
 * `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`;
 * `powr`, `pow` and `compound`.
 
-`pow` is here too, in every rounding direction and with flags. `exp`, `expm1`, `log`, `logp1`
-are in `Transcendentals.CorrectlyRounded`, `hypot`, `rSqrt`, `rootn`, `pown` in `Algebraic`, and
-`Operations.Power` has the nearest-even `Model.pow` that searches enclosures.
+`Transcendentals.Directed` gives `exp`, `expm1`, `log` and `logp1` named entry points with
+directions and flags; their rules are also available here through `UnaryFunction`. `Algebraic`
+provides `hypot`, `rSqrt`, `rootn` and `pown`. `Operations.Power` has the nearest-even `Model.pow`
+that searches enclosures.
 
 Each function returns an `IEEEOutcome`: the value with its exception flags and ternary value.
 A finite operand in the domain is decoded to its exact rational value, and the real result is
 rounded once by `ComparisonRounding.deliver`, in the rounding direction `mode` (nearest-even by
 default), from an exact comparator of `Numerics.Exact` that orders the real result against
 every rational: the comparators of rational powers, of the trigonometric and of the hyperbolic
-functions. Nothing limits that search, so every finite operand has a result. To nearest-even
-each finite result is proved correctly rounded on a conventional IEEE descriptor for finite
-operands in the theorem’s domain, and in every other rounding direction the result is the
-correctly rounded value of that direction, with the overflow result of IEEE 754-2019 clause 7.4
-beyond the finite range (`Recommended.Proof`). The comparisons cost about
+functions. Nothing limits that search, so every finite operand has a result. For finite
+operands in the theorem's domain, a finite nearest-even result on a conventional IEEE descriptor
+denotes the rounded real value. For a nonzero real value the directed contract holds on every
+descriptor: if the rounded magnitude does not fit, the operation returns the overflow value
+for that descriptor and rounding direction (`Recommended.Proof`). The comparisons cost about
 `fracWidth + expWidth` exact comparisons for one result.
 
 To nearest-even an enclosure is tried first, for the functions of one argument, `atan2`,
@@ -59,9 +62,9 @@ result at a rounding boundary, an overflow), and an argument so large that the e
 would be huge (`Function.enclosable`, `powerEnclosable`), is rounded by the comparisons as
 before.
 
-The one-argument functions are the members of one enumeration, `Function`. `Function.rule` is
-the table of their rules: what each delivers at a finite operand and at an infinity. The
-functions are that table applied by `ComparisonRounding.unary`, which also gives the NaN rule.
+`UnaryFunction.recommended` embeds the 26 members of `Function` in `UnaryFunction`, alongside
+the four natural exponential and logarithmic functions. `UnaryFunction.apply` passes the operand
+rule and its optional enclosure hint to `ComparisonRounding.unary`, which handles NaNs as well.
 The `Pi` functions take their argument in half-turns (`sinPi x` is `sin (π x)`) or return it in
 half-turns (`asinPi x` is `asin x / π`), and decide their exact cases on the rational argument.
 -/
@@ -196,7 +199,39 @@ inductive Function where
   | atanh
   deriving Repr
 
+/-- Search for a nearest hint only when the rational argument satisfies `accept`. -/
+def guardedNearest? (fmt : FloatFormat) (accept : ℚ → Prop) [DecidablePred accept]
+    (expression : ℚ → Interval.Expr) (slow : Bool) (argument : ℚ) :
+    Option (ComparisonRounding.Hint fmt) :=
+  if accept argument then nearest? fmt (expression argument) slow else none
+
+/-- Without `minusOne`, use the comparator directly on finite operands. With `minusOne`,
+preserve a zero operand's sign and shift each other finite comparison by one. At negative
+infinity the two rules return positive zero and minus one; both preserve positive infinity. -/
+def exponentialRule (minusOne : Bool) (compare : ℚ → ℚ → Ordering) : Operand → Rule
+  | .finite negative argument =>
+      match minusOne with
+      | false => .real (compare argument)
+      | true => .oddAt negative argument fun candidate => compare argument (candidate + 1)
+  | .infinite negative =>
+      if negative then (match minusOne with | false => .zero false | true => .rational (-1))
+      else .infinity false
+
+/-- Select a logarithm comparator or a special value. A zero operand keeps its sign whenever
+`offset ≠ 0`. Otherwise a positive sum uses the comparator, zero is a pole, and a negative
+sum is invalid. Negative infinity is invalid and positive infinity is preserved. -/
+def logarithmRule (offset : ℚ) (compare : (p : ℚ) → 0 < p → ℚ → Ordering) : Operand → Rule
+  | .finite negative argument =>
+      if offset ≠ 0 ∧ argument = 0 then .zero negative
+      else if hpositive : 0 < argument + offset then .real (compare _ hpositive)
+      else if argument + offset = 0 then .pole true else .invalid
+  | .infinite negative => if negative then .invalid else .infinity false
+
 namespace Function
+
+/- The public functions match on `Operand` so their constructor equations rewrite one case at
+a time. The two exponential functions unfold the shared rule in each branch. For a finite
+operand, `logarithm` keeps its own order of the pole and domain tests. -/
 
 /-- Number of cached enclosure depths of a prepared comparator, from the width of the format. -/
 def levels (fmt : FloatFormat) : Nat :=
@@ -204,18 +239,26 @@ def levels (fmt : FloatFormat) : Nat :=
 
 /-- `base ^ x` at a finite `x`, and `+0` and `+∞` at the infinities. -/
 def exponential (base : ℚ) : Operand → Rule
-  | .finite _ argument => .real (RationalPower.compare base argument)
-  | .infinite negative => if negative then .zero false else .infinity false
+  | .finite _ argument => dsimp% only [exponentialRule]
+      exponentialRule false (RationalPower.compare base) (.finite false argument)
+  | .infinite negative => dsimp% only [exponentialRule]
+      exponentialRule false (RationalPower.compare base) (.infinite negative)
 
 /-- `base ^ x - 1`: `±0` at `±0`, `-1` at `-∞` and `+∞` at `+∞`. -/
 def exponentialMinusOne (base : ℚ) : Operand → Rule
   | .finite negative argument =>
-      .oddAt negative argument fun candidate => RationalPower.compare base argument (candidate + 1)
-  | .infinite negative => if negative then .rational (-1) else .infinity false
+      dsimp% only [exponentialRule] exponentialRule true (RationalPower.compare base)
+        (.finite negative argument)
+  | .infinite negative => dsimp% only [exponentialRule]
+      exponentialRule true (RationalPower.compare base) (.infinite negative)
 
 /--
-The logarithm to `base` of `x + offset`: a pole at `x + offset = 0`, invalid below it and at
-`-∞`, `+∞` at `+∞`, and for the offset one the zero of the operand's sign at `±0`.
+The rule used for `log x` (`offset = 0`) and `log (1 + x)` (`offset = 1`) to `base`.
+For `1 < base`, `locates_logarithm` identifies the logarithm on `0 < x + offset` for these
+two offsets. At other nonzero offsets the rule still returns signed zero on a zero operand;
+that need not be the logarithm. The pole test precedes the negative-domain test after the
+signed-zero branch. Negative infinity is invalid and positive infinity is preserved.
+The shared-rule equation `logarithm_eq_logarithmRule` holds for every base, offset and operand.
 -/
 def logarithm (base offset : ℚ) : Operand → Rule
   | .finite negative argument =>
@@ -223,7 +266,9 @@ def logarithm (base offset : ℚ) : Operand → Rule
       else if argument + offset = 0 then .pole true
       else if argument + offset < 0 then .invalid
       else .real (Posit.Model.Logarithm.compareTarget base (argument + offset))
-  | .infinite negative => if negative then .invalid else .infinity false
+  | .infinite negative => dsimp% only [logarithmRule]
+      logarithmRule offset (fun q _ => Posit.Model.Logarithm.compareTarget base q)
+        (.infinite negative)
 
 /-- An inverse sine or cosine: invalid outside `[-1, 1]` and at the infinities. -/
 def onUnitInterval (rule : Bool → ℚ → Rule) : Operand → Rule
@@ -401,11 +446,165 @@ def enclosable (function : Function) (limit : ℕ) (q : ℚ) : Bool :=
 function is `enclosable` within `exponentLimit fmt`. -/
 def hint (fmt : FloatFormat) (function : Function) :
     Operand → Unit → Option (ComparisonRounding.Hint fmt)
-  | .finite _ q, _ =>
-      if function.enclosable (exponentLimit fmt) q then
-        nearest? fmt (function.expr q) function.hasLogarithm
-      else none
+  | .finite _ q, _ => dsimp% only [guardedNearest?]
+      guardedNearest? fmt (fun x => function.enclosable (exponentLimit fmt) x)
+        function.expr function.hasLogarithm q
   | .infinite _, _ => none
+
+end Function
+end FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded
+
+namespace FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.Directed
+
+open FloatLib.Numerics
+open ComparisonRounding (Rule Operand)
+open CorrectlyRounded (exponentLimit exponentialRule guardedNearest?)
+
+/-- The rule of `exp x`: the exponential at a finite operand, `+0` at `-∞` and `+∞` at `+∞`. -/
+def expRule (levels : Nat) : Operand → Rule
+  | .finite _ argument => dsimp% only [exponentialRule]
+      exponentialRule false (fun q => (ElementaryComparison.prepareExp q levels).compare)
+        (.finite false argument)
+  | .infinite negative => dsimp% only [exponentialRule]
+      exponentialRule false (fun q => (ElementaryComparison.prepareExp q levels).compare)
+        (.infinite negative)
+
+/-- The rule of `exp x - 1`: `±0` at `±0`, `-1` at `-∞` and `+∞` at `+∞`. -/
+def expm1Rule (levels : Nat) : Operand → Rule
+  | .finite negative argument => dsimp% only [exponentialRule]
+      exponentialRule true (fun q => (ElementaryComparison.prepareExp q levels).compare)
+        (.finite negative argument)
+  | .infinite negative => dsimp% only [exponentialRule]
+      exponentialRule true (fun q => (ElementaryComparison.prepareExp q levels).compare)
+        (.infinite negative)
+
+/--
+The natural logarithm rules use `offset = 0` for `log x` and `offset = 1` for `log (1 + x)`.
+For any nonzero offset a zero operand returns its signed zero, not in general `log offset`.
+For other finite inputs, `x + offset = 0` is a pole and a negative sum is invalid. Negative
+infinity is invalid and positive infinity is preserved.
+-/
+def logRule (levels : Nat) (offset : ℚ) : Operand → Rule
+  | .finite negative argument => dsimp% only [CorrectlyRounded.logarithmRule]
+      CorrectlyRounded.logarithmRule offset
+        (fun q hpositive => (ElementaryComparison.prepareLog q levels hpositive).compare)
+        (.finite negative argument)
+  | .infinite negative => dsimp% only [CorrectlyRounded.logarithmRule]
+      CorrectlyRounded.logarithmRule offset
+        (fun q hpositive => (ElementaryComparison.prepareLog q levels hpositive).compare)
+        (.infinite negative)
+
+/-- `exp q`, or `exp q - 1` with `minusOne`, as an expression of `Numerics.Interval`. -/
+def expExpr (minusOne : Bool) (q : ℚ) : Interval.Expr :=
+  if minusOne then .binary .sub (.unary .exp (.const q)) (.const 1) else .unary .exp (.const q)
+
+/-- The interval expression for the natural logarithm of a rational argument. -/
+def logExpr (q : ℚ) : Interval.Expr := .unary .log (.const q)
+
+/-- The hint of `exp` or `expm1` at a finite operand of magnitude at most `exponentLimit fmt`:
+the enclosure search. -/
+def expHint (fmt : FloatFormat) (minusOne : Bool) :
+    Operand → Unit → Option (ComparisonRounding.Hint fmt)
+  | .finite _ q, _ => dsimp% only [guardedNearest?]
+      guardedNearest? fmt (fun x => |x| ≤ exponentLimit fmt) (expExpr minusOne) false q
+  | .infinite _, _ => none
+
+/-- The hint of the logarithm of `x + offset` at a finite operand inside the domain: the
+enclosure search. -/
+def logHint (fmt : FloatFormat) (offset : ℚ) :
+    Operand → Unit → Option (ComparisonRounding.Hint fmt)
+  | .finite _ q, _ => dsimp% only [guardedNearest?, logExpr]
+      guardedNearest? fmt (fun x => 0 < x + offset) (fun x => logExpr (x + offset)) true q
+  | .infinite _, _ => none
+
+end FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.Directed
+
+namespace FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded
+
+open FloatLib.Numerics
+open FloatLib.Numerics.TrigonometricComparison FloatLib.Numerics.HyperbolicComparison
+open ComparisonRounding (Rule Operand)
+
+/-- The 30 unary functions with a comparison rule and a flagged outcome: the 26 entries of
+`Function` and the natural exponential, logarithm and their shifted variants. -/
+inductive UnaryFunction where
+  /-- One of the 26 entries of `Function`. -/
+  | recommended : Function → UnaryFunction
+  /-- The natural exponential. -/
+  | exp
+  /-- The natural exponential minus one. -/
+  | expm1
+  /-- The natural logarithm. -/
+  | log
+  /-- The natural logarithm of one plus the argument. -/
+  | logp1
+  deriving Repr
+
+namespace UnaryFunction
+
+/-- The special-value table and finite comparator, at the requested number of cached levels. -/
+def rule (levels : Nat) : UnaryFunction → Operand → Rule
+  | .recommended function => function.rule levels
+  | .exp => Directed.expRule levels
+  | .expm1 => Directed.expm1Rule levels
+  | .log => Directed.logRule levels 0
+  | .logp1 => Directed.logRule levels 1
+
+/-- Finite rational arguments covered by the real rounding contract. -/
+def Domain : UnaryFunction → ℚ → Prop
+  | .recommended function, argument => function.Domain argument
+  | .exp, _ | .expm1, _ => True
+  | .log, argument => 0 < argument
+  | .logp1, argument => -1 < argument
+
+/-- Rational domain checks are decidable. -/
+instance (function : UnaryFunction) (argument : ℚ) : Decidable (function.Domain argument) := by
+  cases function <;> unfold Domain <;> infer_instance
+
+/-- Whether the zero-operand shortcut preserves the input's zero sign. -/
+def vanishesAtZero : UnaryFunction → Bool
+  | .recommended function => function.vanishesAtZero
+  | .expm1 | .logp1 => true
+  | .exp | .log => false
+
+/-- The closed interval expression for the function at an exact rational argument. -/
+def expr (function : UnaryFunction) (argument : ℚ) : Interval.Expr :=
+  match function with
+  | .recommended member => member.expr argument
+  | .exp => Directed.expExpr false argument
+  | .expm1 => Directed.expExpr true argument
+  | .log => Directed.logExpr argument
+  | .logp1 => Directed.logExpr (argument + 1)
+
+/-- Whether the expression enclosure requests the higher-degree logarithm configuration. -/
+def hasLogarithm : UnaryFunction → Bool
+  | .recommended function => function.hasLogarithm
+  | .log | .logp1 => true
+  | .exp | .expm1 => false
+
+/-- Size guard for expression enclosure; domain checks are separate. -/
+def enclosable (function : UnaryFunction) (limit : ℕ) (argument : ℚ) : Bool :=
+  match function with
+  | .recommended member => member.enclosable limit argument
+  | .exp | .expm1 => decide (|argument| ≤ limit)
+  | .log | .logp1 => true
+
+/-- Optional nearest-even hint. The function selects the enclosure and its argument guard. -/
+def hint (fmt : FloatFormat) : UnaryFunction → Operand → Unit → Option (ComparisonRounding.Hint fmt)
+  | .recommended function => function.hint fmt
+  | .exp => Directed.expHint fmt false
+  | .expm1 => Directed.expHint fmt true
+  | .log => Directed.logHint fmt 0
+  | .logp1 => Directed.logHint fmt 1
+
+/-- Round a unary function in `mode`, returning the value, flags and ternary result. -/
+def apply {fmt : FloatFormat} (function : UnaryFunction) (x : Model fmt)
+    (mode : IEEERoundingMode := .nearest) : IEEEOutcome fmt :=
+  ComparisonRounding.unary (function.rule (Function.levels fmt)) x mode (function.hint fmt)
+
+end UnaryFunction
+
+namespace Function
 
 /--
 The function applied to a value and rounded in `mode` (nearest-even by default): the value with
@@ -414,7 +613,7 @@ To nearest-even a real result is taken from an enclosure when one settles it (`h
 -/
 def apply {fmt : FloatFormat} (function : Function) (x : Model fmt)
     (mode : IEEERoundingMode := .nearest) : IEEEOutcome fmt :=
-  ComparisonRounding.unary (function.rule (levels fmt)) x mode (function.hint fmt)
+  (UnaryFunction.recommended function).apply x mode
 
 end Function
 

@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Comparison.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Comparison.Runtime -- shake: keep (public reexport)
 public import Mathlib.Order.Prod.Lex.Basic
 
 /-!

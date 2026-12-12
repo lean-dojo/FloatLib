@@ -37,37 +37,37 @@ local notation "Value" =>
 /-- Posit Standard (2022), §5.2.
 Lexicographic successor of the posit representation, with wrapping. -/
 @[inline] def next (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.next value
+  Configured.Family.liftUnary Model.next value
 
 /-- Posit Standard (2022), §5.2.
 Lexicographic predecessor of the posit representation, with wrapping. -/
 @[inline] def prior (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.prior value
+  Configured.Family.liftUnary Model.prior value
 
 /-- Posit Standard (2022), §5.2.
 Standard posit absolute value. NaR stays NaR. -/
 @[inline] def abs (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.abs value
+  Configured.Family.liftUnary Model.abs value
 
 /-- Posit Standard (2022), §5.2.
 Standard posit sign function, returning NaR when the input is NaR. -/
 @[inline] def sign (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.sign value
+  Configured.Family.liftUnary Model.sign value
 
 /-- Posit Standard (2022), §5.2.
 Standard nearest integer-valued posit, with ties to an even integer and NaR propagation. -/
 @[inline] def nearestInt (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.nearestInt value
+  Configured.Family.liftUnary Model.nearestInt value
 
 /-- Posit Standard (2022), §5.2.
 Standard ceiling to an integer-valued posit, with NaR propagation. -/
 @[inline] def ceil (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.ceil value
+  Configured.Family.liftUnary Model.ceil value
 
 /-- Posit Standard (2022), §5.2.
 Standard floor to an integer-valued posit, with NaR propagation. -/
 @[inline] def floor (value : Value) : Value :=
-  ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.floor value
+  Configured.Family.liftUnary Model.floor value
 
 /-- Taking the predecessor after the representation successor restores the original posit. -/
 @[simp, grind =] theorem prior_next (value : Value) :

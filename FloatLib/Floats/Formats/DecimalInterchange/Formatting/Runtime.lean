@@ -50,7 +50,7 @@ def read (text : String) : Option Datum := readCharacters text.toList
 
 /-- The default result for a syntax error or an oversized diagnostic payload. -/
 def invalidText : Outcome :=
-  { value := .nan false false 0, status := { invalid := true } }
+  Arithmetic.invalidResult
 
 /-- Round a decoded datum into a destination format. Special spellings do not perform arithmetic. -/
 def convert (f : Format) (mode : RoundingMode) : Datum → Outcome

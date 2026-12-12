@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Predicates
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.MagnitudeExtrema.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Predicates -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.MagnitudeExtrema.Runtime -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
 public meta import Lean.Elab.Command
 public meta import Lean.Elab.Term

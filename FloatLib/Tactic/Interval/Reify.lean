@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Numerics.Enclosure.Expression.Basic
+public meta import FloatLib.Numerics.Enclosure.Expression.Basic -- shake: keep (public reexport)
 public meta import Mathlib.Util.Qq
 public import FloatLib.Tactic.Interval.Aggregates
 

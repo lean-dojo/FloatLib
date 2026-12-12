@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.ExactValue
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.ExactValue -- shake: keep (public reexport)
 
 import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Proof
 

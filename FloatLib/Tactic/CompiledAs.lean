@@ -6,9 +6,10 @@ Authors: FloatLib Team
 
 module
 
-public meta import Lean
-public meta import FloatLib.Util.Declaration
+public meta import Lean -- shake: keep (public reexport)
+public meta import FloatLib.Util.Declaration -- shake: keep (public reexport)
 public import Mathlib.Init -- Standard source linters.
+public import FloatLib.Util.Declaration
 
 /-!
 # The `compiled_as` command

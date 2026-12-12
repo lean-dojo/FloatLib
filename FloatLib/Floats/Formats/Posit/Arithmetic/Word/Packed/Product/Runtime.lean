@@ -92,13 +92,7 @@ and the two differ in the final result representation alone.
     (left right : UInt64)
     (hleft : left.toNat < format.modulus)
     (hright : right.toNat < format.modulus) : UInt64 :=
-  NativeWord.withTwoDyadicWordFieldsValid format
-      heligible
-      left hleft right hright (NativeWord.signMaskWord format)
-    fun leftNegative leftSignificand leftExponent
-        rightNegative rightSignificand rightExponent =>
-      roundFieldsWord format heligible
-        leftNegative leftSignificand leftExponent
-        rightNegative rightSignificand rightExponent
+  NativeWord.mapWordPair heligible (PackedProduct.roundFieldsWord format heligible)
+    left right hleft hright
 
 end FloatLib.Floats.Formats.Posit.Model.NativeWordArithmetic.PackedProduct

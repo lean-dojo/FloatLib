@@ -35,20 +35,16 @@ section
 /-- The floor quotient is no larger than the ceiling quotient. -/
 theorem div_le_roundQuotient_up (numerator denominator : Nat) :
     numerator / denominator ≤ Numerics.roundQuotient .up numerator denominator := by
-  by_cases hdenominator : denominator = 0
-  · simp [hdenominator, Numerics.roundQuotient_up_eq]
-  · by_cases hremainder : numerator % denominator = 0
-    · simp [Numerics.roundQuotient_up_eq, hdenominator, hremainder]
-    · simp [Numerics.roundQuotient_up_eq, hdenominator, hremainder]
+  rw [Numerics.roundQuotient_up_eq_ceilDiv]
+  exact floorDiv_le_ceilDiv (a := denominator) (b := numerator)
 
 /-- The ceiling quotient is at most one larger than the floor quotient. -/
 theorem roundQuotient_up_le_div_add_one (numerator denominator : Nat) :
     Numerics.roundQuotient .up numerator denominator ≤ numerator / denominator + 1 := by
-  by_cases hdenominator : denominator = 0
-  · simp [hdenominator, Numerics.roundQuotient_up_eq]
-  · by_cases hremainder : numerator % denominator = 0
-    · simp [Numerics.roundQuotient_up_eq, hdenominator, hremainder]
-    · simp [Numerics.roundQuotient_up_eq, hdenominator, hremainder]
+  rw [Numerics.roundQuotient_up_eq_ceilDiv]
+  rcases denominator.eq_zero_or_pos with rfl | hd
+  · simp
+  exact (ceilDiv_le_iff_le_mul hd).mpr (Nat.lt_mul_div_succ numerator hd).le
 
 /-- Multiplying the floor quotient back by its denominator does not exceed the numerator. -/
 theorem div_mul_le_numerator (numerator denominator : Nat) :
@@ -64,47 +60,16 @@ denominator gives zero on both sides.
 theorem ceil_div_eq_roundQuotient_up (numerator denominator : Nat) :
     (⌈(numerator : Real) / (denominator : Real)⌉ : Int) =
       Int.ofNat (Numerics.roundQuotient .up numerator denominator) := by
-  by_cases hdenominator : denominator = 0
-  · simp [hdenominator, Numerics.roundQuotient_up_eq]
-  let quotient := numerator / denominator
-  let remainder := numerator % denominator
-  have hdivision :
-      denominator * quotient + remainder = numerator := by
-    simpa [quotient, remainder] using Nat.div_add_mod numerator denominator
-  have hdivisionReal :
-      ((denominator * quotient : Nat) : Real) + (remainder : Real) =
-        (numerator : Real) := by
-    exact_mod_cast hdivision
-  have hdenominatorReal : (denominator : Real) ≠ 0 := by
-    exact_mod_cast hdenominator
-  have hsplit :
-      (numerator : Real) / (denominator : Real) =
-        (quotient : Real) + (remainder : Real) / (denominator : Real) := by
-    have h :=
-      congrArg (fun value : Real => value / (denominator : Real)) hdivisionReal
-    simp only [Nat.cast_mul, add_div, ne_eq, hdenominatorReal, not_false_eq_true,
-      mul_div_cancel_left₀] at h
-    simpa [Nat.cast_div] using h.symm
-  by_cases hremainder : remainder = 0
-  · rw [hsplit, hremainder]
-    simp [Numerics.roundQuotient_up_eq, hdenominator, quotient, remainder, hremainder]
-  · have hdenominatorPos : (0 : Real) < denominator := by
-      exact_mod_cast Nat.pos_of_ne_zero hdenominator
-    have hremainderPos : (0 : Real) < remainder := by
-      exact_mod_cast Nat.pos_of_ne_zero hremainder
-    have hremainderLt : (remainder : Real) < denominator := by
-      exact_mod_cast Nat.mod_lt numerator (Nat.pos_of_ne_zero hdenominator)
-    have hfractionPos :
-        0 < (remainder : Real) / (denominator : Real) :=
-      div_pos hremainderPos hdenominatorPos
-    have hfractionLe :
-        (remainder : Real) / (denominator : Real) ≤ 1 :=
-      (div_le_one hdenominatorPos).2 hremainderLt.le
-    have hroundUp :
-        Numerics.roundQuotient .up numerator denominator = quotient + 1 := by
-      simp [Numerics.roundQuotient_up_eq, hdenominator, quotient, remainder, hremainder]
-    rw [hsplit, hroundUp, Int.ceil_eq_iff]
-    constructor <;> norm_num <;> assumption
+  rw [← Int.natCast_ceil_eq_ceil (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)),
+    Numerics.roundQuotient_up_eq_ceilDiv]
+  apply congrArg Int.ofNat
+  rcases denominator.eq_zero_or_pos with rfl | hd
+  · simp
+  apply eq_of_forall_ge_iff
+  intro bound
+  rw [Nat.ceil_le, div_le_iff₀ (Nat.cast_pos.mpr hd), ceilDiv_le_iff_le_mul hd,
+    Nat.mul_comm denominator bound]
+  norm_cast
 
 /-- The exact real quotient lies below its natural ceiling quotient. -/
 theorem div_le_natCast_roundQuotient_up (numerator denominator : Nat) :
@@ -118,11 +83,8 @@ theorem div_le_natCast_roundQuotient_up (numerator denominator : Nat) :
 theorem numerator_le_roundQuotient_up_mul
     (numerator denominator : Nat) (hdenominator : denominator ≠ 0) :
     numerator ≤ Numerics.roundQuotient .up numerator denominator * denominator := by
-  have hdenominatorPos : (0 : Real) < denominator := by
-    exact_mod_cast Nat.pos_of_ne_zero hdenominator
-  have hreal := (div_le_iff₀ hdenominatorPos).mp
-    (div_le_natCast_roundQuotient_up numerator denominator)
-  exact_mod_cast hreal
+  rw [Numerics.roundQuotient_up_eq_ceilDiv, Nat.mul_comm]
+  exact (ceilDiv_le_iff_le_mul (Nat.pos_of_ne_zero hdenominator)).mp le_rfl
 
 /-- Downward quotient rounding is a lower bound on the exact real quotient. -/
 theorem natCast_roundQuotDirected_false_le (numerator denominator : Nat) :
@@ -234,6 +196,24 @@ theorem two_mul_mod_eq_iff_of_rat_eq
   rw [div_eq_div_iff hdenominatorReal hdenominatorReal'] at hvalue
   exact_mod_cast hvalue
 
+/-- With nonzero denominator, successive binary scales add for every observation determined
+by the exact quotient on pairs with nonzero denominator. -/
+theorem applyScaled_add_of_congr {α : Sort*} (observe : Nat → Nat → α)
+    (hcongr : ∀ a b c d : Nat, b ≠ 0 → d ≠ 0 →
+      (a : ℝ) / b = (c : ℝ) / d → observe a b = observe c d)
+    (numerator denominator : Nat) (firstExponent secondExponent : Int)
+    (hdenominator : denominator ≠ 0) :
+    Numerics.RationalBinary.applyScaled
+        (fun a b => Numerics.RationalBinary.applyScaled observe a b secondExponent)
+        numerator denominator firstExponent =
+      Numerics.RationalBinary.applyScaled observe numerator denominator
+        (firstExponent + secondExponent) := by
+  apply hcongr
+  · exact Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _
+      (Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _ hdenominator)
+  · exact Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _ hdenominator
+  · exact scaleByPowerOfTwo_twice_ratio numerator denominator firstExponent secondExponent
+
 /-- Successive exact binary scalings may be combined before testing for an exact quotient tie. -/
 theorem two_mul_mod_scaleByPowerOfTwo_add_iff
     (numerator denominator : Nat)
@@ -248,15 +228,10 @@ theorem two_mul_mod_scaleByPowerOfTwo_add_iff
       Numerics.RationalBinary.scaleByPowerOfTwo
         numerator denominator (firstExponent + secondExponent)
     2 * (second.1 % second.2) = second.2 ↔
-      2 * (combined.1 % combined.2) = combined.2 := by
-  dsimp only
-  apply two_mul_mod_eq_iff_of_rat_eq
-  · exact Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _
-      (Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero
-        numerator denominator firstExponent hdenominator)
-  · exact Numerics.RationalBinary.scaleByPowerOfTwo_snd_ne_zero
-      numerator denominator (firstExponent + secondExponent) hdenominator
-  · exact scaleByPowerOfTwo_twice_ratio numerator denominator firstExponent secondExponent
+      2 * (combined.1 % combined.2) = combined.2 :=
+  Iff.of_eq (applyScaled_add_of_congr (fun a b => 2 * (a % b) = b)
+    (fun a b c d hb hd heq => propext (two_mul_mod_eq_iff_of_rat_eq a b c d hb hd heq))
+    numerator denominator firstExponent secondExponent hdenominator)
 
 /-! ## Preservation of integer thresholds -/
 

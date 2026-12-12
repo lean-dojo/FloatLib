@@ -7,8 +7,9 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Expression.ConstraintProof
-public meta import FloatLib.Tactic.Interval
-public meta import FloatLib.Numerics.Enclosure.Expression.Constraint
+public meta import FloatLib.Tactic.Interval -- shake: keep (public reexport)
+public meta import FloatLib.Numerics.Enclosure.Expression.Constraint -- shake: keep (public reexport)
+public import FloatLib.Tactic.Interval
 
 /-!
 # Reifying propositions to constraints

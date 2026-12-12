@@ -5,8 +5,8 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Binary.FromProof
-public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Binary.SpecialProof
+public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Binary.FromProof -- shake: keep (public reexport)
+public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Binary.SpecialProof -- shake: keep (public reexport)
 
 /-!
 # Binary and decimal numeric conversion

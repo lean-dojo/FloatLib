@@ -8,7 +8,8 @@ module
 
 public meta import Lean.Elab.Command
 public meta import Lean.Meta.Basic
-public import FloatLib.Numerics.Packed.Basic
+public import FloatLib.Numerics.Packed.Basic -- shake: keep (public reexport)
+public import Lean.Exception
 
 /-!
 # Kernel reduction of closed data

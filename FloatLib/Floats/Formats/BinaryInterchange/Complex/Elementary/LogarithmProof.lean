@@ -30,8 +30,9 @@ rounding boundary and arguments of any magnitude are covered.
 The finite arguments that those theorems exclude have their own: `log_zero` (the pole
 `-∞ + i arg`, C23 G.6.4.2), `log1p_zero` (a zero is returned unchanged), `log1p_neg_one`,
 `atanh_one` and `atanh_neg_one` (the poles `±∞ ± 0 i`, G.6.3.3), `atan_I` and `atan_neg_I`. So
-every finite argument of the four functions is covered by a theorem. These hold for every
-descriptor.
+every finite argument of the four functions is covered for an IEEE descriptor. The separate
+zero and pole theorems specify the returned words for the indicated finite inputs without
+assuming `fmt.isIEEE`; `log_zero` rounds the angle in the requested direction.
 
 The exact results are stated where the sign bits are clear and extended by the symmetries of
 C23 G.6 (`Exact.ofUpperHalf`, `Exact.ofQuadrant`). For `atanh` the first-quadrant value is the
@@ -146,25 +147,26 @@ theorem argPart_denotes (x y : Rat) {scale : Rat} (hscale : 0 < scale) :
     push_cast
     ring
 
+/-- The real part of the principal logarithm is half the logarithm of the squared modulus. -/
+theorem log_re_eq_log_normSq_div_two (z : ℂ) :
+    z.log.re = Real.log (Complex.normSq z) / 2 := by
+  rw [Complex.log_re, Complex.norm_def, Real.log_sqrt (Complex.normSq_nonneg z)]
+
+/-- The real part of Mathlib's total complex logarithm at rational coordinates. -/
+theorem log_re_mk (x y : Rat) :
+    (Complex.log ⟨(x : ℝ), (y : ℝ)⟩).re =
+      ((1 / 2 : Rat) : ℝ) * Real.log ((x * x + y * y : Rat) : ℝ) := by
+  rw [log_re_eq_log_normSq_div_two, Complex.normSq_apply]
+  push_cast
+  ring
+
 /-- The parts of `logRat` are the principal logarithm of a nonzero complex rational. -/
 theorem logRat_denotes {x y : Rat} (hne : ¬(x = 0 ∧ y = 0)) :
     (logRat fmt x y).Denotes ⟨Complex.log ⟨(x : ℝ), (y : ℝ)⟩, false, false⟩ := by
-  have hq : 0 < x * x + y * y := by
-    rcases lt_or_eq_of_le (add_nonneg (mul_self_nonneg x) (mul_self_nonneg y)) with h | h
-    · exact h
-    · exact absurd ⟨by nlinarith [mul_self_nonneg x, mul_self_nonneg y],
-        by nlinarith [mul_self_nonneg x, mul_self_nonneg y]⟩ hne
+  have hq := sumSq_pos hne
   refine ⟨?_, ?_⟩
   · have h := logPart_denotes (fmt := fmt) hq (by norm_num : (0 : Rat) < 2)
-    have hnorm : ‖(⟨(x : ℝ), (y : ℝ)⟩ : ℂ)‖ = √((x * x + y * y : Rat) : ℝ) := by
-      rw [Complex.norm_eq_sqrt_sq_add_sq]
-      push_cast
-      ring_nf
-    rw [show (Complex.log ⟨(x : ℝ), (y : ℝ)⟩).re =
-        Real.log ((x * x + y * y : Rat) : ℝ) / (2 : Rat) by
-      rw [Complex.log_re, hnorm, Real.log_sqrt (by exact_mod_cast hq.le)]
-      norm_num]
-    exact h
+    simpa only [logRat, log_re_mk, div_eq_inv_mul, mul_one, Rat.cast_inv] using h
   · simpa [Complex.log_im, logRat] using
       argPart_denotes (fmt := fmt) x y (by norm_num : (0 : Rat) < 1)
 
@@ -320,13 +322,8 @@ theorem atanhCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true)
   obtain ⟨x, y, hx, hy, hw, -⟩ := exists_toRat?_of_isFinite hz
   have hxy : ¬(x = 1 ∧ y = 0) := fun h => hpos (by rw [hw, h.1, h.2]; simp [Complex.ext_iff])
   have hxy' : ¬(x = -1 ∧ y = 0) := fun h => hneg (by rw [hw, h.1, h.2]; simp [Complex.ext_iff])
-  have hsq (a : Rat) (ha : ¬(a = 0 ∧ y = 0)) : 0 < a * a + y * y := by
-    rcases lt_or_eq_of_le (add_nonneg (mul_self_nonneg a) (mul_self_nonneg y)) with h | h
-    · exact h
-    · exact absurd ⟨by nlinarith [mul_self_nonneg a, mul_self_nonneg y],
-        by nlinarith [mul_self_nonneg a, mul_self_nonneg y]⟩ ha
-  have hnum := hsq (1 + x) fun h => hxy' ⟨by linarith [h.1], h.2⟩
-  have hden := hsq (1 - x) fun h => hxy ⟨by linarith [h.1], h.2⟩
+  have hnum := sumSq_pos (x := 1 + x) (y := y) fun h => hxy' ⟨by linarith [h.1], h.2⟩
+  have hden := sumSq_pos (x := 1 - x) (y := y) fun h => hxy ⟨by linarith [h.1], h.2⟩
   simp only [atanhCore, hx, hy, hxy, ↓reduceIte, hw, atanhValue]
   refine ⟨?_, ?_⟩
   · have h := logPart_denotes (fmt := fmt) (div_pos hnum hden) (by norm_num : (0 : Rat) < 4)
@@ -345,8 +342,8 @@ theorem toComplex_neg_re {z : ExecComplex fmt} (hz : isFinite z = true) :
   rfl
 
 /--
-At every finite argument other than `±1` the parts of `catanh` before rounding are the exact
-result: the first-quadrant value extended by parity and conjugation.
+For an IEEE descriptor and a finite argument other than `±1`, the parts of `catanh` before
+rounding denote the exact first-quadrant value extended by parity and conjugation.
 -/
 theorem atanhParts_denotes (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt}
     (hz : isFinite z = true) (hpos : toComplex z ≠ 1) (hneg : toComplex z ≠ -1) :
@@ -496,8 +493,8 @@ theorem atan_neg_I {z : ExecComplex fmt} (hz : isFinite z = true)
 /-! ## Conjugation and parity at every argument -/
 
 /--
-`clog (conj z) = conj (clog z)` (C23 G.6.4.2), at every argument, a NaN or an infinity included, in
-a rounding direction that negation fixes.
+For an IEEE descriptor, `clog (conj z) = conj (clog z)` (C23 G.6.4.2) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem log_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -505,8 +502,8 @@ theorem log_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt logCore z hmode
 
 /--
-`log1p (conj z) = conj (log1p z)`, at every argument, a NaN or an infinity included, in a
-rounding direction that negation fixes.
+For an IEEE descriptor, `log1p (conj z) = conj (log1p z)` at every argument, including NaNs
+and infinities, in a rounding direction that negation fixes.
 -/
 theorem log1p_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -514,8 +511,8 @@ theorem log1p_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt log1pCore z hmode
 
 /--
-`catanh (conj z) = conj (catanh z)` (C23 G.6.3.3), at every argument, a NaN or an infinity included,
-in a rounding direction that negation fixes.
+For an IEEE descriptor, `catanh (conj z) = conj (catanh z)` (C23 G.6.3.3) at every argument,
+including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem atanh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -523,8 +520,8 @@ theorem atanh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofUpperHalf_conj hfmt _ z hmode
 
 /--
-`catanh` is odd (C23 G.6.3.3): `catanh (-z) = -catanh z` at every argument, a NaN or an infinity
-included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `catanh` is odd (C23 G.6.3.3): `catanh (-z) = -catanh z` at every
+argument, including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem atanh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -532,8 +529,9 @@ theorem atanh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_ofQuadrant_neg hfmt atanhCore z hmode
 
 /--
-`catan (conj z) = conj (catan z)` (C23 G.6.1, paragraph 8, from `catanh`), at every argument, a NaN
-or an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `catan (conj z) = conj (catan z)` at every argument, including NaNs and
+infinities, in a rounding direction that negation fixes. This follows from the symmetries of
+`catanh` via `catan z = -i catanh (i z)` (C23 G.6.1).
 -/
 theorem atan_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
@@ -541,8 +539,9 @@ theorem atan_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
   Parts.round_mulNegI_conj hfmt atanhCore z hmode
 
 /--
-`catan` is odd (C23 G.6.1, paragraph 8, from `catanh`): `catan (-z) = -catan z` at every argument, a
-NaN or an infinity included, in a rounding direction that negation fixes.
+For an IEEE descriptor, `catan (-z) = -catan z` at every argument, including NaNs and infinities,
+in a rounding direction that negation fixes. This follows from oddness of `catanh` via
+`catan z = -i catanh (i z)` (C23 G.6.1).
 -/
 theorem atan_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :

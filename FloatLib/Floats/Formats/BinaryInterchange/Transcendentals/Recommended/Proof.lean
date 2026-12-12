@@ -6,17 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Comparison.Underflow
-public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Enclosure.Proof
-public import FloatLib.Numerics.Enclosure.Expression.BackendsProof
-public import FloatLib.Floats.Formats.Posit.Logarithm.Proof
-public import FloatLib.Numerics.Exact.RationalPower.Proof
-public import FloatLib.Numerics.Exact.Hyperbolic.Proof
-public import FloatLib.Numerics.Exact.Trigonometric.Proof
-public import FloatLib.Numerics.Exact.Trigonometric.Pi.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.UnaryProof
 public import FloatLib.Numerics.Exact.Trigonometric.Atan2.Proof
-public import FloatLib.Numerics.Order.Comparison
 
 /-!
 # The recommended functions are correctly rounded
@@ -32,25 +23,23 @@ without an infinity such as OCP E4M3, a format with one zero such as ONNX E4M3FN
 in which every encoding is finite. The equations to nearest-even and the enclosures are stated
 for a conventional IEEE descriptor.
 
-* `Function.apply_roundsTo`: in every rounding direction the result is the correctly rounded
-  value of the real function at `q`, when that is not zero. With `roundAt fmt r mode` the
-  rounding of `r` in the direction `mode` on the grid of the format with an unbounded exponent
-  range, the result is finite and denotes `roundAt fmt (function.real q) mode` when that value
-  is at most the largest finite magnitude, it is the overflow result of the direction otherwise
-  (IEEE 754-2019, clause 7.4), and in a format with signed zeros it has the sign of the real
-  function, also when it is a zero (`RoundsTo`). The directions are the five rounding-direction
-  attributes of IEEE 754-2019 and rounding away from zero. `Function.isZero_apply` is the case
-  of a real value that is zero: the result is a zero.
+* `Function.apply_roundsTo`: for a nonzero real value `r` at `q`, `roundAt fmt r mode` rounds
+  in direction `mode` on the grid of `fmt`, with gradual underflow and no upper exponent bound.
+  If the magnitude of that rounding fits in the format, the result is finite and denotes it.
+  Otherwise the result is the overflow value for `mode`. With signed zeros, the result keeps
+  the sign of `r`, even if it rounds to zero (`RoundsTo`). The directions are the five IEEE
+  754-2019 rounding-direction attributes and rounding away from zero. When `r` is zero,
+  `Function.isZero_apply` states that the result is a zero.
 * `Function.toReal_apply`: to nearest-even a finite result is `roundAt fmt` of the real
   function, without a premise on the range.
 * `Function.inexact_apply_iff`: `inexact` is raised exactly when the finite result is not the
   real value, in every direction.
-* `Function.overflow_apply_iff`: `overflow` is raised exactly when the rounding of the real
-  value with an unbounded exponent range exceeds the largest finite value in magnitude, in
-  every direction and for every format descriptor (IEEE 754-2019 §7.4).
-* `Function.underflow_apply_iff`: `underflow` is raised exactly when `inexact` is raised and the
-  magnitude of the real value is tiny after rounding in the direction, for every format
-  descriptor (IEEE 754-2019 §7.5 with tininess detected after rounding).
+* `Function.overflow_apply_iff`: for a nonzero real value, `overflow` is raised exactly when
+  its rounding by `roundAt` exceeds the largest finite magnitude in absolute value, for every
+  direction and every format descriptor.
+* `Function.underflow_apply_iff`: for a nonzero real value, `underflow` is raised exactly when
+  `inexact` is raised and the magnitude is tiny after rounding in the chosen direction, for
+  every format descriptor (IEEE 754-2019 §7.5 with tininess detected after rounding).
 * `Function.invalid_divideByZero_apply`: neither `invalid` nor `divideByZero` is raised.
 * `Function.apply_encloses`: the result toward negative infinity is at most the real function
   and the result toward positive infinity at least, in the extended reals.
@@ -95,386 +84,7 @@ open ComparisonRounding
 
 variable {fmt : FloatFormat}
 
-/-- The expression of π denotes π. -/
-theorem eval_piExpr (env : Nat → ℝ) : piExpr.eval env = Real.pi := by
-  simp [piExpr, Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval,
-    Real.arctan_one]
-  ring
-
-/-- The expression of a power with a positive base denotes the power. -/
-theorem eval_powerExpr {base : ℚ} (hbase : 0 < base) (q : ℚ) (env : Nat → ℝ) :
-    (powerExpr base q).eval env = (base : ℝ) ^ (q : ℝ) := by
-  simp only [powerExpr, Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval]
-  rw [Real.rpow_def_of_pos (by exact_mod_cast hbase), mul_comm]
-
-/-- The expression of a logarithm denotes the logarithm to that base. -/
-theorem eval_logarithmExpr (base q : ℚ) (env : Nat → ℝ) :
-    (logarithmExpr base q).eval env = Real.logb base q := by
-  simp [logarithmExpr, Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval,
-    Real.logb]
-
-/-- The enclosure that `settle` rounds contains the number that its expression denotes. -/
-private theorem contains_of_eval? {expression : Interval.Expr} {target : ℝ}
-    (htarget : expression.eval (fun _ => 0) = target) {config : Interval.Backend.Config}
-    {bounds : Numerics.Interval ℤ}
-    (hbounds : expression.eval? (Interval.Backend.binaryGrid config) (fun _ => none) =
-      some bounds) :
-    (Enclosure.BinaryGrid.toRationalInterval config.precision bounds).Contains target := by
-  rw [Enclosure.BinaryGrid.contains_toRationalInterval, ← htarget]
-  exact Interval.Expr.containsReal_eval? expression
-    (Interval.Backend.binaryGrid_sound config) (env := fun _ => none) (by simp) hbounds
-
-/--
-An enclosure that settles gives the correctly rounded value: for an expression that denotes
-`target`, the value of `settle` is finite, denotes `roundAt fmt target`, and the ordering it
-states is the ordering of that value and `target`.
--/
-theorem settle_sound {expression : Interval.Expr} {target : ℝ}
-    (htarget : expression.eval (fun _ => 0) = target) {config : Interval.Backend.Config}
-    {found : Hint fmt} (h : settle fmt expression config = some found) :
-    isFinite found.value = true ∧ toReal found.value = roundAt fmt target ∧
-      ∀ ordering, found.ternary = some ordering → ordering = cmp (toReal found.value) target := by
-  unfold settle at h
-  split at h
-  · exact absurd h (by simp)
-  · next bounds hbounds =>
-    have hcontains := contains_of_eval? htarget hbounds
-    dsimp only at h
-    split at h
-    · exact absurd h (by simp)
-    · next value hvalue =>
-      cases Option.some.inj h
-      have hfinite := Enclosure.isFinite_of_round?_eq_some hvalue
-      refine ⟨hfinite, Enclosure.toReal_eq_roundAt_of_round?_eq_some hcontains hvalue, ?_⟩
-      intro ordering hordering
-      obtain ⟨delivered, hdelivered, hreal⟩ := Algebraic.exists_toRat?_of_isFinite hfinite
-      rw [hdelivered] at hordering
-      dsimp only at hordering ⊢
-      rw [hreal]
-      split_ifs at hordering with hlow hhigh
-      · cases Option.some.inj hordering
-        exact ((cmp_eq_lt_iff _ _).mpr
-          (lt_of_lt_of_le (by exact_mod_cast hlow) hcontains.1)).symm
-      · cases Option.some.inj hordering
-        exact ((cmp_eq_gt_iff _ _).mpr
-          (lt_of_le_of_lt hcontains.2 (by exact_mod_cast hhigh))).symm
-
-/-- The enclosure search for an expression that denotes `target` is right about `target`. -/
-theorem nearest?_sound {expression : Interval.Expr} {target : ℝ}
-    (htarget : expression.eval (fun _ => 0) = target) (slow : Bool) :
-    Hint.Sound (fun _ => nearest? fmt expression slow) target := by
-  intro found h
-  obtain ⟨config, -, hconfig⟩ := List.exists_of_findSome?_eq_some h
-  exact settle_sound htarget hconfig
-
-/--
-An enclosure that settles gives a value with the sign of the number that its expression
-denotes, also when that value is a zero.
--/
-theorem settle_signed {expression : Interval.Expr} {target : ℝ}
-    (htarget : expression.eval (fun _ => 0) = target) {config : Interval.Backend.Config}
-    {found : Hint fmt} (h : settle fmt expression config = some found) :
-    signBit found.value = decide (target < 0) := by
-  unfold settle at h
-  split at h
-  · exact absurd h (by simp)
-  · next bounds hbounds =>
-    dsimp only at h
-    split at h
-    · exact absurd h (by simp)
-    · next value hvalue =>
-      cases Option.some.inj h
-      exact signBit_of_round?_eq_some (contains_of_eval? htarget hbounds) hvalue
-
-/-- The enclosure search for an expression that denotes `target` gives a value with the sign of
-`target`. -/
-theorem nearest?_signed {expression : Interval.Expr} {target : ℝ}
-    (htarget : expression.eval (fun _ => 0) = target) (slow : Bool) :
-    Hint.Signed (fun _ => nearest? fmt expression slow) target := by
-  intro found h
-  obtain ⟨config, -, hconfig⟩ := List.exists_of_findSome?_eq_some h
-  exact settle_signed htarget hconfig
-
 namespace Function
-
-/-- The real function that a member of `Function` rounds. -/
-noncomputable def real : Function → ℝ → ℝ
-  | .exp2, x => (2 : ℝ) ^ x
-  | .exp2m1, x => (2 : ℝ) ^ x - 1
-  | .exp10, x => (10 : ℝ) ^ x
-  | .exp10m1, x => (10 : ℝ) ^ x - 1
-  | .log2, x => Real.logb 2 x
-  | .log10, x => Real.logb 10 x
-  | .log2p1, x => Real.logb 2 (x + 1)
-  | .log10p1, x => Real.logb 10 (x + 1)
-  | .sin, x => Real.sin x
-  | .cos, x => Real.cos x
-  | .tan, x => Real.tan x
-  | .sinPi, x => Real.sin (x * Real.pi)
-  | .cosPi, x => Real.cos (x * Real.pi)
-  | .tanPi, x => Real.tan (x * Real.pi)
-  | .asin, x => Real.arcsin x
-  | .acos, x => Real.arccos x
-  | .atan, x => Real.arctan x
-  | .asinPi, x => Real.arcsin x / Real.pi
-  | .acosPi, x => Real.arccos x / Real.pi
-  | .atanPi, x => Real.arctan x / Real.pi
-  | .sinh, x => Real.sinh x
-  | .cosh, x => Real.cosh x
-  | .tanh, x => Real.tanh x
-  | .asinh, x => Real.arsinh x
-  | .acosh, x => Real.arcosh x
-  | .atanh, x => Real.artanh x
-
-/-- A function that `vanishesAtZero` says so of is zero at zero. -/
-theorem real_zero_of_vanishesAtZero {function : Function} (h : function.vanishesAtZero = true) :
-    function.real 0 = 0 := by
-  cases function <;> simp_all [vanishesAtZero, real]
-
-/-- At a finite argument `base ^ x` is located by the rational-power comparator. -/
-theorem locates_exponential {base : ℚ} (hbase : 0 ≤ base) (negative : Bool) (q : ℚ) :
-    (exponential base (.finite negative q)).Locates ((base : ℝ) ^ (q : ℝ)) :=
-  fun candidate => RationalPower.compare_eq_real base q candidate hbase
-
-/-- At a finite argument `base ^ x - 1` is located by shifting the candidates by one. -/
-theorem locates_exponentialMinusOne {base : ℚ} (hbase : 0 < base) (negative : Bool) (q : ℚ) :
-    (exponentialMinusOne base (.finite negative q)).Locates ((base : ℝ) ^ (q : ℝ) - 1) := by
-  refine Rule.locates_oddAt ?_ ?_
-  · rintro rfl
-    simp
-  · intro _ candidate
-    rw [RationalPower.compare_eq_real base q _ hbase.le, cmp_sub_eq_cmp_add]
-    push_cast
-    rfl
-
-/-- In its domain the logarithm of `x + offset`, for the offsets zero and one, is located. -/
-theorem locates_logarithm {base offset : ℚ} (hbase : 1 < base)
-    (hoffset : offset = 0 ∨ offset = 1) (negative : Bool) {q : ℚ} (hq : 0 < q + offset) :
-    (logarithm base offset (.finite negative q)).Locates
-      (Real.logb (base : ℝ) ((q : ℝ) + (offset : ℝ))) := by
-  change (if offset ≠ 0 ∧ q = 0 then Rule.zero negative
-    else if q + offset = 0 then Rule.pole true
-    else if q + offset < 0 then Rule.invalid
-    else Rule.real (Posit.Model.Logarithm.compareTarget base (q + offset))).Locates _
-  by_cases h : offset ≠ 0 ∧ q = 0
-  · simp only [h]
-    obtain ⟨hne, rfl⟩ := h
-    rcases hoffset with rfl | rfl
-    · exact absurd rfl hne
-    · change Real.logb _ _ = 0
-      simp
-  · simp only [h, hq.ne', not_lt.mpr hq.le, ↓reduceIte]
-    intro candidate
-    simpa using Posit.Model.Logarithm.compareTarget_eq_real base (q + offset) candidate hbase hq
-
-/-- An integer times π has sine zero, for a rational with denominator one. -/
-private theorem sin_mul_pi_of_den_eq_one {q : ℚ} (h : q.den = 1) :
-    Real.sin ((q : ℝ) * Real.pi) = 0 := by
-  have hq : (q : ℝ) = ((q.num : ℤ) : ℝ) := by
-    exact_mod_cast ((Rat.den_eq_one_iff q).mp h).symm
-  rw [hq]
-  exact Real.sin_int_mul_pi q.num
-
-/-- An integer times π has tangent zero, for a rational with denominator one. -/
-private theorem tan_mul_pi_of_den_eq_one {q : ℚ} (h : q.den = 1) :
-    Real.tan ((q : ℝ) * Real.pi) = 0 := by
-  have hq : (q : ℝ) = ((q.num : ℤ) : ℝ) := by
-    exact_mod_cast ((Rat.den_eq_one_iff q).mp h).symm
-  rw [hq]
-  exact Real.tan_int_mul_pi q.num
-
-/--
-In its domain every member of `Function` is located by its rule at a finite argument: the
-rule is an exact zero where the function is zero, and otherwise a comparator of its value.
--/
-theorem locates (function : Function) (levels : Nat) (negative : Bool) {q : ℚ}
-    (hdomain : function.Domain q) :
-    (function.rule levels (.finite negative q)).Locates (function.real q) := by
-  cases function with
-  | exp2 =>
-      change (exponential 2 (.finite negative q)).Locates _
-      simpa [real] using locates_exponential (base := 2) (by norm_num) negative q
-  | exp10 =>
-      change (exponential 10 (.finite negative q)).Locates _
-      simpa [real] using locates_exponential (base := 10) (by norm_num) negative q
-  | exp2m1 =>
-      change (exponentialMinusOne 2 (.finite negative q)).Locates _
-      simpa [real] using locates_exponentialMinusOne (base := 2) (by norm_num) negative q
-  | exp10m1 =>
-      change (exponentialMinusOne 10 (.finite negative q)).Locates _
-      simpa [real] using locates_exponentialMinusOne (base := 10) (by norm_num) negative q
-  | log2 =>
-      change (logarithm 2 0 (.finite negative q)).Locates _
-      simpa [real] using locates_logarithm (base := 2) (offset := 0) (by norm_num) (.inl rfl)
-        negative (q := q) (by simpa [Domain] using hdomain)
-  | log10 =>
-      change (logarithm 10 0 (.finite negative q)).Locates _
-      simpa [real] using locates_logarithm (base := 10) (offset := 0) (by norm_num) (.inl rfl)
-        negative (q := q) (by simpa [Domain] using hdomain)
-  | log2p1 =>
-      have hq : -1 < q := hdomain
-      change (logarithm 2 1 (.finite negative q)).Locates _
-      simpa [real] using locates_logarithm (base := 2) (offset := 1) (by norm_num) (.inr rfl)
-        negative (q := q) (by linarith)
-  | log10p1 =>
-      have hq : -1 < q := hdomain
-      change (logarithm 10 1 (.finite negative q)).Locates _
-      simpa [real] using locates_logarithm (base := 10) (offset := 1) (by norm_num) (.inr rfl)
-        negative (q := q) (by linarith)
-  | sin =>
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => prepareSin_eq_real q levels candidate
-  | cos => exact fun candidate => prepareCos_eq_real q levels candidate
-  | tan =>
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => prepareTan_eq_real q levels candidate
-  | sinPi =>
-      change (if q.den = 1 then Rule.zero negative
-        else Rule.real (prepareSinPi q levels).compare).Locates _
-      by_cases h : q.den = 1
-      · simp only [h, ↓reduceIte]
-        exact sin_mul_pi_of_den_eq_one h
-      · simp only [h, ↓reduceIte]
-        exact fun candidate => prepareSinPi_eq_real q levels candidate
-  | cosPi =>
-      have hden : q.den ≠ 2 := hdomain
-      change (if q.den = 2 then Rule.zero false
-        else Rule.real (prepareCosPi q levels).compare).Locates _
-      simp only [hden, ↓reduceIte]
-      exact fun candidate => prepareCosPi_eq_real q levels candidate
-  | tanPi =>
-      have hden : q.den ≠ 2 := hdomain
-      change (if q = 0 then Rule.zero negative
-        else if q.den = 1 then Rule.zero (tanPiZeroSign q.num)
-        else if q.den = 2 then Rule.pole (decide (q.num % 4 = 3))
-        else Rule.real (prepareTanPi q levels).compare).Locates _
-      by_cases h0 : q = 0
-      · subst h0
-        simp [real, Rule.Locates]
-      · by_cases h1 : q.den = 1
-        · simp only [h0, h1, ↓reduceIte]
-          exact tan_mul_pi_of_den_eq_one h1
-        · simp only [h0, h1, hden, ↓reduceIte]
-          exact fun candidate => prepareTanPi_eq_real q levels candidate
-  | asin =>
-      have h : -1 ≤ q ∧ q ≤ 1 := hdomain
-      change (if -1 ≤ q ∧ q ≤ 1 then _ else Rule.invalid).Locates _
-      simp only [h]
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => prepareArcsin_eq_real q levels candidate h.1 h.2
-  | acos =>
-      have h : -1 ≤ q ∧ q ≤ 1 := hdomain
-      change (if -1 ≤ q ∧ q ≤ 1 then _ else Rule.invalid).Locates _
-      simp only [h]
-      exact fun candidate => prepareArccos_eq_real q levels candidate h.1 h.2
-  | atan =>
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => prepareArctan_eq_real q levels candidate
-  | asinPi =>
-      have h : -1 ≤ q ∧ q ≤ 1 := hdomain
-      change (if -1 ≤ q ∧ q ≤ 1 then _ else Rule.invalid).Locates _
-      simp only [h]
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => prepareArcsinPi_eq_real q levels candidate h.1 h.2
-  | acosPi =>
-      have h : -1 ≤ q ∧ q ≤ 1 := hdomain
-      change (if -1 ≤ q ∧ q ≤ 1 then _ else Rule.invalid).Locates _
-      simp only [h]
-      exact fun candidate => prepareArccosPi_eq_real q levels candidate h.1 h.2
-  | atanPi =>
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => prepareArctanPi_eq_real q levels candidate
-  | sinh =>
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => compareSinh_eq_real q candidate
-  | cosh => exact fun candidate => compareCosh_eq_real q candidate
-  | tanh =>
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => compareTanh_eq_real q candidate
-  | asinh =>
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => prepareArsinh_eq_real q levels candidate
-  | acosh =>
-      have h : 1 ≤ q := hdomain
-      change (if 1 ≤ q then Rule.real (prepareArcosh q levels).compare else Rule.invalid).Locates _
-      simp only [h, ↓reduceIte]
-      exact fun candidate => prepareArcosh_eq_real q levels candidate h
-  | atanh =>
-      have h : -1 < q ∧ q < 1 := hdomain
-      change (if hlower : -1 < q then
-          if hupper : q < 1 then
-            Rule.oddAt negative q (prepareArtanh q levels hlower hupper).compare
-          else if q = 1 then Rule.pole false else Rule.invalid
-        else if q = -1 then Rule.pole true else Rule.invalid).Locates _
-      simp only [h.1, h.2, ↓reduceDIte]
-      exact Rule.locates_oddAt (by rintro rfl; simp [real])
-        fun _ candidate => prepareArtanh_eq_real q levels h.1 h.2 candidate
-
-/-- In its domain the expression of a function denotes the function. -/
-theorem eval_expr (function : Function) {q : ℚ} (hdomain : function.Domain q) (env : Nat → ℝ) :
-    (function.expr q).eval env = function.real q := by
-  cases function
-  case exp2 => simpa [expr, real] using eval_powerExpr (by norm_num : (0 : ℚ) < 2) q env
-  case exp2m1 =>
-    simp only [expr, real, Interval.Expr.eval, Interval.BinaryOp.eval,
-      eval_powerExpr (by norm_num : (0 : ℚ) < 2)]
-    norm_num
-  case exp10 => simpa [expr, real] using eval_powerExpr (by norm_num : (0 : ℚ) < 10) q env
-  case exp10m1 =>
-    simp only [expr, real, Interval.Expr.eval, Interval.BinaryOp.eval,
-      eval_powerExpr (by norm_num : (0 : ℚ) < 10)]
-    norm_num
-  case log2 => simpa [expr, real] using eval_logarithmExpr 2 q env
-  case log10 => simpa [expr, real] using eval_logarithmExpr 10 q env
-  case log2p1 => simpa [expr, real] using eval_logarithmExpr 2 (q + 1) env
-  case log10p1 => simpa [expr, real] using eval_logarithmExpr 10 (q + 1) env
-  case asinh =>
-    simp only [expr, real]
-    split_ifs with hneg
-    · have hreal : (q : ℝ) < 0 := by exact_mod_cast hneg
-      simp only [Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval]
-      rw [← _root_.neg_neg (q : ℝ), Real.arsinh_neg, Real.arsinh]
-      push_cast
-      rw [abs_of_neg hreal, neg_sq]
-    · have hreal : (0 : ℝ) ≤ q := by exact_mod_cast not_lt.mp hneg
-      simp only [Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval]
-      rw [Real.arsinh]
-      push_cast
-      rw [abs_of_nonneg hreal]
-  case acosh =>
-    simp only [expr, real, Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval,
-      Real.arcosh]
-    push_cast
-    rfl
-  case atanh =>
-    have hq : -1 < q ∧ q < 1 := hdomain
-    have hmem : (q : ℝ) ∈ Set.Icc (-1 : ℝ) 1 :=
-      ⟨by exact_mod_cast hq.1.le, by exact_mod_cast hq.2.le⟩
-    simp only [expr, real, Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval]
-    rw [Real.artanh_eq_half_log hmem]
-    push_cast
-    rfl
-  all_goals
-    simp [expr, real, Interval.Expr.eval, Interval.UnaryOp.eval, Interval.BinaryOp.eval,
-      eval_piExpr]
-
-/-- In the domain the hint of a function is right about the real function. -/
-theorem hint_sound (function : Function) (negative : Bool) {q : ℚ}
-    (hdomain : function.Domain q) :
-    Hint.Sound (function.hint fmt (.finite negative q)) (function.real q) := by
-  intro found h
-  simp only [hint] at h
-  split_ifs at h
-  exact nearest?_sound (eval_expr function hdomain _) _ found h
-
-/-- The hint of a function in its domain has the sign of the real function. -/
-theorem hint_signed (function : Function) (negative : Bool) {q : ℚ}
-    (hdomain : function.Domain q) :
-    Hint.Signed (function.hint fmt (.finite negative q)) (function.real q) := by
-  intro found h
-  simp only [hint] at h
-  split_ifs at h
-  exact nearest?_signed (eval_expr function hdomain _) _ found h
 
 /--
 **`inexact` means that the result is not the real value.** For a finite operand in the domain
@@ -485,11 +95,8 @@ theorem inexact_apply_iff (function : Function) {x : Model fmt} {q : ℚ}
     (hq : toRat? x = some q) (hdomain : function.Domain q) (mode : IEEERoundingMode)
     (hfinite : isFinite (function.apply x mode).value = true) :
     (function.apply x mode).status.inexact = true ↔
-      toReal (function.apply x mode).value ≠ function.real q := by
-  unfold apply at hfinite ⊢
-  rw [unary_of_toRat? _ hq] at hfinite ⊢
-  exact Rule.deliver_inexact_iff (function.locates _ _ hdomain) mode
-    (function.hint_sound _ hdomain) hfinite
+      toReal (function.apply x mode).value ≠ function.real q :=
+  UnaryFunction.inexact_apply_iff (.recommended function) hq hdomain mode hfinite
 
 /--
 **The recommended functions of one argument are correctly rounded.** For a conventional IEEE
@@ -500,7 +107,7 @@ theorem toReal_apply (hfmt : fmt.isIEEE = true) (function : Function) {x : Model
     (hq : toRat? x = some q) (hdomain : function.Domain q)
     (hfinite : isFinite (function.apply x).value = true) :
     toReal (function.apply x).value = roundAt fmt (function.real q) :=
-  toReal_unary hfmt _ hq (function.locates _ _ hdomain) (function.hint_sound _ hdomain) hfinite
+  UnaryFunction.toReal_apply hfmt (.recommended function) hq hdomain hfinite
 
 /--
 **The directed results enclose the function.** For a conventional IEEE descriptor, a member of
@@ -512,7 +119,7 @@ theorem apply_encloses (hfmt : fmt.isIEEE = true) (function : Function) {x : Mod
     (hq : toRat? x = some q) (hdomain : function.Domain q) :
     toEReal (function.apply x .down).value ≤ (function.real q : EReal) ∧
       (function.real q : EReal) ≤ toEReal (function.apply x .up).value :=
-  unary_encloses hfmt _ hq (function.locates _ _ hdomain) _
+  UnaryFunction.apply_encloses hfmt (.recommended function) hq hdomain
 
 /--
 **The recommended functions of one argument are correctly rounded in every direction.** For
@@ -520,17 +127,16 @@ every format descriptor (a conventional IEEE one, a format without an infinity s
 E4M3, a format with one zero such as ONNX E4M3FNUZ, or a format in which every encoding is
 finite), each rounding direction `mode`, a member of `Function` and a finite operand whose
 exact value `q` is in the function's domain with a real value that is not zero: the result is
-finite and denotes `roundAt fmt (function.real q) mode` when that value is at most the largest
-finite magnitude, it is the overflow result of the direction otherwise, and in a format with
-signed zeros it has the sign of the real value.
+finite and denotes `roundAt fmt (function.real q) mode` if the magnitude of that rounding fits in
+the format. Otherwise it is the overflow result for `mode`. In a format with signed zeros it has
+the sign of the real value.
 -/
 theorem apply_roundsTo {mode : IEEERoundingMode} (function : Function)
     {x : Model fmt} {q : ℚ}
     (hq : toRat? x = some q) (hdomain : function.Domain q) (hne : function.real q ≠ 0) :
     RoundsTo fmt mode (function.real q) (decide (function.real q < 0))
       (function.apply x mode).value :=
-  unary_roundsTo _ hq (function.locates _ _ hdomain) hne
-    (function.hint_sound _ hdomain) (function.hint_signed _ hdomain)
+  UnaryFunction.apply_roundsTo (.recommended function) hq hdomain hne
 
 /-- At a finite operand in the domain a member of `Function` raises neither `invalid` nor
 `divideByZero`, in every rounding direction and for every format descriptor. -/
@@ -538,22 +144,19 @@ theorem invalid_divideByZero_apply (function : Function) {x : Model fmt} {q : �
     (hq : toRat? x = some q) (hdomain : function.Domain q) (mode : IEEERoundingMode) :
     (function.apply x mode).status.invalid = false ∧
       (function.apply x mode).status.divideByZero = false :=
-  unary_invalid_divideByZero _ hq (function.locates _ _ hdomain) mode _
+  UnaryFunction.invalid_divideByZero_apply (.recommended function) hq hdomain mode
 
 /--
-**`overflow` is the overflow of the standard.** For every format descriptor, a member of
-`Function`, a finite operand whose exact value `q` is in the function's domain with a real
-value that is not zero and each rounding direction `mode`, `overflow` is raised exactly when
-the rounding of the real value on the grid of the format with an unbounded exponent range
-exceeds the largest finite value in magnitude (IEEE 754-2019 §7.4).
+At a finite input in the domain of `function` with nonzero real result, the operation raises
+`overflow` exactly when `|roundAt fmt (function.real q) mode|` exceeds the largest finite value
+of `fmt`. The equivalence holds for every format descriptor and every rounding direction.
 -/
 theorem overflow_apply_iff (function : Function) {x : Model fmt} {q : ℚ}
     (hq : toRat? x = some q) (hdomain : function.Domain q) (hne : function.real q ≠ 0)
     (mode : IEEERoundingMode) :
     (function.apply x mode).status.overflow = true ↔
       toReal (posMaxFinite fmt) < |roundAt fmt (function.real q) mode| :=
-  unary_overflow_iff _ hq (function.locates _ _ hdomain) hne mode
-    (function.hint_sound _ hdomain) (function.hint_signed _ hdomain)
+  UnaryFunction.overflow_apply_iff (.recommended function) hq hdomain hne mode
 
 /--
 **`underflow` is the underflow of the standard.** For every format descriptor, a member of
@@ -570,8 +173,7 @@ theorem underflow_apply_iff (function : Function) {x : Model fmt} {q : ℚ}
       (function.apply x mode).status.inexact = true ∧
         AlgebraicRounding.TinyAfterRounding fmt
           (mode.magnitudeRounding (decide (function.real q < 0))) |function.real q| :=
-  unary_underflow_iff _ hq (function.locates _ _ hdomain) hne mode
-    (function.hint_sound _ hdomain) (function.hint_signed _ hdomain)
+  UnaryFunction.underflow_apply_iff (.recommended function) hq hdomain hne mode
 
 /--
 For a member of `Function` and a finite operand whose exact value `q` is in the function's
@@ -579,11 +181,8 @@ domain with a real value of zero, the result is a zero in every rounding directi
 -/
 theorem isZero_apply (function : Function) {x : Model fmt} {q : ℚ}
     (hq : toRat? x = some q) (hdomain : function.Domain q) (hzero : function.real q = 0)
-    (mode : IEEERoundingMode) : isZero (function.apply x mode).value = true := by
-  unfold apply
-  rw [unary_of_toRat? _ hq]
-  exact Rule.isZero_deliver (hzero ▸ function.locates _ _ hdomain) mode
-    (hzero ▸ function.hint_sound _ hdomain)
+    (mode : IEEERoundingMode) : isZero (function.apply x mode).value = true :=
+  UnaryFunction.isZero_apply (.recommended function) hq hdomain hzero mode
 
 end Function
 
@@ -878,9 +477,8 @@ theorem compound_roundsTo {mode : IEEERoundingMode} {x : Model fmt}
     (compoundHint_sound _ hq n) (compoundHint_signed _ hq n)
   rwa [decide_eq_false (not_lt.mpr hpos.le)] at h
 
-/-- `powr` at a finite positive base raises `overflow` exactly when the rounding of `p ^ q` on
-the grid of the format with an unbounded exponent range exceeds the largest finite value, in
-every rounding direction and for every format descriptor. -/
+/-- At a finite positive base and finite exponent, `powr` raises `overflow` exactly when
+`|roundAt fmt (p ^ q) mode|` exceeds the largest finite value, for every format and direction. -/
 theorem powr_overflow_iff {x y : Model fmt} {p q : ℚ} (hx : toRat? x = some p)
     (hy : toRat? y = some q) (hp : 0 < p) (mode : IEEERoundingMode) :
     (powr x y mode).status.overflow = true ↔
@@ -902,9 +500,9 @@ theorem powr_underflow_iff {x y : Model fmt} {p q : ℚ} (hx : toRat? x = some p
     (Real.rpow_pos_of_pos (by exact_mod_cast hp) _).ne' mode (powrHint_sound _ _ hp)
     (powrHint_signed _ _ hp)
 
-/-- `compound` at a finite operand above -1 raises `overflow` exactly when the rounding of
-`(1 + q) ^ n` on the grid of the format with an unbounded exponent range exceeds the largest
-finite value, in every rounding direction and for every format descriptor. -/
+/-- At a finite operand above -1, `compound` raises `overflow` exactly when the magnitude of
+`roundAt fmt ((1 + q) ^ n) mode` exceeds the largest finite value, for every format and
+direction. -/
 theorem compound_overflow_iff {x : Model fmt} {q : ℚ} (hx : toRat? x = some q) (hq : -1 < q)
     (n : ℤ) (mode : IEEERoundingMode) :
     (compound x n mode).status.overflow = true ↔
@@ -1066,7 +664,7 @@ theorem pow_roundsTo_of_pos {mode : IEEERoundingMode}
 **`pow` of a negative base and an integral exponent is correctly rounded in every direction.**
 For every format descriptor and each rounding direction `mode`, a finite negative base and a
 finite exponent that is the integer `n`: the result is finite and denotes `roundAt fmt (p ^ n)
-mode` when that value is at most the largest finite magnitude, it is the overflow result of the
+mode` when its magnitude fits in the format, and is the overflow result of the
 direction otherwise, and in a format with signed zeros it has the sign of `p ^ n`.
 -/
 theorem pow_roundsTo_of_neg {mode : IEEERoundingMode}
@@ -1111,9 +709,8 @@ private theorem pow_underflow_one (mode : IEEERoundingMode) :
   simp only [Rat.cast_one] at h
   exact h
 
-/-- `pow` at a finite positive base raises `overflow` exactly when the rounding of `p ^ q` on
-the grid of the format with an unbounded exponent range exceeds the largest finite value, in
-every rounding direction and for every format descriptor. -/
+/-- At a finite positive base and finite exponent, `pow` raises `overflow` exactly when
+`|roundAt fmt (p ^ q) mode|` exceeds the largest finite value, for every format and direction. -/
 theorem pow_overflow_iff_of_pos {x y : Model fmt} {p q : ℚ} (hx : toRat? x = some p)
     (hy : toRat? y = some q) (hp : 0 < p) (mode : IEEERoundingMode) :
     (pow x y mode).status.overflow = true ↔
@@ -1151,9 +748,8 @@ theorem pow_underflow_iff_of_pos {x y : Model fmt} {p q : ℚ} (hx : toRat? x = 
       (Real.rpow_pos_of_pos (by exact_mod_cast hp) _).ne' mode (powrHint_sound _ _ hp)
       (powrHint_signed _ _ hp)
 
-/-- `pow` at a finite negative base and an integral exponent raises `overflow` exactly when the
-rounding of `p ^ n` on the grid of the format with an unbounded exponent range exceeds the
-largest finite value in magnitude, in every rounding direction and for every format descriptor. -/
+/-- At a finite negative base and a finite integral exponent, `pow` raises `overflow` exactly when
+`|roundAt fmt (p ^ n) mode|` exceeds the largest finite value, for every format and direction. -/
 theorem pow_overflow_iff_of_neg {x y : Model fmt} {p : ℚ} {n : ℤ} (hx : toRat? x = some p)
     (hy : toRat? y = some (n : ℚ)) (hp : p < 0) (mode : IEEERoundingMode) :
     (pow x y mode).status.overflow = true ↔
@@ -1301,10 +897,9 @@ theorem atan2Pi_roundsTo {mode : IEEERoundingMode} {y x : Model fmt}
     (angleHint_sound true _ _ qy qx) (angleHint_signed true _ _ qy qx)
   rwa [decide_eq_decide.mpr hturn] at h
 
-/-- `atan2` and `atan2Pi` at finite operands with a nonzero `y` raise `overflow` exactly when
-the rounding of the angle on the grid of the format with an unbounded exponent range exceeds
-the largest finite value in magnitude, in every rounding direction and for every format
-descriptor. -/
+/-- At finite operands with nonzero `y`, `atan2` and `atan2Pi` raise `overflow` exactly when the
+magnitude of `roundAt` applied to their respective angles (in radians or half-turns) exceeds the
+largest finite value, for every format and direction. -/
 theorem atan2_overflow_iff {y x : Model fmt} {qy qx : ℚ} (hy : toRat? y = some qy)
     (hx : toRat? x = some qx) (hne : qy ≠ 0) (mode : IEEERoundingMode) :
     ((atan2 y x mode).status.overflow = true ↔

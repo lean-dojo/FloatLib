@@ -9,7 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.PowerProof
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Finite
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Power
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Certified.Proof
 

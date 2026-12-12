@@ -8,7 +8,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.BoundedParsing
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.ExponentClamp
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Formatting
-public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Representation
+public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Representation -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.RoundingSemantics.Executable
 public import FloatLib.Numerics.Exact.DecimalText.NotationProof
 public import FloatLib.Numerics.Exact.HexText.Proof

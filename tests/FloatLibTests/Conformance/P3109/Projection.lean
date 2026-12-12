@@ -161,6 +161,37 @@ def projectFiniteBits
     (value : Numerics.Dyadic) : Nat :=
   (format.projectCode policy (.finite value)).toNat
 
+/-! ## Precision before saturation or encoding -/
+
+private def precisionRecords (format : P3109.Format) (mode : P3109.RoundingMode)
+    (value : Numerics.Dyadic) : Numerics.Dyadic × Numerics.Dyadic :=
+  (format.roundFiniteToPrecision mode value, format.roundFiniteRatToPrecision mode value.toRat)
+
+/-- Both kernels erase the stored sign and exponent of a zero input. -/
+example : precisionRecords binary6p1sf .down ⟨true, 0, 37⟩ = (.zero, .zero) := by
+  decide +kernel
+
+/-- A nonzero negative input can round to canonical zero toward positive infinity. -/
+example : precisionRecords (.signed 8 4 .extended) .up ⟨true, 1, -24⟩ = (.zero, .zero) := by
+  decide +kernel
+
+/-- At precision one, the lower code at the first normal quantum is odd. Both kernels select
+significand two without renormalizing the exponent. -/
+example : precisionRecords binary6p1sf .nearest ⟨false, 3, -16⟩ =
+    (⟨false, 2, -15⟩, ⟨false, 2, -15⟩) := by
+  decide +kernel
+
+/-- A zero-width word is valid. At half a quantum its only value sends stochastic B upward,
+but C rounds the fraction to the even integer zero and stays at the lower endpoint. -/
+example :
+    let input : Numerics.Dyadic := ⟨false, 3, -16⟩
+    let word := P3109.RandomBits.ofNat 0 0
+    precisionRecords binary6p1sf (.stochasticB word) input =
+        (⟨false, 2, -15⟩, ⟨false, 2, -15⟩) ∧
+      precisionRecords binary6p1sf (.stochasticC word) input =
+        (⟨false, 1, -15⟩, ⟨false, 1, -15⟩) := by
+  decide +kernel
+
 /-- At `P = 1`, nearest-even uses code parity rather than significand parity. -/
 example :
     projectFiniteBits binary6p1sf {}

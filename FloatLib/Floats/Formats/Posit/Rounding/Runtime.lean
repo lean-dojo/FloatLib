@@ -7,9 +7,10 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Order.Bisection.Runtime
+public import FloatLib.Numerics.Quantization.NearestCode
 public import FloatLib.Floats.Formats.Posit.Semantics.Positive.BitRuns
 public import FloatLib.Floats.Formats.Posit.Semantics.Positive.Trailing
-public import FloatLib.Floats.Formats.Posit.Semantics.Positive.Order
+public import FloatLib.Floats.Formats.Posit.Semantics.Positive.Order -- shake: keep (public reexport)
 
 /-!
 # Executable exact rational-to-posit rounding
@@ -84,15 +85,7 @@ uses the appended-bit boundary, with ties going to an even retained low bit.
     let lower := lowerCodeForPositive format target
     let upper := lower + 1
     if upper < format.signMaskNat then
-      let threshold := roundingThreshold format lower
-      if target < threshold then
-        lower
-      else if threshold < target then
-        upper
-      else if lower % 2 = 0 then
-        lower
-      else
-        upper
+      Numerics.nearestCodeAt lower target (roundingThreshold format lower)
     else
       lower
 
@@ -140,15 +133,7 @@ roots without introducing an approximate square-root oracle.
         let upper := lower + 1
         if upper < format.signMaskNat then
           let threshold := roundingThreshold format lower
-          let thresholdSquare := threshold * threshold
-          if radicand < thresholdSquare then
-            lower
-          else if thresholdSquare < radicand then
-            upper
-          else if lower % 2 = 0 then
-            lower
-          else
-            upper
+          Numerics.nearestCodeAt lower radicand (threshold * threshold)
         else
           lower
 

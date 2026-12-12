@@ -123,14 +123,8 @@ continues in `roundWideFieldsWord`.
     (left right : UInt64)
     (hleft : left.toNat < format.modulus)
     (hright : right.toNat < format.modulus) : UInt64 :=
-  NativeWord.withTwoDyadicWordFieldsValid format
-      heligible
-      left hleft right hright (NativeWord.signMaskWord format)
-    fun leftNegative leftSignificand leftExponent
-        rightNegative rightSignificand rightExponent =>
-      roundFieldsWord format heligible
-        leftNegative leftSignificand leftExponent
-        rightNegative rightSignificand rightExponent
+  NativeWord.mapWordPair heligible (PackedSignedSum.roundFieldsWord format heligible)
+    left right hleft hright
 
 /-- Subtract two proved-valid packed words by reversing the right decoded sign. -/
 @[inline] def subWordsCodeWordValid
@@ -139,14 +133,10 @@ continues in `roundWideFieldsWord`.
     (left right : UInt64)
     (hleft : left.toNat < format.modulus)
     (hright : right.toNat < format.modulus) : UInt64 :=
-  NativeWord.withTwoDyadicWordFieldsValid format
-      heligible
-      left hleft right hright (NativeWord.signMaskWord format)
-    fun leftNegative leftSignificand leftExponent
-        rightNegative rightSignificand rightExponent =>
-      roundFieldsWord format heligible
-        leftNegative leftSignificand leftExponent
-        (!rightNegative) rightSignificand rightExponent
+  NativeWord.mapWordPair heligible
+    (fun leftSign leftSig leftExp rightSign rightSig rightExp =>
+      roundFieldsWord format heligible leftSign leftSig leftExp (!rightSign) rightSig rightExp)
+    left right hleft hright
 
 /-- Continue a genuine two-limb fused product in the common signed-sum engine. -/
 @[noinline] def roundWideFmaFieldsWord

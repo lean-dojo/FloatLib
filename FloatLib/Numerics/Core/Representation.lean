@@ -28,8 +28,6 @@ namespace FloatLib.Numerics
 
 universe u v w x
 
--- The code and the scalar type have a universe each, so the class lives in their maximum.
-set_option linter.checkUnivs false in
 /-- Runtime storage and finite scalar domain associated with the format identity `F`. -/
 class EncodedFormat (F : Type u) where
   /-- Concrete runtime storage selected by `F`. -/

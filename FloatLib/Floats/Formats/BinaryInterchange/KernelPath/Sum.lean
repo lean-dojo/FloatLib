@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Decode
+public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Decode -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Runtime
 
 import FloatLib.Numerics.Bitwise

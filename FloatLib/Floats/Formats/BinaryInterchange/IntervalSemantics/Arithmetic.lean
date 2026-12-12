@@ -16,7 +16,6 @@ public import FloatLib.Floats.Formats.BinaryInterchange.IntervalSemantics.MinMax
 public import FloatLib.Floats.Formats.BinaryInterchange.IntervalSemantics.Order
 public import FloatLib.Floats.Interval.ERealCoercions
 public import FloatLib.Numerics.Enclosure.Interval.Bounds
-import Mathlib.Tactic.Order
 
 /-!
 # Arithmetic enclosures for executable binary intervals

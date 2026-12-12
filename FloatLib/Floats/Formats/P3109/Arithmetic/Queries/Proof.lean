@@ -6,19 +6,21 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Classification
+public import FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Classification -- shake: keep (public reexport)
 
 /-!
 # P3109 classification and adjacency facts
 
-For positive finite codes, code order is numerical order. From that we get the least positive
-value, the boundary between subnormal and normal values, and the fact that nothing representable
-lies between consecutive magnitude codes, for every valid descriptor, precision one included.
+For each valid descriptor, positive finite magnitude codes decode in strictly increasing order.
+Code one therefore denotes the least positive magnitude, and no magnitude code decodes to a
+value strictly between those of consecutive codes. This also holds at precision one, where
+there are no positive subnormal codes.
 
 Two imported facets do most of the work. The classification facet connects all eight value
 queries to exact decoding and order, and the neighbor facet proves immediate adjacency and the
 absence of a neighbor at either endpoint, infinite endpoints included. What this file adds is the
-positive magnitude boundary and the split of finite values into normal and subnormal cases.
+least positive magnitude, adjacency of magnitude codes, and the split of finite values into normal
+and subnormal cases.
 
 Reference: P3109 Interim Report v4.1 (unapproved draft), §§3.1, 4.13 and 4.16.
 -/
@@ -29,33 +31,12 @@ open FloatLib.Numerics
 
 namespace FloatLib.Floats.Formats.P3109.Format
 
-/-- A positive magnitude code denotes a strictly positive rational, and code zero denotes zero. -/
-theorem decodePositiveFinite_toRat_pos_iff (format : Format) (bits : Nat) :
-    0 < (format.decodePositiveFinite bits).toRat ↔ 0 < bits := by
-  simpa using format.decodePositiveFinite_strictMono.lt_iff_lt (a := 0) (b := bits)
-
-/-- Code one is no larger than any strictly positive finite magnitude code. -/
+/-- Code one denotes a value no larger than the decoding of any positive magnitude code. -/
 theorem minPositive_le_decodePositiveFinite (format : Format) (bits : Nat) (hbits : 0 < bits) :
     (format.decodePositiveFinite 1).toRat ≤ (format.decodePositiveFinite bits).toRat :=
   format.decodePositiveFinite_strictMono.monotone hbits
 
-/-- A positive finite code denotes a value at or above the first normal value if and only if it is a
-normal magnitude code. -/
-theorem minNormal_le_decodePositiveFinite_iff (format : Format) (bits : Nat) :
-    (format.decodePositiveFinite (2 ^ format.trailingBits)).toRat ≤
-      (format.decodePositiveFinite bits).toRat ↔ 2 ^ format.trailingBits ≤ bits :=
-  format.decodePositiveFinite_strictMono.le_iff_le
-
-/-- A positive code is subnormal if and only if it denotes a nonzero value below the first normal
-value. -/
-theorem decodePositiveFinite_subnormal_iff (format : Format) (bits : Nat) :
-    (0 < (format.decodePositiveFinite bits).toRat ∧
-      (format.decodePositiveFinite bits).toRat <
-        (format.decodePositiveFinite (2 ^ format.trailingBits)).toRat) ↔
-      0 < bits ∧ bits < 2 ^ format.trailingBits := by
-  rw [decodePositiveFinite_toRat_pos_iff, format.decodePositiveFinite_strictMono.lt_iff_lt]
-
-/-- No finite positive magnitude code lies numerically between consecutive codes. -/
+/-- No magnitude code decodes strictly between the values of codes `bits` and `bits + 1`. -/
 theorem no_decodePositiveFinite_between (format : Format) (bits candidate : Nat) :
     ¬ ((format.decodePositiveFinite bits).toRat <
         (format.decodePositiveFinite candidate).toRat ∧
@@ -114,9 +95,10 @@ theorem isNormal_or_isSubnormal (value : ExecFloat.P3109 format)
 /-- Precision-one formats classify no value as subnormal. -/
 theorem isSubnormal_eq_false_of_precision_eq_one (value : ExecFloat.P3109 format)
     (hprecision : format.precision = 1) : value.IsSubnormal = false := by
-  simp only [IsSubnormal, Format.trailingBits, hprecision, tsub_self, pow_zero, Order.lt_one_iff,
-    Bool.and_eq_false_imp, Bool.and_eq_true, decide_eq_true_eq, decide_eq_false_iff_not, and_imp]
-  omega
+  apply Bool.eq_false_iff.mpr
+  intro h
+  simp only [IsSubnormal, Bool.and_eq_true, decide_eq_true_eq] at h
+  exact format.no_subnormal_of_precision_eq_one hprecision _ ⟨h.1.2, h.2⟩
 
 /-- The upper neighbor of NaN is NaN. -/
 theorem nextGreaterThan_of_isNaN (value : ExecFloat.P3109 format)

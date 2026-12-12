@@ -8,11 +8,9 @@ module
 
 public import FloatLib.Floats.Formats.Posit.Rounding.Direct.Proof
 public import FloatLib.Floats.Formats.Posit.Rounding.Quotient.Direct.Semantics
+public import FloatLib.Floats.Formats.Posit.Rounding.Quotient.Proof
 
-import FloatLib.Floats.Formats.Posit.Rounding.Quotient.Proof
-import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.Positivity.Finset
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Correctness of direct posit quotient packing
@@ -156,10 +154,7 @@ private theorem quotientTarget_eq_fields
         regime * 4 + Int.ofNat exponentField) :
     ((quotient : Rat) + (remainder : Rat) / (denominator : Rat)) *
         (2 : Rat) ^ targetExponent =
-      (((quotient : Rat) + (remainder : Rat) / (denominator : Rat)) /
-            (2 ^ leading : Nat) *
-          (2 : Rat) ^ Int.ofNat exponentField) *
-        (2 : Rat) ^ (regime * 4) := by
+      quotientPrefixValue regime exponentField quotient remainder denominator leading := by
   have hpower :
       (2 : Rat) ^ targetExponent =
         (2 : Rat) ^ Int.ofNat exponentField * (2 : Rat) ^ (regime * 4) /
@@ -167,7 +162,8 @@ private theorem quotientTarget_eq_fields
     rw [← zpow_add₀ (by norm_num), ← zpow_sub₀ (by norm_num)]
     congr 1
     omega
-  rw [hpower, show ((2 ^ leading : Nat) : Rat) = (2 : Rat) ^ Int.ofNat leading by norm_num]
+  rw [quotientPrefixValue, hpower,
+    show ((2 ^ leading : Nat) : Rat) = (2 : Rat) ^ Int.ofNat leading by norm_num]
   ring
 
 /--
@@ -208,6 +204,9 @@ theorem roundPositiveCode_prefix_eq_reference
       denominator leading hlower hupper hremainder
   obtain ⟨hexponent, hscale⟩ :=
     DirectDyadicPacking.exponentField_lt_four_and_scale_eq (targetExponent + Int.ofNat leading)
+  have hfields := quotientTarget_eq_fields _ _ _ quotient remainder denominator leading hscale
+  have hunderflowFields := hunderflowIff
+  rw [hfields] at hunderflowFields
   unfold DirectDyadicPacking.roundPositiveCode Dyadic.isLessPowerOfTwoAtLeading
   simp only [Bool.or_false, beq_iff_eq, hsignificand, ↓reduceIte, hleading,
     decide_eq_true_eq]
@@ -218,26 +217,20 @@ theorem roundPositiveCode_prefix_eq_reference
       quotient remainder denominator leading hregime hsaturated hlower hupper
       hremainder hscale (fun h => hunderflow (hunderflowIff.1 h))).symm
   · rw [GuardStickyRounding.roundInteriorCodeFromFields_eq_roundInteriorCode
-      _ _ _ _ _ _ hbounds.1 hbounds.2, quotientTarget_eq_fields _ _ _ _ _ _ _ hscale]
+      _ _ _ _ _ _ hbounds.1 hbounds.2, hfields]
     exact roundInteriorCode_eq_roundPositiveCode_positive format _ _ quotient remainder
       denominator leading hregime (by omega) hleadingWidth hexponent hlower hupper
-      hremainder
-      (by
-        rw [← quotientTarget_eq_fields _ _ _ _ _ _ _ hscale]
-        exact hunderflowIff.not.2 hunderflow)
+      hremainder (hunderflowFields.not.2 hunderflow)
   · exact absurd
       (hunderflowIff.1 (quotientTarget_lt_minPositive_of_saturatedNegative format
         targetExponent _ _ quotient remainder denominator leading hsaturated
         hexponent hlower hupper hremainder hscale))
       hunderflow
   · rw [GuardStickyRounding.roundInteriorCodeFromFields_eq_roundInteriorCode
-      _ _ _ _ _ _ hbounds.1 hbounds.2, quotientTarget_eq_fields _ _ _ _ _ _ _ hscale]
+      _ _ _ _ _ _ hbounds.1 hbounds.2, hfields]
     exact roundInteriorCode_eq_roundPositiveCode_negative format _ _ quotient remainder
       denominator leading (by omega) (by omega) hleadingWidth hexponent hlower hupper
-      hremainder
-      (by
-        rw [← quotientTarget_eq_fields _ _ _ _ _ _ _ hscale]
-        exact hunderflowIff.not.2 hunderflow)
+      hremainder (hunderflowFields.not.2 hunderflow)
 
 /-- Direct positive quotient rounding refines exact rational division. -/
 theorem roundPositiveCode_eq_reference
@@ -328,11 +321,10 @@ theorem roundPositive_eq_reference
     (hdenominatorNegative : denominator.negative = false) :
     roundPositive format numerator denominator =
       Model.roundPositiveRat format
-        (numerator.toRat / denominator.toRat) := by
-  unfold roundPositive Model.roundPositiveRat
-  rw [roundPositiveCode_eq_reference format numerator denominator
-    hnumeratorSignificand hnumeratorNegative
-    hdenominatorSignificand hdenominatorNegative]
+        (numerator.toRat / denominator.toRat) :=
+  DyadicQuotient.AgreesOnPositive.map (roundPositiveCode_eq_reference format)
+    (Model.ofNatBits (format := format)) numerator denominator hnumeratorSignificand
+    hnumeratorNegative hdenominatorSignificand hdenominatorNegative
 
 /-- Direct signed quotient rounding refines exact rational division. -/
 theorem round_eq_reference

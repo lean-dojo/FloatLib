@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.Kernel.Runtime
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ProductRound.Proof
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.Generic.ProductRound.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Mul.Runtime
 
 import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.NormalPair.Proof

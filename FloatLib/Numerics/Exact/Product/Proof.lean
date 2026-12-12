@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Exact.Product.Runtime
-public import FloatLib.Numerics.Enclosure.Comparison.Proof
+public import FloatLib.Numerics.Enclosure.Comparison.Proof -- shake: keep (public reexport)
 public import Mathlib.Topology.Algebra.Order.Field
 
 /-!

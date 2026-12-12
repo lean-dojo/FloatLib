@@ -6,8 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Kernels.Execution.Proof
-public import FloatLib.Tactic.KernelOptimize
+public import FloatLib.Kernels.Execution.Proof -- shake: keep (public reexport)
+public import FloatLib.Tactic.KernelOptimize -- shake: keep (public reexport)
+public import FloatLib.Util.Declaration
 
 /-!
 # The `direct_form` command

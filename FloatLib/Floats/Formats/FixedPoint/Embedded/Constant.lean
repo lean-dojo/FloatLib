@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Limits
-public import FloatLib.Floats.Formats.FixedPoint.Embedded.Text
+public import FloatLib.Floats.Formats.FixedPoint.Embedded.Text -- shake: keep (public reexport)
 
 /-!
 # N1169 fixed-point constants

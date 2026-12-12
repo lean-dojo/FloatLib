@@ -84,7 +84,7 @@ theorem toSigned_of_gt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha : 2 ^ p < a)
       if (roundRatEven (value p es (2 ^ (p + 1) - a))).toNat ≤ 2 ^ (w - 1) then
         (2 ^ w - (roundRatEven (value p es (2 ^ (p + 1) - a))).toNat) % 2 ^ w
       else 2 ^ (w - 1) := by
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hm : magnitude p a = 2 ^ (p + 1) - a := by rw [magnitude_eq_ite, ite_eq_left ha.le]
   unfold toSigned nar
   kernel_notation
@@ -129,7 +129,7 @@ theorem toUnsigned_of_gt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha : 2 ^ p < a)
     (ha' : a < 2 ^ (p + 1)) :
     toUnsigned p es w a =
       if (roundRatEven (value p es (2 ^ (p + 1) - a))).toNat = 0 then 0 else 2 ^ (w - 1) := by
-  have : 2 ^ (p + 1) = 2 * 2 ^ p := by rw [pow_succ, Nat.mul_comm]
+  have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hm : magnitude p a = 2 ^ (p + 1) - a := by rw [magnitude_eq_ite, ite_eq_left ha.le]
   unfold toUnsigned nar
   kernel_notation

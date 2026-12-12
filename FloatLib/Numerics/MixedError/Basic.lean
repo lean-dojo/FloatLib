@@ -138,6 +138,14 @@ theorem of_standardModel (h : ∃ δ η : ℝ, x = x₀ * (1 + δ) + η ∧ |δ|
   simpa only [mul_comm] using
     Backward.abs_add_le_add (Backward.abs_mul_le_mul (le_refl |x₀|) hδ) hη
 
+/-- A standard-model witness in which at least one of `δ`, `η` is zero supplies a mixed bound.
+The bound itself does not use their zero product. -/
+theorem of_disjoint_errors
+    (h : ∃ δ η : ℝ, x = x₀ * (1 + δ) + η ∧ |δ| ≤ r ∧ |η| ≤ a ∧ δ * η = 0) :
+    MixedError x x₀ r a := by
+  obtain ⟨δ, η, hround, hδ, hη, -⟩ := h
+  exact of_standardModel ⟨δ, η, hround, hδ, hη⟩
+
 /-- A bound `|x₀| ≤ c` turns the mixed bound into the absolute bound `r * c + a`. -/
 theorem abs_sub_le_of_abs_le (h : MixedError x x₀ r a) (hc : |x₀| ≤ c) :
     |x - x₀| ≤ r * c + a :=

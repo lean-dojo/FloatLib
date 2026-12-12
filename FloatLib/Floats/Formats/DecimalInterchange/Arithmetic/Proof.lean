@@ -83,11 +83,6 @@ theorem nanResult_valid (f : Format) (s : Bool) (p : Nat) (invalid : Bool) :
   simp only [nanResult, Datum.Valid]
   split <;> omega
 
-/-- The default invalid-operation NaN, a positive quiet NaN with payload zero, is valid in every
-format. -/
-theorem invalidResult_valid (f : Format) : invalidResult.value.Valid f :=
-  f.payloadBound_pos
-
 /-- Addition always returns a valid representation, including exceptional operands. -/
 theorem add_valid (f : Format) (mode : RoundingMode) (x y : Datum) :
     (add f mode x y).value.Valid f := by

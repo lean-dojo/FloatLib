@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Arithmetic.Spec
-public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Proof
+public import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Proof -- shake: keep (public reexport)
 
 /-!
 # Configured posit semantic core
@@ -42,7 +42,7 @@ rounding the exact sum once and propagating NaR.
 -/
 @[noinline, nospecialize] def addition {format : Format} {plan : StoragePlan format} {code : Type}
     [FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) code] :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     Model.Spec.addition
 
 /--
@@ -52,7 +52,7 @@ rounding the exact difference once and propagating NaR.
 @[noinline, nospecialize] def subtraction {format : Format} {plan : StoragePlan format} {code :
     Type}
     [FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) code] :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     Model.Spec.subtraction
 
 /--
@@ -62,7 +62,7 @@ rounding the exact product once and propagating NaR.
 @[noinline, nospecialize] def multiplication {format : Format} {plan : StoragePlan format} {code
     : Type}
     [FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) code] :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     Model.Spec.multiplication
 
 /--
@@ -71,7 +71,7 @@ rounding the exact quotient once and returning NaR for NaR input or a zero divis
 -/
 @[noinline, nospecialize] def division {format : Format} {plan : StoragePlan format} {code : Type}
     [FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) code] :=
-  ModelCodec.liftBinary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftBinary (plan := plan) (code := code)
     Model.Spec.division
 
 /--
@@ -80,7 +80,7 @@ rounding the real root once and returning NaR for NaR or a negative input.
 -/
 @[noinline, nospecialize] def sqrt {format : Format} {plan : StoragePlan format} {code : Type}
     [FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) code] :=
-  ModelCodec.liftUnary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftUnary (plan := plan) (code := code)
     Model.Spec.sqrt
 
 /--
@@ -89,7 +89,7 @@ FloatLib FMA extension with Posit Standard (2022), §4.1 rounding:
 -/
 @[noinline, nospecialize] def fma {format : Format} {plan : StoragePlan format} {code : Type}
     [FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) code] :=
-  ModelCodec.liftTernary (F := Family format code plan) (Model := Model format) (plan := plan)
+  Family.liftTernary (plan := plan) (code := code)
     Model.Spec.fma
 
 end Spec

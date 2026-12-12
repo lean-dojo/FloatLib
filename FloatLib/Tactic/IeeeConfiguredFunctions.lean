@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Real
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Real -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.CorrectlyRounded.Proof
-public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Rounding.Proof
 public meta import FloatLib.Tactic.IEEENames
 public meta import Lean.Elab.Command

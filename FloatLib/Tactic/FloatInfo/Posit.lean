@@ -731,13 +731,6 @@ namespace FloatLib.Floats.Formats.Posit.FloatInfo.Command
 open Lean Elab Command Meta
 open FloatLib.Floats.ExecFloat
 
-/-- Recover the posit descriptor and storage plan from a configured family. -/
-private meta def configuredFormatPlan? (family : Expr) : Option (Expr × Expr) :=
-  if family.isAppOfArity ``Configured.Family 3 then
-    some (family.getAppArgs[0]!, family.getAppArgs[2]!)
-  else
-    none
-
 /-- The storage a configured posit family's plan selects, and the carrier the report names. -/
 private meta def readStorage (plan : Expr) (bits : Nat) : MetaM (String × FloatInfo.Carrier) := do
   let plan ← withTransparency .all <| whnf plan
@@ -782,7 +775,7 @@ elab_rules : command
         match ← Inspection.execFamily? typeExpr with
         | some family => do
             let family ← withTransparency .all <| whnf family
-            let some (format, plan) := configuredFormatPlan? family
+            let some (format, plan) := Inspection.configuredFormatPlan? ``Configured.Family family
               | throwUnsupportedSyntax
             let bits ←
               Inspection.readNatProjection "posit descriptor" ``Format.bits format

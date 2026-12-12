@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Executable.Carrier
-public import FloatLib.Tactic.CompilerOptimize
+public import FloatLib.Tactic.CompilerOptimize -- shake: keep (public reexport)
 
 /-!
 # Executable arithmetic capabilities

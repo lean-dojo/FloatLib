@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Accuracy.Model
-public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Proof -- shake: keep (public reexport)
 
 /-!
 # Rounded-real meaning of Lean accuracy certificates

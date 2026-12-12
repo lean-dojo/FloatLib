@@ -99,6 +99,14 @@ namespace FloatLib.Floats.Formats.Posit.Model.NativeWord
           continuation leftNegative leftSignificand leftExponent
             rightNegative rightSignificand rightExponent
 
+/-- Apply a packed binary operation to two valid words, propagating the native NaR code. -/
+@[inline] def mapWordPair {format : Format} (heligible : Eligible format)
+    (operation : Bool → UInt64 → Int → Bool → UInt64 → Int → UInt64)
+    (left right : UInt64) (hleft : left.toNat < format.modulus)
+    (hright : right.toNat < format.modulus) : UInt64 :=
+  withTwoDyadicWordFieldsValid format heligible left hleft right hright (signMaskWord format)
+    operation
+
 /-- Native-valid two-word exact-field elimination. -/
 @[inline] def withTwoDyadicFieldsValid {α : Type}
     (format : Format) (heligible : Eligible format)

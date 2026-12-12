@@ -8,8 +8,6 @@ module
 
 public import FloatLib.Floats.Formats.P3109.KernelPath.Encoding
 public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # The kernel P3109 arithmetic computes the reference arithmetic

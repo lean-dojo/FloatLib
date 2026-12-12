@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Quantization.Integer.Proof
+public import FloatLib.Numerics.Quantization.Integer.Proof -- shake: keep (public reexport)
 import Mathlib.Algebra.Order.Ring.Int
 
 /-!

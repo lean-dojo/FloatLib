@@ -11,7 +11,6 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Attr
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Summation
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Real
 
-import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Bounds
 
 /-!
 # Mixed error of configured binary arithmetic
@@ -601,6 +600,18 @@ private theorem isFinite_of_mem_scanl_add_toModel {term : ι → Value} {seed : 
   obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
   exact hfinite w hw
 
+/-- A model error bound for a finite addition scan transfers to the configured fold. -/
+private theorem mixedError_foldl_add_of_model {term : ι → Value} {seed : Value}
+    {reference relative absolute : ℝ}
+    (hfinite : ∀ v ∈ l.scanl (fun acc i => acc + term i) seed, isFinite v = true)
+    (hmodel : (∀ v ∈ l.scanl (fun acc i => Model.add acc (toModel (term i))) (toModel seed),
+        Model.isFinite v = true) →
+      MixedError (Model.toReal (l.foldl (fun acc i => Model.add acc (toModel (term i)))
+        (toModel seed))) reference relative absolute) :
+    MixedError (toReal (l.foldl (fun acc i => acc + term i) seed)) reference relative absolute := by
+  rw [toReal, toModel_foldl_add]
+  exact hmodel (isFinite_of_mem_scanl_add_toModel hfinite)
+
 /-- Every partial sum of a finite configured left-to-right sum is finite. -/
 theorem isFinite_of_mem_scanl_add {term : ι → Value} {seed : Value}
     (hsum : isFinite (l.foldl (fun acc i => acc + term i) seed) = true) {v : Value}
@@ -662,11 +673,9 @@ theorem mixedError_toReal_foldl_add {term : ι → Value} {seed : Value}
     MixedError (toReal (l.foldl (fun acc i => acc + term i) seed))
       (seed₀ + (l.map term₀).sum)
       ((1 + Model.unitRoundoffAt format) ^ l.length * (1 + r) - 1)
-      ((1 + Model.unitRoundoffAt format) ^ l.length * (d + (l.map err).sum)) := by
-  have hmodel := isFinite_of_mem_scanl_add_toModel hfinite
-  unfold toReal at *
-  rw [toModel_foldl_add]
-  exact Model.mixedError_toReal_foldl_add hformat hmodel hterm eseed eterm hseed₀ hterm₀
+      ((1 + Model.unitRoundoffAt format) ^ l.length * (d + (l.map err).sum)) :=
+  mixedError_foldl_add_of_model hfinite fun hmodel =>
+    Model.mixedError_toReal_foldl_add hformat hmodel hterm eseed eterm hseed₀ hterm₀
 
 /--
 A configured left-to-right sum from a seed of real value zero, of terms with nonnegative exact
@@ -683,11 +692,9 @@ theorem mixedError_toReal_foldl_add_of_toReal_eq_zero {term : ι → Value} {see
     (hterm₀ : ∀ i ∈ l, 0 ≤ term₀ i) (hformat : format.isIEEE = true := by ieee_format) :
     MixedError (toReal (l.foldl (fun acc i => acc + term i) seed)) (l.map term₀).sum
       ((1 + Model.unitRoundoffAt format) ^ (l.length - 1) * (1 + r) - 1)
-      ((1 + Model.unitRoundoffAt format) ^ (l.length - 1) * (l.map err).sum) := by
-  have hmodel := isFinite_of_mem_scanl_add_toModel hfinite
-  unfold toReal at *
-  rw [toModel_foldl_add]
-  exact Model.mixedError_toReal_foldl_add_of_toReal_eq_zero hformat hseed hmodel hterm eterm hr
+      ((1 + Model.unitRoundoffAt format) ^ (l.length - 1) * (l.map err).sum) :=
+  mixedError_foldl_add_of_model hfinite fun hmodel =>
+    Model.mixedError_toReal_foldl_add_of_toReal_eq_zero hformat hseed hmodel hterm eterm hr
     hterm₀
 
 /--
@@ -705,11 +712,9 @@ theorem mixedError_toReal_foldl_add_weighted {term : ι → Value} {seed : Value
     MixedError (toReal (l.foldl (fun acc i => acc + term i) seed))
       (seed₀ + (l.map term₀).sum) ((1 + Model.unitRoundoffAt format) ^ l.length - 1)
       ((1 + Model.unitRoundoffAt format) ^ l.length *
-        (d + (l.map fun i => rel i * term₀ i + err i).sum)) := by
-  have hmodel := isFinite_of_mem_scanl_add_toModel hfinite
-  unfold toReal at *
-  rw [toModel_foldl_add]
-  exact Model.mixedError_toReal_foldl_add_weighted hformat hmodel hterm eseed eterm hseed₀ hterm₀
+        (d + (l.map fun i => rel i * term₀ i + err i).sum)) :=
+  mixedError_foldl_add_of_model hfinite fun hmodel =>
+    Model.mixedError_toReal_foldl_add_weighted hformat hmodel hterm eseed eterm hseed₀ hterm₀
 
 /--
 The bound of `mixedError_toReal_foldl_add_weighted` from a seed of real value zero, with no seed
@@ -725,11 +730,9 @@ theorem mixedError_toReal_foldl_add_weighted_of_toReal_eq_zero {term : ι → Va
     MixedError (toReal (l.foldl (fun acc i => acc + term i) seed)) (l.map term₀).sum
       ((1 + Model.unitRoundoffAt format) ^ (l.length - 1) - 1)
       ((1 + Model.unitRoundoffAt format) ^ (l.length - 1) *
-        (l.map fun i => rel i * term₀ i + err i).sum) := by
-  have hmodel := isFinite_of_mem_scanl_add_toModel hfinite
-  unfold toReal at *
-  rw [toModel_foldl_add]
-  exact Model.mixedError_toReal_foldl_add_weighted_of_toReal_eq_zero hformat hseed hmodel hterm
+        (l.map fun i => rel i * term₀ i + err i).sum) :=
+  mixedError_foldl_add_of_model hfinite fun hmodel =>
+    Model.mixedError_toReal_foldl_add_weighted_of_toReal_eq_zero hformat hseed hmodel hterm
     eterm hterm₀
 
 /--
@@ -749,11 +752,9 @@ theorem mixedError_toReal_foldl_add_absolute {term : ι → Value} {seed : Value
       (((1 + Model.unitRoundoffAt format) ^ l.length - 1) *
           (|seed₀| + (l.map fun i => |term₀ i|).sum) +
         (1 + Model.unitRoundoffAt format) ^ l.length *
-          (d + (l.map fun i => rel i * |term₀ i| + err i).sum)) := by
-  have hmodel := isFinite_of_mem_scanl_add_toModel hfinite
-  unfold toReal at *
-  rw [toModel_foldl_add]
-  exact Model.mixedError_toReal_foldl_add_absolute hformat hmodel hterm eseed eterm
+          (d + (l.map fun i => rel i * |term₀ i| + err i).sum)) :=
+  mixedError_foldl_add_of_model hfinite fun hmodel =>
+    Model.mixedError_toReal_foldl_add_absolute hformat hmodel hterm eseed eterm
 
 /--
 The bound of `mixedError_toReal_foldl_add_absolute` from a seed of real value zero, with no seed
@@ -770,11 +771,9 @@ theorem mixedError_toReal_foldl_add_absolute_of_toReal_eq_zero {term : ι → Va
       (((1 + Model.unitRoundoffAt format) ^ (l.length - 1) - 1) *
           (l.map fun i => |term₀ i|).sum +
         (1 + Model.unitRoundoffAt format) ^ (l.length - 1) *
-          (l.map fun i => rel i * |term₀ i| + err i).sum) := by
-  have hmodel := isFinite_of_mem_scanl_add_toModel hfinite
-  unfold toReal at *
-  rw [toModel_foldl_add]
-  exact Model.mixedError_toReal_foldl_add_absolute_of_toReal_eq_zero hformat hseed hmodel hterm
+          (l.map fun i => rel i * |term₀ i| + err i).sum) :=
+  mixedError_foldl_add_of_model hfinite fun hmodel =>
+    Model.mixedError_toReal_foldl_add_absolute_of_toReal_eq_zero hformat hseed hmodel hterm
     eterm
 
 /-- Adding configured terms that decode to zero leaves the decoded value of the seed unchanged. -/

@@ -6,7 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public meta import FloatLib.Util.Provenance
+public meta import FloatLib.Util.Provenance -- shake: keep (public reexport)
+public import FloatLib.Util.Provenance
 
 /-!
 # Proofs for compiler replacements
@@ -19,9 +20,11 @@ See Note [FloatLib registry trust] for the shared proof checks.
 public meta section
 
 /--
-`@[replacement_proof]` registers a theorem `replacement x₁ … xₙ = definition x₁ … xₙ` as the proof
-that the `@[implemented_by replacement]` code of `definition` computes it. `requireCompiled`
-accepts a replacement only with such a proof.
+`@[replacement_proof]` registers a theorem `replacement x₁ … xₙ = definition x₁ … xₙ` for
+the `@[implemented_by replacement]` code of `definition`. Both sides apply their constant to
+all the quantified arguments in order and use the same list of pairwise distinct universe
+parameters. No extra hypothesis is allowed. Outside the assumed toolchain roots,
+`requireCompiled` requires this proof unless the replacement is Lean's constructor-tag read.
 -/
 syntax (name := Parser.Attr.replacement_proof) "replacement_proof" : attr
 

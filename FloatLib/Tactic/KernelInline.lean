@@ -12,8 +12,11 @@ public meta import Lean.Elab.Term
 public meta import Lean.Meta.CtorRecognizer
 public meta import Lean.Meta.Match.MatcherInfo
 public meta import Lean.Meta.Transform
-public meta import FloatLib.Util.Declaration
+public meta import FloatLib.Util.Declaration -- shake: keep (public reexport)
 public import FloatLib.Tactic.KernelRefl
+public import FloatLib.Util.Declaration
+public import Lean.Meta.WHNF
+public import Lean.Parser.Term
 
 /-!
 # Unfolding stage functions for kernel reduction
@@ -25,9 +28,9 @@ of a microsecond more. The kernel-path operations are written and proved in stag
 add, round, pack) that take the rounding direction as an argument, and a computation runs several
 of them for every operation.
 
-`kernel_inline% [c₁, …, cₙ] e` elaborates `e`, unfolds every application of the constants `cᵢ` in
-it and of the definitions tagged `@[kernel_inline]`, reduces every beta-redex and gives the
-result its kernel shape (`kernelShape`):
+`kernel_inline% [c₁, …, cₙ] e` elaborates `e`, unfolds applications of the listed and tagged
+(`@[kernel_inline]`) definitions whose bodies are available, reduces every beta-redex and gives
+the result its kernel shape (`kernelShape`):
 
 * a case analysis by `casesOn` becomes the recursor it abbreviates. The kernel unfolds a
   `casesOn` by instantiating its universe parameter in its body, which costs it three to six
@@ -69,9 +72,10 @@ use. A formula that only such copies use (a field of the largest finite value) i
 public meta section
 
 /--
-`@[kernel_inline]` marks a definition that `kernel_inline%` and `kernel_shape` always unfold: a
-formula of a format (a field of the largest finite value, the mask of a fraction) whose body is
-a few operations. Unfolded, it takes the kernel shape of the term that uses it, so the kernel
+`@[kernel_inline]` requires a declaration with a value in the environment. It marks the value
+for unfolding by `kernel_inline%`, `kernel_shape` and `kernel_constant`. Use it for a short
+format formula, such as a field of the largest finite value or the mask of a fraction.
+Unfolded, it takes the kernel shape of the term that uses it, so the kernel
 computes `2 ^ w - 1` on literals where it would unfold the definition and the instances of `^`
 and `-`. A formula that an operation evaluates at every call is better declared with
 `kernel_constant`: the kernel finds the value of a call again, and computes a formula again.
@@ -91,7 +95,7 @@ initialize kernelInlineExt : SimpleScopedEnvExtension Name NameSet ←
 initialize
   registerBuiltinAttribute {
     name := `kernel_inline
-    descr := "a definition that `kernel_inline%` and `kernel_shape` always unfold"
+    descr := "unfold the available body in `kernel_inline%`, `kernel_shape` and `kernel_constant`"
     add := fun declName _ kind => do
       unless (← getConstInfo declName).hasValue do
         throwError "`@[kernel_inline]` is for a definition, and `{.ofConstName declName}` has \
@@ -224,9 +228,8 @@ initialize kernelConstantExt : SimpleScopedEnvExtension (Name × Name) (NameMap 
     addEntry := fun copies entry => copies.insert entry.1 entry.2 }
 
 /--
-`e` with every application of the constants `constants` and of the definitions tagged
-`@[kernel_inline]` unfolded, every constant that has a copy declared by `kernel_constant`
-replaced by that copy, and every beta-redex reduced.
+Unfold the listed or tagged definitions when their bodies are available, substitute registered
+kernel copies unless their sources were explicitly listed, and reduce beta-redexes in `e`.
 -/
 def unfoldConstants (constants : Array Name) (e : Expr) : MetaM Expr := do
   let tagged := kernelInlineExt.getState (← getEnv)
@@ -244,11 +247,11 @@ def unfoldConstants (constants : Array Name) (e : Expr) : MetaM Expr := do
   Core.betaReduce unfolded
 
 /--
-`kernel_inline% [c₁, …, cₙ] e` is `e` with every application of the constants `cᵢ` and of the
-definitions tagged `@[kernel_inline]` unfolded and every beta-redex reduced, in its kernel
+`kernel_inline% [c₁, …, cₙ] e` unfolds the listed and `@[kernel_inline]` definitions whose
+bodies are available, reduces every beta-redex, and puts the result in its kernel
 shape: every `casesOn` written as its recursor, every recursor on a constructor reduced,
 numerals of `Nat` as literals and operations on literals computed. It is definitionally
-equal to `e`, and Lean's kernel reduces it without the calls. Lean compiles no code for it: mark
+equal to `e`. A call whose body is unavailable stays a call. Lean compiles no code for it: mark
 the definition `noncomputable` and compile the staged form.
 -/
 elab "kernel_inline% " "[" names:ident,* "]" body:term : term <= expectedType => do
@@ -262,29 +265,78 @@ elab "kernel_inline% " "[" names:ident,* "]" body:term : term <= expectedType =>
 elab "kernel_constant_type% " c:ident : term => do
   return (← getConstInfo (← realizeGlobalConstNoOverloadWithInfo c)).type
 
-/-- The value of the definition `c` with the tagged definitions unfolded, in its kernel shape. -/
+/-- Reuse the original constant, at its own universes, when shaping left its body unchanged. -/
+def shareUnchangedShape (info : ConstantInfo) (shape : Expr) : Expr :=
+  if info.value? == some shape then mkConst info.name (info.levelParams.map Level.param) else shape
+
+/-- The kernel shape of `c` after unfolding available tagged bodies, or `c` if unchanged. -/
 elab "kernel_constant_value% " c:ident : term => do
   let name ← realizeGlobalConstNoOverloadWithInfo c
-  let some value := (← getConstInfo name).value?
+  let info ← getConstInfo name
+  let some value := info.value?
     | throwError "`kernel_constant` is for a definition, and `{.ofConstName name}` has no value"
-  kernelShape (← unfoldConstants #[name] value) (matchers := false)
+  let shape ← kernelShape (← unfoldConstants #[name] value) (matchers := false)
+  return shareUnchangedShape info shape
 
-/-- `kernel_constant_register c copy` records `copy` as the copy of `c`. -/
+/-- Register `copy` for `c`, locally for a private source and globally otherwise. -/
 elab "kernel_constant_register " c:ident copy:ident : command => do
   let name ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo c
   let copyName ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo copy
-  modifyEnv fun env => kernelConstantExt.addEntry env (name, copyName)
+  kernelConstantExt.add (name, copyName) (if isPrivateName name then .local else .global)
+
+/-- Declare a kernel copy and its equation at the universes and visibility of their source.
+Return the identifiers used to register the copy or its rewrite rule. -/
+def declareKernelCopy (info : ConstantInfo)
+    (copyDoc ruleDoc : TSyntax `Lean.Parser.Command.docComment) (value proof : Term) :
+    Command.CommandElabM (Ident × Ident) := do
+  let user := privateToUserName info.name
+  let source := mkCIdent info.name
+  let type ← `(kernel_constant_type% $source)
+  let copy := mkIdent (`_root_ ++ user ++ `kernel)
+  let rule := mkIdent (`_root_ ++ user ++ `kernel_eq)
+  let levels := info.levelParams.toArray.map mkIdent
+  let declId := fun (id : Ident) => do
+    if levels.isEmpty then `(Lean.Parser.Command.declId| $id:ident)
+    else `(Lean.Parser.Command.declId| $id:ident.{$levels,*})
+  let copyId ← declId copy
+  let ruleId ← declId rule
+  let equation ← `(@$source.{$levels,*} = @$copy.{$levels,*})
+  let exposed := (← getEnv).hasExposedBody info.name
+  let exposeAttr ← `(Parser.Term.attrInstance| expose)
+  Command.withScope (fun scope =>
+    let attrs : List (TSyntax ``Parser.Term.attrInstance) :=
+      scope.attrs.filter (!· matches `(Parser.Term.attrInstance| expose))
+    { scope with
+      isPublic := !isPrivateName info.name
+      varDecls := #[]
+      varUIds := #[]
+      includedVars := []
+      omittedVars := []
+      attrs := if exposed then exposeAttr :: attrs else attrs
+      levelNames := scope.levelNames.filter fun level => !info.levelParams.contains level }) do
+    if isPrivateName info.name then
+      Command.elabCommand (← `($copyDoc:docComment private noncomputable def $copyId :
+        $type := no_implicit_lambda% $value))
+      Command.elabCommand (← `($ruleDoc:docComment private theorem $ruleId : $equation := $proof))
+    else
+      Command.elabCommand (← `($copyDoc:docComment noncomputable def $copyId :
+        $type := no_implicit_lambda% $value))
+      Command.elabCommand (← `($ruleDoc:docComment theorem $ruleId : $equation := $proof))
+  return (copy, rule)
 
 /--
 `kernel_constant c` is for a definition `c` that every operation of a format evaluates, such as
 the word of its largest finite value: a formula in the widths that the kernel computes once in a
 proof and then remembers. It is also for a stage that the flat forms call and do not unfold,
 such as the result for operands that are not finite. It declares `c.kernel`, the definition `c`
-with the definitions tagged `@[kernel_inline]` unfolded, in its kernel shape (definitionally
+with the available bodies tagged `@[kernel_inline]` unfolded, in its kernel shape (definitionally
 `c`: `c.kernel_eq`), and from then on `kernel_inline%` and `kernel_shape` write `c.kernel` where
 a stage says `c`. The flat forms then call a constant, as before, and the kernel computes it in
 a few operations on literals where it unfolded the instances of the operators in the body of
-`c`. A copy calls the copies that were declared before it.
+`c`. A copy calls the copies that were declared before it. If shaping does not change the body,
+`c.kernel` refers to `c` instead of storing the body again. As in `kernel_inline%`, a matcher
+on a variable is not expanded. For a private source the copy and equation are private, and the
+copy is registered only to the end of the current scope.
 -/
 syntax (name := kernelConstant) "kernel_constant " ident : command
 
@@ -295,22 +347,14 @@ elab_rules : command
   let info ← getConstInfo name
   unless info.hasValue do
     throwError "`kernel_constant` is for a definition, and `{.ofConstName name}` has no value"
-  let levels := info.levelParams.toArray.map mkIdent
-  let reference := mkIdent (`_root_ ++ name)
-  let copy := mkIdent (`_root_ ++ name ++ `kernel)
-  let rule := mkIdent (`_root_ ++ name ++ `kernel_eq)
-  let copyId ← if levels.isEmpty then `(Lean.Parser.Command.declId| $copy:ident)
-    else `(Lean.Parser.Command.declId| $copy:ident.{$levels,*})
-  let ruleId ← if levels.isEmpty then `(Lean.Parser.Command.declId| $rule:ident)
-    else `(Lean.Parser.Command.declId| $rule:ident.{$levels,*})
+  let user := privateToUserName name
   let copyDoc := generatedDoc
-    s!"`{name}` in its kernel shape, with the formulas it uses unfolded \
-      (`{name ++ `kernel_eq}`). "
-  let ruleDoc := generatedDoc s!"`{name}` is `{name ++ `kernel}`, by unfolding. "
-  Command.elabCommand (← `($copyDoc:docComment noncomputable def $copyId :
-    kernel_constant_type% $reference := no_implicit_lambda% (kernel_constant_value% $reference)))
-  Command.elabCommand (← `($ruleDoc:docComment theorem $ruleId : @$reference = @$copy :=
-    kernel_refl%))
-  Command.elabCommand (← `(kernel_constant_register $reference $copy))
+    s!"`{user}` in its kernel shape, with available tagged formulas unfolded \
+      (`{user ++ `kernel_eq}`). If the body is unchanged, this is an alias for `{user}`. "
+  let ruleDoc := generatedDoc s!"`{user}` is `{user ++ `kernel}`, by unfolding. "
+  let c := mkCIdentFrom c name
+  let (copy, _) ← declareKernelCopy info copyDoc ruleDoc
+    (← `(kernel_constant_value% $c)) (← `(kernel_refl%))
+  Command.elabCommand (← `(kernel_constant_register $c $copy))
 
 end FloatLib.Floats.ExecFloat.KernelPath

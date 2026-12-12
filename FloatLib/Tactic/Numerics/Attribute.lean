@@ -7,7 +7,8 @@ Authors: FloatLib Team
 module
 
 public import Aesop
-public import Mathlib.Tactic.Attr.Register
+public import Mathlib.Tactic.Attr.Register -- shake: keep (public reexport)
+public import Lean.Meta.Tactic.Simp
 
 /-!
 # Attributes for representation-independent numerical automation

@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
-public import FloatLib.Floats.Formats.BinaryInterchange.Status.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Status.Proof -- shake: keep (public reexport)
 
 import Mathlib.Tactic.Positivity
 

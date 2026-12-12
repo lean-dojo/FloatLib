@@ -8,8 +8,6 @@ module
 
 public import FloatLib.Numerics.Packed.Lanes
 
-import Mathlib.Data.Nat.Bitwise
-import Mathlib.Order.Basic
 
 /-!
 # A lane machine: one kernel operation for all lanes

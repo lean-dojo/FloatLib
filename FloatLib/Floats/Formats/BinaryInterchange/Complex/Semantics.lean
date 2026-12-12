@@ -10,7 +10,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.DivisionSeman
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Subtraction
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SqrtSemantics
 public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Core
-public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal
+public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal -- shake: keep (public reexport)
 
 /-!
 # Real and complex semantics of `ExecComplex`

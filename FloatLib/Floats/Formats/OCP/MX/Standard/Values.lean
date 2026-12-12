@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.OCP.MX.Standard.Format
+public import FloatLib.Floats.Formats.OCP.MX.Standard.Format -- shake: keep (public reexport)
 
 /-!
 # Finite values of OCP MX element profiles

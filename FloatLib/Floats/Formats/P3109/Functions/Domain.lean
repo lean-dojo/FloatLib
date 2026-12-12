@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.P3109.Functions.Proof
+public import FloatLib.Floats.Formats.P3109.Functions.Proof -- shake: keep (public reexport)
 
 /-!
 # Real-domain cases for P3109 functions

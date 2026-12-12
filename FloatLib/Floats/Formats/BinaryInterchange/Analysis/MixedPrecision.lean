@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Proof.Exponent
 public import FloatLib.Floats.Formats.Flocq.Theory.Error.Multiplication
 

@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Algebraic.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Classification.Runtime
-public meta import FloatLib.Tactic.IeeeRecommendedKernelPath
+public meta import FloatLib.Tactic.IeeeRecommendedKernelPath -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Comparison.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.KernelPath
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Recommended.Runtime
@@ -26,6 +26,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Remainder
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Root
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.ScaledProduct
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.TotalOrder.Magnitude
+public import FloatLib.Tactic.IeeeRecommendedKernelPath
 
 /-!
 # Kernel rules for the named operations of IEEE 754-2019 on configured binary values

@@ -113,9 +113,7 @@ endpoints.
 
 /-- Executable `x ≤ y`, which is `false` for unordered comparisons. -/
 @[inline] def leB {fmt : FloatFormat} (x y : Model fmt) : Bool :=
-  match Model.compare x y with
-  | some .lt | some .eq => true
-  | some .gt | none => false
+  (Model.compare x y).any Ordering.isLE
 
 /--
 Build an enclosure from ordered, non-NaN endpoints, or use the whole range.

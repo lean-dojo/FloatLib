@@ -8,6 +8,8 @@ module
 
 public meta import FloatLib.Tactic.Interval.Reify
 public import Mathlib.Analysis.Real.Pi.Bounds
+public import Aesop
+public import FloatLib.Tactic.Interval.Reify
 
 /-!
 # Hypothesis bounds and certified input boxes

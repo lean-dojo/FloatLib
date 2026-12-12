@@ -8,6 +8,8 @@ module
 
 public import FloatLib.Numerics.MixedError.Basic
 
+public import Mathlib.Tactic.TypeStar
+
 /-!
 # Error bounds through list loops
 
@@ -15,9 +17,14 @@ A loop `input.foldl step initial` is analyzed by bounding one step for a symboli
 error against its reference is given, and these lemmas carry that step bound through the whole
 traversal, in its own order. A step's conditions are required only at the states the loop visits
 (`List.AllSteps`) and never at every possible accumulator. Accumulated budgets are the recurrences
-`List.foldError`, `List.foldRelative` and `List.foldAbsolute`, run alongside the loop, and a step
-that keeps zero budgets zero keeps them zero (`List.foldBudgets_eq_zero`). Arrays, vectors, and
-loops over `Fin n` reach these lemmas through their list traversals.
+`List.foldError`, `List.foldRelative` and `List.foldAbsolute`, run alongside the loop. They are
+the scalar and paired cases of `List.foldBudget`: `foldError` uses it directly, and unfolding
+the paired step gives the same two projections as `foldRelative` and `foldAbsolute`. The latter
+two expose `List.foldl` after one unfolding, so a proof can rewrite just the public budget.
+The proofs of `List.fold_error` and
+`List.fold_mixedError` use `List.fold_relation` to carry their error bounds. If every step keeps
+zero budgets zero, the whole traversal does too (`List.foldBudgets_eq_zero`). Arrays, vectors
+and loops over `Fin n` reach these lemmas through their list traversals.
 -/
 
 @[expose] public section
@@ -26,7 +33,7 @@ namespace List
 
 open FloatLib.Numerics
 
-variable {α β γ : Type*}
+variable {α β γ ρ κ : Type*}
 
 /-- A condition holds at every step of this execution, before the step advances the
 accumulator. -/
@@ -117,26 +124,77 @@ theorem foldl_induction {step : α → β → α} {initial : α} {input : List �
   AllSteps.invariant (condition := fun _ _ => True) (AllSteps.of_forall _ _ _ _ fun _ _ => trivial)
     hinit fun state value _ => hstep state value
 
+/-- One iteration of a loop together with its shadow state and its budgets. -/
+def relationFoldStep (step : α → β → α) (reference : ρ → β → ρ)
+    (budget : α → ρ → κ → β → κ) (state : α × ρ × κ) (value : β) : α × ρ × κ :=
+  (step state.1 value, reference state.2.1 value, budget state.1 state.2.1 state.2.2 value)
+
+/-- The budgets that `relationFoldStep` accumulates in the loop's own traversal order. -/
+def foldBudget (step : α → β → α) (reference : ρ → β → ρ) (budget : α → ρ → κ → β → κ)
+    (initial : α) (shadow : ρ) (budgets : κ) (input : List β) : κ :=
+  (input.foldl (relationFoldStep step reference budget) (initial, shadow, budgets)).2.2
+
+/-- The first two components of the loop that `relationFoldStep` runs are the loop itself and its
+shadow loop. -/
+theorem foldl_relationFoldStep (step : α → β → α) (reference : ρ → β → ρ)
+    (budget : α → ρ → κ → β → κ) (initial : α) (shadow : ρ) (budgets : κ) (input : List β) :
+    input.foldl (relationFoldStep step reference budget) (initial, shadow, budgets) =
+      (input.foldl step initial, input.foldl reference shadow,
+        foldBudget step reference budget initial shadow budgets input) := by
+  unfold foldBudget
+  induction input generalizing initial shadow budgets with
+  | nil => rfl
+  | cons value _ ih => exact ih _ _ _
+
+/-- A relation between a loop's state, its shadow state and its budgets that one step preserves
+holds after the loop when the condition holds at every visited state. -/
+theorem fold_relation (step : α → β → α) (reference : ρ → β → ρ)
+    (budget : α → ρ → κ → β → κ) (relation : α → ρ → κ → Prop)
+    (condition : α → ρ → κ → β → Prop) (initial : α) (shadow : ρ) (budgets : κ)
+    (input : List β) (hinit : relation initial shadow budgets)
+    (hstep : ∀ state realState budgets value, condition state realState budgets value →
+      relation state realState budgets →
+      relation (step state value) (reference realState value)
+        (budget state realState budgets value))
+    (hvalid : AllSteps (relationFoldStep step reference budget)
+      (fun state value => condition state.1 state.2.1 state.2.2 value) (initial, shadow, budgets)
+      input) :
+    relation (input.foldl step initial) (input.foldl reference shadow)
+      (foldBudget step reference budget initial shadow budgets input) := by
+  have final := hvalid.invariant (invariant := fun state => relation state.1 state.2.1 state.2.2)
+    hinit fun state value => hstep state.1 state.2.1 state.2.2 value
+  rw [foldl_relationFoldStep] at final
+  exact final
+
+/-- A budget fixed by every update at its initial value stays there throughout the loop. -/
+theorem foldBudget_eq_of_fixed (step : α → β → α) (reference : ρ → β → ρ)
+    (budget : α → ρ → κ → β → κ) (initial : α) (shadow : ρ) (fixed : κ) (input : List β)
+    (hfixed : ∀ state ref value, budget state ref fixed value = fixed) :
+    foldBudget step reference budget initial shadow fixed input = fixed := by
+  apply foldl_induction (step := relationFoldStep step reference budget)
+    (initial := (initial, shadow, fixed)) (input := input) (fun state => state.2.2 = fixed) rfl
+  intro state value ih
+  change budget state.1 state.2.1 state.2.2 value = fixed
+  rw [ih, hfixed]
+
 /-- One iteration of absolute-error propagation: the original step, the real reference and
 the error budget. -/
 def foldStep (step : α → β → α) (reference : ℝ → β → ℝ) (error : α → ℝ → ℝ → β → ℝ)
     (state : α × ℝ × ℝ) (value : β) : α × ℝ × ℝ :=
-  (step state.1 value, reference state.2.1 value, error state.1 state.2.1 state.2.2 value)
+  relationFoldStep step reference error state value
 
 /-- The absolute error accumulated in the loop's own traversal order. -/
 def foldError (step : α → β → α) (reference : ℝ → β → ℝ) (error : α → ℝ → ℝ → β → ℝ)
     (initial : α) (initialReference initialError : ℝ) (input : List β) : ℝ :=
-  (input.foldl (foldStep step reference error) (initial, initialReference, initialError)).2.2
+  foldBudget step reference error initial initialReference initialError input
 
 /-- A step that keeps the incoming budget keeps it through the whole loop. -/
 @[simp] theorem foldError_identity (step : α → β → α) (reference : ℝ → β → ℝ) (initial : α)
     (initialReference initialError : ℝ) (input : List β) :
     foldError step reference (fun _ _ error _ => error) initial initialReference initialError
-      input = initialError := by
-  unfold foldError
-  induction input generalizing initial initialReference with
-  | nil => rfl
-  | cons value _ ih => exact ih _ _
+      input = initialError :=
+  foldBudget_eq_of_fixed step reference _ initial initialReference initialError input
+    fun _ _ _ => rfl
 
 /-- Lift a bound on one step through a list loop, including the initial error. -/
 theorem fold_error (observe : α → ℝ) (step : α → β → α) (reference : ℝ → β → ℝ)
@@ -151,20 +209,22 @@ theorem fold_error (observe : α → ℝ) (step : α → β → α) (reference :
       (fun state value => condition state.1 state.2.1 state.2.2 value)
       (initial, initialReference, initialError) input) :
     |observe (input.foldl step initial) - input.foldl reference initialReference| ≤
-      foldError step reference error initial initialReference initialError input := by
-  unfold foldError
-  induction input generalizing initial initialReference initialError with
-  | nil => exact hinit
-  | cons value rest ih => exact ih _ _ _ (hstep _ _ _ _ hvalid.1 hinit) hvalid.2
+      foldError step reference error initial initialReference initialError input :=
+  fold_relation step reference error (fun state ref budget => |observe state - ref| ≤ budget)
+    condition initial initialReference initialError input hinit hstep hvalid
+
+/-- Update two budgets together, reading both from the same state before the step. -/
+def pairedBudget (left : α → ρ → κ → γ → β → κ) (right : α → ρ → κ → γ → β → γ)
+    (state : α) (ref : ρ) (budgets : κ × γ) (value : β) : κ × γ :=
+  (left state ref budgets.1 budgets.2 value, right state ref budgets.1 budgets.2 value)
 
 /-- One iteration of mixed-error propagation: the original step, the real reference, and the
 relative and absolute parts of the error. -/
 def mixedFoldStep (step : α → β → α) (reference : ℝ → β → ℝ)
     (relative absolute : α → ℝ → ℝ → ℝ → β → ℝ) (state : α × ℝ × ℝ × ℝ) (value : β) :
     α × ℝ × ℝ × ℝ :=
-  (step state.1 value, reference state.2.1 value,
-    relative state.1 state.2.1 state.2.2.1 state.2.2.2 value,
-    absolute state.1 state.2.1 state.2.2.1 state.2.2.2 value)
+  dsimp% only [relationFoldStep, pairedBudget]
+    relationFoldStep step reference (pairedBudget relative absolute) state value
 
 /-- The relative error accumulated in the loop's own traversal order. -/
 def foldRelative (step : α → β → α) (reference : ℝ → β → ℝ)
@@ -188,12 +248,10 @@ theorem foldBudgets_eq_zero (step : α → β → α) (reference : ℝ → β �
     (habsolute : ∀ state realValue value, absolute state realValue 0 0 value = 0) :
     foldRelative step reference relative absolute initial initialReference 0 0 input = 0 ∧
       foldAbsolute step reference relative absolute initial initialReference 0 0 input = 0 := by
-  unfold foldRelative foldAbsolute
-  induction input generalizing initial initialReference with
-  | nil => exact ⟨rfl, rfl⟩
-  | cons value rest ih =>
-    simp only [List.foldl_cons, mixedFoldStep, hrelative, habsolute]
-    exact ih _ _
+  have fixed := foldBudget_eq_of_fixed step reference (pairedBudget relative absolute) initial
+    initialReference (0, 0) input fun state ref value =>
+      Prod.ext (hrelative state ref value) (habsolute state ref value)
+  exact ⟨congrArg Prod.fst fixed, congrArg Prod.snd fixed⟩
 
 /-- Lift a mixed bound on one step through a list loop. The relation `invariant` between the
 accumulator and its reference, such as finiteness or a sign, holds initially and is preserved at
@@ -217,10 +275,11 @@ theorem fold_mixedError (observe : α → ℝ) (step : α → β → α) (refere
           initialAbsolute input)
         (foldAbsolute step reference relative absolute initial initialReference initialRelative
           initialAbsolute input) ∧
-      invariant (input.foldl step initial) (input.foldl reference initialReference) := by
-  unfold foldRelative foldAbsolute
-  induction input generalizing initial initialReference initialRelative initialAbsolute with
-  | nil => exact hinit
-  | cons value rest ih => exact ih _ _ _ _ (hstep _ _ _ _ _ hvalid.1 hinit) hvalid.2
+      invariant (input.foldl step initial) (input.foldl reference initialReference) :=
+  fold_relation step reference (pairedBudget relative absolute)
+    (fun state ref budgets => MixedError (observe state) ref budgets.1 budgets.2 ∧
+      invariant state ref) (fun state ref budgets => condition state ref budgets.1 budgets.2)
+    initial initialReference (initialRelative, initialAbsolute) input hinit
+    (fun state ref budgets => hstep state ref budgets.1 budgets.2) hvalid
 
 end List

@@ -9,7 +9,7 @@ module
 public import FloatLib.Floats.Formats.P3109.Projection.Comparison.Runtime
 public import FloatLib.Floats.Formats.P3109.Conversion.Range
 public import FloatLib.Floats.Formats.P3109.Projection.Correctness
-public import FloatLib.Numerics.Order.Bisection.Proof
+public import FloatLib.Numerics.Order.Bisection.Proof -- shake: keep (public reexport)
 public import Mathlib.Data.Nat.Find
 public import Mathlib.Order.Compare
 

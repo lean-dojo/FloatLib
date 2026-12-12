@@ -24,7 +24,6 @@ proofs and the `Nat.sqrt` model.
 namespace FloatLib.Floats.Formats.BinaryInterchange.Model.NativeBinary64
 
 open FloatLib.Numerics.FixedWord
-open FloatLib.Numerics.FixedWord
 
 /-- Shift a binary64 significand into two limbs. Callers supply a positive shift below 128
 and a result that fits in 128 bits. -/
@@ -40,9 +39,9 @@ and a result that fits in 128 bits. -/
 /-- Read a base-four digit of a two-limb radicand, for an index below 64. -/
 @[inline] def digitAt (radicand : FloatLib.Numerics.FixedWord.UInt128) (index : Nat) : UInt64 :=
   if index < 32 then
-    (radicand.lo >>> UInt64.ofNat (2 * index)) &&& 3
+    BaseFour.readDigit radicand.lo index
   else
-    (radicand.hi >>> UInt64.ofNat (2 * (index - 32))) &&& 3
+    BaseFour.readDigit radicand.hi (index - 32)
 
 /--
 Consume one base-four digit in the restoring square-root recurrence.

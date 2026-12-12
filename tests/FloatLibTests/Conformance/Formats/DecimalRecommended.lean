@@ -603,6 +603,14 @@ theorem decimal_division :
         true := by
   float_decide
 
+example (lower : Nat) (radicand : ℚ) (h : (2 * (lower : ℚ) + 1) ^ 2 ≤ 4 * radicand) :
+    RoundingMode.nearestAway.sqrtIncrement lower radicand = true := by
+  rw [RoundingMode.sqrtIncrement.eq_2, decide_eq_true h]
+
+example (lower : Nat) (radicand : ℚ) (h : (lower : ℚ) ^ 2 < radicand) :
+    RoundingMode.up.sqrtIncrement lower radicand = true := by
+  rw [RoundingMode.sqrtIncrement.eq_3, decide_eq_true h]
+
 /--
 The square root through its kernel form: exact roots at the preferred exponent, half the
 quantum exponent rounded down; roots that drop digits to nearest, toward zero and toward
@@ -845,6 +853,17 @@ theorem decimal_rootn :
  Quot.sound] -/
 #guard_msgs in
 #print axioms decimal_rootn
+
+/-- The reciprocal cube root of `−8 × 10⁻⁶` is `−5 × 10¹`: exponent 2 is preferred, but
+1 is the closest exponent that represents −50 exactly. At −0, `sqrt` preserves the sign but
+`rootn` at degree two does not. -/
+theorem decimal_root_cohort_and_zero :
+    Arithmetic.rootn .decimal64 .nearest (.finite true 8 (-6)) (-3) =
+      { value := .finite true 5 1 } ∧
+    Arithmetic.sqrt .decimal64 .down (.finite true 0 (-3)) = { value := .finite true 0 (-2) } ∧
+    Arithmetic.rootn .decimal64 .down (.finite true 0 (-3)) 2 =
+      { value := .finite false 0 (-2) } := by
+  float_decide
 
 /--
 The encoding operations through their kernel forms: the words of finite data with a small and

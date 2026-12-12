@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Kernels.Execution.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan.Instances
-public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Value.CoreProof
+public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Value.CoreProof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Square
 
 /-!

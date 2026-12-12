@@ -7,13 +7,18 @@ Authors: FloatLib Team
 module
 
 public meta import FloatLib.Tactic.Interval.Coeff
-public meta import FloatLib.Tactic.Interval.Diagnostics
+public meta import FloatLib.Tactic.Interval.Diagnostics -- shake: keep (public reexport)
 public meta import FloatLib.Tactic.Interval.Reify
-public meta import FloatLib.Tactic.KernelCheck
+public meta import FloatLib.Tactic.KernelCheck -- shake: keep (public reexport)
 public import FloatLib.Numerics.Coeff.Bound
 public import FloatLib.Numerics.Enclosure.Expression.BackendsProof
 public import FloatLib.Numerics.Enclosure.Expression.CheckProof
 public import FloatLib.Tactic.Interval.Bounds
+public meta import FloatLib.Tactic.Interval.Bounds
+public import FloatLib.Tactic.Interval.Coeff
+public import FloatLib.Tactic.Interval.Diagnostics
+public import FloatLib.Tactic.Interval.Reify
+public import FloatLib.Tactic.KernelCheck
 
 /-!
 # Interval proofs from rational bounds
@@ -353,13 +358,15 @@ def run (precision degree depth maxHeartbeats : Nat) (certs : Coeff.Certs) : Tac
 end FloatLib.Numerics.Interval.Tactic
 
 /--
-Prove a real or nonnegative-real inequality from rational bounds in the local context.
+Prove a real or nonnegative-real inequality from rational bounds in the local context. Importing
+`FloatLib.Tactic.Interval.Constraints` (included in `FloatLib.Numerics`) also enables proofs by
+refutation and by a real witness.
 
 `interval (precision := 64) (degree := 16) (depth := 8)` uses a binary endpoint grid with 64
 fractional bits, degree-16 elementary enclosures, and at most eight midpoint subdivisions along any
-branch, and these are also the defaults. Each verification attempt and the failure diagnostics get
-`maxHeartbeats := 20000` apiece, in thousands of heartbeats, even when the surrounding declaration
-disables heartbeat limits. Use `(maxHeartbeats := 40000)` for a larger finite budget.
+branch on the inequality route; these are its defaults. On this route each verification attempt
+and the failure diagnostics get `maxHeartbeats := 20000` apiece, in thousands of heartbeats, even
+when the surrounding declaration disables heartbeat limits.
 
 Algebraic goals first use exact rational endpoints without subdivision, which keeps equality at
 non-dyadic hypothesis bounds. For arithmetic without registered calls, an advisory executable check
@@ -375,7 +382,11 @@ real function:
 * the logarithm needs an argument enclosure with a positive lower endpoint, and the square root one
   with a nonnegative lower endpoint,
 * inverse sine and cosine need an argument enclosure inside `[-1, 1]`, and tangent a cosine
-  enclosure that excludes zero.
+  enclosure that excludes zero,
+* real powers need a strictly positive base, and `Real.logb` needs positive base and argument
+  enclosures with zero outside the enclosure of the logarithm of the base,
+* inverse hyperbolic cosine needs a lower endpoint of at least one, and inverse hyperbolic
+  tangent needs both endpoints strictly between `-1` and `1`.
 
 A product with a factor that is exactly zero, and a quotient with such a numerator, need no
 enclosure of the other operand: their value is zero.
@@ -399,6 +410,23 @@ certificate for that side: a list of integers, a file of integers next to the so
 `(p, q)` for a factor `p + i q`. `scripts/coeff_cert.py` writes them. On an interval the boxes run
 when the coefficients fail, and a trigonometric polynomial in a free variable goes to the
 coefficients when the boxes find no bounds for it.
+
+With the constraints module imported, a goal other than a single `≤` or `<` under its binders
+goes to the constraint route. It looks for a contradiction amongst the hypotheses and the negated
+goal. For `∃ x : ℝ, P x` it first tries real variables from the context, their neighbors at
+distance one, and a bounded list of rational candidates. A candidate succeeds only with a proof
+of `P` at that value; failure to find one is not a proof of nonexistence.
+
+The constraint search defaults to `depth := 40` cuts per branch and `boxes := 20000` boxes.
+`cut := [(x, c)]` requests an initial cut at `c`; `box := [(x, lo, hi)]` asks the tactic to prove
+the stated bounds first. `facts := [h]` supplies facts for arithmetic, and `ball` takes triples
+`(x, center, radius)` with `form` giving the upper triangle of a quadratic form by rows.
+`boxes`, `cut`, `box`, `facts`, `ball` and `form` select this route even for a single inequality.
+Without them, an inequality first uses the route described above. On ordinary failure without
+`lower` or `upper`, it tries a constraint search with 2,000 boxes and depth 40. An explicit
+`depth` applies to the first search, not this fallback. If neither route succeeds, it reports
+the original inequality diagnostic. When checking a refutation certificate,
+the tactic adds 200 heartbeats per leaf box to `maxHeartbeats`, not per attempted search step.
 -/
 syntax (name := interval) "interval" (ppSpace "(" ident " := " term ")")* : tactic
 

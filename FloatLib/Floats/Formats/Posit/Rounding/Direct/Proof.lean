@@ -499,7 +499,7 @@ theorem roundPositive_eq_dyadic
     (format : Format) (target : FloatLib.Numerics.Dyadic) :
     roundPositive format target =
       DyadicRounding.roundPositive format target := by
-  unfold roundPositive DyadicRounding.roundPositive
+  unfold roundPositive DyadicRounding.roundPositive Model.packWith
   rw [roundPositiveCode_eq_dyadic]
 
 /-- Every direct signed code is a valid complete Posit encoding. -/

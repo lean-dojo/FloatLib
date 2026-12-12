@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Kernels.Execution.Proof
 public import FloatLib.Floats.Formats.Posit.Configured.Plan.Dispatch
-public import FloatLib.Floats.Formats.Posit.Configured.Type
+public import FloatLib.Floats.Formats.Posit.Configured.Type -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Configured.Value.Runtime
 
 /-!

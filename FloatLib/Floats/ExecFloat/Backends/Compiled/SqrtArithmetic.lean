@@ -6,8 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import Mathlib.Data.Int.Cast.Lemmas
-public import Mathlib.Data.Int.DivMod
+public import Mathlib.Data.Int.Cast.Lemmas -- shake: keep (public reexport)
+public import Mathlib.Data.Int.DivMod -- shake: keep (public reexport)
 
 /-!
 # Shared arithmetic for fixed-width square-root refinements
@@ -93,6 +93,22 @@ theorem sum_natCast_ediv_two (left right offset : Nat) :
   rw [hnumerator]
   exact (Int.natCast_ediv (left + right + offset) 2).symm
 
+/-- Between the minimum exponent and the half-input ceiling, the root exponent needs no clamp. -/
+theorem min_max_half_eq (leading fractionBits : Nat) (input minimum : Int)
+    (hlower : minimum ≤ ((leading : Int) + input) / 2 - fractionBits)
+    (hupper : ((leading : Int) + input) / 2 - fractionBits ≤ input / 2) :
+    min (input / 2) (max (((leading : Int) + 1 + input + 1) / 2 - (1 + fractionBits : Nat))
+      minimum) = ((leading : Int) + input) / 2 - fractionBits := by
+  have h : (((leading : Int) + 1 + input + 1) / 2 - (1 + fractionBits : Nat)) =
+      ((leading : Int) + input) / 2 - fractionBits := by push_cast; omega
+  rw [h, Int.max_eq_left hlower, Int.min_eq_right hupper]
+
+/-- At the unclamped exponent, only the parity of the leading-bit position affects the shift. -/
+theorem toNat_sub_two_mul_half_eq (leading fractionBits : Nat) (input : Int) :
+    (input - 2 * (((leading : Int) + input) / 2 - fractionBits)).toNat =
+      ((((leading : Int) + input) % 2) + 2 * fractionBits - leading).toNat := by
+  omega
+
 /--
 Normalize the target exponent selected for a square-root result.
 
@@ -115,78 +131,28 @@ theorem target_exponent
       (Int.ofNat leading + Int.ofNat scale +
           Int.ofNat outputOffset).ediv 2 -
         Int.ofNat outputBias - Int.ofNat fractionBits := by
+  rw [sum_natCast_ediv_two, ← half_sub_eq (leading + scale) inputShift outputOffset outputBias
+    hbalance]
+  simp only [Int.ofNat_eq_natCast, ← Int.div_def, Nat.add_comm fractionBits 1]
+  rw [min_max_half_eq leading fractionBits _ _ (by omega) (by omega)]
+  push_cast
+  omega
+
+section
+
+variable (leading scale inputShift outputOffset outputBias fractionBits : Nat)
+
+local notation "rootExponentAt" position:arg =>
+  Int.ofNat ((position + outputOffset) / 2) - Int.ofNat outputBias
+
+local notation "shiftAt" rootExponent:arg =>
+  Int.toNat (Int.ofNat scale - Int.ofNat inputShift - 2 * (rootExponent - Int.ofNat fractionBits))
+
+/-- Number of bits to shift the square-root radicand, clamped to zero for a negative shift. -/
+abbrev radicandShift : Nat :=
   let position := leading + scale
-  let rootExponent :=
-    Int.ofNat ((position + outputOffset) / 2) -
-      Int.ofNat outputBias
-  have htotal :
-      (Int.ofNat leading + 1 +
-          (Int.ofNat scale - Int.ofNat inputShift) + 1).ediv 2 =
-        rootExponent + 1 := by
-    have hnumerator :
-        Int.ofNat leading + 1 + (Int.ofNat scale - Int.ofNat inputShift) + 1 =
-          (Int.ofNat position - Int.ofNat inputShift) + 1 * 2 := by
-      dsimp only [position]
-      simp only [Int.ofNat_eq_natCast, Nat.cast_add]
-      omega
-    rw [hnumerator]
-    change (Int.ofNat position - Int.ofNat inputShift + 1 * 2) / 2 = rootExponent + 1
-    rw [Int.add_mul_ediv_right _ _ (by decide)]
-    exact congrArg (· + 1) (half_sub_eq position inputShift outputOffset outputBias hbalance)
-  have hrhs :
-      (Int.ofNat leading + Int.ofNat scale +
-          Int.ofNat outputOffset).ediv 2 -
-          Int.ofNat outputBias - Int.ofNat fractionBits =
-        rootExponent - Int.ofNat fractionBits := by
-    dsimp only [rootExponent, position]
-    rw [sum_natCast_ediv_two]
-  have hrootNormal :
-      -Int.ofNat inputShift ≤ rootExponent - Int.ofNat fractionBits := by
-    have hquotient :
-        outputOffset / 2 ≤ (position + outputOffset) / 2 := by
-      dsimp only [position]
-      omega
-    have hnormalInt :
-        Int.ofNat (outputBias + fractionBits) ≤
-          Int.ofNat (inputShift + outputOffset / 2) :=
-      Int.ofNat_le.mpr hnormal
-    dsimp only [rootExponent]
-    simp only [Int.ofNat_eq_natCast, Nat.cast_add] at hnormalInt ⊢
-    omega
-  have htargetLe :
-      rootExponent - Int.ofNat fractionBits ≤
-        (Int.ofNat scale - Int.ofNat inputShift).ediv 2 := by
-    have htarget :
-        rootExponent - Int.ofNat fractionBits =
-          (Int.ofNat position - Int.ofNat inputShift -
-              Int.ofNat fractionBits * 2) / 2 := by
-      dsimp only [rootExponent]
-      rw [← half_sub_eq position inputShift outputOffset outputBias hbalance]
-      exact
-        (Int.sub_mul_ediv_right
-          (Int.ofNat position - Int.ofNat inputShift)
-          (Int.ofNat fractionBits) (by decide)).symm
-    rw [htarget]
-    apply Int.ediv_le_ediv (by decide)
-    dsimp only [position]
-    simp only [Int.ofNat_eq_natCast, Nat.cast_add]
-    omega
-  have hrootTarget :
-      rootExponent + 1 - Int.ofNat (fractionBits + 1) =
-        rootExponent - Int.ofNat fractionBits := by
-    simp only [Int.ofNat_eq_natCast, Nat.cast_add, Nat.cast_one]
-    omega
-  have hmax :
-      max (rootExponent - Int.ofNat fractionBits)
-          (-Int.ofNat inputShift) =
-        rootExponent - Int.ofNat fractionBits :=
-    Int.max_eq_left hrootNormal
-  have hmin :
-      min ((Int.ofNat scale - Int.ofNat inputShift).ediv 2)
-          (rootExponent - Int.ofNat fractionBits) =
-        rootExponent - Int.ofNat fractionBits :=
-    Int.min_eq_right htargetLe
-  rw [htotal, hrootTarget, hmax, hmin, hrhs]
+  let rootExponent := rootExponentAt position
+  shiftAt rootExponent
 
 /--
 Compute the nonnegative integer shift required to align a square-root radicand.
@@ -196,58 +162,59 @@ therefore twice the destination fraction width, minus the input's leading-bit po
 when the affine position is odd.
 -/
 theorem shift_amount
-    (leading scale inputShift outputOffset outputBias fractionBits : Nat)
     (hbalance : inputShift + outputOffset = 2 * outputBias) :
     let position := leading + scale
-    let rootExponent :=
-      Int.ofNat ((position + outputOffset) / 2) - Int.ofNat outputBias
-    (Int.ofNat scale - Int.ofNat inputShift -
-        2 * (rootExponent - Int.ofNat fractionBits)).toNat =
+    let rootExponent := rootExponentAt position
+    shiftAt rootExponent =
       (position + outputOffset) % 2 + 2 * fractionBits - leading := by
   dsimp only
   simp only [Int.ofNat_eq_natCast]
   omega
 
+/-- When `inputShift + outputOffset = 2 * outputBias`, the parity of `leading + scale` selects
+either the low bit of the offset or its complement as the extra bit in the radicand shift. -/
+theorem radicandShift_eq_ite
+    (hbalance : inputShift + outputOffset = 2 * outputBias) :
+    radicandShift leading scale inputShift outputOffset outputBias fractionBits =
+      if (leading + scale) % 2 = 0 then 2 * fractionBits + outputOffset % 2 - leading
+      else 2 * fractionBits + (1 - outputOffset % 2) - leading := by
+  calc
+    _ = (leading + scale + outputOffset) % 2 + 2 * fractionBits - leading :=
+      shift_amount leading scale inputShift outputOffset outputBias fractionBits hbalance
+    _ = _ := by split <;> omega
+
 /--
 Express the square-root shift in terms of the input position alone when the affine offset is even.
 -/
 theorem shift_amount_of_even_offset
-    (leading scale inputShift outputOffset outputBias fractionBits : Nat)
     (hbalance : inputShift + outputOffset = 2 * outputBias)
     (hoffset : outputOffset % 2 = 0) :
     let position := leading + scale
-    let rootExponent :=
-      Int.ofNat ((position + outputOffset) / 2) - Int.ofNat outputBias
-    (Int.ofNat scale - Int.ofNat inputShift -
-        2 * (rootExponent - Int.ofNat fractionBits)).toNat =
+    let rootExponent := rootExponentAt position
+    shiftAt rootExponent =
       if position % 2 = 0 then
         2 * fractionBits - leading
       else
         2 * fractionBits + 1 - leading := by
-  dsimp only
-  rw [shift_amount leading scale inputShift outputOffset outputBias
-    fractionBits hbalance]
-  split <;> omega
+  simpa only [hoffset, Nat.sub_zero, Nat.sub_self, Nat.add_zero] using
+    radicandShift_eq_ite leading scale inputShift outputOffset outputBias fractionBits hbalance
 
 /--
 Express the square-root shift in terms of the input position alone when the affine offset is odd.
 -/
 theorem shift_amount_of_odd_offset
-    (leading scale inputShift outputOffset outputBias fractionBits : Nat)
     (hbalance : inputShift + outputOffset = 2 * outputBias)
     (hoffset : outputOffset % 2 = 1) :
     let position := leading + scale
-    let rootExponent :=
-      Int.ofNat ((position + outputOffset) / 2) - Int.ofNat outputBias
-    (Int.ofNat scale - Int.ofNat inputShift -
-        2 * (rootExponent - Int.ofNat fractionBits)).toNat =
+    let rootExponent := rootExponentAt position
+    shiftAt rootExponent =
       if position % 2 = 0 then
         2 * fractionBits + 1 - leading
       else
         2 * fractionBits - leading := by
-  dsimp only
-  rw [shift_amount leading scale inputShift outputOffset outputBias
-    fractionBits hbalance]
-  split <;> omega
+  simpa only [hoffset, Nat.sub_zero, Nat.sub_self, Nat.add_zero] using
+    radicandShift_eq_ite leading scale inputShift outputOffset outputBias fractionBits hbalance
+
+end
 
 end FloatLib.Floats.ExecFloat.Backends.Compiled.SqrtArithmetic

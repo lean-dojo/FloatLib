@@ -28,16 +28,8 @@ theorem compareFields_eq
     compareFields leftNegative leftSignificand leftExponent
         rightNegative rightSignificand rightExponent =
       compare
-        {
-          negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent
-        }
-        {
-          negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent
-        } :=
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ :=
   rfl
 
 /-- Flattened strict comparison agrees with record-based strict comparison. -/
@@ -47,16 +39,8 @@ theorem isLessFields_eq
     isLessFields leftNegative leftSignificand leftExponent
         rightNegative rightSignificand rightExponent =
       isLess
-        {
-          negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent
-        }
-        {
-          negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent
-        } :=
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ :=
   rfl
 
 /-- Nonnegative strict comparison is the ordinary flattened exact comparison. -/
@@ -131,16 +115,8 @@ theorem isLessOrEqualFields_eq
     isLessOrEqualFields leftNegative leftSignificand leftExponent
         rightNegative rightSignificand rightExponent =
       isLessOrEqual
-        {
-          negative := leftNegative
-          significand := leftSignificand
-          exponent := leftExponent
-        }
-        {
-          negative := rightNegative
-          significand := rightSignificand
-          exponent := rightExponent
-        } :=
+        ⟨leftNegative, leftSignificand, leftExponent⟩
+        ⟨rightNegative, rightSignificand, rightExponent⟩ :=
   rfl
 
 /-- Nonnegative non-strict comparison is the ordinary flattened exact comparison. -/

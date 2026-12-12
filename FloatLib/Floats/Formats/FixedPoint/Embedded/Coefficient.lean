@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Precision
-public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact
+public import FloatLib.Floats.ExecFloat.Backends.Kernel.Exact -- shake: keep (public reexport)
 public import FloatLib.Tactic.CompilerOptimize
 
 /-!
@@ -28,10 +28,11 @@ namespace FloatLib.Floats.Formats.FixedPoint.Embedded
 open FloatLib.Numerics FloatLib.Floats.ExecFloat
 
 /-- Dividing out the scale is the entire rational part of ordinary conversion. -/
-theorem convert_eq_finish (format : Format) (rounding : Rounding)
+@[defeq] theorem convert_eq_finish (format : Format) (rounding : Rounding)
     (overflow : Overflow) (value : ℚ) :
     convert format rounding overflow value =
-      format.finish overflow (rounding.run (value / format.quantizer.scale)) := rfl
+      format.finish overflow (rounding.run (value / format.quantizer.scale)) :=
+  convert.eq_def format rounding overflow value
 
 /-- An exact scaled integer needs no rounding, for every adjacent rounder. -/
 theorem convert_coefficient (format : Format) (rounding : Rounding)

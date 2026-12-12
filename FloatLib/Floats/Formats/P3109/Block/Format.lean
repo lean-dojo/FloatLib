@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.Block.CodedDot
+public import FloatLib.Floats.Formats.Block.CodedDot -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.P3109.Block.Proof
 
 /-!

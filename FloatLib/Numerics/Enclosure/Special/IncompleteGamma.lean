@@ -130,11 +130,11 @@ theorem converges_igammac {a x : ℚ} (ha : 0 < a) (hx : 0 < x) :
 /-- The enclosures of `P (a, x)` stay within `[0, 1]`. -/
 theorem igamma_bounds (a x : ℚ) (ha : 0 < a) (n : ℕ) :
     0 ≤ (igamma a x ha n).lo ∧ (igamma a x ha n).hi ≤ 1 :=
-  ⟨le_max_right _ _, min_le_right _ _⟩
+  clamp_bounds 0 1 _
 
 /-- The enclosures of `Q (a, x)` stay within `[0, 1]`. -/
 theorem igammac_bounds (a x : ℚ) (ha : 0 < a) (n : ℕ) :
     0 ≤ (igammac a x ha n).lo ∧ (igammac a x ha n).hi ≤ 1 :=
-  ⟨le_max_right _ _, min_le_right _ _⟩
+  clamp_bounds 0 1 _
 
 end FloatLib.Numerics.Enclosure

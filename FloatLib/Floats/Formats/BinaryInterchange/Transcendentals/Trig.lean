@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Hyperbolic
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Hyperbolic -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Trigonometric.ArgumentReduction.Runtime
 
 /-!
@@ -55,7 +55,7 @@ namespace Model
 namespace Transcendentals
 
 /-- Bits kept beyond the destination precision by trigonometric argument reduction. -/
-def trigGuardBits : Nat := 32
+alias trigGuardBits := defaultGuardBits
 
 /-- Window doublings allowed after the first attempt of trigonometric reduction. -/
 def trigReductionFuel : Nat := 4

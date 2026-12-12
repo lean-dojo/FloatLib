@@ -22,7 +22,7 @@ public import FloatLib.Numerics.Exact.Trigonometric.PiValues.Inverse
 public import FloatLib.Numerics.Exact.Trigonometric.PiValues.TangentClassify
 public import FloatLib.Numerics.Exact.Trigonometric.Proof
 public import FloatLib.Numerics.Exact.Zero
-public import FloatLib.Numerics.Order.Comparison
+public import FloatLib.Numerics.Order.Comparison -- shake: keep (public reexport)
 
 /-!
 # Format-independent exact numerical values

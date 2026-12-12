@@ -544,4 +544,24 @@ run_cmd Command.liftTermElabM do
   let refused ← try discard (spacing (← `(writtenOut))); pure false catch _ => pure true
   unless refused do throwError "the spacing at zero of a function of no family has a value"
 
+/-! The point tests pin endpoints, not containment outside the logarithm domain. At `q = -1`,
+rational division gives `(q - 1) / (q + 1) = 0`, so the old path encloses `log 1`. The range
+tests distinguish the empty interval `[2,-1]`, which `log?` accepts, from ranges with a
+nonpositive lower bound. -/
+
+open Roundoff.Check in
+run_cmd do
+  for q in [1 / 2, 1, 2, 0, -1 / 2, -1, -2] do
+    let previous := Range.twoArtanh ((q - 1) / (q + 1))
+    unless (Range.logPoint q).toInterval == previous.toInterval do
+      throwError "changed logarithm endpoints at {q}"
+  let reversed : Range := ⟨2, -1⟩
+  let some actual := reversed.log? | throwError "reversed positive-lower range was rejected"
+  unless actual.lower == (Enclosure.BinaryGrid.log 2 160 gridBits).lo &&
+      actual.upper == (Enclosure.BinaryGrid.log 1 160 gridBits).hi do
+    throwError "wrong logarithm endpoints for [2,-1]"
+  for lower in [0, -1] do
+    unless (Range.log? ⟨lower, 2⟩).isNone do
+      throwError "accepted the nonpositive logarithm lower bound {lower}"
+
 end FloatLibTests.Conformance.BinaryInterchange.RoundoffCheck

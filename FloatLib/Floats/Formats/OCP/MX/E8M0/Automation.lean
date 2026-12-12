@@ -6,7 +6,7 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.Formats.BinaryInterchange.Automation.Finite
+public import FloatLib.Floats.Formats.BinaryInterchange.Automation.Finite -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.OCP.MX.E8M0.Semantics
 public import FloatLib.Tactic.Numerics -- shake: keep
 

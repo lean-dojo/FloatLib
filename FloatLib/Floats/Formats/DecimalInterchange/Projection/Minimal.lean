@@ -5,7 +5,7 @@ Authors: FloatLib Team
 -/
 module
 
-public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Cohort
+public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Cohort -- shake: keep (public reexport)
 
 /-!
 # Least-quantum cohorts of inexact projections

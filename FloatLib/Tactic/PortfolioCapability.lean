@@ -6,8 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Numerics.Executable.ModelCodec
-public import FloatLib.Tactic.CompilerOptimize
+public import FloatLib.Numerics.Executable.ModelCodec -- shake: keep (public reexport)
+public import FloatLib.Tactic.CompilerOptimize -- shake: keep (public reexport)
+public import FloatLib.Util.Declaration
 
 /-!
 # The `portfolio_capability` command
