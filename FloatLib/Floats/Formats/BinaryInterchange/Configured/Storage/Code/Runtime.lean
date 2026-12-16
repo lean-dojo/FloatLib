@@ -39,11 +39,11 @@ in terms of that decoder.
 -/
 @[always_inline, inline] def toModel : Code plan → Model format :=
   match plan with
-  | .byte _ => fun code => Model.ofNatBits code.1.toNat
-  | .word16 _ => fun code => Model.ofBits (BitVec.ofNatLT code.1.toNat code.2)
-  | .word32 _ => fun code => Model.ofBits (BitVec.ofNatLT code.1.toNat code.2)
-  | .word64 _ => fun code => Model.ofBits (BitVec.ofNatLT code.1.toNat code.2)
-  | .pair _ _ => fun code => Model.ofBits (BitVec.ofNatLT code.1.toNat code.2)
+  | .byte _ => fun code => Model.ofNatBits code.val.toNat
+  | .word16 _ => fun code => Model.ofBits (BitVec.ofNatLT code.val.toNat code.property)
+  | .word32 _ => fun code => Model.ofBits (BitVec.ofNatLT code.val.toNat code.property)
+  | .word64 _ => fun code => Model.ofBits (BitVec.ofNatLT code.val.toNat code.property)
+  | .pair _ _ => fun code => Model.ofBits (BitVec.ofNatLT code.val.toNat code.property)
   | .wide => fun code => code
   | .limbs _ => fun code => Model.WideLimb.toModel code
 

@@ -51,6 +51,7 @@ macro (name := standardArithmetic) doc:docComment "standard_arithmetic " name:id
         (operation := $operation)).trans (Capability.HasSpec.spec_eq (cap := capability)))
 
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /-- Expand `standard_compare` into its checked family declarations. -/
 macro (name := standardCompare) doc:docComment "standard_compare " name:ident " := "

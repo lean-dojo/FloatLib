@@ -506,6 +506,32 @@ example :
         (·.estimate.steadyCost)).count 3000 = 1 := by
   decide +kernel
 
+/-- A kernel proved against `swappedAdd` before an `attribute` command gives it other code. -/
+@[implemented_by swappedAdd]
+def retargetedAdd {radix : FloatLib.Numerics.Radix} {digits : Nat}
+    (x y : ExecFloat.FixedPoint radix digits) : ExecFloat.FixedPoint radix digits :=
+  FixedPoint.add x y
+
+/-- The first replacement computes its definition, for all arguments. -/
+@[replacement_proof]
+theorem swappedAdd_eq_retargetedAdd {radix : FloatLib.Numerics.Radix} {digits : Nat}
+    (x y : ExecFloat.FixedPoint radix digits) : swappedAdd x y = retargetedAdd x y :=
+  swappedAdd_eq x y
+
+attribute [implemented_by firstOperandCode] retargetedAdd
+
+/-- A certificate that reaches `retargetedAdd`, whose registered proof is about other code. -/
+def retargetedCandidate {radix : FloatLib.Numerics.Radix} {digits : Nat} :
+    Backend.Certified (FixedPoint.add (radix := radix) (fractionalDigits := digits)) :=
+  Backend.Certified.binary (estimate "retargeted" 3000) FixedPoint.add retargetedAdd
+    fun _ _ => rfl
+
+/--
+error: `@[compiler_optimize]` cannot register `retargetedCandidate`: its compiled code is not the code of its definitions, because `retargetedAdd` is implemented by `firstOperandCode`. The proof `run = spec` is about the definitions. Register the proof that a replacement computes its definition with `@[replacement_proof]`, or use a `@[csimp]` equation.
+-/
+#guard_msgs in
+attribute [compiler_optimize] retargetedCandidate
+
 /-! ### Constructor indices that Lean generates
 
 Since Lean 4.36 the constructor index `T.ctorIdx` of an inductive type with several constructors

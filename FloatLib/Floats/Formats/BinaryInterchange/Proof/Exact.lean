@@ -40,14 +40,14 @@ namespace AtExact
 
 /-- The bundled executable value has its indexed exact interpretation. -/
 @[simp] theorem denote {fmt : FloatFormat} {v : ExactValue} (x : AtExact fmt v) :
-    exactValue x.1 = v :=
-  x.2
+    exactValue x.val = v :=
+  x.property
 
 /-- Forget exact encoding distinctions while retaining the same executable value. -/
 @[inline] def toValue {fmt : FloatFormat} {v : ExactValue}
     (x : AtExact fmt v) : AtValue fmt (v.toNumericalValue fmt.encoding) :=
-  ⟨x.1,
-    (toNumericalValue_eq_exactValue_toNumericalValue x.1).trans
+  ⟨x.val,
+    (toNumericalValue_eq_exactValue_toNumericalValue x.val).trans
       (congrArg (fun value => value.toNumericalValue fmt.encoding) (denote x))⟩
 
 /-- A finite exact refinement induces the corresponding real-valued refinement. -/
@@ -67,19 +67,19 @@ namespace OutcomeAt
 /-- The bundled outcome's value has its indexed exact interpretation. -/
 @[simp] theorem denote {fmt : FloatFormat} {v : ExactValue} {status : Numerics.IEEEStatus}
     (outcome : OutcomeAt fmt v status) :
-    exactValue outcome.1.value = v :=
-  outcome.2.1
+    exactValue outcome.val.value = v :=
+  outcome.property.1
 
 /-- The bundled outcome has its indexed IEEE exception status. -/
 @[simp] theorem status_eq {fmt : FloatFormat} {v : ExactValue} {status : Numerics.IEEEStatus}
     (outcome : OutcomeAt fmt v status) :
-    outcome.1.status = status :=
-  outcome.2.2
+    outcome.val.status = status :=
+  outcome.property.2
 
 /-- Project the outcome's value to its exact proof-indexed view. -/
 @[inline] def toAtExact {fmt : FloatFormat} {v : ExactValue} {status : Numerics.IEEEStatus}
     (outcome : OutcomeAt fmt v status) : AtExact fmt v :=
-  ⟨outcome.1.value, outcome.2.1⟩
+  ⟨outcome.val.value, outcome.property.1⟩
 
 end OutcomeAt
 
@@ -128,14 +128,14 @@ namespace AtValue
 
 /-- The bundled executable value has its indexed total interpretation. -/
 @[simp] theorem denote {fmt : FloatFormat} {v : NumericalValue ℝ} (x : AtValue fmt v) :
-    toNumericalValue x.1 = v :=
-  x.2
+    toNumericalValue x.val = v :=
+  x.property
 
 /-- The bundled value has the same interpretation through the generic numerical-system adapter. -/
 theorem numericalSystem_denote {fmt : FloatFormat} {v : NumericalValue ℝ}
     (x : AtValue fmt v) :
-    (numericalSystem fmt).denote x.1 = v :=
-  x.2
+    (numericalSystem fmt).denote x.val = v :=
+  x.property
 
 /-- A finite total refinement is the ordinary real-indexed refinement. -/
 @[inline] def toAt {fmt : FloatFormat} {r : ℝ}

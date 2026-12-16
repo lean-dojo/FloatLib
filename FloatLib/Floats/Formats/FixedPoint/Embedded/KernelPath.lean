@@ -40,7 +40,7 @@ theorem countlsfx_eq_direct {format : Format} (value : format.Code) :
   · simp [countlsfxDirect, countlsfx_zero value hzero, hzero]
   · simp only [countlsfxDirect, ite_eq_right hzero]
     have hcharacterize := format.integerFormat.range.le_countLeftShifts_iff
-      (IntegerFormat.zero_inRange format.integerFormat) (bitsfx value) value.2 hzero
+      (IntegerFormat.zero_inRange format.integerFormat) (bitsfx value) value.property hzero
     apply Nat.le_antisymm
     · exact (hcharacterize _).mpr (countlsfx_in_range value)
     · exact le_countlsfx value hzero _ ((hcharacterize _).mp le_rfl)

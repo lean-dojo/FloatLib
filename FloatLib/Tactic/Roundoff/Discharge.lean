@@ -485,11 +485,36 @@ def sidesApart (target : Lean.Expr) : MetaM Bool := do
   unless type.isConstOf ``Real || type.isProp do return false
   return (← differences? left target.appArg!).isNone
 
-/-- Attempt inexpensive side conditions without hiding an unsolved premise. -/
-def dischargeCore (session : Session) (goal : MVarId) : TacticM Bool := goal.withContext do
-  let target ← instantiateMVars (← goal.getType)
-  let extension ← extension
-  let reads := extension.reads
+/-- How the hypotheses of a local context bear on a side condition (`surveyHypotheses?`):
+whether one may state it, and those that a search through the hypotheses does not see. -/
+private structure HypothesisSurvey where
+  /-- Whether a hypothesis may state the condition: one that a search sees, that bounds a value
+  itself in absolute analysis of a bound, that classifies no value computed by another operation
+  in mixed analysis (`otherClassified`), and whose head (`assumptionHead`) is the condition's
+  where both have one. -/
+  supplied : Bool
+  /-- The hypotheses that no search sees: in mixed analysis those whose conclusion is about
+  another relation than the condition (`sameRelation`), also once a decoded finiteness is read as
+  the finiteness it is, in absolute analysis of a bound those whose conclusion bounds another
+  value (`sameBoundValue`), and otherwise none. -/
+  unrelated : Array FVarId
+  /-- The hypotheses without premise, among those a search sees, that classify a value
+  (`classified?`) whose operation is not that of the value the condition classifies, as written
+  and as the program's own unfolding exposes it (`exposedHead?`). `assumption` does not see
+  them, nor does a search when no hypothesis it sees has a premise (`premises`). -/
+  others : Array FVarId
+  /-- Whether a hypothesis that a search sees has a premise, up to reducible unfolding. -/
+  premises : Bool
+  /-- Those of `others` whose operation and the condition's are no variables: such a hypothesis
+  may still state the condition in another spelling, and is compared with it last. -/
+  respelled : Array LocalDecl
+
+/-- The hypotheses of the context of `goal` as the searches for its target `target` use them
+(`HypothesisSurvey`), in mixed analysis when `session.mixed`, comparing relations through the
+registered reads `reads` (`sameRelation`). Returns `none` after closing `goal` with the first
+hypothesis whose type is `target`. -/
+private def surveyHypotheses? (session : Session) (reads : Array Read) (goal : MVarId)
+    (target : Lean.Expr) : MetaM (Option HypothesisSurvey) := goal.withContext do
   let mut supplied := false
   -- In mixed analysis a fact, or a fact about every coordinate, applies only to a goal about the
   -- same operations; unifying it with another would evaluate floating-point code. A decoded
@@ -522,7 +547,7 @@ def dischargeCore (session : Session) (goal : MVarId) : TacticM Bool := goal.wit
     let type ← instantiateMVars declaration.type
     if type == target then
       goal.assign declaration.toExpr
-      return true
+      return none
     unless ← isProp type do continue
     -- Whether the hypothesis is seen, and whether its conclusion may be the target.
     let (related, states) ← if session.mixed then
@@ -558,6 +583,81 @@ def dischargeCore (session : Session) (goal : MVarId) : TacticM Bool := goal.wit
         supplied := match ← assumptionHead type, targetHead with
           | some source, some target => source == target
           | _, _ => true
+  return some { supplied, unrelated, others, premises, respelled }
+
+/-- Close `goal`, whose target `target` is a Boolean equation `test = b`, with a hypothesis
+`test' = b` that simplification by the FloatLib meanings of configured operations, decoding
+Boolean classifiers (`semanticContext`), shows equivalent: the normal forms of `test'` and
+`test` agree up to reducible unfolding when neither equation has metavariables, and otherwise
+the equation of the two statements simplifies to one that reflexivity proves. In mixed analysis
+the hypothesis classifies no value computed by another operation (`otherClassified`), and when
+`test` is a FloatLib test, `test'` is one of a value of the same type. A comparison without
+metavariables that fails, unless a caught recursion depth may have cut it off, is recorded in
+`Session.inequivalent` and not repeated. -/
+private def closeByEquivalentFact (session : Session) (goal : MVarId) (target : Lean.Expr) :
+    TacticM Bool := goal.withContext do
+  let boolean? ← attempt? 1000 do
+    unless target.isAppOfArity ``Eq 3 do return none
+    unless ← withReducible (isDefEq target.getAppArgs[0]! q(Bool)) do return none
+    return some ()
+  unless boolean?.isSome do return false
+  let context ← semanticContext session (decodeClassifiers := true)
+  -- In mixed analysis a FloatLib classification, such as finiteness, follows only from another
+  -- one of a value of the same type, such as another spelling of the value or its decoded model;
+  -- a branch guard of the program cannot state it.
+  let classified (test : Lean.Expr) : MetaM (Option Lean.Expr) := do
+    unless (test.getAppFn.constName?.map (`FloatLib).isPrefixOf).getD false do return none
+    let some value := test.getAppArgs.back? | return none
+    let value := if value.isAppOf ``ExecFloat.Binary.toModel then value.appArg! else value
+    return some (← instantiateMVars (← inferType value))
+  let carrier ← if session.mixed then classified target.getAppArgs[1]! else pure none
+  -- The comparison depends on the local context only through the recorded results it rewrites
+  -- with, so a failure is not repeated in another context with the same ones.
+  let results := (← getLCtx).foldl (init := #[]) fun results declaration =>
+    if declaration.type.isAppOfArity ``Eq 3 && declaration.type.getAppArgs[0]!.isAppOf ``Except
+    then results.push declaration.fvarId else results
+  for declaration in ← getLCtx do
+    if declaration.isImplementationDetail then continue
+    let source ← instantiateMVars declaration.type
+    unless source.isAppOfArity ``Eq 3 && source.getAppArgs[2]! == target.getAppArgs[2]! do
+      continue
+    if session.mixed && otherClassified source target then continue
+    if let some type := carrier then
+      unless (← classified source.getAppArgs[1]!) == some type do continue
+    let key := (source, target, results)
+    let closed := !source.hasMVar && !target.hasMVar
+    if closed && (← session.inequivalent.get).contains key then continue
+    let depths ← depthsCaught
+    let solved? ← attempt? 1000 do
+      unless ← withReducible (isDefEq source.getAppArgs[0]! q(Bool)) do return none
+      if closed then
+        -- The two facts agree when their classifications have one normal form; each is
+        -- normalized once in this context.
+        let left ← session.normalize `classifiers source.getAppArgs[1]! context #[]
+        let right ← session.normalize `classifiers target.getAppArgs[1]! context #[]
+        unless left.expr == right.expr || (← withReducible (isDefEq left.expr right.expr)) do
+          return none
+        let same ← mkEqTrans (← left.getProof) (← mkEqSymm (← right.getProof))
+        goal.assign (← mkEqTrans (← mkEqSymm same) declaration.toExpr)
+        return some ()
+      -- Prove equivalence without rewriting the caller's hypothesis or the numerical goal.
+      let equality ← mkFreshExprMVar (← mkEq source target)
+      let (remaining, _) ← simpTarget equality.mvarId! context
+      if let some remaining := remaining then
+        remaining.withContext (withReducible remaining.refl)
+      goal.assign (← mkAppM ``Eq.mp #[← instantiateMVars equality, declaration.toExpr])
+      return some ()
+    if solved?.isSome then return true
+    if closed && (← depthsCaught) == depths then session.inequivalent.modify (·.insert key)
+  return false
+
+/-- Attempt inexpensive side conditions without hiding an unsolved premise. -/
+def dischargeCore (session : Session) (goal : MVarId) : TacticM Bool := goal.withContext do
+  let target ← instantiateMVars (← goal.getType)
+  let extension ← extension
+  let reads := extension.reads
+  let some hypotheses ← surveyHypotheses? session reads goal target | return true
+  let { supplied, unrelated, others, premises, respelled } := hypotheses
   -- Each tactic, with the hypotheses it does not see and its heartbeat budget; the inexpensive
   -- ones first. The conditions of a loop that hold at every step settle quickly when they hold,
   -- and otherwise expand the computations, so they get a smaller budget.
@@ -682,59 +782,7 @@ def dischargeCore (session : Session) (goal : MVarId) : TacticM Bool := goal.wit
   -- Range evidence can describe the same operation through a different certified provider.
   -- This is an equality proof, not an assumption that similarly named backends agree.
   let target ← instantiateMVars (← goal.getType)
-  let boolean? ← attempt? 1000 do
-    unless target.isAppOfArity ``Eq 3 do return none
-    unless ← withReducible (isDefEq target.getAppArgs[0]! q(Bool)) do return none
-    return some ()
-  if boolean?.isSome then
-    let context ← semanticContext session (decodeClassifiers := true)
-    -- In mixed analysis a FloatLib classification, such as finiteness, follows only from another
-    -- one of a value of the same type, such as another spelling of the value or its decoded model;
-    -- a branch guard of the program cannot state it.
-    let classified (test : Lean.Expr) : MetaM (Option Lean.Expr) := do
-      unless (test.getAppFn.constName?.map (`FloatLib).isPrefixOf).getD false do return none
-      let some value := test.getAppArgs.back? | return none
-      let value := if value.isAppOf ``ExecFloat.Binary.toModel then value.appArg! else value
-      return some (← instantiateMVars (← inferType value))
-    let carrier ← if session.mixed then classified target.getAppArgs[1]! else pure none
-    -- The comparison depends on the local context only through the recorded results it rewrites
-    -- with, so a failure is not repeated in another context with the same ones.
-    let results := (← getLCtx).foldl (init := #[]) fun results declaration =>
-      if declaration.type.isAppOfArity ``Eq 3 && declaration.type.getAppArgs[0]!.isAppOf ``Except
-      then results.push declaration.fvarId else results
-    for declaration in ← getLCtx do
-      if declaration.isImplementationDetail then continue
-      let source ← instantiateMVars declaration.type
-      unless source.isAppOfArity ``Eq 3 && source.getAppArgs[2]! == target.getAppArgs[2]! do
-        continue
-      if session.mixed && otherClassified source target then continue
-      if let some type := carrier then
-        unless (← classified source.getAppArgs[1]!) == some type do continue
-      let key := (source, target, results)
-      let closed := !source.hasMVar && !target.hasMVar
-      if closed && (← session.inequivalent.get).contains key then continue
-      let depths ← depthsCaught
-      let solved? ← attempt? 1000 do
-        unless ← withReducible (isDefEq source.getAppArgs[0]! q(Bool)) do return none
-        if closed then
-          -- The two facts agree when their classifications have one normal form; each is
-          -- normalized once in this context.
-          let left ← session.normalize `classifiers source.getAppArgs[1]! context #[]
-          let right ← session.normalize `classifiers target.getAppArgs[1]! context #[]
-          unless left.expr == right.expr || (← withReducible (isDefEq left.expr right.expr)) do
-            return none
-          let same ← mkEqTrans (← left.getProof) (← mkEqSymm (← right.getProof))
-          goal.assign (← mkEqTrans (← mkEqSymm same) declaration.toExpr)
-          return some ()
-        -- Prove equivalence without rewriting the caller's hypothesis or the numerical goal.
-        let equality ← mkFreshExprMVar (← mkEq source target)
-        let (remaining, _) ← simpTarget equality.mvarId! context
-        if let some remaining := remaining then
-          remaining.withContext (withReducible remaining.refl)
-        goal.assign (← mkAppM ``Eq.mp #[← instantiateMVars equality, declaration.toExpr])
-        return some ()
-      if solved?.isSome then return true
-      if closed && (← depthsCaught) == depths then session.inequivalent.modify (·.insert key)
+  if ← closeByEquivalentFact session goal target then return true
   if let some loop := extension.loops.find? (target.isAppOf ·.allSteps) then
     for declaration in ← getLCtx do
       unless declaration.type.isAppOf loop.allSteps do continue
@@ -1032,7 +1080,8 @@ partial def mayHaveHead (name : Name) : Lean.Expr → Bool
   | _ => false
 
 /-- `kabstract expression pattern` for a closed constant application `pattern`, with each distinct
-subterm of `expression` visited once where `kabstract` walks it as a tree. `kabstract` compares with
+subterm of `expression` visited once, where `kabstract` visits a repeated subterm that holds a
+match once per path. `kabstract` compares with
 `pattern` the subterms without loose bound variables that have its head and arity. When each of them
 is `pattern` itself, the outermost of them are abstracted here, which is what `kabstract` does, and
 otherwise `kabstract` runs. The result is the expression `kabstract` returns. -/

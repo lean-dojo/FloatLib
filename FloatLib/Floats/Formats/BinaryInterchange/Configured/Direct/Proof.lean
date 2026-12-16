@@ -33,9 +33,9 @@ namespace Backend
 theorem decode_word64 {format : FloatFormat} (hw : format.bitWidth ≤ 64)
     (value : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     ModelCodec.decode (Model := Model format) (plan := StoragePlan.word64 hw) value =
-      Model.NativeSmallWord.ofWord value.raw.1 := by
+      Model.NativeSmallWord.ofWord value.raw.val := by
   apply Model.toNatBits_injective
-  rw [Model.NativeSmallWord.toNatBits_ofWord, Nat.mod_eq_of_lt value.raw.2]
+  rw [Model.NativeSmallWord.toNatBits_ofWord, Nat.mod_eq_of_lt value.raw.property]
   rfl
 
 /--
@@ -46,8 +46,8 @@ private theorem ofRaw_word64Code_eq_liftBinary {format : FloatFormat} (hw : form
     {operation : Model format → Model format → Model format}
     (left right : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)))
     {bits : UInt64}
-    (h : operation (Model.NativeSmallWord.ofWord left.raw.1)
-        (Model.NativeSmallWord.ofWord right.raw.1) = Model.NativeSmallWord.ofWord bits) :
+    (h : operation (Model.NativeSmallWord.ofWord left.raw.val)
+        (Model.NativeSmallWord.ofWord right.raw.val) = Model.NativeSmallWord.ofWord bits) :
     FloatLib.Floats.ExecFloat.ofRaw (F := Family format (Code (.word64 hw)) (.word64 hw))
         (word64Code hw bits) =
       ModelCodec.liftBinary (Model := Model format) (plan := StoragePlan.word64 hw)
@@ -93,7 +93,8 @@ theorem binary64Add_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
   unfold binary64Add
   split
   · rename_i bits hbits
-    have hk := Model.NativeSmallWordAdd.addFinite?_ofWord hw left.raw.2 right.raw.2 false
+    have hk := Model.NativeSmallWordAdd.addFinite?_ofWord hw left.raw.property right.raw.property
+      false
     simp only [hbits, Option.map_some] at hk
     exact ofRaw_word64Code_eq_liftBinary hw left right (addWord_eq_of_addFinite? h64 hk)
   · have hagree : Model.AddBackend.binary64Tail h64 false = @Model.AddBackend.word format := by
@@ -112,7 +113,8 @@ theorem binary64Sub_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
   unfold binary64Sub
   split
   · rename_i bits hbits
-    have hk := Model.NativeSmallWordAdd.addFinite?_ofWord hw left.raw.2 right.raw.2 true
+    have hk := Model.NativeSmallWordAdd.addFinite?_ofWord hw left.raw.property right.raw.property
+      true
     simp only [hbits, Option.map_some] at hk
     exact ofRaw_word64Code_eq_liftBinary hw left right (subWord_eq_of_addFinite? h64 hk)
   · have hagree : Model.AddBackend.binary64Tail h64 true = @Model.AddBackend.subWord format := by
@@ -143,7 +145,8 @@ theorem binary64Mul_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
   unfold binary64Mul
   split
   · rename_i bits hbits
-    have hk := Model.NativeTwoWordMul.mulNormal?_ofWord (fmt := format) left.raw.2 right.raw.2
+    have hk := Model.NativeTwoWordMul.mulNormal?_ofWord (fmt := format) left.raw.property
+      right.raw.property
     simp only [hbits, Option.map_some] at hk
     exact ofRaw_word64Code_eq_liftBinary hw left right (mulWord_eq_of_mulNormal? h64 hk)
   · have hagree : @Model.MulBackend.generic format = @Model.MulBackend.word format := by
@@ -180,8 +183,8 @@ theorem binary64Div_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
   unfold binary64Div
   split
   · rename_i bits hbits
-    have hk : Model.NativeBinary64.divNormal? (Model.NativeBinary64.ofUInt64 left.raw.1)
-        (Model.NativeBinary64.ofUInt64 right.raw.1) =
+    have hk : Model.NativeBinary64.divNormal? (Model.NativeBinary64.ofUInt64 left.raw.val)
+        (Model.NativeBinary64.ofUInt64 right.raw.val) =
           some (Model.NativeBinary64.ofUInt64 bits) := by
       simp only [Model.NativeBinary64.divNormal?, Model.NativeBinary64.toUInt64_ofUInt64, hbits,
         Option.map_some]
@@ -213,8 +216,9 @@ theorem binary64Fma_eq {format : FloatFormat} (hw : format.bitWidth ≤ 64)
     apply ModelCodec.decode_injective
       (F := Family FloatFormat.binary64 (Code (.word64 hw)) (.word64 hw))
       (Model := Model FloatFormat.binary64) (plan := StoragePlan.word64 hw)
-    have hk : Model.NativeBinary64.fmaNormal? (Model.NativeBinary64.ofUInt64 left.raw.1)
-        (Model.NativeBinary64.ofUInt64 right.raw.1) (Model.NativeBinary64.ofUInt64 addend.raw.1) =
+    have hk : Model.NativeBinary64.fmaNormal? (Model.NativeBinary64.ofUInt64 left.raw.val)
+        (Model.NativeBinary64.ofUInt64 right.raw.val)
+        (Model.NativeBinary64.ofUInt64 addend.raw.val) =
           some (Model.NativeBinary64.ofUInt64 bits) := by
       simp only [Model.NativeBinary64.fmaNormal?, Model.NativeBinary64.toUInt64_ofUInt64, hbits,
         Option.map_some]
@@ -232,7 +236,7 @@ theorem toNatBits_decode_pair {format : FloatFormat} (hgt : 64 < format.bitWidth
     (hle : format.bitWidth ≤ 128)
     (value : FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle))) :
     (ModelCodec.decode (Model := Model format) (plan := StoragePlan.pair hgt hle)
-      value).toNatBits = value.raw.1.toNat :=
+      value).toNatBits = value.raw.val.toNat :=
   BitVec.toNat_ofNatLT _ _
 
 /-- Splitting the model value of a `pair` code returns the code's two words. -/
@@ -241,7 +245,7 @@ theorem toWords_decode_pair {format : FloatFormat}
     (value : FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle))) :
     Model.NativePair.toWords
         (ModelCodec.decode (Model := Model format) (plan := StoragePlan.pair hgt hle) value) =
-      value.raw.1 := by
+      value.raw.val := by
   apply FloatLib.Numerics.FixedWord.UInt128.toNat_injective
   unfold Model.NativePair.toWords
   rw [FloatLib.Numerics.FixedWord.UInt128.toNat_ofNat _

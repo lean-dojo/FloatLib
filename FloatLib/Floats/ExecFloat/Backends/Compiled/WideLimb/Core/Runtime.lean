@@ -93,7 +93,7 @@ An array with the required size and clear spare bits is kept, and any other arra
 
 /-- Interpret a stored value in the exact-width proof model. -/
 @[inline] def toModel {fmt : FloatFormat} (v : Value fmt) : Model fmt :=
-  Model.ofNatBits v.1.toNat
+  Model.ofNatBits v.val.toNat
 
 /-- Store a proof-model value as limbs. -/
 @[inline] def ofModel {fmt : FloatFormat} (x : Model fmt) : Value fmt :=
@@ -103,7 +103,7 @@ An array with the required size and clear spare bits is kept, and any other arra
 
 /-- The sign bit, which is the stored bit just above the exponent and fraction fields. -/
 @[inline] def signBit {fmt : FloatFormat} (v : Value fmt) : Bool :=
-  v.1.testBit (fmt.expWidth + fmt.fracWidth)
+  v.val.testBit (fmt.expWidth + fmt.fracWidth)
 
 /-- Mask of the exponent field within a 32-bit window, for exponent widths of at most 32. -/
 @[inline] def expMask32 (fmt : FloatFormat) : UInt32 :=
@@ -111,7 +111,7 @@ An array with the required size and clear spare bits is kept, and any other arra
 
 /-- The biased exponent field as a machine word. -/
 @[inline] def expWord {fmt : FloatFormat} (v : Value fmt) : UInt32 :=
-  v.1.bitsAt32 fmt.fracWidth &&& expMask32 fmt
+  v.val.bitsAt32 fmt.fracWidth &&& expMask32 fmt
 
 /-- The biased exponent field. -/
 @[inline] def expField {fmt : FloatFormat} (v : Value fmt) : Nat :=
@@ -123,7 +123,7 @@ An array with the required size and clear spare bits is kept, and any other arra
 
 /-- The fraction field, in the stored limb count. -/
 @[inline] def fraction {fmt : FloatFormat} (v : Value fmt) : LimbArray :=
-  v.1.lowBits fmt.fracWidth
+  v.val.lowBits fmt.fracWidth
 
 /-- The significand of a normal value: the fraction with the implicit bit `2^fracWidth`. -/
 @[inline] def normalMantissa {fmt : FloatFormat} (v : Value fmt) : LimbArray :=

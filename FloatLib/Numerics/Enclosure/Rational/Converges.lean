@@ -86,7 +86,7 @@ theorem contains_clamp {interval : RationalInterval} {x : ℝ} {lower upper : �
 /-- Clipping bounds the endpoints, even when the resulting interval is empty. -/
 theorem clamp_bounds (lower upper : ℚ) (interval : RationalInterval) :
     lower ≤ (interval.clamp lower upper).lo ∧ (interval.clamp lower upper).hi ≤ upper := by
-  simp only [clamp, lo, hi, Interval.Exact.intersect_lo, Interval.Exact.intersect_hi]
+  simp only [clamp, Interval.Exact.intersect_lo, Interval.Exact.intersect_hi]
   exact ⟨le_max_right _ _, min_le_right _ _⟩
 
 namespace Converges

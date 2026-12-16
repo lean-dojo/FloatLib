@@ -27,6 +27,7 @@ namespace FloatLib.Floats.ExecFloat.Binary
 
 open FloatLib.Floats.Formats.BinaryInterchange
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `magnitude_extremum name := larger, base` declares the configured operation `name` as the
@@ -49,6 +50,7 @@ macro (name := magnitudeExtremumCommand) doc:docComment "magnitude_extremum " na
       magnitudeExtremum $larger (fun x y => $base x y) left right status)
 
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `magnitude_reduction name := model` declares the configured reduction `name` of one array as

@@ -20,8 +20,8 @@ order. A reversed pair is empty. Negation sends `[a,b]` to `[-b,-a]`; subtractio
 negated right interval. Addition and nonnegative scaling use the endpoint formulas of
 `Interval.Exact`.
 
-The `RationalInterval` constructor, projections and eliminators remain available. Instance synthesis
-uses the instances on `Interval ℚ`. For a variable `I : RationalInterval`, write `I.Contains x`
+`RationalInterval` uses the constructor, projections, eliminators and instances of `Interval ℚ`.
+For a variable `I : RationalInterval`, write `I.Contains x`
 for real membership. For an anonymous pair, write `RationalInterval.Contains ⟨a,b⟩ x`:
 field notation on the literal selects the generic `Interval.Contains`, which takes a decoder.
 
@@ -36,77 +36,6 @@ namespace FloatLib.Numerics
 
 /-- Closed rational endpoints used to enclose a real value; the endpoints need not be ordered. -/
 abbrev RationalInterval := Interval ℚ
-
-local macro "withRationalInput% " fn:term:arg : term => `(fun (x : RationalInterval) => $fn x)
-
-namespace RationalInterval
-
-universe u
-
-/-- Construct a rational interval from its endpoints, without sorting them. -/
-@[match_pattern] abbrev mk (lo hi : ℚ) : RationalInterval := Interval.mk lo hi
-
-/-- The lower rational endpoint. -/
-@[simp] abbrev lo (self : RationalInterval) : ℚ := Interval.lo self
-
-/-- The upper rational endpoint. -/
-@[simp] abbrev hi (self : RationalInterval) : ℚ := Interval.hi self
-
-/-- Eliminate a rational interval by giving the result for two endpoints. -/
-@[elab_as_elim] abbrev rec {motive : RationalInterval → Sort u}
-    (mk : ∀ lo hi : ℚ, motive ⟨lo, hi⟩) (t : RationalInterval) : motive t :=
-  match t with | ⟨lo, hi⟩ => mk lo hi
-
-/-- Apply the endpoint recursor to a given rational interval. -/
-@[elab_as_elim] abbrev recOn {motive : RationalInterval → Sort u} (t : RationalInterval)
-    (mk : ∀ lo hi : ℚ, motive ⟨lo, hi⟩) : motive t := rec mk t
-
-/-- Case analysis on the endpoints of a rational interval. -/
-@[elab_as_elim] abbrev casesOn {motive : RationalInterval → Sort u} (t : RationalInterval)
-    (mk : ∀ lo hi : ℚ, motive ⟨lo, hi⟩) : motive t := recOn t mk
-
-/-- Rational intervals have just one constructor. -/
-abbrev ctorIdx := withRationalInput% (@Interval.ctorIdx ℚ)
-
-/-- Equality of endpoint pairs implies equality in each coordinate. -/
-theorem mk.inj : type_of% (@Interval.mk.inj ℚ) := @Interval.mk.inj ℚ
-
-/-- Equality of rational interval constructors is equality of both endpoints. -/
-theorem mk.injEq : type_of% (@Interval.mk.injEq ℚ) := @Interval.mk.injEq ℚ
-
-/-- The homogeneous endpoint equalities obtained by identifying two rational intervals. -/
-abbrev noConfusionType (P : Sort u) (t t' : RationalInterval) : Sort u :=
-  (t.lo = t'.lo → t.hi = t'.hi → P) → P
-
-/-- An equality of rational intervals can be eliminated through equality of their endpoints. -/
-def noConfusion {P : Sort u} {t t' : RationalInterval} (eq : t = t') : noConfusionType P t t' :=
-  fun k => k (congrArg lo eq) (congrArg hi eq)
-
-/-- Use the endpoint equalities of two equal constructor applications. -/
-def mk.noConfusion {P : Sort u} {lo hi lo' hi' : ℚ} (eq : mk lo hi = mk lo' hi')
-    (k : lo = lo' → hi = hi' → P) : P := RationalInterval.noConfusion eq k
-
-/-- The size instance named in the original types of `mk.sizeOf_spec` and
-`IntervalCache.mk.sizeOf_spec`. Typeclass search uses the generic interval instance. -/
-noncomputable abbrev _sizeOf_inst : SizeOf RationalInterval := inferInstanceAs (SizeOf (Interval ℚ))
-
-/-- Size counts the constructor and the sizes of its two rational endpoints. -/
-theorem mk.sizeOf_spec (lo hi : ℚ) : sizeOf (mk lo hi) = 1 + sizeOf lo + sizeOf hi :=
-  Interval.mk.sizeOf_spec ..
-
-end RationalInterval
-
-/-- Decide equality of rational intervals by comparing their endpoints. -/
-abbrev instDecidableEqRationalInterval.decEq := @instDecidableEqInterval.decEq ℚ inferInstance
-
-/-- Compatibility alias for interval equality, not a separately registered instance. -/
-abbrev instDecidableEqRationalInterval : DecidableEq RationalInterval := instDecidableEqInterval
-
-/-- Render both rational endpoints with the generic interval representation. -/
-def instReprRationalInterval.repr := withRationalInput% (@instReprInterval.repr ℚ inferInstance)
-
-/-- Compatibility alias for the generic interval representation, not a separate instance. -/
-abbrev instReprRationalInterval : Repr RationalInterval := instReprInterval
 
 namespace RationalInterval
 

@@ -61,6 +61,7 @@ native_pair toModel_ofFloat32_inf toModel_ofFloat_inf =>
   example : toModel (readNative Carrier.inf : Target) = Model.posInf FloatFormat.descriptor :=
     bridge
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 local macro "operation_pair " single:ident double:ident native:ident soft:ident
     " (" args:ident+ ")" : command => do
   let imported ← args.mapM fun arg => `((readNative $arg : Target))
@@ -142,6 +143,7 @@ native_pair ofFloat32_ofScientific ofFloat_ofScientific =>
   example (m : Nat) (s : Bool) (e : Nat) : (readNative (Carrier.ofScientific m s e) : Target) =
       OfScientific.ofScientific m s e := bridge m s e
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 local macro "unsigned_pair " type:ident single:ident double:ident : command => do
   let source := Lean.mkIdent (type.getId ++ `toNative)
   let target := Lean.mkIdent (`Carrier ++ Lean.Name.mkSimple s!"to{type.getId}")
@@ -168,6 +170,7 @@ unsigned_pair UInt32 toModel_ofFloat32_ofUInt32 toModel_ofFloat_ofUInt32
 unsigned_pair UInt64 toModel_ofFloat32_ofUInt64 toModel_ofFloat_ofUInt64
 unsigned_pair USize toModel_ofFloat32_ofUSize toModel_ofFloat_ofUSize
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 local macro "signed_pair " type:ident width:term:max from32:ident from64:ident
     to32:ident to64:ident : command => do
   let source := Lean.mkIdent (type.getId ++ `toNative)

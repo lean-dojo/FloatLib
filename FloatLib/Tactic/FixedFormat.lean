@@ -23,6 +23,7 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan
 open FloatLib.Floats.ExecFloat
 open FloatLib.Floats.ExecFloat.Backend
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `fixed_format bits Op op kind "name"` declares, for one operation of binary32 or binary64 on its

@@ -70,7 +70,7 @@ private theorem div_mem_aroots_conjugatePairs {ι : Type*} (s : Finset ι) {D : 
 private theorem exists_gaussianInt_eq_pow_mul_aeval {D : ℕ} (hD : 0 < D) (w : GaussianInt)
     (g : ℤ[X]) {M : ℕ} (hM : g.natDegree ≤ M) :
     ∃ E : GaussianInt, (E : ℂ) = (D : ℂ) ^ M * aeval ((w : ℂ) / D) g := by
-  have hDC : (D : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr hD.ne'
+  have _hDC : (D : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr hD.ne'
   refine ⟨∑ j ∈ Finset.range (M + 1),
     (g.coeff j : GaussianInt) * ((D : GaussianInt) ^ (M - j) * w ^ j), ?_⟩
   rw [aeval_eq_sum_range' (show g.natDegree < M + 1 by omega), Finset.mul_sum]
@@ -185,7 +185,7 @@ theorem transcendental_int_exp_intCast_mul_I (m : ℤ) (hm : m ≠ 0) :
   have hpow (k : ℕ) : Complex.exp ((m : ℂ) * Complex.I) ^ k =
       Complex.exp ((((k : ℤ) * m : ℤ) : ℂ) * Complex.I) := by
     push_cast
-    rw [mul_assoc, Complex.exp_nat_mul]
+    rw [mul_assoc, Complex.exp_natCast_mul]
   simp only [hpow]
   exact int_add_sum_exp_intCast_mul_I_ne_zero s (fun k => (k : ℤ) * m)
     (fun k hk => mul_ne_zero (by exact_mod_cast hs k hk) hm) a a₀ ha₀
@@ -205,7 +205,7 @@ theorem transcendental_exp_ratCast_mul_I (q : ℚ) (hq : q ≠ 0) :
   have hscale : (q.den : ℂ) * ((q : ℂ) * Complex.I) = (q.num : ℂ) * Complex.I := by
     rw [Rat.cast_def]
     field_simp
-  rw [← Complex.exp_nat_mul, hscale] at hpower
+  rw [← Complex.exp_natCast_mul, hscale] at hpower
   exact transcendental_exp_intCast_mul_I q.num (Rat.num_ne_zero.mpr hq) hpower
 
 end FloatLib.Numerics.Enclosure

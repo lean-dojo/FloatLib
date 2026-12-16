@@ -684,18 +684,283 @@ namespace Analyze
 
 open Tuple
 
-/-- One attempt at the relation of a loop whose state is a tuple, under `facts`. The step is
-analyzed once for symbolic components. A fact the step does not keep is recorded in `drops`
-before the attempt fails, so that the next attempt drops it and analyzes every component again. -/
-def tupleAttempt (r : Recursor) (setting : Setting) (facts : Array Facts)
-    (drops : IO.Ref (Option (Array Facts))) (fuel : Nat) : AnalyzeM Estimate := do
+/-- The number of conjuncts that `Setting.atoms` states about the component `leaf` under `fact`:
+for a value of the observed format its bound, and its finiteness and the sign of its reference when
+`fact` keeps them; for a discrete component its equality with its shadow copy. -/
+private def conjunctCount (leaf : Component) (fact : Facts) : Nat :=
+  if leaf.float then 1 + (if fact.finite then 1 else 0) + (if fact.sign.isSome then 1 else 0)
+  else 1
+
+/-- `estimate`, an estimate of `observedNext`, the observation of a component of the observed
+format after a step, with each discrete component among `discretes` that its reference or budgets
+read replaced by its shadow entry in `slots`, through the equality of the two that the first of
+the hypotheses of that component in `owned` states. -/
+private def shadowEstimate (setting : Setting)
+    (slots : Array (Lean.Expr × Lean.Expr × Array Lean.Expr)) (owned : Array (Array Lean.Expr))
+    (discretes : Array Nat) (observedNext : Q(ℝ)) (estimate : Estimate) : MetaM Estimate := do
+  let mut estimate := estimate
+  for other in discretes do
+    let (discrete, shadow, _) := slots[other]!
+    let copied (copy : Lean.Expr) : Bound × Lean.Expr :=
+      let bound : Bound := match estimate.bound with
+        | .absolute error => .absolute (error.replaceFVar discrete copy)
+        | .mixed relative absolute =>
+            .mixed (relative.replaceFVar discrete copy) (absolute.replaceFVar discrete copy)
+      (bound, estimate.reference.replaceFVar discrete copy)
+    let read := estimate.reference :: match estimate.bound with
+      | .absolute error => [error]
+      | .mixed relative absolute => [relative, absolute]
+    unless read.any (mentions · (· == discrete.fvarId!)) do continue
+    let motive ← withLocalDeclD `copy setting.leaves[other]!.type fun copy => do
+      let (bound, reference) := copied copy
+      mkLambdaFVars #[copy] (bound.statement observedNext reference)
+    let (bound, reference) := copied shadow
+    let proof ← mkEqMP (← mkCongrArg motive (owned[other]!)[0]!) estimate.proof
+    estimate := { estimate with
+      reference := reference
+      bound := bound
+      proof := ← mkExpectedTypeHint proof (bound.statement observedNext reference) }
+  return estimate
+
+/-- The update in a step of a component of the observed format under `fact`, whose leaf of the
+next state is `leafNext` and simplifies to `normalized` by `equality`: `fact` without the facts the
+step does not keep; the next shadow entry, the reference of the estimate of the leaf, in which the
+discrete components among `discretes` read their shadow entries (`shadowEstimate`); the next
+budgets, none when `fact` makes the component exact; and the proofs of its bound, and of its
+finiteness and the sign of its reference when `fact` keeps them and they are proved. -/
+private def floatStep (r : Recursor) (setting : Setting)
+    (slots : Array (Lean.Expr × Lean.Expr × Array Lean.Expr)) (owned : Array (Array Lean.Expr))
+    (discretes : Array Nat) (fact : Facts) (leafNext normalized equality : Lean.Expr)
+    (fuel : Nat) : AnalyzeM (Facts × Lean.Expr × Array Lean.Expr × Array Lean.Expr) := do
+  let mixed := (← read).mixed
+  let observe := setting.observe
+  let mut kept := fact
+  let observedNext : Q(ℝ) := (mkApp observe leafNext).headBeta
+  let estimate ← r.analyze (mkApp observe normalized).headBeta fuel
+  let estimate ← estimate.inMode mixed
+  let finiteProof? ← if fact.finite then do
+      let goal ← mkFreshExprMVar (← finiteness normalized)
+      if ← estimate.closeFinite goal.mvarId! <||> r.proveFinite goal.mvarId! fuel then
+        pure (some (← transportFinite equality (← instantiateMVars goal)))
+      else pure none
+    else pure none
+  let mut estimate ← rewriteActual estimate (← mkCongrArg observe equality)
+  estimate := { estimate with
+    proof := ← mkExpectedTypeHint estimate.proof
+      (estimate.bound.statement observedNext estimate.reference) }
+  if fact.exact then
+    if let some exact ← exactly estimate observedNext then estimate := exact
+    else kept := { kept with exact := false }
+  -- A reference or budget that reads a discrete component reads its shadow copy instead.
+  estimate ← shadowEstimate setting slots owned discretes observedNext estimate
+  if fact.finite && finiteProof?.isNone then
+    kept := { kept with finite := false }
+  let signProof? ← if let some nonneg := fact.sign then do
+      let goal ← mkFreshExprMVar (signed nonneg estimate.reference)
+      if ← r.proveSign goal.mvarId! fuel signDepth then pure (some (← instantiateMVars goal))
+      else
+        kept := { kept with sign := none }
+        pure none
+    else pure none
+  let parts := if fact.exact then #[] else match estimate.bound with
+    | .mixed relative absolute => #[relative, absolute]
+    | .absolute error => #[error]
+  return (kept, estimate.reference, parts,
+    #[estimate.proof] ++ finiteProof?.toArray ++ signProof?.toArray)
+
+/-- The equations that make each test of exact finite values in `normalized`, the simplified update
+of a discrete component in a step, the test of the references of its operands (`exactTest`), and
+these tests. A test enters when it is FloatLib's own test of values of the observed format
+(`floatTest?`) and both operands have exact estimates whose references make their choices at index
+data (`choicesAtIndexData`). The finiteness of an operand is its hypothesis in `owned` when it is a
+component of `slots` of the observed format whose finiteness `facts` keep, is proved, or else is
+left pending, unless the operand reads an actual component, which leaves the test out. -/
+private def exactEquations (r : Recursor) (setting : Setting) (facts : Array Facts)
+    (slots : Array (Lean.Expr × Lean.Expr × Array Lean.Expr)) (owned : Array (Array Lean.Expr))
+    (normalized : Lean.Expr) (fuel : Nat) : AnalyzeM (Array Lean.Expr × Array Lean.Expr) := do
+  let mixed := (← read).mixed
+  let observe := setting.observe
+  let actuals := slots.map (·.1)
+  let mut equations : Array Lean.Expr := #[]
+  let mut tests : Array Lean.Expr := #[]
+  for comparison in comparisons normalized do
+    let some (head, left, right) ← floatTest? setting.floatType observe comparison
+      | continue
+    let mut equalities := #[]
+    let mut finite := #[]
+    for operand in #[left, right] do
+      let estimate ← (← r.analyze (mkApp observe operand).headBeta fuel).inMode mixed
+      let some exact ← exactly estimate (mkApp observe operand).headBeta | break
+      let goal ← mkFreshExprMVar (← finiteness operand)
+      let given := (actuals.zip owned).findSome? fun (accumulator, facts') =>
+        if accumulator == operand && facts'.size > 1 &&
+            setting.leaves[actuals.idxOf accumulator]!.float &&
+            facts[actuals.idxOf accumulator]!.finite then
+          some facts'[1]!
+        else none
+      if let some proof := given then goal.mvarId!.assign proof
+      else unless ← estimate.closeFinite goal.mvarId! <||>
+          r.proveFinite goal.mvarId! fuel do
+        if mentions operand (actuals.contains <| .fvar ·) then break
+        modify fun state => { state with pending := state.pending.push goal.mvarId! }
+      equalities := equalities.push (← exactValue exact)
+      finite := finite.push goal
+    unless equalities.size == 2 do continue
+    let choices ← equalities.allM fun equality => do
+      let some (_, _, reference) := (← inferType equality).eq? | return false
+      choicesAtIndexData reference (← read).carriers
+    unless choices do continue
+    if let some equation ← exactTest head comparison finite equalities then
+      equations := equations.push equation
+      tests := tests.push comparison
+  return (equations, tests)
+
+/-- The agreements of the tests of the rounded state in `term`, the simplified update of a discrete
+component in a step, with these tests and the components whose shadow entries in `slots` their
+references read. A test enters when it is FloatLib's own test of values of the observed format
+(`floatTest?`) that reads a variable of `rounded`, the variables of the step that no shadow entry
+may read, and its operands have estimates whose references, with the discrete components among
+`discretes` replaced by their shadow entries, have no metavariable, read no variable of `rounded`
+and are plain real expressions (`plainReference`). Its agreement equates it with the test of the
+references (`realTest`), from a premise left pending: that equation for `==` and `!=`, and the
+equivalence of the two otherwise. Such a test in a loop inside another loop's step (`nested`) is
+an error. -/
+private def agreementPremises (r : Recursor) (setting : Setting) (nested : Bool)
+    (slots : Array (Lean.Expr × Lean.Expr × Array Lean.Expr)) (discretes : Array Nat)
+    (rounded : Array Lean.Expr) (term : Lean.Expr) (fuel : Nat) :
+    AnalyzeM (Array Lean.Expr × Array Lean.Expr × Array Nat) := do
+  let observe := setting.observe
+  let mut agreements : Array Lean.Expr := #[]
+  let mut tests : Array Lean.Expr := #[]
+  let mut reads : Array Nat := #[]
+  for comparison in comparisons term do
+    unless mentions comparison (rounded.contains <| .fvar ·) do continue
+    let some (head, left, right) ← floatTest? setting.floatType observe comparison
+      | continue
+    let some references ← speculate? (#[left, right].mapM fun operand => do
+        instantiateMVars (← r.analyze (mkApp observe operand).headBeta fuel).reference)
+      | continue
+    let references := references.map fun reference =>
+      discretes.foldl (init := reference) fun reference other =>
+        reference.replaceFVar slots[other]!.1 slots[other]!.2.1
+    if references.any fun reference =>
+        reference.hasMVar || mentions reference (rounded.contains <| .fvar ·) then continue
+    -- The copy reads these references, so they must be plain real expressions, and so must
+    -- the references of the components of the observed format they read, also through
+    -- discrete components (checked after the step, `checkAgreementReads`). In a loop that
+    -- another loop's step holds they could read the enclosing loop's state, which this check
+    -- cannot follow.
+    unless ← references.allM (plainReference observe (← read).carriers ·) do continue
+    if nested then
+      throwError "roundoff: a test of the rounded state, {comparison}, is in a loop inside \
+        another loop's step, whose state the test of the references could read, so it \
+        gets no agreement premise"
+    for other in [0:slots.size] do
+      if references.any (mentions · (· == slots[other]!.2.1.fvarId!)) then
+        reads := reads.push other
+    let realized ← realTest head references[0]! references[1]!
+    let decision := head == ``BEq.beq || head == ``bne
+    let premise ← mkFreshExprMVar
+      (← if decision then mkEq comparison realized else pure (mkIff comparison realized))
+    modify fun state => { state with pending := state.pending.push premise.mvarId! }
+    agreements := agreements.push (← if decision then pure premise else mkPropExt premise)
+    tests := tests.push comparison
+  return (agreements, tests, reads)
+
+/-- The update in a step of a discrete component, whose leaf of the next state simplifies to
+`normalized` by `equality`: the update of its shadow copy, `normalized` with each discrete
+component among `discretes` read as its shadow entry, by the first of its hypotheses in `owned`,
+and, when the observation decodes configured values, each test of exact finite values read as the
+test of their references (`exactEquations`) and each other test of the rounded state under its
+agreement premise (`agreementPremises`); a proof that the leaf of the next state equals that
+update; and the components whose shadow entries in `slots` the agreement tests read. The update
+may read no variable of `rounded`, the variables of the step that no shadow entry may read, and
+beside these tests it must be index data (`indexClosed`). -/
+private def discreteStep (r : Recursor) (setting : Setting) (facts : Array Facts) (nested : Bool)
+    (slots : Array (Lean.Expr × Lean.Expr × Array Lean.Expr)) (owned : Array (Array Lean.Expr))
+    (discretes : Array Nat) (rounded : Array Lean.Expr) (normalized equality : Lean.Expr)
+    (fuel : Nat) : AnalyzeM (Lean.Expr × Lean.Expr × Array Nat) := do
+  -- A test of exact finite values is the test of their references.
+  let (equations, exactTests) ← if setting.configured then
+      exactEquations r setting facts slots owned normalized fuel
+    else pure (#[], #[])
+  let copies := discretes.map fun other => (owned[other]!)[0]!
+  let shadowContext ← componentContext setting.functions (equations ++ copies)
+  let (result, _) ← simp normalized shadowContext
+  let mut result := result
+  -- Another test of the rounded state is the test of the references of its operands, under
+  -- the premise that the two agree, which the loop's condition carries.
+  let (agreements, agreementTests, reads) ←
+    if setting.configured && mentions result.expr (rounded.contains <| .fvar ·) then
+      agreementPremises r setting nested slots discretes rounded result.expr fuel
+    else pure (#[], #[], #[])
+  unless agreements.isEmpty do
+    let context ← componentContext setting.functions (agreements ++ copies)
+    let (agreed, _) ← simp result.expr context
+    result ← result.mkEqTrans agreed
+  if mentions result.expr (rounded.contains <| .fvar ·) then
+    throwError "roundoff: a discrete component of the loop state, {result.expr}, depends \
+      on its rounded state, such as through a test of values that have no analysis; decide \
+      the branch first or keep the tested values exact"
+  -- Its shadow copy is part of the reference, so beside those tests it reads index data only.
+  -- An agreement test is admitted although its operands are rounded: the copy reads the test
+  -- of their references in its place, which are plain real expressions, and, as checked
+  -- above, no rounded component.
+  unless ← indexClosed normalized (exactTests ++ agreementTests) (← read).carriers do
+    throwError "roundoff: a discrete component of the loop state, {result.expr}, is computed \
+      from real or floating-point values other than tests of exact ones, so its shadow copy \
+      would keep their rounding"
+  let proof ← mkEqTrans equality (← result.getProof' normalized)
+  return (result.expr, proof, reads)
+
+/-- Check the components `reads` that the agreement tests of a step read, and those that the
+references of each component reached read in turn: its reference at its start (`Setting.starts`)
+and its next shadow entry in `nextShadows`, through the shadow entries `shadows` they mention. The
+update of a discrete component may read tests of exact components. Each component of the observed
+format reached must have plain real references (`plainReference`) at its start and after the step:
+otherwise a reference could carry a rounded value into the shadow copy, such as an entry read at an
+index chosen by rounding. -/
+private def checkAgreementReads (setting : Setting) (shadows nextShadows : Array Lean.Expr)
+    (reads : Array Nat) : AnalyzeM Unit := do
+  let count := setting.leaves.size
+  let mut agreementReads := reads
+  let mut checked : Array Nat := #[]
+  for _ in [0:count] do
+    let fresh := agreementReads.filter (!checked.contains ·)
+    if fresh.isEmpty then break
+    for index in fresh do
+      checked := checked.push index
+      let initial := (setting.starts[index]!.estimate?.map (·.reference)).toArray
+      for reference in initial.push nextShadows[index]! do
+        if setting.leaves[index]!.float then
+          unless ← plainReference setting.observe (← read).carriers reference do
+            throwError "roundoff: a test of the rounded state reads a component whose reference \
+              {reference} is not a plain real expression, so the test of the references could \
+              keep a rounded value"
+        for other in [0:count] do
+          if mentions reference (· == shadows[other]!.fvarId!) then
+            agreementReads := agreementReads.push other
+
+/-- The step of the relation of a loop whose state is a tuple, under `facts`, analyzed once for
+symbolic components, with the loops it holds analyzed as nested ones (`Session.nested`). The
+variables of the step are, for each component of `setting.leaves`, its actual value, its shadow
+entry and its budgets when it is a value of the observed format that `facts` do not make exact
+(`Setting.slots`), and then the actual values of the other leaves. The result is the next shadow
+state as a function of the shadow entries and the element `setting.value`; the next budgets and
+the condition that binds the premises the analysis left (`withConditions`), as functions of the
+variables and the element; the same condition as a function of the actual values and the element,
+when it reads no shadow entry and no budget; and the proof that the step keeps the relation, as a
+function of the variables, the element, the evidence of the condition and the hypotheses of the
+relation. A fact the step does not keep is recorded in `drops` before the step fails. -/
+private def tupleStep (r : Recursor) (setting : Setting) (facts : Array Facts)
+    (drops : IO.Ref (Option (Array Facts))) (fuel : Nat) :
+    AnalyzeM (Lean.Expr × Lean.Expr × Lean.Expr × Option Lean.Expr × Lean.Expr) := do
   let mixed := (← read).mixed
   let nested := (← read).nested
   let leaves := setting.leaves
   let count := leaves.size
   let value := setting.value
-  let observe := setting.observe
-  let before ← get
+  let before := (← get).pending.size
   let mut declarations : Array (Name × Lean.Expr) := #[]
   for index in [0:count] do
     let leaf := leaves[index]!
@@ -709,253 +974,144 @@ def tupleAttempt (r : Recursor) (setting : Setting) (facts : Array Facts)
       declarations := declarations.push (`discrete, leaf.type) |>.push (`shadow, leaf.type)
   for leaf in setting.others do
     declarations := declarations.push (if leaf.float then `accumulator else `discrete, leaf.type)
+  withLocalDeclsDND declarations fun locals => do
+  -- The variables of each component.
+  let mut slots : Array (Lean.Expr × Lean.Expr × Array Lean.Expr) := #[]
+  let mut position := 0
+  for index in [0:count] do
+    let width := if leaves[index]!.float && !facts[index]!.exact then
+        if mixed then 2 else 1
+      else 0
+    slots := slots.push (locals[position]!, locals[position + 1]!,
+      locals.extract (position + 2) (position + 2 + width))
+    position := position + 2 + width
+  let otherActuals := locals.extract position locals.size
+  let actuals := slots.map (·.1)
+  let shadows := slots.map (·.2.1)
+  let budgetVariables := slots.foldl (fun parts slot => parts ++ slot.2.2) #[]
+  let atoms ← setting.atoms facts mixed slots
+  -- A loop that the step holds is nested in this one.
+  withReader (fun session => { session with nested := true }) do
+  withLocalDeclsDND atoms fun hypotheses => do
+  -- The hypotheses of each component, in the order of `atoms`.
+  let mut owned : Array (Array Lean.Expr) := #[]
+  let mut cursor := 0
+  for index in [0:count] do
+    let width := conjunctCount leaves[index]! facts[index]!
+    owned := owned.push (hypotheses.extract cursor (cursor + width))
+    cursor := cursor + width
+  let discretes := (Array.range count).filter (!leaves[·]!.float)
+  -- The variables that no shadow entry may read: the actual state, its budgets and hypotheses.
+  let rounded := actuals ++ otherActuals ++ budgetVariables ++ hypotheses
+  let state ← assemble (leaves ++ setting.others) (actuals ++ otherActuals) setting.stateType
+  let next := mkAppN setting.step #[state, value]
+  let exposed ← exposeStep next
+  let context ← componentContext setting.functions #[]
+  let mut dropped := facts
+  let mut nextShadows : Array Lean.Expr := #[]
+  -- The components that an agreement test reads, of the observed format or discrete.
+  let mut agreementReads : Array Nat := #[]
+  let mut nextBudgets : Array (Array Lean.Expr) := #[]
+  let mut proofs : Array (Array Lean.Expr) := #[]
+  for index in [0:count] do
+    let leaf := leaves[index]!
+    let leafNext ← project next leaf.path
+    let (normalized, equality) ← normalizedComponent context exposed next leaf.path
+    if leaf.float then
+      let (kept, shadow, parts, leafProofs) ←
+        floatStep r setting slots owned discretes facts[index]! leafNext normalized equality fuel
+      dropped := dropped.set! index kept
+      nextShadows := nextShadows.push shadow
+      nextBudgets := nextBudgets.push parts
+      proofs := proofs.push leafProofs
+    else
+      let (shadow, proof, reads) ←
+        discreteStep r setting facts nested slots owned discretes rounded normalized equality fuel
+      agreementReads := agreementReads ++ reads
+      nextShadows := nextShadows.push shadow
+      nextBudgets := nextBudgets.push #[]
+      proofs := proofs.push #[proof]
+  checkAgreementReads setting shadows nextShadows agreementReads
+  if dropped != facts then
+    drops.set (some dropped)
+    throwError "roundoff: the step does not keep the loop invariant {facts.map (·.exact)}"
+  let nextSlots ← (Array.range count).mapM fun index => do
+    return (← project next leaves[index]!.path, nextShadows[index]!, nextBudgets[index]!)
+  let nextAtoms ← setting.atoms facts mixed nextSlots
+  let pairs := (nextAtoms.map (·.2)).zip (proofs.foldl (· ++ ·) #[])
+  let candidates := (← get).pending.extract before (← get).pending.size
+  withConditions candidates (← read).comparisons fun condition evidence => do
+    for hypothesis in hypotheses do
+      if mentions condition (· == hypothesis.fvarId!) then
+        throwError "roundoff: a loop condition depends on its proof argument"
+    for shadow in nextShadows do
+      if mentions shadow (rounded.contains <| .fvar ·) then
+        throwError "roundoff: no numerical rule for a loop whose real reference depends \
+          on its rounded accumulator; establish agreement of its branch conditions first"
+    let budgetEntries ← (Array.range count).filterMapM fun index => do
+      unless leaves[index]!.float && !facts[index]!.exact do return none
+      let parts := nextBudgets[index]!
+      if mixed then return some (← mkAppM ``Prod.mk #[parts[0]!, parts[1]!])
+      return some parts[0]!
+    let steps := flatten slots ++ otherActuals ++ #[value]
+    let actualLam? ← if mentions condition ((shadows ++ budgetVariables).contains <| .fvar ·)
+      then pure none
+      else pure (some (← mkLambdaFVars (actuals ++ otherActuals ++ #[value]) condition))
+    let conclusion ← instantiateMVars (conjunctionProof pairs.toList)
+    return (← mkLambdaFVars (shadows ++ #[value]) (← tupleValue nextShadows.toList),
+      ← mkLambdaFVars steps (← tupleValue budgetEntries.toList),
+      ← mkLambdaFVars steps condition, actualLam?,
+      ← mkLambdaFVars (steps ++ #[evidence] ++ hypotheses) conclusion)
+
+/-- The initial entries of the relation of `setting` under `facts` in mode `mixed`, from the
+analysis of the initial leaves (`Setting.starts`): the shadow entries; the budgets of the
+components of the observed format that `facts` do not make exact, each a pair of a relative and an
+absolute budget in mixed mode; and the proofs of the conjuncts of the relation at the initial
+state, in the order of `Setting.atoms`. -/
+private def initialEntries (setting : Setting) (facts : Array Facts) (mixed : Bool) :
+    MetaM (Array Lean.Expr × Array Lean.Expr × Array Lean.Expr) := do
+  let mut initialShadows := #[]
+  let mut initialBudgets := #[]
+  let mut initialProofs := #[]
+  for index in [0:setting.leaves.size] do
+    let start := setting.starts[index]!
+    let fact := facts[index]!
+    unless setting.leaves[index]!.float do
+      initialShadows := initialShadows.push start.value
+      initialProofs := initialProofs.push start.equality
+      continue
+    let some estimate := start.estimate? | throwError "roundoff: missing initial estimate"
+    initialShadows := initialShadows.push estimate.reference
+    if fact.exact then
+      let some exact := start.zero? | throwError "roundoff: missing exact initial estimate"
+      initialProofs := initialProofs.push exact.proof
+    else
+      initialProofs := initialProofs.push estimate.proof
+      match estimate.bound, mixed with
+      | .mixed relative absolute, true =>
+          initialBudgets := initialBudgets.push (← mkAppM ``Prod.mk #[relative, absolute])
+      | .absolute error, false => initialBudgets := initialBudgets.push error
+      | _, _ => throwError "roundoff: an initial component was analyzed in another mode"
+    if fact.finite then
+      let some finite := start.finite? | throwError "roundoff: missing initial finiteness"
+      initialProofs := initialProofs.push finite
+    if fact.sign.isSome then
+      let some (_, sign) := start.sign? | throwError "roundoff: missing initial sign"
+      initialProofs := initialProofs.push sign
+  return (initialShadows, initialBudgets, initialProofs)
+
+/-- One attempt at the relation of a loop whose state is a tuple, under `facts`. The step is
+analyzed once for symbolic components. A fact the step does not keep is recorded in `drops`
+before the attempt fails, so that the next attempt drops it and analyzes every component again. -/
+def tupleAttempt (r : Recursor) (setting : Setting) (facts : Array Facts)
+    (drops : IO.Ref (Option (Array Facts))) (fuel : Nat) : AnalyzeM Estimate := do
+  let mixed := (← read).mixed
+  let leaves := setting.leaves
+  let count := leaves.size
+  let value := setting.value
+  let before ← get
   let (referenceLam, budgetLam, conditionLam, actualLam?, stepLam) ←
-    withLocalDeclsDND declarations fun locals => do
-    -- The variables of each component.
-    let mut slots : Array (Lean.Expr × Lean.Expr × Array Lean.Expr) := #[]
-    let mut position := 0
-    for index in [0:count] do
-      let width := if leaves[index]!.float && !facts[index]!.exact then
-          if mixed then 2 else 1
-        else 0
-      slots := slots.push (locals[position]!, locals[position + 1]!,
-        locals.extract (position + 2) (position + 2 + width))
-      position := position + 2 + width
-    let otherActuals := locals.extract position locals.size
-    let actuals := slots.map (·.1)
-    let shadows := slots.map (·.2.1)
-    let budgetVariables := slots.foldl (fun parts slot => parts ++ slot.2.2) #[]
-    let atoms ← setting.atoms facts mixed slots
-    -- A loop that the step holds is nested in this one.
-    withReader (fun session => { session with nested := true }) do
-    withLocalDeclsDND atoms fun hypotheses => do
-    -- The hypotheses of each component, in the order of `atoms`.
-    let mut owned : Array (Array Lean.Expr) := #[]
-    let mut cursor := 0
-    for index in [0:count] do
-      let fact := facts[index]!
-      let width := if leaves[index]!.float then
-          1 + (if fact.finite then 1 else 0) + (if fact.sign.isSome then 1 else 0)
-        else 1
-      owned := owned.push (hypotheses.extract cursor (cursor + width))
-      cursor := cursor + width
-    let discretes := (Array.range count).filter (!leaves[·]!.float)
-    let state ← assemble (leaves ++ setting.others) (actuals ++ otherActuals) setting.stateType
-    let next := mkAppN setting.step #[state, value]
-    let exposed ← exposeStep next
-    let context ← componentContext setting.functions #[]
-    let mut dropped := facts
-    let mut nextShadows : Array Lean.Expr := #[]
-    -- The components that an agreement test reads, of the observed format or discrete.
-    let mut agreementReads : Array Nat := #[]
-    let mut nextBudgets : Array (Array Lean.Expr) := #[]
-    let mut proofs : Array (Array Lean.Expr) := #[]
-    for index in [0:count] do
-      let leaf := leaves[index]!
-      let fact := facts[index]!
-      let leafNext ← project next leaf.path
-      let (normalized, equality) ← normalizedComponent context exposed next leaf.path
-      if leaf.float then
-        let observedNext : Q(ℝ) := (mkApp observe leafNext).headBeta
-        let estimate ← r.analyze (mkApp observe normalized).headBeta fuel
-        let estimate ← estimate.inMode mixed
-        let finiteProof? ← if fact.finite then do
-            let goal ← mkFreshExprMVar (← finiteness normalized)
-            if ← estimate.closeFinite goal.mvarId! <||> r.proveFinite goal.mvarId! fuel then
-              pure (some (← transportFinite equality (← instantiateMVars goal)))
-            else pure none
-          else pure none
-        let mut estimate ← rewriteActual estimate (← mkCongrArg observe equality)
-        estimate := { estimate with
-          proof := ← mkExpectedTypeHint estimate.proof
-            (estimate.bound.statement observedNext estimate.reference) }
-        if fact.exact then
-          if let some exact ← exactly estimate observedNext then estimate := exact
-          else dropped := dropped.set! index { dropped[index]! with exact := false }
-        -- A reference or budget that reads a discrete component reads its shadow copy instead.
-        for other in discretes do
-          let (discrete, shadow, _) := slots[other]!
-          let copied (copy : Lean.Expr) : Bound × Lean.Expr :=
-            let bound : Bound := match estimate.bound with
-              | .absolute error => .absolute (error.replaceFVar discrete copy)
-              | .mixed relative absolute =>
-                  .mixed (relative.replaceFVar discrete copy) (absolute.replaceFVar discrete copy)
-            (bound, estimate.reference.replaceFVar discrete copy)
-          let read := estimate.reference :: match estimate.bound with
-            | .absolute error => [error]
-            | .mixed relative absolute => [relative, absolute]
-          unless read.any (mentions · (· == discrete.fvarId!)) do continue
-          let motive ← withLocalDeclD `copy leaves[other]!.type fun copy => do
-            let (bound, reference) := copied copy
-            mkLambdaFVars #[copy] (bound.statement observedNext reference)
-          let (bound, reference) := copied shadow
-          let proof ← mkEqMP (← mkCongrArg motive (owned[other]!)[0]!) estimate.proof
-          estimate := { estimate with
-            reference := reference
-            bound := bound
-            proof := ← mkExpectedTypeHint proof (bound.statement observedNext reference) }
-        if fact.finite && finiteProof?.isNone then
-          dropped := dropped.set! index { dropped[index]! with finite := false }
-        let signProof? ← if let some nonneg := fact.sign then do
-            let goal ← mkFreshExprMVar (signed nonneg estimate.reference)
-            if ← r.proveSign goal.mvarId! fuel signDepth then pure (some (← instantiateMVars goal))
-            else
-              dropped := dropped.set! index { dropped[index]! with sign := none }
-              pure none
-          else pure none
-        let parts := if fact.exact then #[] else match estimate.bound with
-          | .mixed relative absolute => #[relative, absolute]
-          | .absolute error => #[error]
-        nextShadows := nextShadows.push estimate.reference
-        nextBudgets := nextBudgets.push parts
-        proofs := proofs.push (#[estimate.proof] ++ finiteProof?.toArray ++ signProof?.toArray)
-      else
-        -- A test of exact finite values is the test of their references.
-        let tested := actuals ++ otherActuals ++ budgetVariables ++ hypotheses
-        let mut equations : Array Lean.Expr := #[]
-        let mut tests : Array Lean.Expr := #[]
-        if setting.configured then
-          for comparison in comparisons normalized do
-            let some (head, left, right) ← floatTest? setting.floatType observe comparison
-              | continue
-            let mut equalities := #[]
-            let mut finite := #[]
-            for operand in #[left, right] do
-              let estimate ← (← r.analyze (mkApp observe operand).headBeta fuel).inMode mixed
-              let some exact ← exactly estimate (mkApp observe operand).headBeta | break
-              let goal ← mkFreshExprMVar (← finiteness operand)
-              let given := (actuals.zip owned).findSome? fun (accumulator, facts') =>
-                if accumulator == operand && facts'.size > 1 &&
-                    leaves[actuals.idxOf accumulator]!.float &&
-                    facts[actuals.idxOf accumulator]!.finite then
-                  some facts'[1]!
-                else none
-              if let some proof := given then goal.mvarId!.assign proof
-              else unless ← estimate.closeFinite goal.mvarId! <||>
-                  r.proveFinite goal.mvarId! fuel do
-                if mentions operand (actuals.contains <| .fvar ·) then break
-                modify fun state => { state with pending := state.pending.push goal.mvarId! }
-              equalities := equalities.push (← exactValue exact)
-              finite := finite.push goal
-            unless equalities.size == 2 do continue
-            let choices ← equalities.allM fun equality => do
-              let some (_, _, reference) := (← inferType equality).eq? | return false
-              choicesAtIndexData reference (← read).carriers
-            unless choices do continue
-            if let some equation ← exactTest head comparison finite equalities then
-              equations := equations.push equation
-              tests := tests.push comparison
-        let copies := discretes.map fun other => (owned[other]!)[0]!
-        let shadowContext ← componentContext setting.functions (equations ++ copies)
-        let (result, _) ← simp normalized shadowContext
-        let mut result := result
-        -- Another test of the rounded state is the test of the references of its operands, under
-        -- the premise that the two agree, which the loop's condition carries.
-        if setting.configured && mentions result.expr (tested.contains <| .fvar ·) then
-          let mut agreements := #[]
-          for comparison in comparisons result.expr do
-            unless mentions comparison (tested.contains <| .fvar ·) do continue
-            let some (head, left, right) ← floatTest? setting.floatType observe comparison
-              | continue
-            let some references ← speculate? (#[left, right].mapM fun operand => do
-                instantiateMVars (← r.analyze (mkApp observe operand).headBeta fuel).reference)
-              | continue
-            let references := references.map fun reference =>
-              discretes.foldl (init := reference) fun reference other =>
-                reference.replaceFVar slots[other]!.1 slots[other]!.2.1
-            if references.any fun reference =>
-                reference.hasMVar || mentions reference (tested.contains <| .fvar ·) then continue
-            -- The copy reads these references, so they must be plain real expressions, and so must
-            -- the references of the components of the observed format they read, also through
-            -- discrete components (checked after the step). In a loop that another loop's step
-            -- holds they could read the enclosing loop's state, which this check cannot follow.
-            unless ← references.allM (plainReference observe (← read).carriers ·) do continue
-            if nested then
-              throwError "roundoff: a test of the rounded state, {comparison}, is in a loop inside \
-                another loop's step, whose state the test of the references could read, so it \
-                gets no agreement premise"
-            for other in [0:count] do
-              if references.any (mentions · (· == shadows[other]!.fvarId!)) then
-                agreementReads := agreementReads.push other
-            let realized ← realTest head references[0]! references[1]!
-            let decision := head == ``BEq.beq || head == ``bne
-            let premise ← mkFreshExprMVar
-              (← if decision then mkEq comparison realized else pure (mkIff comparison realized))
-            modify fun state => { state with pending := state.pending.push premise.mvarId! }
-            agreements := agreements.push (← if decision then pure premise else mkPropExt premise)
-            tests := tests.push comparison
-          unless agreements.isEmpty do
-            let context ← componentContext setting.functions (agreements ++ copies)
-            let (agreed, _) ← simp result.expr context
-            result ← result.mkEqTrans agreed
-        if mentions result.expr (tested.contains <| .fvar ·) then
-          throwError "roundoff: a discrete component of the loop state, {result.expr}, depends \
-            on its rounded state, such as through a test of values that have no analysis; decide \
-            the branch first or keep the tested values exact"
-        -- Its shadow copy is part of the reference, so beside those tests it reads index data only.
-        -- An agreement test is admitted although its operands are rounded: the copy reads the test
-        -- of their references in its place, which are plain real expressions, and, as checked
-        -- above, no rounded component.
-        unless ← indexClosed normalized tests (← read).carriers do
-          throwError "roundoff: a discrete component of the loop state, {result.expr}, is computed \
-            from real or floating-point values other than tests of exact ones, so its shadow copy \
-            would keep their rounding"
-        let proof ← mkEqTrans equality (← result.getProof' normalized)
-        nextShadows := nextShadows.push result.expr
-        nextBudgets := nextBudgets.push #[]
-        proofs := proofs.push #[proof]
-    -- Follow what an agreement test reads through the references of components of the observed
-    -- format and the updates of discrete ones, whose shadow copies may read tests of exact
-    -- components. Each component of the observed format reached keeps a plain reference from its
-    -- start and through the step: otherwise a reference could carry a rounded value into the
-    -- copy, such as an entry read at an index chosen by rounding.
-    let mut checked : Array Nat := #[]
-    for _ in [0:count] do
-      let fresh := agreementReads.filter (!checked.contains ·)
-      if fresh.isEmpty then break
-      for index in fresh do
-        checked := checked.push index
-        let initial := (setting.starts[index]!.estimate?.map (·.reference)).toArray
-        for reference in initial.push nextShadows[index]! do
-          if leaves[index]!.float then
-            unless ← plainReference observe (← read).carriers reference do
-              throwError "roundoff: a test of the rounded state reads a component whose reference \
-                {reference} is not a plain real expression, so the test of the references could \
-                keep a rounded value"
-          for other in [0:count] do
-            if mentions reference (· == shadows[other]!.fvarId!) then
-              agreementReads := agreementReads.push other
-    if dropped != facts then
-      drops.set (some dropped)
-      throwError "roundoff: the step does not keep the loop invariant {facts.map (·.exact)}"
-    let nextSlots ← (Array.range count).mapM fun index => do
-      return (← project next leaves[index]!.path, nextShadows[index]!, nextBudgets[index]!)
-    let nextAtoms ← setting.atoms facts mixed nextSlots
-    let pairs := (nextAtoms.map (·.2)).zip (proofs.foldl (· ++ ·) #[])
-    let candidates := (← get).pending.extract before.pending.size (← get).pending.size
-    withConditions candidates (← read).comparisons fun condition evidence => do
-      for hypothesis in hypotheses do
-        if mentions condition (· == hypothesis.fvarId!) then
-          throwError "roundoff: a loop condition depends on its proof argument"
-      let forbidden := actuals ++ otherActuals ++ budgetVariables ++ hypotheses
-      for shadow in nextShadows do
-        if mentions shadow (forbidden.contains <| .fvar ·) then
-          throwError "roundoff: no numerical rule for a loop whose real reference depends \
-            on its rounded accumulator; establish agreement of its branch conditions first"
-      let budgetEntries ← (Array.range count).filterMapM fun index => do
-        unless leaves[index]!.float && !facts[index]!.exact do return none
-        let parts := nextBudgets[index]!
-        if mixed then return some (← mkAppM ``Prod.mk #[parts[0]!, parts[1]!])
-        return some parts[0]!
-      let steps := flatten slots ++ otherActuals ++ #[value]
-      let actualLam? ← if mentions condition ((shadows ++ budgetVariables).contains <| .fvar ·)
-        then pure none
-        else pure (some (← mkLambdaFVars (actuals ++ otherActuals ++ #[value]) condition))
-      let conclusion ← instantiateMVars (conjunctionProof pairs.toList)
-      return (← mkLambdaFVars (shadows ++ #[value]) (← tupleValue nextShadows.toList),
-        ← mkLambdaFVars steps (← tupleValue budgetEntries.toList),
-        ← mkLambdaFVars steps condition, actualLam?,
-        ← mkLambdaFVars (steps ++ #[evidence] ++ hypotheses) conclusion)
+    tupleStep r setting facts drops fuel
   set { before with pending := before.pending }
   -- The functions of the relation law.
   let elementType ← inferType value
@@ -992,34 +1148,7 @@ def tupleAttempt (r : Recursor) (setting : Setting) (facts : Array Facts)
     mkLambdaFVars #[state, realState, budgets]
       (conjunction (← relationAt state realState budgets))
   -- The initial relation.
-  let mut initialShadows := #[]
-  let mut initialBudgets := #[]
-  let mut initialProofs := #[]
-  for index in [0:count] do
-    let start := setting.starts[index]!
-    let fact := facts[index]!
-    unless leaves[index]!.float do
-      initialShadows := initialShadows.push start.value
-      initialProofs := initialProofs.push start.equality
-      continue
-    let some estimate := start.estimate? | throwError "roundoff: missing initial estimate"
-    initialShadows := initialShadows.push estimate.reference
-    if fact.exact then
-      let some exact := start.zero? | throwError "roundoff: missing exact initial estimate"
-      initialProofs := initialProofs.push exact.proof
-    else
-      initialProofs := initialProofs.push estimate.proof
-      match estimate.bound, mixed with
-      | .mixed relative absolute, true =>
-          initialBudgets := initialBudgets.push (← mkAppM ``Prod.mk #[relative, absolute])
-      | .absolute error, false => initialBudgets := initialBudgets.push error
-      | _, _ => throwError "roundoff: an initial component was analyzed in another mode"
-    if fact.finite then
-      let some finite := start.finite? | throwError "roundoff: missing initial finiteness"
-      initialProofs := initialProofs.push finite
-    if fact.sign.isSome then
-      let some (_, sign) := start.sign? | throwError "roundoff: missing initial sign"
-      initialProofs := initialProofs.push sign
+  let (initialShadows, initialBudgets, initialProofs) ← initialEntries setting facts mixed
   let shadow ← tupleValue initialShadows.toList
   let budgets ← tupleValue initialBudgets.toList
   let initialAtoms ← relationAt setting.initial shadow budgets
@@ -1073,10 +1202,7 @@ def tupleAttempt (r : Recursor) (setting : Setting) (facts : Array Facts)
   let parts := conjunctProofs (← mkExpectedTypeHint proof conclusion) props
   let mut offset := 0
   for index in [0:setting.target] do
-    let fact := facts[index]!
-    offset := offset + if leaves[index]!.float then
-        1 + (if fact.finite then 1 else 0) + (if fact.sign.isSome then 1 else 0)
-      else 1
+    offset := offset + conjunctCount leaves[index]! facts[index]!
   let some (_, reference, bound) ← boundConclusion? props[offset]! |
     throwError "roundoff: unexpected loop relation {props[offset]!}"
   let actual : Q(ℝ) := setting.actual

@@ -309,6 +309,203 @@ def fieldForm? (value : Lean.Expr) : MetaM (Option Lean.Expr) := do
     | some entry => mkAppN value.getAppFn (value.getAppArgs.set! entry.value field)
     | none => field
 
+/-- The equation `test other = right`, for `observed` the application `test value` of a test to
+the value it reads, its last argument. -/
+private def finitenessOf (observed other right : Lean.Expr) : MetaM Lean.Expr :=
+  mkEq (mkAppN observed.getAppFn (observed.getAppArgs.pop.push other)) right
+
+/-- The motive `fun other => test other = right` that rewrites the value `value` of the equation
+`test value = right`, for `observed` the application `test value`. -/
+private def finitenessMotive (observed value right : Lean.Expr) : MetaM Lean.Expr := do
+  withLocalDeclD `value (← inferType value) fun other => do
+    mkLambdaFVars #[other] (← finitenessOf observed other right)
+
+/-- Whether `proveFinite` proves the finiteness `test other = right`, for `observed` the
+application `test value` in the finiteness `goal`. Its proof then closes `goal`, `other` being
+`value` up to definitional unfolding. -/
+private def finiteAs (r : Recursor) (goal : MVarId) (observed other right : Lean.Expr)
+    (fuel : Nat) : AnalyzeM Bool := do
+  let next ← mkFreshExprMVar (← finitenessOf observed other right)
+  unless ← r.proveFinite next.mvarId! fuel do return false
+  goal.assign (← instantiateMVars next)
+  return true
+
+/-- Whether the analysis of the real value of `value` derives a finiteness that closes `goal`
+(`Estimate.closeFinite`). The analysis is speculative: when it fails, with the error `failure`
+if its finiteness does not close `goal`, it is undone. -/
+private def finiteByAnalysis (r : Recursor) (goal : MVarId) (value : Lean.Expr) (fuel : Nat)
+    (failure : MessageData) : AnalyzeM Bool := do
+  let proved? ← speculate? do
+    let estimate ← r.analyze (← mkAppM ``ExecFloat.Binary.toReal #[value]) fuel
+    unless ← estimate.closeFinite goal do throwError failure
+  return proved?.isSome
+
+/-- Whether the guard `condition` of a branch holds, with the evidence: a hypothesis stating it
+or its negation up to reducible unfolding, else the evidence of `guardEvidence?`, else a
+refutation of the guard (`refutedGuard?`). `none` when none of them decides it. -/
+private def guardDecision? (condition : Lean.Expr) : AnalyzeM (Option (Bool × Lean.Expr)) := do
+  let hypothesis? ← (← getLCtx).findDeclM? fun declaration => do
+    if declaration.isImplementationDetail then return none
+    let hypothesis ← instantiateMVars declaration.type
+    if ← withReducible (isDefEq hypothesis condition) then
+      return some (true, declaration.toExpr)
+    if ← withReducible (isDefEq hypothesis (mkNot condition)) then
+      return some (false, declaration.toExpr)
+    return none
+  if hypothesis?.isSome then return hypothesis?
+  match ← guardEvidence? (← read) condition with
+  | some evidence => return some evidence
+  | none => return (← refutedGuard? condition).map (false, ·)
+
+/-- Whether `proveFinite` proves the finiteness of the case that the branch `value` selects,
+where `evidence` proves the guard when `positive` and its negation otherwise. It then closes the
+finiteness `goal` of `value`, `test value = right` for `observed` the application `test value`,
+rewritten along the selection. -/
+private def finiteSelected (r : Recursor) (goal : MVarId) (observed value right : Lean.Expr)
+    (positive : Bool) (evidence : Lean.Expr) (fuel : Nat) : AnalyzeM Bool := do
+  let arguments := value.getAppArgs
+  let rule := if value.isAppOfArity ``dite 5 then
+      if positive then ``dite_eq_left else ``dite_eq_right
+    else if positive then ``ite_eq_left else ``ite_eq_right
+  let equality ← mkAppOptM rule #[some arguments[1]!, some arguments[2]!,
+    some evidence, some arguments[0]!, some arguments[3]!, some arguments[4]!]
+  let some (_, _, selected) := (← inferType equality).eq? | return false
+  let next ← mkFreshExprMVar (← finitenessOf observed selected.headBeta right)
+  unless ← r.proveFinite next.mvarId! fuel do return false
+  let transport ← mkCongrArg (← finitenessMotive observed value right) equality
+  goal.assign (← mkEqMPR transport next)
+  return true
+
+/-- The finiteness rules for `value`, which `observed` tests, lower `Rule.order` first: those
+registered for `observed` (`rulesFor`), and the finiteness conjunct of every hypothesis stated
+like a generated theorem (`isGeneratedForm`). -/
+private def finiteRules (session : Session) (observed value : Lean.Expr) :
+    MetaM (Array Rule) := do
+  let mut candidates ← withCanUnfoldPred (programCanUnfold session.boundaries false)
+    (do rulesFor session.finiteness observed (← session.indexKey observed))
+  -- A hypothesis stated like a generated theorem, such as a function's contract, is a
+  -- finiteness rule too.
+  for declaration in ← getLCtx do
+    if ← isGeneratedForm declaration value then
+      let finite ← projectConclusion declaration.toExpr ``And.left
+      candidates := candidates.push
+        { name := declaration.userName, exact := false, prepared := ← abstractMVars finite }
+  return candidates.qsort (·.order < ·.order)
+
+/-- Settle the premise `argument` of the finiteness rule `name`, unless it is assigned already.
+A finiteness is proved by `proveFinite` or kept open; it rejects the rule when it is being
+derived or its search was cut off. A nonzero test is proved by `proveNonzero` or kept open. A
+fact about every value of a variable is proved by `proveForall`, or else tidied, then
+discharged or kept open. Any other premise that is a real order but no range condition, or the
+domain of a square root, is proved by `prove` where it can be; otherwise it rejects a
+`generated` rule that it selects. What remains is tidied, then discharged, decided with the
+local equalities or by `rangeByBounds`, or kept open. Data left open rejects the rule. -/
+private def settleRulePremise (r : Recursor) (name : Name) (generated : Bool)
+    (argument : Lean.Expr) (fuel : Nat) : AnalyzeM Unit := do
+  let session ← read
+  let argument ← instantiateMVars argument
+  unless argument.isMVar do return
+  let premise ← instantiateMVars (← inferType argument)
+  unless ← isProp premise do throwError "roundoff: unresolved data in {name}"
+  if isFiniteness premise then
+    -- A rule that needs a finiteness being derived, such as its own conclusion, does not
+    -- apply: it would leave that finiteness as its own condition. Nor does one whose
+    -- premise search was cut off there, which did not settle the premise.
+    if ← session.deriving premise then
+      throwError "roundoff: {name} needs the finiteness {premise} it is deriving"
+    let cuts ← session.finiteCuts.get
+    unless ← r.proveFinite argument.mvarId! fuel do
+      if (← session.finiteCuts.get) > cuts then
+        throwError "roundoff: the search for the finiteness {premise} that {name} \
+          needs was cut off"
+      modify fun state => { state with pending := state.pending.push argument.mvarId! }
+  else if isNonzeroTest premise then
+    unless ← r.proveNonzero argument.mvarId! fuel do
+      modify fun state => { state with pending := state.pending.push argument.mvarId! }
+  else if premise.isForall then
+    -- A fact about every entry, such as their finiteness, follows from one entry's.
+    unless ← r.proveForall argument.mvarId! fuel do
+      if let some condition ← session.tidy argument.mvarId! then
+        unless ← discharge session condition do
+          modify fun state => { state with pending := state.pending.push condition }
+  else
+    -- A sign or order that is not a range condition, or the domain of a square root,
+    -- follows from the sign rules where they apply.
+    if (!isRange premise && (← isRealOrder premise)) || (domainValue? premise).isSome then
+      if ← r.prove argument.mvarId! fuel then return
+      if generated && (← isSelection premise) then
+        throwError "roundoff: {name} is selected by {premise}"
+    if let some condition ← session.tidy argument.mvarId! then
+      unless ← discharge session condition do
+        -- Local equalities, such as a loop accumulator's exact value, may decide it.
+        let decided? ← attempt? 2000 do
+          let some next ← session.tidy condition (hypotheses := true) | return some ()
+          return if ← discharge session next then some () else none
+        unless decided?.isSome || (← r.rangeByBounds condition fuel) do
+          modify fun state => { state with pending := state.pending.push condition }
+
+/-- Close the finiteness `goal`, of statement `type` and value `value`, by the finiteness rule
+`rule`, or fail. Its conclusion is unified with `type` and its instances are synthesized. When
+`value` is a cast, its encoding policy premises must be proved. The enclosure premises come
+from the analysis, which covers the operands, and the other premises are settled by
+`settleRulePremise`, as premises of a generated theorem when the registered theorem concludes
+a finiteness and a mixed bound (`finiteMixed?`). -/
+private def applyFiniteRule (r : Recursor) (goal : MVarId) (type value : Lean.Expr) (rule : Rule)
+    (fuel : Nat) : AnalyzeM Unit := do
+  let law ← rule.instantiate
+  let (arguments, binders, conclusion) ← forallMetaTelescopeReducing (← ruleType law)
+  unless ← isDefEq conclusion type do throwError "roundoff: {rule.name} does not apply"
+  -- A registered rule stated like a generated theorem: the orders that select its bound
+  -- select its finiteness too, and are not left as conditions.
+  let generated ← do
+    let some info := (← getEnv).find? rule.name | pure false
+    forallTelescopeReducing info.type fun _ stated => pure (finiteMixed? stated).isSome
+  synthesizeInstances arguments binders
+  -- A cast's policy selects its finiteness law just as it selects its error law.
+  -- An IEEE-only law must not leave an impossible condition on an FP8 or MX cast.
+  if value.isAppOf ``Model.cast then
+    for argument in arguments do
+      let argument ← instantiateMVars argument
+      unless argument.isMVar do continue
+      let premise ← instantiateMVars (← inferType argument)
+      if isEncodingPolicy premise then
+        unless ← r.prove argument.mvarId! fuel do
+          throwError "roundoff: {rule.name} needs the encoding policy {premise}"
+  -- The enclosure of the exact operation comes first; its analysis covers the operands.
+  for argument in arguments do
+    let argument ← instantiateMVars argument
+    unless argument.isMVar do continue
+    let premise ← instantiateMVars (← inferType argument)
+    let some (bounded, _, _, _) ← mixedConclusion? premise | continue
+    let estimate ← r.analyze bounded fuel
+    unless ← isDefEq premise (← inferType estimate.proof) do
+      throwError "roundoff: the enclosure does not match {rule.name}"
+    argument.mvarId!.assign estimate.proof
+  for argument in arguments do
+    settleRulePremise r rule.name generated argument fuel
+  goal.assign (mkAppN law arguments)
+
+/-- The computation of the value that `value` imports through `entry`, exposed as the analysis
+exposes it: an applied function reduced, a `let` instantiated, a local definition by its value,
+a method by the implementation that its dictionary selects, or else a definition unfolded.
+`none` for a constant of FloatLib or a core operation, and when nothing unfolds. -/
+private def exposedImport? (value : Lean.Expr) (entry : Import) :
+    MetaM (Option Lean.Expr) := do
+  let inner := stripHeadMetadata (← instantiateMVars (value.getArg! entry.value))
+  if inner.headBeta != inner then pure (some inner.headBeta)
+  else if let .letE _ _ bound body _ := inner then pure (some (body.instantiate1 bound))
+  else if inner.isFVar then inner.fvarId!.getValue?
+  else
+    let head := inner.getAppFn.constName?.getD .anonymous
+    if (`FloatLib).isPrefixOf head || (← coreOperation head) then pure none
+    else
+      -- A method of a dictionary is the implementation that the dictionary selects, as in
+      -- the analysis: a literal of the imported carrier is that carrier's constructor.
+      let selected? ← if (← getProjectionFnInfo? head).any (·.fromClass) then
+          unfoldProjInst? inner
+        else pure none
+      if selected?.isSome then pure selected? else unfoldDefinition? inner
+
 /-- Finiteness from the context, from an analyzed node, or from a registered finiteness
 theorem. Its enclosure premises come from the analysis. A range condition it cannot prove stays
 an obligation on the inputs, and so does the finiteness of an input. -/
@@ -336,10 +533,7 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
       let count ← withDefault (whnf value.appArg!)
       return count.rawNatLit? <|> count.nat?
     if let some numeral := numeral? then
-      let next ← mkFreshExprMVar (← mkEq (mkAppN observed.getAppFn
-        (observed.getAppArgs.pop.push (mkApp value.appFn! (mkNatLit numeral)))) type.appArg!)
-      if ← r.proveFinite next.mvarId! fuel then
-        goal.assign (← instantiateMVars next)
+      if ← finiteAs r goal observed (mkApp value.appFn! (mkNatLit numeral)) type.appArg! fuel then
         return true
   -- A value already analyzed has its finiteness at hand.
   for (actual, estimate) in (← get).mixedCache.toList do
@@ -353,52 +547,19 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
   -- A branch decided by a hypothesis, by simplification or by a refutation of its guard is finite
   -- when its selected value is.
   if value.isAppOfArity ``ite 5 || value.isAppOfArity ``dite 5 then
-    let arguments := value.getAppArgs
-    let condition := arguments[1]!
-    let hypothesis? ← (← getLCtx).findDeclM? fun declaration => do
-      if declaration.isImplementationDetail then return none
-      let hypothesis ← instantiateMVars declaration.type
-      if ← withReducible (isDefEq hypothesis condition) then
-        return some (true, declaration.toExpr)
-      if ← withReducible (isDefEq hypothesis (mkNot condition)) then
-        return some (false, declaration.toExpr)
-      return none
-    let evidence? ← if hypothesis?.isSome then pure hypothesis? else
-      match ← guardEvidence? session condition with
-      | some evidence => pure (some evidence)
-      | none => pure ((← refutedGuard? condition).map (false, ·))
-    if let some (positive, evidence) := evidence? then
-      let rule := if value.isAppOfArity ``dite 5 then
-          if positive then ``dite_eq_left else ``dite_eq_right
-        else if positive then ``ite_eq_left else ``ite_eq_right
-      let equality ← mkAppOptM rule #[some arguments[1]!, some arguments[2]!,
-        some evidence, some arguments[0]!, some arguments[3]!, some arguments[4]!]
-      let some (_, _, selected) := (← inferType equality).eq? | return false
-      let selected := selected.headBeta
-      let next ← mkFreshExprMVar
-        (← mkEq (mkAppN observed.getAppFn (observed.getAppArgs.pop.push selected)) type.appArg!)
-      unless ← r.proveFinite next.mvarId! fuel do return false
-      let transport ← mkCongrArg (← withLocalDeclD `value (← inferType value) fun other => do
-        mkLambdaFVars #[other] (← mkEq (mkAppN observed.getAppFn
-          (observed.getAppArgs.pop.push other)) type.appArg!)) equality
-      goal.assign (← mkEqMPR transport next)
-      return true
+    if let some (positive, evidence) ← guardDecision? value.getAppArgs[1]! then
+      return ← finiteSelected r goal observed value type.appArg! positive evidence fuel
     -- Otherwise both cases must be finite, each under its guard, as the analysis of the branch
     -- proves them.
     if session.mixed && observed.isAppOf ``ExecFloat.Binary.isFinite then
-      let proved? ← speculate? do
-        let estimate ← r.analyze (← mkAppM ``ExecFloat.Binary.toReal #[value]) fuel
-        unless ← estimate.closeFinite goal do
-          throwError "roundoff: a case of the branch is not finite"
-      if proved?.isSome then return true
+      if ← finiteByAnalysis r goal value fuel
+          m!"roundoff: a case of the branch is not finite" then
+        return true
   -- A `match` is finite when each of its alternatives is, as its analysis proves them.
   if session.mixed && observed.isAppOf ``ExecFloat.Binary.isFinite &&
       (← Cases.matcher? value).isSome then
-    let proved? ← speculate? do
-      let estimate ← r.analyze (← mkAppM ``ExecFloat.Binary.toReal #[value]) fuel
-      unless ← estimate.closeFinite goal do
-        throwError "roundoff: a case of the match is not finite"
-    if proved?.isSome then return true
+    if ← finiteByAnalysis r goal value fuel m!"roundoff: a case of the match is not finite" then
+      return true
   -- A container read is finite when the scalar computation it observes is. So is a field of a
   -- record that a definition returns, also under an import: the analysis opens the definition
   -- under the projection, and the finiteness follows it.
@@ -408,12 +569,9 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
     let (context, procedures) ← coordinateSimpContext session
     let normalized ← session.normalize `coordinate value context procedures
     if normalized.expr != value then
-      let next ← mkFreshExprMVar (← mkEq (mkAppN observed.getAppFn
-        (observed.getAppArgs.pop.push normalized.expr)) type.appArg!)
+      let next ← mkFreshExprMVar (← finitenessOf observed normalized.expr type.appArg!)
       if ← r.proveFinite next.mvarId! fuel then
-        let motive ← withLocalDeclD `value (← inferType value) fun other => do
-          mkLambdaFVars #[other] (← mkEq (mkAppN observed.getAppFn
-            (observed.getAppArgs.pop.push other)) type.appArg!)
+        let motive ← finitenessMotive observed value type.appArg!
         goal.assign (← mkEqMPR (← mkCongrArg motive (← normalized.getProof' value))
           (← instantiateMVars next))
         return true
@@ -432,99 +590,16 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
     if changed || loop then
       if let some estimate ← speculate? (r.analyze (← mkAppM ``ExecFloat.Binary.toReal
           #[normalized.expr]) fuel) then
-        let next ← mkFreshExprMVar (← mkEq (mkAppN observed.getAppFn
-          (observed.getAppArgs.pop.push normalized.expr)) (mkConst ``Bool.true))
+        let next ← mkFreshExprMVar (← finitenessOf observed normalized.expr (mkConst ``Bool.true))
         if ← estimate.closeFinite next.mvarId! <||>
             (pure changed <&&> r.proveFinite next.mvarId! fuel) then
-          let motive ← withLocalDeclD `value (← inferType value) fun other => do
-            mkLambdaFVars #[other] (← mkEq (mkAppN observed.getAppFn
-              (observed.getAppArgs.pop.push other)) (mkConst ``Bool.true))
+          let motive ← finitenessMotive observed value (mkConst ``Bool.true)
           goal.assign (← mkEqMPR (← mkCongrArg motive (← normalized.getProof' value))
             (← instantiateMVars next))
           return true
-  let mut candidates ← withCanUnfoldPred (programCanUnfold session.boundaries false)
-    (do rulesFor session.finiteness observed (← session.indexKey observed))
-  -- A hypothesis stated like a generated theorem, such as a function's contract, is a
-  -- finiteness rule too.
-  for declaration in ← getLCtx do
-    if ← isGeneratedForm declaration value then
-      let finite ← projectConclusion declaration.toExpr ``And.left
-      candidates := candidates.push
-        { name := declaration.userName, exact := false, prepared := ← abstractMVars finite }
-  for rule in candidates.qsort (·.order < ·.order) do
-    let applied? ← speculate? do
-      let law ← rule.instantiate
-      let (arguments, binders, conclusion) ← forallMetaTelescopeReducing (← ruleType law)
-      unless ← isDefEq conclusion type do throwError "roundoff: {rule.name} does not apply"
-      -- A registered rule stated like a generated theorem: the orders that select its bound
-      -- select its finiteness too, and are not left as conditions.
-      let generated ← do
-        let some info := (← getEnv).find? rule.name | pure false
-        forallTelescopeReducing info.type fun _ stated => pure (finiteMixed? stated).isSome
-      synthesizeInstances arguments binders
-      -- A cast's policy selects its finiteness law just as it selects its error law.
-      -- An IEEE-only law must not leave an impossible condition on an FP8 or MX cast.
-      if value.isAppOf ``Model.cast then
-        for argument in arguments do
-          let argument ← instantiateMVars argument
-          unless argument.isMVar do continue
-          let premise ← instantiateMVars (← inferType argument)
-          if isEncodingPolicy premise then
-            unless ← r.prove argument.mvarId! fuel do
-              throwError "roundoff: {rule.name} needs the encoding policy {premise}"
-      -- The enclosure of the exact operation comes first; its analysis covers the operands.
-      for argument in arguments do
-        let argument ← instantiateMVars argument
-        unless argument.isMVar do continue
-        let premise ← instantiateMVars (← inferType argument)
-        let some (bounded, _, _, _) ← mixedConclusion? premise | continue
-        let estimate ← r.analyze bounded fuel
-        unless ← isDefEq premise (← inferType estimate.proof) do
-          throwError "roundoff: the enclosure does not match {rule.name}"
-        argument.mvarId!.assign estimate.proof
-      for argument in arguments do
-        let argument ← instantiateMVars argument
-        unless argument.isMVar do continue
-        let premise ← instantiateMVars (← inferType argument)
-        unless ← isProp premise do throwError "roundoff: unresolved data in {rule.name}"
-        if isFiniteness premise then
-          -- A rule that needs a finiteness being derived, such as its own conclusion, does not
-          -- apply: it would leave that finiteness as its own condition. Nor does one whose
-          -- premise search was cut off there, which did not settle the premise.
-          if ← session.deriving premise then
-            throwError "roundoff: {rule.name} needs the finiteness {premise} it is deriving"
-          let cuts ← session.finiteCuts.get
-          unless ← r.proveFinite argument.mvarId! fuel do
-            if (← session.finiteCuts.get) > cuts then
-              throwError "roundoff: the search for the finiteness {premise} that {rule.name} \
-                needs was cut off"
-            modify fun state => { state with pending := state.pending.push argument.mvarId! }
-        else if isNonzeroTest premise then
-          unless ← r.proveNonzero argument.mvarId! fuel do
-            modify fun state => { state with pending := state.pending.push argument.mvarId! }
-        else if premise.isForall then
-          -- A fact about every entry, such as their finiteness, follows from one entry's.
-          unless ← r.proveForall argument.mvarId! fuel do
-            if let some condition ← session.tidy argument.mvarId! then
-              unless ← discharge session condition do
-                modify fun state => { state with pending := state.pending.push condition }
-        else
-          -- A sign or order that is not a range condition, or the domain of a square root,
-          -- follows from the sign rules where they apply.
-          if (!isRange premise && (← isRealOrder premise)) || (domainValue? premise).isSome then
-            if ← r.prove argument.mvarId! fuel then continue
-            if generated && (← isSelection premise) then
-              throwError "roundoff: {rule.name} is selected by {premise}"
-          if let some condition ← session.tidy argument.mvarId! then
-            unless ← discharge session condition do
-              -- Local equalities, such as a loop accumulator's exact value, may decide it.
-              let decided? ← attempt? 2000 do
-                let some next ← session.tidy condition (hypotheses := true) | return some ()
-                return if ← discharge session next then some () else none
-              unless decided?.isSome || (← r.rangeByBounds condition fuel) do
-                modify fun state => { state with pending := state.pending.push condition }
-      goal.assign (mkAppN law arguments)
-    if applied?.isSome then return true
+  -- A registered finiteness rule, or a hypothesis stated like a generated theorem.
+  for rule in ← finiteRules session observed value do
+    if (← speculate? (applyFiniteRule r goal type value rule fuel)).isSome then return true
   -- Negation keeps finiteness.
   if value.isAppOfArity ``Neg.neg 3 then
     let operand ← mkFreshExprMVar (← mkEq (← mkAppM ``ExecFloat.Binary.isFinite
@@ -566,44 +641,18 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
     unless session.mixed && observed.isAppOf ``ExecFloat.Binary.isFinite do return false
     -- The computation of the imported value is exposed under the import, as the analysis
     -- exposes it: an applied function, a local definition or a definition of the program.
-    let inner := stripHeadMetadata (← instantiateMVars (value.getArg! entry.value))
-    let exposed? ← do
-      if inner.headBeta != inner then pure (some inner.headBeta)
-      else if let .letE _ _ bound body _ := inner then pure (some (body.instantiate1 bound))
-      else if inner.isFVar then inner.fvarId!.getValue?
-      else
-        let head := inner.getAppFn.constName?.getD .anonymous
-        if (`FloatLib).isPrefixOf head || (← coreOperation head) then pure none
-        else
-          -- A method of a dictionary is the implementation that the dictionary selects, as in
-          -- the analysis: a literal of the imported carrier is that carrier's constructor.
-          let selected? ← if (← getProjectionFnInfo? head).any (·.fromClass) then
-              unfoldProjInst? inner
-            else pure none
-          if selected?.isSome then pure selected? else unfoldDefinition? inner
-    if let some exposed := exposed? then
+    if let some exposed ← exposedImport? value entry then
       let converted := mkAppN value.getAppFn (value.getAppArgs.set! entry.value exposed.headBeta)
-      let next ← mkFreshExprMVar (← mkEq (mkAppN observed.getAppFn
-        (observed.getAppArgs.pop.push converted)) (mkConst ``Bool.true))
-      if ← r.proveFinite next.mvarId! fuel then
-        goal.assign (← instantiateMVars next)
-        return true
-    let proved? ← speculate? do
-      let estimate ← r.analyze (← mkAppM ``ExecFloat.Binary.toReal #[value]) fuel
-      unless ← estimate.closeFinite goal do
-        throwError "roundoff: the imported value need not be finite"
-    return proved?.isSome
+      if ← finiteAs r goal observed converted (mkConst ``Bool.true) fuel then return true
+    return ← finiteByAnalysis r goal value fuel
+      m!"roundoff: the imported value need not be finite"
   -- A definition computing the value is unfolded, as the analysis does. Arithmetic and
   -- branches have their own rules, and a container read is not unfolded into its storage.
   let kept := [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``Neg.neg, ``ite, ``dite]
   let head := value.getAppFn.constName?.getD .anonymous
   unless kept.contains head || (← isStorage head) do
     if let some unfolded ← unfoldDefinition? value then
-      let next ← mkFreshExprMVar (← mkEq (mkAppN observed.getAppFn
-        (observed.getAppArgs.pop.push unfolded.headBeta)) (mkConst ``Bool.true))
-      if ← r.proveFinite next.mvarId! fuel then
-        goal.assign (← instantiateMVars next)
-        return true
+      return ← finiteAs r goal observed unfolded.headBeta (mkConst ``Bool.true) fuel
   return false
 
 /-- The analysis of `observed` for a zero or unit test, which only an exact estimate passes.

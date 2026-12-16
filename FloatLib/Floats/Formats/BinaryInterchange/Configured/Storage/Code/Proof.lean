@@ -73,29 +73,33 @@ private theorem toNatBits_ofBits_ofNatLT (bits : Nat) (hbits : bits < 2 ^ format
   | byte width_le =>
       apply Subtype.ext
       apply UInt8.toNat_inj.mp
-      change (UInt8.ofNat (Model.ofNatBits code.1.toNat).toNatBits).toNat = code.1.toNat
-      rw [Model.toNatBits_ofNatBits_of_lt code.1.toNat code.2]
-      exact congrArg UInt8.toNat (@UInt8.ofNat_toNat code.1)
+      change (UInt8.ofNat (Model.ofNatBits code.val.toNat).toNatBits).toNat = code.val.toNat
+      rw [Model.toNatBits_ofNatBits_of_lt code.val.toNat code.property]
+      exact congrArg UInt8.toNat (@UInt8.ofNat_toNat code.val)
   | word16 width_le =>
       apply Subtype.ext
-      change UInt16.ofNat (Model.ofBits (BitVec.ofNatLT code.1.toNat code.2)).toNatBits = code.1
+      change UInt16.ofNat (Model.ofBits (BitVec.ofNatLT code.val.toNat code.property)).toNatBits =
+        code.val
       rw [toNatBits_ofBits_ofNatLT, UInt16.ofNat_toNat]
   | word32 width_le =>
       apply Subtype.ext
-      change UInt32.ofNat (Model.ofBits (BitVec.ofNatLT code.1.toNat code.2)).toNatBits = code.1
+      change UInt32.ofNat (Model.ofBits (BitVec.ofNatLT code.val.toNat code.property)).toNatBits =
+        code.val
       rw [toNatBits_ofBits_ofNatLT, UInt32.ofNat_toNat]
   | word64 width_le =>
       apply Subtype.ext
-      change UInt64.ofNat (Model.ofBits (BitVec.ofNatLT code.1.toNat code.2)).toNatBits = code.1
+      change UInt64.ofNat (Model.ofBits (BitVec.ofNatLT code.val.toNat code.property)).toNatBits =
+        code.val
       rw [toNatBits_ofBits_ofNatLT, UInt64.ofNat_toNat]
   | pair _ _ =>
       apply Subtype.ext
       apply FloatLib.Numerics.FixedWord.UInt128.toNat_injective
       change (FloatLib.Numerics.FixedWord.UInt128.ofNat
-        (Model.ofBits (BitVec.ofNatLT code.1.toNat code.2)).toNatBits).toNat = code.1.toNat
+        (Model.ofBits (BitVec.ofNatLT code.val.toNat code.property)).toNatBits).toNat =
+          code.val.toNat
       rw [toNatBits_ofBits_ofNatLT]
       exact FloatLib.Numerics.FixedWord.UInt128.toNat_ofNat _
-        (FloatLib.Numerics.FixedWord.UInt128.toNat_lt code.1)
+        (FloatLib.Numerics.FixedWord.UInt128.toNat_lt code.val)
   | wide =>
       rfl
   | limbs _ =>

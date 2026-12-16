@@ -28,6 +28,7 @@ open FloatLib.Floats.Formats.BinaryInterchange
 open FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals
 open Model.Transcendentals.CorrectlyRounded (Function)
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `configured_binary name` declares the configured form of the function `name` of two operands

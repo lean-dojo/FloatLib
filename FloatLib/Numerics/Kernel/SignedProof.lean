@@ -259,7 +259,7 @@ theorem mod_eq (x : Signed) {d : Nat} (hd : 0 < d) : ((x.mod d : Nat) : Int) = x
   rw [toInt_eq]
   change (((p % d + (d - q % d)) % d : Nat) : Int) = ((p : Int) - q) % d
   have hq : q % d < d := Nat.mod_lt q hd
-  rw [Int.natCast_mod, Nat.cast_add, Nat.cast_sub hq.le, Int.natCast_mod, Int.natCast_mod]
+  rw [Int.natCast_emod, Nat.cast_add, Nat.cast_sub hq.le, Int.natCast_emod, Int.natCast_emod]
   rw [Int.emod_eq_emod_iff_emod_sub_eq_zero]
   have hp := Int.mul_ediv_add_emod (p : Int) d
   have hq' := Int.mul_ediv_add_emod (q : Int) d

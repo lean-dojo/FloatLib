@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Numerics.Capabilities.Radix
 public import Mathlib.Data.Int.Log
-public import Batteries.Tactic.Lint
+public import Batteries.Linter
 public import Mathlib.Tactic.Lemma
 
 /-!

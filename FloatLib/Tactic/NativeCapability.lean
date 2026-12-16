@@ -25,6 +25,7 @@ namespace ExecFloat.Binary
 
 open FloatLib.Floats.Formats.BinaryInterchange
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `native_capability bits (e f) Op op := execute, proof` declares the static capability of one

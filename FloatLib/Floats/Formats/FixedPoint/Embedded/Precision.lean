@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.FixedPoint.Embedded.Count
 import Mathlib.Algebra.Order.Ring.Int
-public import Batteries.Tactic.Lint
+public import Batteries.Linter
 public import Mathlib.Tactic.Linter.Style
 
 /-!
@@ -114,7 +114,7 @@ def ArithmeticPolicy.withUnitProducts (policy : ArithmeticPolicy) : ArithmeticPo
 /-- Clipping a moved code cannot increase its distance from the original stored coefficient. -/
 theorem Format.move_distance {format : Format} (value : format.Code) (steps : Int) :
     |bitsfx (Format.move value steps) - bitsfx value| ≤ |steps| := by
-  have hself := format.quantizer.clampCode_eq_self value.2.1 value.2.2
+  have hself := format.quantizer.clampCode_eq_self value.property.1 value.property.2
   change format.quantizer.clampCode (bitsfx value) = bitsfx value at hself
   change |format.quantizer.clampCode (bitsfx value + steps) - bitsfx value| ≤ _
   have h := Saturating.abs_clamp_sub_clamp_le
@@ -156,7 +156,7 @@ theorem Format.unitProduct_closest (format : Format) (positive : Bool) :
     constructor
     · exact lt_max_of_lt_right (by omega)
     · intro value h
-      exact max_le value.2.1 (by omega)
+      exact max_le value.property.1 (by omega)
   · simp only [↓reduceIte, Format.unitProduct, bitsfx, Format.clamp,
       AffineQuantizer.clampCode, Saturating.clamp]
     rw [min_eq_right hupper, max_eq_right (show format.quantizer.qmin ≤

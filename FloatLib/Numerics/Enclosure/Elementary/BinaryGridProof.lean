@@ -191,7 +191,7 @@ private theorem abs_div_expScale_add_lt_one (x : ℚ) (extra : Nat) :
 
 private theorem exp_div_pow_two_pow (x : ℚ) (n : Nat) :
     Real.exp ((x / 2 ^ n : ℚ) : ℝ) ^ (2 ^ n) = Real.exp (x : ℝ) := by
-  rw [← Real.exp_nat_mul]
+  rw [← Real.exp_natCast_mul]
   congr 1
   push_cast
   field_simp

@@ -25,6 +25,7 @@ namespace Internal
 
 open FloatLib.Floats.ExecFloat
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `byte_capability Op op table execute execute_eq (arguments) "name"` declares

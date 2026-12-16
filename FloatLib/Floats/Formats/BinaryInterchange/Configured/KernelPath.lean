@@ -86,7 +86,7 @@ def natView : (plan : StoragePlan format) → NatView (Family format (Code plan)
         ofNat := fun n hn => (⟨⟨⟨⟨n, lt_of_width_le hn h⟩⟩⟩, hn⟩ : Code (.byte h))
         toModel := toModel (plan := .byte h)
         ofModel := ofModel (plan := .byte h)
-        toNat_eq := fun c => (Model.toNatBits_ofNatBits_of_lt _ c.2).symm
+        toNat_eq := fun c => (Model.toNatBits_ofNatBits_of_lt _ c.property).symm
         toNat_ofNat := fun _ _ => rfl
         ofModel_toModel := ofModel_toModel (plan := .byte h) }
   | .word16 h =>
@@ -130,7 +130,7 @@ def natView : (plan : StoragePlan format) → NatView (Family format (Code plan)
         toModel := toModel (plan := .pair hgt hle)
         ofModel := ofModel (plan := .pair hgt hle)
         toNat_eq := fun c => by
-          change _ = FloatLib.Numerics.FixedWord.UInt128.toNat c.1
+          change _ = FloatLib.Numerics.FixedWord.UInt128.toNat c.val
           rw [FloatLib.Numerics.FixedWord.UInt128.toNat]
           rfl
         toNat_ofNat := fun n _ => mod_add_shiftRight_mul n

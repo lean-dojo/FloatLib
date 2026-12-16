@@ -239,7 +239,7 @@ theorem exp_neg_natCast_le (n : ℕ) : exp (-(n : ℝ)) ≤ (7 / 19 : ℝ) ^ n :
     rw [Real.exp_neg]
     calc (exp 1)⁻¹ ≤ (19 / 7 : ℝ)⁻¹ := inv_anti₀ (by norm_num) h
       _ = 7 / 19 := by norm_num
-  rw [show -(n : ℝ) = (n : ℝ) * (-1) by ring, Real.exp_nat_mul]
+  rw [show -(n : ℝ) = (n : ℝ) * (-1) by ring, exp_natCast_mul]
   exact pow_le_pow_left₀ (Real.exp_pos _).le hbase n
 
 /--

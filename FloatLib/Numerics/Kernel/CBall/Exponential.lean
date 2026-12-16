@@ -185,7 +185,7 @@ theorem mem_expISmall {x : Ball} {t : ℝ} (ht : x.Contains t) (j n p : Nat) :
 /-- `exp (i k π / 2) = i ^ k`. -/
 theorem exp_quarterTurns (k : ℕ) :
     Complex.exp ((((k : ℝ) * (Real.pi / 2) : ℝ) : ℂ) * Complex.I) = Complex.I ^ k := by
-  rw [Complex.ofReal_mul, Complex.ofReal_natCast, mul_assoc, Complex.exp_nat_mul]
+  rw [Complex.ofReal_mul, Complex.ofReal_natCast, mul_assoc, Complex.exp_natCast_mul]
   simp only [Complex.ofReal_div, Complex.ofReal_ofNat, Complex.exp_pi_div_two_mul_I]
 
 /--

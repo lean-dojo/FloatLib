@@ -110,12 +110,12 @@ decoded operands. -/
   change
     (UInt8.ofNat
       ((FloatLib.Floats.Formats.BinaryInterchange.Model.ofNatBits
-        code.1.toNat).toNatBits)).toNat =
-      code.1.toNat
+        code.val.toNat).toNatBits)).toNat =
+      code.val.toNat
   rw [FloatLib.Floats.Formats.BinaryInterchange.Model.toNatBits_ofNatBits_of_lt
-    code.1.toNat code.2]
+    code.val.toNat code.property]
   exact congrArg UInt8.toNat
-    (@UInt8.ofNat_toNat code.1)
+    (@UInt8.ofNat_toNat code.val)
 
 /-- `ofModel` inverts `toModel` on stored values. -/
 @[simp] theorem ofModel_toModel {F : Type u} [Family F]

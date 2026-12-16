@@ -29,7 +29,7 @@ example {left right : ℚ}
     (x : AtFinite binaryRadix 4 8 left)
     (y : AtFinite binaryRadix 4 8 right) :
     AtFinite binaryRadix 4 8 (wrapAddValue binaryRadix 4 8 left right) :=
-  numerics_refine (wrapAdd x.1 y.1)
+  numerics_refine (wrapAdd x.val y.val)
 
 example {left right : ℚ}
     (hresult :
@@ -45,6 +45,6 @@ example {left right : ℚ}
     (y : AtFinite binaryRadix 4 8 right) :
     AtFinite binaryRadix 4 8
       (saturatingAddValue binaryRadix 4 8 left right) :=
-  numerics_refine (saturatingAdd x.1 y.1)
+  numerics_refine (saturatingAdd x.val y.val)
 
 end FloatLibTests.Conformance.Numerics.FixedPointChecks

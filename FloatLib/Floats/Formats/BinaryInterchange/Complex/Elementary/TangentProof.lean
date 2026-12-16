@@ -84,7 +84,7 @@ theorem contains_tanBounds? {b : Rat} {precision : Nat} {interval : RationalInte
       rw [← Option.some.inj h, ← neg_div_neg_eq]
       apply RationalInterval.contains_divPositive (RationalInterval.contains_neg hs)
         (RationalInterval.contains_neg hc)
-      simpa only [RationalInterval.neg_def, RationalInterval.lo] using
+      simpa only [RationalInterval.neg_def] using
         neg_pos.mpr hnegative
     · simp at h
 

@@ -84,7 +84,7 @@ theorem snoc_eq (l : List α) (x : α) : snoc l x = l ++ [x] :=
 /-- `tabulateFrom f k h acc` is the first `k` values of `f`, then `acc`. -/
 theorem tabulateFrom_eq {n : Nat} (f : Fin n → α) (k : Nat) (h : k ≤ n) (acc : List α) :
     tabulateFrom f k h acc =
-      List.ofFn (fun i : Fin k => f ⟨i.1, Nat.lt_of_lt_of_le i.2 h⟩) ++ acc := by
+      List.ofFn (fun i : Fin k => f ⟨i.val, Nat.lt_of_lt_of_le i.isLt h⟩) ++ acc := by
   induction k generalizing acc with
   | zero =>
     change acc = _

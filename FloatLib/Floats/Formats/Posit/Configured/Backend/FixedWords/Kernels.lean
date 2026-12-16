@@ -381,31 +381,31 @@ theorem addCode_eq
     {format : Format} (width_le : format.bits ≤ capacity)
     (left right :
       { bits : α // carrier.toNat bits < format.modulus }) :
-    (⟨addRaw carrier format width_le left.1 right.1 left.2 right.2,
+    (⟨addRaw carrier format width_le left.val right.val left.property right.property,
         addRaw_lt_modulus carrier width_le
-          left.1 right.1 left.2 right.2⟩ :
+          left.val right.val left.property right.property⟩ :
       { bits : α // carrier.toNat bits < format.modulus }) =
       ⟨carrier.ofNat
           (Model.NativeWordArithmetic.addWordsCodeFlatValid
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2)),
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property)),
         observed_lt_modulus
           (carrier.toNat_ofNat _)
           (Model.NativeWordArithmetic.addWordsCodeFlatValid_lt_modulus
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2))⟩ := by
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property))⟩ := by
   apply validCode_eq_of_toNat_eq carrier
   · exact Model.NativeWordArithmetic.addWordsCodeFlatValid_lt_modulus
       (le_trans width_le carrier.capacity_le)
-      (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-      (widened_lt_modulus carrier left.2)
-      (widened_lt_modulus carrier right.2)
+      (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+      (widened_lt_modulus carrier left.property)
+      (widened_lt_modulus carrier right.property)
   · exact addRaw_toNat_eq carrier width_le
-      left.1 right.1 left.2 right.2
+      left.val right.val left.property right.property
 
 /-- Fixed-carrier subtraction returns the same code as exact native-word packing. -/
 theorem subCode_eq
@@ -413,31 +413,31 @@ theorem subCode_eq
     {format : Format} (width_le : format.bits ≤ capacity)
     (left right :
       { bits : α // carrier.toNat bits < format.modulus }) :
-    (⟨subRaw carrier format width_le left.1 right.1 left.2 right.2,
+    (⟨subRaw carrier format width_le left.val right.val left.property right.property,
         subRaw_lt_modulus carrier width_le
-          left.1 right.1 left.2 right.2⟩ :
+          left.val right.val left.property right.property⟩ :
       { bits : α // carrier.toNat bits < format.modulus }) =
       ⟨carrier.ofNat
           (Model.NativeWordArithmetic.subWordsCodeFlatValid
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2)),
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property)),
         observed_lt_modulus
           (carrier.toNat_ofNat _)
           (Model.NativeWordArithmetic.subWordsCodeFlatValid_lt_modulus
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2))⟩ := by
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property))⟩ := by
   apply validCode_eq_of_toNat_eq carrier
   · exact Model.NativeWordArithmetic.subWordsCodeFlatValid_lt_modulus
       (le_trans width_le carrier.capacity_le)
-      (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-      (widened_lt_modulus carrier left.2)
-      (widened_lt_modulus carrier right.2)
+      (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+      (widened_lt_modulus carrier left.property)
+      (widened_lt_modulus carrier right.property)
   · exact subRaw_toNat_eq carrier width_le
-      left.1 right.1 left.2 right.2
+      left.val right.val left.property right.property
 
 /-- Fixed-carrier multiplication returns the same code as exact native-word packing. -/
 theorem mulCode_eq
@@ -445,31 +445,31 @@ theorem mulCode_eq
     {format : Format} (width_le : format.bits ≤ capacity)
     (left right :
       { bits : α // carrier.toNat bits < format.modulus }) :
-    (⟨mulRaw carrier format width_le left.1 right.1 left.2 right.2,
+    (⟨mulRaw carrier format width_le left.val right.val left.property right.property,
         mulRaw_lt_modulus carrier width_le
-          left.1 right.1 left.2 right.2⟩ :
+          left.val right.val left.property right.property⟩ :
       { bits : α // carrier.toNat bits < format.modulus }) =
       ⟨carrier.ofNat
           (Model.NativeWordArithmetic.PackedProduct.mulWordsCodeValid
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2)),
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property)),
         observed_lt_modulus
           (carrier.toNat_ofNat _)
           (Model.NativeWordArithmetic.PackedProduct.mulWordsCodeValid_lt_modulus
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2))⟩ := by
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property))⟩ := by
   apply validCode_eq_of_toNat_eq carrier
   · exact Model.NativeWordArithmetic.PackedProduct.mulWordsCodeValid_lt_modulus
       (le_trans width_le carrier.capacity_le)
-      (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-      (widened_lt_modulus carrier left.2)
-      (widened_lt_modulus carrier right.2)
+      (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+      (widened_lt_modulus carrier left.property)
+      (widened_lt_modulus carrier right.property)
   · exact mulRaw_toNat_eq carrier width_le
-      left.1 right.1 left.2 right.2
+      left.val right.val left.property right.property
 
 /-- Fixed-carrier division returns the same code as exact native-word packing. -/
 theorem divCode_eq
@@ -477,57 +477,57 @@ theorem divCode_eq
     {format : Format} (width_le : format.bits ≤ capacity)
     (left right :
       { bits : α // carrier.toNat bits < format.modulus }) :
-    (⟨divRaw carrier format width_le left.1 right.1 left.2 right.2,
+    (⟨divRaw carrier format width_le left.val right.val left.property right.property,
         divRaw_lt_modulus carrier width_le
-          left.1 right.1 left.2 right.2⟩ :
+          left.val right.val left.property right.property⟩ :
       { bits : α // carrier.toNat bits < format.modulus }) =
       ⟨carrier.ofNat
           (Model.NativeWordArithmetic.PackedQuotient.divWordsCodeValid
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2)),
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property)),
         observed_lt_modulus
           (carrier.toNat_ofNat _)
           (Model.NativeWordArithmetic.PackedQuotient.divWordsCodeValid_lt_modulus
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2))⟩ := by
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property))⟩ := by
   apply validCode_eq_of_toNat_eq carrier
   · exact Model.NativeWordArithmetic.PackedQuotient.divWordsCodeValid_lt_modulus
       (le_trans width_le carrier.capacity_le)
-      (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-      (widened_lt_modulus carrier left.2)
-      (widened_lt_modulus carrier right.2)
+      (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+      (widened_lt_modulus carrier left.property)
+      (widened_lt_modulus carrier right.property)
   · exact divRaw_toNat_eq carrier width_le
-      left.1 right.1 left.2 right.2
+      left.val right.val left.property right.property
 
 /-- Fixed-carrier square root returns the same code as exact native-word packing. -/
 theorem sqrtCode_eq
     (carrier : Carrier α capacity)
     {format : Format} (width_le : format.bits ≤ capacity)
     (value : { bits : α // carrier.toNat bits < format.modulus }) :
-    (⟨sqrtRaw carrier format width_le value.1 value.2,
-        sqrtRaw_lt_modulus carrier width_le value.1 value.2⟩ :
+    (⟨sqrtRaw carrier format width_le value.val value.property,
+        sqrtRaw_lt_modulus carrier width_le value.val value.property⟩ :
       { bits : α // carrier.toNat bits < format.modulus }) =
       ⟨carrier.ofNat
           (Model.NativeWordArithmetic.PackedSquareRoot.sqrtWordCodeValid
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 value.1)
-            (widened_lt_modulus carrier value.2)),
+            (carrier.toUInt64 value.val)
+            (widened_lt_modulus carrier value.property)),
         observed_lt_modulus
           (carrier.toNat_ofNat _)
           (Model.NativeWordArithmetic.PackedSquareRoot.sqrtWordCodeValid_lt_modulus
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 value.1)
-            (widened_lt_modulus carrier value.2))⟩ := by
+            (carrier.toUInt64 value.val)
+            (widened_lt_modulus carrier value.property))⟩ := by
   apply validCode_eq_of_toNat_eq carrier
   · exact Model.NativeWordArithmetic.PackedSquareRoot.sqrtWordCodeValid_lt_modulus
       (le_trans width_le carrier.capacity_le)
-      (carrier.toUInt64 value.1)
-      (widened_lt_modulus carrier value.2)
-  · exact sqrtRaw_toNat_eq carrier width_le value.1 value.2
+      (carrier.toUInt64 value.val)
+      (widened_lt_modulus carrier value.property)
+  · exact sqrtRaw_toNat_eq carrier width_le value.val value.property
 
 /-- Fixed-carrier FMA returns the same code as exact native-word packing. -/
 theorem fmaCode_eq
@@ -536,36 +536,36 @@ theorem fmaCode_eq
     (left right addend :
       { bits : α // carrier.toNat bits < format.modulus }) :
     (⟨fmaRaw carrier format width_le
-          left.1 right.1 addend.1 left.2 right.2 addend.2,
+          left.val right.val addend.val left.property right.property addend.property,
         fmaRaw_lt_modulus carrier width_le
-          left.1 right.1 addend.1 left.2 right.2 addend.2⟩ :
+          left.val right.val addend.val left.property right.property addend.property⟩ :
       { bits : α // carrier.toNat bits < format.modulus }) =
       ⟨carrier.ofNat
           (Model.NativeWordArithmetic.fmaWordsCodeFlatValid
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (carrier.toUInt64 addend.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2)
-            (widened_lt_modulus carrier addend.2)),
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (carrier.toUInt64 addend.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property)
+            (widened_lt_modulus carrier addend.property)),
         observed_lt_modulus
           (carrier.toNat_ofNat _)
           (Model.NativeWordArithmetic.fmaWordsCodeFlatValid_lt_modulus
             (le_trans width_le carrier.capacity_le)
-            (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-            (carrier.toUInt64 addend.1)
-            (widened_lt_modulus carrier left.2)
-            (widened_lt_modulus carrier right.2)
-            (widened_lt_modulus carrier addend.2))⟩ := by
+            (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+            (carrier.toUInt64 addend.val)
+            (widened_lt_modulus carrier left.property)
+            (widened_lt_modulus carrier right.property)
+            (widened_lt_modulus carrier addend.property))⟩ := by
   apply validCode_eq_of_toNat_eq carrier
   · exact Model.NativeWordArithmetic.fmaWordsCodeFlatValid_lt_modulus
       (le_trans width_le carrier.capacity_le)
-      (carrier.toUInt64 left.1) (carrier.toUInt64 right.1)
-      (carrier.toUInt64 addend.1)
-      (widened_lt_modulus carrier left.2)
-      (widened_lt_modulus carrier right.2)
-      (widened_lt_modulus carrier addend.2)
+      (carrier.toUInt64 left.val) (carrier.toUInt64 right.val)
+      (carrier.toUInt64 addend.val)
+      (widened_lt_modulus carrier left.property)
+      (widened_lt_modulus carrier right.property)
+      (widened_lt_modulus carrier addend.property)
   · exact fmaRaw_toNat_eq carrier width_le
-      left.1 right.1 addend.1 left.2 right.2 addend.2
+      left.val right.val addend.val left.property right.property addend.property
 
 end FloatLib.Floats.Formats.Posit.Configured.Backend.FixedWords

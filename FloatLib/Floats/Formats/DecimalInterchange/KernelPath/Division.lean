@@ -142,7 +142,9 @@ theorem projectRatio_eq (f : Format) (mode : RoundingMode) (negative : Bool) (nu
   have hpair : roundedPair f mode negative x =
       if R = f.coefficientBound then (f.payloadBound, (shift : Int) - f.bias + 1)
       else (R, (shift : Int) - f.bias) := by
-    rw [roundedPair, hquantum, hround, f.carry_eq]
+    rw [roundedPair, hquantum]
+    dsimp only
+    rw [hround, f.carry_eq]
   rw [projectMagnitude_eq]
   dsimp only
   rw [hinexact, htiny]

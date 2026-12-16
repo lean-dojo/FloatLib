@@ -77,7 +77,7 @@ theorem abs_div_expScale_lt_one (x : ℚ) :
 theorem exp_reduced_pow (x : ℚ) :
     Real.exp ((x / 2 ^ expScale x : ℚ) : ℝ) ^ (2 ^ expScale x) =
       Real.exp (x : ℝ) := by
-  rw [← Real.exp_nat_mul]
+  rw [← Real.exp_natCast_mul]
   congr 1
   push_cast
   field_simp

@@ -21,6 +21,7 @@ public meta section
 
 open FloatLib.Numerics
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `portfolio_capability Op op FormatType for Spec.op` declares, in the namespace of a family, the

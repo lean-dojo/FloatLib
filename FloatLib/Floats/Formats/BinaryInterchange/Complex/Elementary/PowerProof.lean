@@ -444,7 +444,7 @@ theorem contains_powArguments {x y c d : Rat} (hne : ¬(x = 0 ∧ y = 0)) (negat
         rw [show c * ((-(axisReduction x y).2 : Int) : Rat) =
             -(c * ((axisReduction x y).2 : Rat)) by
           push_cast
-          ring, Rat.den_neg_eq_den]
+          ring, Rat.neg_den]
         exact hturn
     generalize (if negative then (coarseAtan (axisReduction x y).1 precision).neg
       else coarseAtan (axisReduction x y).1 precision) = angle at hangle ⊢
@@ -504,7 +504,7 @@ private theorem two_pow_le_exp {n : ℕ} {t : ℝ} (h : (n : ℝ) ≤ t) : (2 : 
     have := Real.add_one_le_exp (1 : ℝ)
     linarith
   calc (2 : ℝ) ^ n ≤ Real.exp 1 ^ n := pow_le_pow_left₀ (by norm_num) htwo n
-    _ = Real.exp n := by rw [← Real.exp_nat_mul, mul_one]
+    _ = Real.exp n := by rw [← Real.exp_natCast_mul, mul_one]
     _ ≤ Real.exp t := Real.exp_le_exp.mpr h
 
 /-- A positive rational is more than `2 ^ -(k + 1)` for the bit length `k` of its denominator. -/

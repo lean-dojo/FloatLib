@@ -86,7 +86,7 @@ theorem approximate_width_le (value bound : Nat → ℚ) (width : ℚ)
   have h := bound_findLeast_le bound width terminates
   unfold approximate
   rw [around_def]
-  dsimp only [RationalInterval.lo, RationalInterval.hi]
+  dsimp only [Interval.lo, Interval.hi]
   linarith
 
 /--

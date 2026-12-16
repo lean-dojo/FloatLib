@@ -99,7 +99,7 @@ theorem random_lt_modulus (random : RandomBits) : random.toNat < 2 ^ random.widt
   cases mode <;>
     simp only [RoundingFormula.roundAway, RoundingFormula.nearestEven, lt_self_iff_false,
       decide_false, Bool.false_and, one_div, inv_nonpos, decide_eq_false_iff_not, not_le,
-      Nat.ofNat_pos, inv_neg'', zero_eq_inv, OfNat.zero_ne_ofNat, Bool.or_false, not_lt,
+      Nat.ofNat_pos, inv_neg_iff, zero_eq_inv, OfNat.zero_ne_ofNat, Bool.or_false, not_lt,
       Nat.ofNat_nonneg, zero_mul, Nat.floor_zero, zero_add, Nat.cast_zero, inv_pos,
       Nat.zero_mod, and_true, or_false, ite_true]
   all_goals

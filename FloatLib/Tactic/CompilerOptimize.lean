@@ -7,7 +7,7 @@ Authors: FloatLib Team
 module
 
 public meta import Lean.Compiler.NoncomputableAttr
-public meta import Batteries.Tactic.Lint.Misc
+public meta import Batteries.Linter.Misc
 public meta import FloatLib.Util.Declaration -- shake: keep (public reexport)
 
 public import FloatLib.Kernels.Selection.Portfolio
@@ -226,7 +226,7 @@ def addTaggedInstance (declName : Name) (rank : Nat) (kind : AttributeKind) : Me
         above the candidates collected before it. `@[compiler_optimize]` declares this instance."
   -- `Tagged` has no field, so the proof does not use the collection below the candidate.
   setEnv (← ofExcept <|
-    Batteries.Tactic.Lint.nolintAttr.setParam (← getEnv) instanceName #[`unusedArguments])
+    Batteries.Linter.nolintAttr.setParam (← getEnv) instanceName #[`unusedArguments])
   addInstance instanceName kind (rank + 1)
   return specification
 

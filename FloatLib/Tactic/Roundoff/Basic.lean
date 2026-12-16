@@ -760,58 +760,57 @@ initialize indexedRules :
     IO.Ref (Std.HashMap UInt64 (Std.HashMap (Name × Nat) (Option (Option IndexedRule)))) ←
   IO.mkRef {}
 
-/-- A fingerprint of an instance table: a sum over the instances in effect, each with its
-priority. Two tables with the same instances at the same priorities have the same one, in
-whatever order the instances were added. -/
-def instancesPrint (table : Instances) : UInt64 :=
-  table.instanceNames.foldl (init := 0) fun total name entry =>
-    total + mixHash (hash name) (hash entry.priority)
-
-/-- An instance table with its fingerprint. -/
-structure InstancesPrint where
-  /-- The table. -/
-  table : Instances
-  /-- Its fingerprint. -/
-  print : UInt64
-  /-- The fingerprint is that of the table. -/
-  valid : print = instancesPrint table
-
-/-- The fingerprint of `table`, from `kept`: where `kept` holds this very object, no instance is
-visited, and otherwise the fingerprint is computed. -/
-def InstancesPrint.read (kept : InstancesPrint) (table : Instances) : InstancesPrint :=
-  let current : Thunk UInt64 := Thunk.mk fun _ => instancesPrint table
-  have value : current.get = instancesPrint table := rfl
-  if same : withPtrEq table kept.table (fun _ => current.get == kept.print)
-      (fun same => by rw [value, same, kept.valid]; exact beq_self_eq_true _) then
-    ⟨table, kept.print, by
-      have equal : (current.get == kept.print) = true := same
-      rw [value] at equal
-      exact (eq_of_beq equal).symm⟩
-  else ⟨table, current.get, value⟩
-
-/-- The fingerprints of the instance tables that the process read last, by the generation of
-the table. Visiting the instances of a table takes tens of milliseconds, and the declarations
-of a file mostly read one table. -/
-initialize instancesPrints : IO.Ref (Std.HashMap Nat InstancesPrint) ← IO.mkRef {}
-
-/-- `instancesPrint` of the instances in effect: those that are imported, those that the file
-declares, those of the opened namespaces, and those that a local attribute or a tactic adds,
-without those that one removes. A kept fingerprint is used for the table object it was computed
-from (`InstancesPrint.read`), so the value is that of the table in every case. -/
-def activeInstancesPrint : CoreM UInt64 := do
+/-- Selected global inputs of type class resolution, as part of a key for the caches of rule
+preparation: whether the file is a module and each module it imports with how it is loaded
+(`EffectiveImport`), through their hash; whether the environment is exporting, in which case
+resolution does not use private instances; the limits of resolution (`synthInstance.maxSize`,
+`synthInstance.maxHeartbeats`, `maxSynthPendingDepth` and the recursion depth), the option
+`backward.synthInstance.canonInstances` and the definitional-equality flags of the options in
+effect (`Core.Context.optionFlags`); the names of the unification hints in effect, in the order
+of their index; and every change made since the import to the environment's instance table
+(`Instances.classChanges`), each class by name in the order of the names, and its changes in
+order, each with its value, priority and synthesis order, or the name it erases, such as an
+instance that a local attribute, an opened namespace or a tactic adds or removes. Local
+instances (`letI`, `haveI`) belong to the local context and are not part of the key. Equal
+recorded inputs give equal keys; inputs that differ only inside the hash of the imports need not
+give different ones. A unification hint is identified by its name: its index paths, its
+definition and the dependencies that only it reaches are assumed not to change under the same
+name. -/
+def instancesKey : CoreM (Array (Name × Lean.Expr)) := do
   let environment ← getEnv
+  let options ← getOptions
+  let header := environment.header
+  let phase : IRPhases → Nat
+    | .runtime => 0
+    | .comptime => 1
+    | .all => 2
+  let imports := header.modules.foldl (init := (7 : UInt64)) fun code m =>
+    mixHash code (hash (m.module, m.importAll, m.isExported, m.isMeta, m.hasData, phase m.irPhases))
+  let mut key := #[(`instances.module, toExpr header.isModule),
+    (`instances.imports, mkNatLit imports.toNat),
+    (`instances.exporting, toExpr environment.isExporting),
+    (`instances.maxSize, mkNatLit (synthInstance.maxSize.get options)),
+    (`instances.maxHeartbeats, mkNatLit (synthInstance.maxHeartbeats.get options)),
+    (`instances.maxPendingDepth, mkNatLit (maxSynthPendingDepth.get options)),
+    (`instances.maxRecDepth, mkNatLit (← read).maxRecDepth),
+    (`instances.canonInstances, toExpr (backward.synthInstance.canonInstances.get options)),
+    (`instances.flags, mkNatLit (hash (← read).optionFlags).toNat)]
+  for hint in (unificationHintExtension.getState environment).discrTree.values do
+    key := key.push (`instances.hint, toExpr hint)
   let table := instanceExtension.getState environment
-  let generation := instanceExtension.ext.toEnvExtension.getGen environment
-  let read : InstancesPrint := match (← instancesPrints.get).get? generation with
-    | some kept => kept.read table
-    | none => ⟨table, instancesPrint table, rfl⟩
-  instancesPrints.modify fun kept =>
-    (if kept.size ≥ keptRuleSets && !kept.contains generation then {} else kept).insert
-      generation read
-  return read.print
+  let classes := table.classChanges.toList.toArray.qsort fun a b => Name.cmp a.1 b.1 == .lt
+  for (className, changes) in classes do
+    key := key.push (`instances.class, toExpr className)
+    for change in changes do
+      match change with
+      | .add value priority synthOrder =>
+        key := key.push (`instances.add, value) |>.push (`instances.priority, mkNatLit priority)
+          |>.push (`instances.synthOrder, toExpr synthOrder)
+      | .erase name => key := key.push (`instances.erase, toExpr name)
+  return key
 
-/-- What preparing a rule reads beside the goal, term by term: the fingerprint of the instances
-in effect (`activeInstancesPrint`), the statement of every registered rule, in the order of
+/-- What preparing a rule reads beside the goal, term by term: the instances in effect
+(`instancesKey`), the statement of every registered rule, in the order of
 their registration, and whether it is a `@[csimp]` theorem, the declarations of the registered
 extensions, each instance that this file declares, with its priority, the declarations of this
 file that all these use, through each other, with the reducibility the file gives them, and
@@ -821,9 +820,7 @@ lives. One of this file changes when an editor elaborates the file again, so a r
 extension or an instance that uses it gets another key. A proof is not read: preparing a rule
 reads statements and definitions, and no other declaration of the file, such as the proof of a
 generated theorem. An instance that a local attribute, an opened namespace or a tactic adds or
-removes changes the fingerprint, and with it the key. The instances in effect are in the key
-by their fingerprint, not one by one: two tables with the same fingerprint are not told
-apart. -/
+removes changes the key, and so does the order in which such instances were added. -/
 def rulesKey : CoreM (Array (Name × Lean.Expr)) := do
   let environment ← getEnv
   let body (info : ConstantInfo) : Option Lean.Expr :=
@@ -834,8 +831,7 @@ def rulesKey : CoreM (Array (Name × Lean.Expr)) := do
     match body info with
     | some value => key.push (name, value)
     | none => key
-  let mut key : Array (Name × Lean.Expr) :=
-    #[(`instances, mkNatLit (← activeInstancesPrint).toNat)]
+  let mut key : Array (Name × Lean.Expr) ← instancesKey
   let mut queued : NameSet := {}
   let mut pending : Array Name := #[]
   -- The instances this file declares: instance resolution may find any of them.

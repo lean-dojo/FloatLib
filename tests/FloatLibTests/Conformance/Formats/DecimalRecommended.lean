@@ -236,21 +236,21 @@ def failing : List String :=
 
 /-! ## The kernel path under `float_decide` -/
 
-example : (Arithmetic.add .decimal64 .nearest (.finite false 12345 (-2)) (.finite false 67 0)).1 =
-    .finite false 19045 (-2) := by
+example : (Arithmetic.add .decimal64 .nearest (.finite false 12345 (-2))
+    (.finite false 67 0)).value = .finite false 19045 (-2) := by
   float_decide
 
-example : (Arithmetic.sub .decimal64 .nearest (.finite false 12345 (-2)) (.finite false 67 0)).1 =
-    .finite false 5645 (-2) := by
+example : (Arithmetic.sub .decimal64 .nearest (.finite false 12345 (-2))
+    (.finite false 67 0)).value = .finite false 5645 (-2) := by
   float_decide
 
-example : (Arithmetic.mul .decimal64 .nearest (.finite false 12345 (-2)) (.finite false 67 0)).1 =
-    .finite false 827115 (-2) := by
+example : (Arithmetic.mul .decimal64 .nearest (.finite false 12345 (-2))
+    (.finite false 67 0)).value = .finite false 827115 (-2) := by
   float_decide
 
 /-- A fused multiply-add: `123.45 × 67 + 0.005` is exact, and the product alone would be too. -/
 example : (Arithmetic.fma .decimal64 .nearest (.finite false 12345 (-2)) (.finite false 67 0)
-      (.finite false 5 (-3))).1 = .finite false 8271155 (-3) := by
+      (.finite false 5 (-3))).value = .finite false 8271155 (-3) := by
   float_decide
 
 /--
@@ -803,7 +803,11 @@ theorem decimal_remainder :
       (Arithmetic.remainder .decimal64 quietNaN (.finite false 1 0)).value.isNaN = true := by
   float_decide
 
-/-- info: 'FloatLibTests.Conformance.Formats.DecimalRecommended.decimal_remainder' depends on axioms: [propext, Quot.sound] -/
+/--
+info: 'FloatLibTests.Conformance.Formats.DecimalRecommended.decimal_remainder' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
 #guard_msgs in
 #print axioms decimal_remainder
 

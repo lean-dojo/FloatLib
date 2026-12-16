@@ -51,7 +51,7 @@ theorem converges_expNeg {d : ℚ} (hd : 0 ≤ d) : Converges (expNeg d) (Real.e
   have htwo : (2 : ℝ) ^ n ≤ Real.exp (d : ℝ) :=
     calc (2 : ℝ) ^ n ≤ Real.exp 1 ^ n :=
           pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp (1 : ℝ)]) n
-      _ = Real.exp n := by rw [← Real.exp_nat_mul, mul_one]
+      _ = Real.exp n := by rw [← Real.exp_natCast_mul, mul_one]
       _ ≤ Real.exp d := Real.exp_le_exp.mpr hn'
   constructor
   · change ((0 : ℚ) : ℝ) ≤ Real.exp (-(d : ℝ))

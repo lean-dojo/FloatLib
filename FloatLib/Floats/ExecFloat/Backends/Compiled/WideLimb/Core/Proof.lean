@@ -149,28 +149,28 @@ theorem topLimbFits_iff (v : LimbArray) (hsize : v.size = limbCount fmt) :
     Nat.add_mul_div_right _ _ hRpos, Nat.div_eq_of_lt hlow, Nat.zero_add]
 
 /-- A stored value has exactly `limbCount fmt` limbs. -/
-theorem Value.size_eq (v : Value fmt) : v.1.size = limbCount fmt := v.2.1
+theorem Value.size_eq (v : Value fmt) : v.val.size = limbCount fmt := v.property.1
 
 /-- A stored value lies below `2 ^ bitWidth`. -/
-theorem Value.toNat_lt (v : Value fmt) : v.1.toNat < 2 ^ fmt.bitWidth :=
-  (topLimbFits_iff v.1 v.2.1).mp v.2.2
+theorem Value.toNat_lt (v : Value fmt) : v.val.toNat < 2 ^ fmt.bitWidth :=
+  (topLimbFits_iff v.val v.property.1).mp v.property.2
 
 /-- A well-sized array below `2 ^ bitWidth` is stored unchanged. -/
 theorem ofLimbs_val (w : LimbArray) (hsize : w.size = limbCount fmt)
     (hlt : w.toNat < 2 ^ fmt.bitWidth) :
-    (ofLimbs fmt w).1 = w := by
+    (ofLimbs fmt w).val = w := by
   unfold ofLimbs
   rw [dite_eq_left ⟨hsize, (topLimbFits_iff w hsize).mpr hlt⟩]
 
 /-- The model of a stored value has the stored bit pattern. -/
-theorem toNatBits_toModel (v : Value fmt) : (toModel v).toNatBits = v.1.toNat :=
+theorem toNatBits_toModel (v : Value fmt) : (toModel v).toNatBits = v.val.toNat :=
   Model.toNatBits_ofNatBits_of_lt _ v.toNat_lt
 
 /-! ## Codec laws -/
 
 /-- A number below `2 ^ bitWidth` is stored unchanged in `limbCount fmt` limbs. -/
 private theorem ofLimbs_ofNat_val {n : Nat} (hn : n < 2 ^ fmt.bitWidth) :
-    (ofLimbs fmt (LimbArray.ofNat n (limbCount fmt))).1 = LimbArray.ofNat n (limbCount fmt) ∧
+    (ofLimbs fmt (LimbArray.ofNat n (limbCount fmt))).val = LimbArray.ofNat n (limbCount fmt) ∧
       (LimbArray.ofNat n (limbCount fmt)).toNat = n := by
   have hvalue : (LimbArray.ofNat n (limbCount fmt)).toNat = n :=
     LimbArray.toNat_ofNat_of_lt (lt_of_lt_of_le hn (two_pow_bitWidth_le fmt))
@@ -187,7 +187,7 @@ theorem ofModel_toModel (v : Value fmt) : ofModel (toModel v) = v := by
   apply Subtype.ext
   unfold ofModel
   rw [toNatBits_toModel, (ofLimbs_ofNat_val v.toNat_lt).1]
-  have h := LimbArray.ofNat_toNat v.1
+  have h := LimbArray.ofNat_toNat v.val
   rwa [v.size_eq] at h
 
 /-- Two stored values with the same model are equal. -/

@@ -803,6 +803,249 @@ def rootForms (atoms : Array Q(ℝ)) (literals : Array Literal) (box : Box) (ora
     if let some piece ← formPiece atoms expansion 0 then found := found.push piece
   return found
 
+/-- The constraints of the hypotheses, each with its hypothesis, the hypotheses that give none, and
+the state with the atoms of their expressions; `rewrites` gives terms to read in place of others. -/
+private def readHypotheses (rewrites : Rewrites) :
+    MetaM (Array (Piece × Lean.Expr) × Array MessageData × ReifyState) := do
+  let mut pieces : Array (Piece × Lean.Expr) := #[]
+  let mut unread : Array MessageData := #[]
+  let mut cache : ReifyState := {}
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    unless ← isProp decl.type do continue
+    let (piece?, next) ← timed "reading a hypothesis"
+      ((reifyProp rewrites true decl.type).run cache)
+    if let some piece := piece? then
+      cache := next
+      pieces := pieces.push (piece, decl.toExpr)
+    else unread := unread.push m!"{decl.type}"
+  return (pieces, unread, cache)
+
+/-- The facts for linear arithmetic beside the comparisons: what Mathlib proves about the constants
+among the atoms and the function values in the comparisons, also where it needs the sign of an
+argument (`signedFacts`), and the terms of `(facts := [...])` that elaborate to proofs here. -/
+private def generalFacts (settings : Settings) (atoms : Array Q(ℝ))
+    (literals : Array Literal) : TacticM (Array Lean.Expr) := do
+  let sides := sidesOf literals
+  let mut facts := constantFacts atoms ++ (← rangeFacts sides)
+  for fact in settings.facts do
+    let saved ← saveState
+    try
+      let proof ← Term.elabTerm fact none
+      Term.synthesizeSyntheticMVarsNoPostponing
+      let proof ← instantiateMVars proof
+      if (← isProp (← inferType proof)) && !proof.hasMVar then facts := facts.push proof
+      else saved.restore
+    catch error =>
+      if error.isInterrupt || error.isRuntime then throw error
+      saved.restore
+  return facts ++ (← signedFacts sides (literals.map (·.proof) ++ facts)
+    (settings.ledger.map (·.failed)))
+
+/-- The conjunction of the constraints of the pieces, each with the proof of its source, and of the
+forms: the constraint, its `Tree`, the proof that it holds, and the comparisons among them that hold
+outright. Fails when there are no pieces and no forms, as there is no real constraint to refute. -/
+private def conjunctionOf (pieces : Array (Piece × Lean.Expr)) (forms : Array FormPiece)
+    (context : BuildContext) : MetaM (Q(Constraint) × Tree × Lean.Expr × Array Literal) := do
+  let mut whole : Option (Lean.Expr × Tree × Lean.Expr) := none
+  let mut literals : Array Literal := #[]
+  for (piece, h) in pieces ++ forms.map fun form => (form.piece, mkConst ``True.intro) do
+    let (proof, more) ← ((piece.prove true h).run context).run literals
+    literals := more
+    match whole with
+    | none => whole := some (piece.constraint, piece.tree, proof)
+    | some (previous, tree, holds) =>
+      have previous : Q(Constraint) := previous
+      have next : Q(Constraint) := piece.constraint
+      whole := some (q(Constraint.and $previous $next), .and tree piece.tree,
+        ← mkAppM ``Constraint.holds_and #[holds, proof])
+  let some (constraint, tree, holds) := whole
+    | throwError "interval found no real constraint among the hypotheses: it refutes \
+      combinations by ∧, ∨ and ¬ of ≤, <, = and ≠ between real expressions"
+  return (constraint, tree, holds, literals)
+
+/-- Close the main goal `False` by a certificate that the constraint fails on a box of the atoms.
+The kernel checks it on the backend in `heartbeats` and 200 more for each of its boxes, so that a
+certificate within the budget of the search is also checked. -/
+private def closeByCertificate {α : Q(Type)} (heartbeats : Nat) (values : Q(Nat → ℝ))
+    (backend : CheckedBackend α) (constraint : Q(Constraint)) (holds : Lean.Expr) (box : Q(Box))
+    (membership : Lean.Expr) (certificate : Refutation) : TacticM Unit := do
+  have functions : Q(Nat → List ℝ → ℝ) := backend.functions
+  have quoted : Q(Backend $α) := backend.backend
+  have sound : Q(Backend.Sound $quoted $functions) := backend.sound
+  have cert : Q(Refutation) := quoteRefutation certificate
+  have membership : Q(Box.ContainsReal $box $values) := membership
+  let limit := heartbeats + 200 * leaves certificate
+  let checked : Q(Constraint.refutes $quoted $cert $constraint $box = true) ←
+    try verifyClosedCheck q(Constraint.refutes $quoted $cert $constraint $box = true) limit
+    catch error =>
+      if error.isInterrupt then throw error
+      let advice := resourceAdvice "the certificate" limit (← resourceLimit? error)
+      throwError "interval: the kernel did not accept a certificate of \
+        {leaves certificate} boxes that the search found: {error.toMessageData}{advice}"
+  have refuted : Q(¬ Constraint.Holds $constraint $values $functions) :=
+    q(Constraint.refutes_sound $sound $cert $checked $membership)
+  have holds : Q(Constraint.Holds $constraint $values $functions) := holds
+  closeMainGoal `interval q($refuted $holds)
+
+/-- The steps of a pass that need no box, for the atoms `missing`, which lack a side: those that the
+module docstring lists for atoms without bounds, in its order, where `recurse` refutes the cases of
+disjunctions. The result is `none` when no step applies, and otherwise the result of the pass. -/
+private def refuteUnbounded (recurse : Settings → Progress → TacticM Unit)
+    (settings : Settings) (progress : Progress) (atoms : Array Q(ℝ)) (literals : Array Literal)
+    (bounds : Array Bound) (missing : Array Nat) (outright : TacticM (Array Lean.Expr))
+    (ranged : RangeContext) (context : BuildContext) (exact : CheckedBackend q(ℚ)) :
+    TacticM (Option (Option (Settings × Progress))) := do
+  -- The constraints may fail on the whole box of ranges, whatever ends the atoms lack.
+  if ← closeOnRanges ranged atoms bounds then
+    trace[interval.constraints] "closed on the ranges of the atoms, without a box"
+    return some none
+  -- A comparison whose form has a constant matrix may fail without a box.
+  let origin := (Array.range atoms.size).map fun j => (j, (0 : ℚ))
+  for literal in literals do
+    let expansion ← Expansion.of atoms literal none origin
+    unless expansion.isQuadratic do continue
+    let (piece?, next) ← (formPiece atoms expansion 0).run context.cache
+    let some global := piece? | continue
+    if global.form.definiteOn ranged.backendValue (!literal.strict) [] &&
+        (literal.strict || global.form.excluded []) then
+      let (proof, _) ← ((global.piece.prove true (mkConst ``True.intro)).run
+        { context with cache := next }).run #[]
+      closeByCertificate settings.maxHeartbeats context.values exact global.piece.constraint proof
+        q([]) q(Box.containsReal_nil $(context.values)) .definite
+      trace[interval.constraints] "closed by a form that is definite without a box"
+      return some none
+  -- Otherwise derive bounds from comparisons that are affine in the atom, or that confine
+  -- it to a sublevel set of a quadratic, and start again.
+  -- Each round gives some atom a side that it lacks, so two rounds for each atom suffice.
+  if progress.derived < 2 * atoms.size then
+    let mut facts ← latticeBounds literals
+    for i in missing do
+      -- the sides that the atom has, then those that affine comparisons add
+      let mut lower := false
+      let mut upper := false
+      for bound in bounds do
+        if ← withReducible (isDefEq (atoms.getD i q(0)) bound.term) then
+          if bound.lower then lower := true else upper := true
+      for literal in literals do
+        if let some (type, proof, isUpper) ← affineBound atoms bounds outright literal i then
+          unless if isUpper then upper else lower do
+            facts := facts.push { userName := `bound, type, value := proof }
+          if isUpper then upper := true else lower := true
+      -- then those that a comparison with an enclosed expression adds
+      unless lower && upper do
+        for literal in literals do
+          if let some (type, proof, isUpper) ← enclosureBound atoms bounds missing literal i
+              settings.toLimits then
+            unless if isUpper then upper else lower do
+              facts := facts.push { userName := `bound, type, value := proof }
+            if isUpper then upper := true else lower := true
+      if lower && upper then continue
+      for literal in literals do
+        if let some (type, proof) ← sublevelBound atoms bounds missing literal i
+            settings.toLimits then
+          facts := facts.push { userName := `bound, type, value := proof }
+          break
+    -- A comparison with nonnegative terms of high degree confines the atoms as well: the
+    -- comparison without these terms is added once, for the next round of bounds.
+    if facts.isEmpty && progress.derived == 0 then
+      for literal in literals do
+        if let some fact ← truncated atoms missing literal then facts := facts.push fact
+    unless facts.isEmpty do
+      let (_, goal) ← (← getMainGoal).assertHypotheses facts
+      replaceMainGoal [goal]
+      trace[interval.constraints] "derived the bounds {facts.map (·.type)}"
+      return some (some (settings, { progress with derived := progress.derived + 1 }))
+  -- An atom that still lacks a side gets it from a tail on which the constraints fail.
+  let facts ← tailBounds ranged atoms bounds missing
+  unless facts.isEmpty do
+    let (_, goal) ← (← getMainGoal).assertHypotheses facts
+    replaceMainGoal [goal]
+    trace[interval.constraints] "derived the bounds {facts.map (·.type)} from the tails \
+      on which the constraints fail"
+    return some (some (settings, progress))
+  -- A value of a bounded function at an argument without bounds becomes a variable.
+  if ← generalizeValues (missing.filterMap fun i => atoms[i]?) then
+    return some (some (settings, progress))
+  -- Comparisons with quotients are multiplied by their denominators, once.
+  unless progress.cleared do
+    if ← clearDenominators then
+      if (← getUnsolvedGoals).isEmpty then return some none
+      return some (some (settings, { progress with cleared := true }))
+  -- Without a box, linear comparisons may still be decided, and polynomial ones that have
+  -- a certificate of degree two.
+  let facts ← outright
+  if ← linearly facts then
+    trace[interval.constraints] "closed by linarith, without a box"
+    return some none
+  if let some step ← polynomially atoms literals facts
+      (← settings.arithmeticBudget) settings.ledger then
+    trace[interval.constraints] "closed by {step}, without a box"
+    return some none
+  -- The cases of the disjunctions among the hypotheses may each have a box or a certificate.
+  unless progress.split do
+    if let some cases ← splitCases (← getMainGoal) then
+      trace[interval.constraints] "{cases.length} cases of the disjunctions, without a box"
+      refuteCases cases "the disjunctions among the hypotheses"
+        (recurse settings { progress with split := true })
+      return some none
+  return none
+
+/-- Search a box for a certificate from the state `work` of the constraint there, with the cuts of
+the user at `points`, after the ball within `faces` is cut out when there is one. Its limit is its
+number of boxes: its heartbeats go to the ledger, not to the declaration. -/
+private def runSearch (ledger : Option Ledger) (work : Work) (box : Box)
+    (faces : List (Nat × ℚ × ℚ)) (points : List (Nat × ℚ)) (search : Search) (depth : Nat) :
+    MetaM (Except Stuck Refutation) := do
+  let attempt : SearchM Refutation := do
+    let start ← search.eval work box
+    if faces.isEmpty then cutThenDescend search points start box depth 0
+    else isolateThenDescend search faces points start box depth 0
+  let before ← IO.getNumHeartbeats
+  try
+    withOptions (fun options => Lean.maxHeartbeats.set options 0) <|
+      withCurrHeartbeats (attempt.run' 0).run
+  finally
+    if let some ledger := ledger then
+      ledger.searched.modify (· + ((← IO.getNumHeartbeats) - before))
+    IO.setNumHeartbeats before
+
+/-- The report of the box where a search stopped, after the traces of the box and of the reason.
+The ledger keeps it for a stop at the limit of the declaration, and it is an error at once with less
+than an eighth of the heartbeats of the declaration left or none for the derivative step's goals. -/
+private def stuckReport (settings : Settings) (atoms : Array Q(ℝ))
+    (unread : Array MessageData) (stuck : Stuck) : MetaM MessageData := do
+  trace[interval.constraints] "the search stopped at {if stuck.box.isEmpty then
+    m!"constraints without atoms" else boxText atoms stuck.box}"
+  trace[interval.constraints.time] "stop: {match stuck.reason with
+    | .satisfied => "satisfied" | .depth => "depth" | .budget => "budget"
+    | .point => "point"} after {stuck.boxes} boxes, {stuck.cuts} cuts"
+  let report := stuckMessage atoms stuck settings.depth settings.boxes unread
+  if let some ledger := settings.ledger then ledger.stuck.set (some report)
+  if let some (used, limit) ← declarationHeartbeats then
+    if limit ≤ used + limit / 8 then throwError "{report}\n{limitNote used limit}"
+  if (← settings.left) == some 0 then throwError "{report}"
+  return report
+
+/-- The forms of the combinations of two comparisons on `box`, the box of the search, with the state
+that they leave: none, and `cache`, when `margins` is off, when there are none, and when the same
+comparisons gave none on the same box before in this call. -/
+private def combinationsAt (settings : Settings) (atoms : Array Q(ℝ))
+    (literals : Array Literal) (box : Box) (widths : Array ℚ) (backend : Backend Int)
+    (cache : ReifyState) : TacticM (Array FormPiece × ReifyState) := do
+  let place := box.foldl (init := (4 : UInt64)) fun code I =>
+    mixHash (mixHash code (hash I.lo.num)) (mixHash (hash I.lo.den)
+      (mixHash (hash I.hi.num) (hash I.hi.den)))
+  let combinationState ← IO.mkRef (none : Option (Array FormPiece × ReifyState))
+  if settings.margins then
+    if ← Ledger.unlessFailed settings.ledger place (literals.map (·.proof)) (do
+        let (made, next) ← timed "combinations of two comparisons"
+          ((combinations atoms literals box widths (oracle backend)).run cache)
+        combinationState.set (some (made, next))
+        return !made.isEmpty) then
+      if let some result ← combinationState.get then return result
+  return (#[], cache)
+
 /--
 One pass of the route on the real constraints of the local context: reify them, read the box,
 search for a certificate and have the kernel check it, with the steps before the box, for atoms
@@ -814,41 +1057,11 @@ taken once. The cases of a goal are refuted by `recurse`, the whole route. The m
 -/
 def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Settings)
     (progress : Progress) : TacticM (Option (Settings × Progress)) := withMainContext do
-  -- The constraints of the hypotheses, and the atoms of their expressions.
-  let mut pieces : Array (Piece × Lean.Expr) := #[]
-  let mut unread : Array MessageData := #[]
-  let mut cache : ReifyState := {}
-  for decl in ← getLCtx do
-    if decl.isImplementationDetail then continue
-    unless ← isProp decl.type do continue
-    let (piece?, next) ← timed "reading a hypothesis"
-      ((reifyProp progress.rewrites true decl.type).run cache)
-    if let some piece := piece? then
-      cache := next
-      pieces := pieces.push (piece, decl.toExpr)
-    else unread := unread.push m!"{decl.type}"
-  -- The facts for linear arithmetic: what Mathlib proves about constants and function values.
-  let general (atoms : Array Q(ℝ)) (literals : Array Literal) : TacticM (Array Lean.Expr) := do
-    let sides := sidesOf literals
-    let mut facts := constantFacts atoms ++ (← rangeFacts sides)
-    -- the terms of the user that elaborate to proofs in this context
-    for fact in settings.facts do
-      let saved ← saveState
-      try
-        let proof ← Term.elabTerm fact none
-        Term.synthesizeSyntheticMVarsNoPostponing
-        let proof ← instantiateMVars proof
-        if (← isProp (← inferType proof)) && !proof.hasMVar then facts := facts.push proof
-        else saved.restore
-      catch error =>
-        if error.isInterrupt || error.isRuntime then throw error
-        saved.restore
-    return facts ++ (← signedFacts sides (literals.map (·.proof) ++ facts)
-      (settings.ledger.map (·.failed)))
+  let (pieces, unread, read) ← readHypotheses progress.rewrites
+  let mut cache := read
   let mut forms : Array FormPiece := #[]
   let mut combined := false
   let mut fallbacks := false
-  let combinationState ← IO.mkRef (none : Option (Array FormPiece × ReifyState))
   let configValue : Backend.Config := ⟨settings.precision, settings.degree⟩
   have precision : Q(Nat) := mkNatLit settings.precision
   have degree : Q(Nat) := mkNatLit settings.degree
@@ -861,30 +1074,14 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
     let tables ← extensionTables cache.extensions
     let grid := tables.gridBackend config
     have functions : Q(Nat → List ℝ → ℝ) := grid.functions
-    -- The proof that the conjunction of the constraints holds, and the comparisons it uses.
     let context : BuildContext := { values, functions, cache }
-    let mut whole : Option (Lean.Expr × Tree × Lean.Expr) := none
-    let mut literals : Array Literal := #[]
-    for (piece, h) in pieces ++ forms.map fun form => (form.piece, mkConst ``True.intro) do
-      let (proof, more) ← ((piece.prove true h).run context).run literals
-      literals := more
-      match whole with
-      | none => whole := some (piece.constraint, piece.tree, proof)
-      | some (previous, tree, holds) =>
-        have previous : Q(Constraint) := previous
-        have next : Q(Constraint) := piece.constraint
-        whole := some (q(Constraint.and $previous $next), .and tree piece.tree,
-          ← mkAppM ``Constraint.holds_and #[holds, proof])
-    let some (constraint, tree, holds) := whole
-      | throwError "interval found no real constraint among the hypotheses: it refutes \
-        combinations by ∧, ∨ and ¬ of ≤, <, = and ≠ between real expressions"
-    have constraint : Q(Constraint) := constraint
+    let (constraint, tree, holds, literals) ← conjunctionOf pieces forms context
     -- The comparisons that hold outright with the facts for linear arithmetic, computed once in
     -- a round and only when a step asks for them.
     let known ← IO.mkRef (none : Option (Array Lean.Expr))
     let outright : TacticM (Array Lean.Expr) := do
       if let some facts ← known.get then return facts
-      let facts := literals.map (·.proof) ++ (← general atoms literals)
+      let facts := literals.map (·.proof) ++ (← generalFacts settings atoms literals)
       known.set (some facts)
       return facts
     -- The bounds that the user stated are proved first, and the route starts again with them.
@@ -911,35 +1108,7 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
       Backend.withExtensions (Backend.binaryGrid configValue) configValue extensions
     let exactBackend :=
       Backend.withExtensions (Backend.rational configValue) configValue extensions
-    have quotedGrid : Q(Backend Int) := grid.backend
-    have gridSound : Q(Backend.Sound $quotedGrid $functions) := grid.sound
     let exact := tables.rationalBackend config
-    have quotedExact : Q(Backend ℚ) := exact.backend
-    have exactSound : Q(Backend.Sound $quotedExact $functions) := exact.sound
-    let close (constraint : Q(Constraint)) (holds : Lean.Expr) (box : Q(Box))
-        (membership : Lean.Expr) (certificate : Refutation) (useGrid : Bool) : TacticM Unit := do
-      have cert : Q(Refutation) := quoteRefutation certificate
-      have membership : Q(Box.ContainsReal $box $values) := membership
-      -- The kernel gets the heartbeats of the options and 200 more for each box, so that a
-      -- certificate within the budget of the search is also checked.
-      let limit := settings.maxHeartbeats + 200 * leaves certificate
-      let check (proposition : Q(Prop)) : TacticM Lean.Expr := do
-        try verifyClosedCheck proposition limit
-        catch error =>
-          if error.isInterrupt then throw error
-          let advice := resourceAdvice "the certificate" limit (← resourceLimit? error)
-          throwError "interval: the kernel did not accept a certificate of \
-            {leaves certificate} boxes that the search found: {error.toMessageData}{advice}"
-      let refuted : Q(¬ Constraint.Holds $constraint $values $functions) ← if useGrid then do
-        let checked : Q(Constraint.refutes $quotedGrid $cert $constraint $box = true) ←
-          check q(Constraint.refutes $quotedGrid $cert $constraint $box = true)
-        pure q(Constraint.refutes_sound $gridSound $cert $checked $membership)
-      else do
-        let checked : Q(Constraint.refutes $quotedExact $cert $constraint $box = true) ←
-          check q(Constraint.refutes $quotedExact $cert $constraint $box = true)
-        pure q(Constraint.refutes_sound $exactSound $cert $checked $membership)
-      have holds : Q(Constraint.Holds $constraint $values $functions) := holds
-      closeMainGoal `interval q($refuted $holds)
     -- The box: bounds from the hypotheses, from the comparisons, and for known constants.
     let mut bounds := ← constantBounds atoms
     for decl in ← getLCtx do
@@ -967,106 +1136,13 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
     let called ← nameTable cache.extensions
     let ranged : RangeContext := {
       constraint, tree, values, functions, holds, decodes
-      backend := quotedExact, backendValue := exactBackend, sound := exactSound
+      backend := exact.backend, backendValue := exactBackend, sound := exact.sound
       names := called.names, namesValue := called.value, named := called.sound
       heartbeats := settings.maxHeartbeats }
-    -- The constraints may fail on the whole box of ranges, whatever ends the atoms lack.
     unless missing.isEmpty do
-      if ← closeOnRanges ranged atoms bounds then
-        trace[interval.constraints] "closed on the ranges of the atoms, without a box"
-        return none
-    -- A comparison whose form has a constant matrix may fail without a box.
-    unless missing.isEmpty do
-      let origin := (Array.range atoms.size).map fun j => (j, (0 : ℚ))
-      for literal in literals do
-        let expansion ← Expansion.of atoms literal none origin
-        unless expansion.isQuadratic do continue
-        let (piece?, next) ← (formPiece atoms expansion 0).run cache
-        let some global := piece? | continue
-        if global.form.definiteOn exactBackend (!literal.strict) [] &&
-            (literal.strict || global.form.excluded []) then
-          let (proof, _) ← ((global.piece.prove true (mkConst ``True.intro)).run
-            { context with cache := next }).run #[]
-          close global.piece.constraint proof q([]) q(Box.containsReal_nil $values) .definite false
-          trace[interval.constraints] "closed by a form that is definite without a box"
-          return none
-    -- Otherwise derive bounds from comparisons that are affine in the atom, or that confine
-    -- it to a sublevel set of a quadratic, and start again.
-    -- Each round gives some atom a side that it lacks, so two rounds for each atom suffice.
-    if !missing.isEmpty && progress.derived < 2 * atoms.size then
-      let mut facts : Array Hypothesis := #[]
-      facts ← latticeBounds literals
-      for i in missing do
-        -- the sides that the atom has, then those that affine comparisons add
-        let mut lower := false
-        let mut upper := false
-        for bound in bounds do
-          if ← withReducible (isDefEq (atoms.getD i q(0)) bound.term) then
-            if bound.lower then lower := true else upper := true
-        for literal in literals do
-          if let some (type, proof, isUpper) ← affineBound atoms bounds outright literal i then
-            unless if isUpper then upper else lower do
-              facts := facts.push { userName := `bound, type, value := proof }
-            if isUpper then upper := true else lower := true
-        -- then those that a comparison with an enclosed expression adds
-        unless lower && upper do
-          for literal in literals do
-            if let some (type, proof, isUpper) ← enclosureBound atoms bounds missing literal i
-                settings.toLimits then
-              unless if isUpper then upper else lower do
-                facts := facts.push { userName := `bound, type, value := proof }
-              if isUpper then upper := true else lower := true
-        if lower && upper then continue
-        for literal in literals do
-          if let some (type, proof) ← sublevelBound atoms bounds missing literal i
-              settings.toLimits then
-            facts := facts.push { userName := `bound, type, value := proof }
-            break
-      -- A comparison with nonnegative terms of high degree confines the atoms as well: the
-      -- comparison without these terms is added once, for the next round of bounds.
-      if facts.isEmpty && progress.derived == 0 then
-        for literal in literals do
-          if let some fact ← truncated atoms missing literal then facts := facts.push fact
-      unless facts.isEmpty do
-        let (_, goal) ← (← getMainGoal).assertHypotheses facts
-        replaceMainGoal [goal]
-        trace[interval.constraints] "derived the bounds {facts.map (·.type)}"
-        return some (settings, { progress with derived := progress.derived + 1 })
-    -- An atom that still lacks a side gets it from a tail on which the constraints fail.
-    unless missing.isEmpty do
-      let facts ← tailBounds ranged atoms bounds missing
-      unless facts.isEmpty do
-        let (_, goal) ← (← getMainGoal).assertHypotheses facts
-        replaceMainGoal [goal]
-        trace[interval.constraints] "derived the bounds {facts.map (·.type)} from the tails \
-          on which the constraints fail"
-        return some (settings, progress)
-    unless missing.isEmpty do
-      -- A value of a bounded function at an argument without bounds becomes a variable.
-      if ← generalizeValues (missing.filterMap fun i => atoms[i]?) then
-        return some (settings, progress)
-      -- Comparisons with quotients are multiplied by their denominators, once.
-      unless progress.cleared do
-        if ← clearDenominators then
-          if (← getUnsolvedGoals).isEmpty then return none
-          return some (settings, { progress with cleared := true })
-      -- Without a box, linear comparisons may still be decided, and polynomial ones that have
-      -- a certificate of degree two.
-      let facts ← outright
-      if ← linearly facts then
-        trace[interval.constraints] "closed by linarith, without a box"
-        return none
-      if let some step ← polynomially atoms literals facts
-          (← settings.arithmeticBudget) settings.ledger then
-        trace[interval.constraints] "closed by {step}, without a box"
-        return none
-      -- The cases of the disjunctions among the hypotheses may each have a box or a certificate.
-      unless progress.split do
-        if let some cases ← splitCases (← getMainGoal) then
-          trace[interval.constraints] "{cases.length} cases of the disjunctions, without a box"
-          refuteCases cases "the disjunctions among the hypotheses"
-            (recurse settings { progress with split := true })
-          return none
+      if let some next ← refuteUnbounded recurse settings progress atoms literals bounds missing
+          outright ranged context exact then
+        return next
     let data ← reifyBox bounds atoms.toList
     have box : Q(Box) := data.box
     have membership : Q(Box.ContainsReal $box $values) := data.membership
@@ -1109,49 +1185,23 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
     for (atomSyntax, pointSyntax) in settings.cuts do
       points := points.push (← atomIndex atoms atomSyntax, ← rationalOf pointSyntax)
     -- The search, on the binary grid and then with exact rational endpoints.
-    let work := Work.ofTree tree
-    -- The limit of the search is its number of boxes, whatever heartbeats the declaration has.
-    let run (search : Search) (depth : Nat) : MetaM (Except Stuck Refutation) := do
-      let attempt : SearchM Refutation := do
-        let start ← search.eval work boxValue
-        if faces.isEmpty then cutThenDescend search points.toList start boxValue depth 0
-        else isolateThenDescend search faces points.toList start boxValue depth 0
-      let before ← IO.getNumHeartbeats
-      try
-        withOptions (fun options => Lean.maxHeartbeats.set options 0) <|
-          withCurrHeartbeats (attempt.run' 0).run
-      finally
-        if let some ledger := settings.ledger then
-          ledger.searched.modify (· + ((← IO.getNumHeartbeats) - before))
-        IO.setNumHeartbeats before
-    let finish (certificate : Refutation) (useGrid : Bool) : TacticM Unit :=
-      close constraint holds box membership certificate useGrid
+    let run := runSearch settings.ledger (Work.ofTree tree) boxValue faces points.toList
+    let finish {α : Q(Type)} (backend : CheckedBackend α) :=
+      closeByCertificate settings.maxHeartbeats values backend constraint holds box membership
     let pins := tree.pins
     match ← timed "search on the binary grid"
         (run ⟨oracle gridBackend, settings.boxes, pins, widths⟩ settings.depth) with
     | .ok certificate =>
-      timed "kernel check of the certificate" (finish certificate true)
+      timed "kernel check of the certificate" (finish grid certificate)
       trace[interval.constraints] "closed by a certificate of {leaves certificate} boxes"
       return none
     | .error stuck =>
-      trace[interval.constraints] "the search stopped at {if stuck.box.isEmpty then
-        m!"constraints without atoms" else boxText atoms stuck.box}"
-      trace[interval.constraints.time] "stop: {match stuck.reason with
-        | .satisfied => "satisfied" | .depth => "depth" | .budget => "budget"
-        | .point => "point"} after {stuck.boxes} boxes, {stuck.cuts} cuts"
-      -- The report of this box is kept for a stop at the limit of the declaration, and the
-      -- steps that follow are not started with less than an eighth of its heartbeats left.
-      let report := stuckMessage atoms stuck settings.depth settings.boxes unread
-      if let some ledger := settings.ledger then ledger.stuck.set (some report)
-      if let some (used, limit) ← declarationHeartbeats then
-        if limit ≤ used + limit / 8 then throwError "{report}\n{limitNote used limit}"
-      -- A goal of the derivative step ends here once such goals have used their heartbeats.
-      if (← settings.left) == some 0 then throwError "{report}"
+      let report ← stuckReport settings atoms unread stuck
       -- Rational endpoints decide what holds with equality at a rational point or matrix.
       if let .ok certificate ← timed "search with rational endpoints"
           (run ⟨oracle exactBackend, min settings.boxes 256, pins, widths⟩
             (min settings.depth 12)) then
-        finish certificate false
+        finish exact certificate
         trace[interval.constraints] "closed by a certificate of {leaves certificate} boxes \
           with rational endpoints"
         return none
@@ -1190,21 +1240,9 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
           return some (settings, { progress with sloped := true, slopes })
       if fresh.isEmpty && !combined then
         combined := true
-        -- not again for the same comparisons on the same box, where they gave no form
-        let place := boxValue.foldl (init := (4 : UInt64)) fun code I =>
-          mixHash (mixHash code (hash I.lo.num)) (mixHash (hash I.lo.den)
-            (mixHash (hash I.hi.num) (hash I.hi.den)))
-        let mut found := #[]
-        if settings.margins then
-          if ← Ledger.unlessFailed settings.ledger place (literals.map (·.proof)) (do
-              let (made, next) ← timed "combinations of two comparisons"
-                ((combinations atoms literals boxValue widths (oracle gridBackend)).run cache)
-              combinationState.set (some (made, next))
-              return !made.isEmpty) then
-            if let some (made, next) ← combinationState.get then
-              cache := next
-              found := made
-        fresh := found.filter (!known ·)
+        let (made, next) ← combinationsAt settings atoms literals boxValue widths gridBackend cache
+        cache := next
+        fresh := made.filter (!known ·)
         -- Polynomial comparisons may have a certificate without any box: a combination of
         -- products of the linear comparisons, or of products of pairs of comparisons.
         if fresh.isEmpty then

@@ -43,12 +43,12 @@ theorem Format.decode_le_decode_iff {format : Format} (left right : format.Code)
 /-- Every stored value lies above the declared minimum. -/
 theorem Format.minimum_le (format : Format) (value : format.Code) :
     Format.decode format.minimum ≤ Format.decode value :=
-  (Format.decode_le_decode_iff _ _).2 value.2.1
+  (Format.decode_le_decode_iff _ _).2 value.property.1
 
 /-- Every stored value lies below the declared maximum. -/
 theorem Format.le_maximum (format : Format) (value : format.Code) :
     Format.decode value ≤ Format.decode format.maximum :=
-  (Format.decode_le_decode_iff _ _).2 value.2.2
+  (Format.decode_le_decode_iff _ _).2 value.property.2
 
 /-- Coefficient one fits exactly when there is at least one value bit. -/
 theorem Format.one_inRange (format : Format) (h : 0 < format.precision) :
@@ -108,7 +108,7 @@ theorem Format.bitsInteger_inRange (format : Format) (extra : Nat) (value : form
   have hn : format.precision ≤ wider.precision := by dsimp [Format.precision, wider]; omega
   have hp : (2 : Int) ^ format.precision ≤ 2 ^ wider.precision :=
     pow_le_pow_right₀ (by decide) hn
-  have hv := value.2
+  have hv := value.property
   change format.integerFormat.minValue ≤ bitsfx value ∧
     bitsfx value ≤ format.integerFormat.maxValue at hv
   change wider.integerFormat.minValue ≤ bitsfx value ∧

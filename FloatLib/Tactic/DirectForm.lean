@@ -23,6 +23,7 @@ namespace FloatLib.Floats.ExecFloat.KernelPath
 
 open FloatLib.Numerics
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `direct_form [Class] operation spec "name"` declares the instance that a direct reference

@@ -21,6 +21,7 @@ public meta section
 
 namespace FloatLib.Floats.Formats.BinaryInterchange.Configured
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `limb_capability Op op "name"` declares the static capability of one operation for the concrete

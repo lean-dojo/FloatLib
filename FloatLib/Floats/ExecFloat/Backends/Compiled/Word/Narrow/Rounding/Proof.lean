@@ -251,6 +251,136 @@ private theorem roundNormal_eq
     exact positionEncoding_eq sign _ _ _ _ hposition htotal hpositionMin
 
 /--
+If the leading-bit position `log2 product + scale` is below 172, the native subnormal fraction, a
+nearest-even right shift of `product` by `149 - scale` when `scale < 149` and a left shift by
+`scale - 149` otherwise, has the value of the subnormal fraction that `roundDyadic` computes for
+significand `product.toNat` and exponent `scale - 298`.
+-/
+private theorem subnormalFraction_toNat (product scale : UInt64)
+    (hsubnormal : product.toNat.log2 + scale.toNat < 172) :
+    (if scale < 149 then
+        FloatLib.Numerics.FixedWord.roundShiftRightEven product (149 - scale).toNat
+      else
+        product <<< (scale - 149)).toNat =
+      match Int.ofNat scale.toNat - 298 + 149 with
+      | .ofNat shift => product.toNat <<< shift
+      | .negSucc shift => Numerics.roundShiftRightEven product.toNat (shift + 1) := by
+  have h149 : ((149 : UInt64).toNat) = 149 := by
+    decide
+  by_cases hscaleSmall : scale < 149
+  · rw [ite_eq_left hscaleSmall]
+    have hscaleNat : scale.toNat < 149 := by
+      simpa using UInt64.lt_iff_toNat_lt.mp hscaleSmall
+    have hscaleWord : scale ≤ (149 : UInt64) := by
+      apply UInt64.le_iff_toNat_le.mpr
+      simpa [h149] using Nat.le_of_lt hscaleNat
+    have hshift :
+        ((149 : UInt64) - scale).toNat = 149 - scale.toNat := by
+      rw [UInt64.toNat_sub_of_le (149 : UInt64) scale hscaleWord]
+      simp [h149]
+    have hexponent :
+        Int.ofNat scale.toNat - 298 + 149 =
+          Int.negSucc (148 - scale.toNat) := by
+      simp only [Int.ofNat_eq_natCast]
+      omega
+    rw [hshift, FloatLib.Numerics.FixedWord.roundShiftRightEven_toNat, hexponent]
+    congr 1
+    omega
+  · rw [ite_eq_right hscaleSmall]
+    have hscaleNat : 149 ≤ scale.toNat := by
+      have hnot : ¬scale.toNat < (149 : UInt64).toNat := by
+        intro hlt
+        exact hscaleSmall (UInt64.lt_iff_toNat_lt.mpr hlt)
+      simpa [h149] using Nat.le_of_not_gt hnot
+    have hscaleWord : (149 : UInt64) ≤ scale := by
+      apply UInt64.le_iff_toNat_le.mpr
+      simpa [h149] using hscaleNat
+    have hshift :
+        (scale - (149 : UInt64)).toNat = scale.toNat - 149 := by
+      rw [UInt64.toNat_sub_of_le scale (149 : UInt64) hscaleWord]
+      simp [h149]
+    have hfit :
+        product.toNat <<< (scale.toNat - 149) < 2 ^ 64 :=
+      FloatLib.Numerics.FixedWord.shiftLeft_lt_two_pow_of_log2_add_le _ _ _ (by omega)
+    have hexponent :
+        Int.ofNat scale.toNat - 298 + 149 =
+          Int.ofNat (scale.toNat - 149) := by
+      simp only [Int.ofNat_eq_natCast]
+      omega
+    have hnativeShift :
+        (product <<< (scale - 149)).toNat =
+          product.toNat <<< (scale.toNat - 149) := by
+      simpa only [← hshift, UInt64.ofNat_toNat] using
+        FloatLib.Numerics.FixedWord.shiftLeft_toNat product
+          (scale.toNat - 149) hfit
+    rw [hnativeShift, hexponent]
+
+/--
+The native rounded mantissa of a word `product`, a left shift by `23 - log2 product` when the
+leading bit is below bit 23 and a nearest-even right shift by `log2 product - 23` otherwise, has
+the value of the rounded mantissa that `roundDyadic` computes for significand `product.toNat`.
+-/
+private theorem roundedMantissa_toNat (product : UInt64) :
+    (if product.log2 < 23 then
+        product <<< (23 - product.log2)
+      else
+        FloatLib.Numerics.FixedWord.roundShiftRightEven product (product.log2 - 23).toNat).toNat =
+      if 23 ≤ product.toNat.log2 then
+        Numerics.roundShiftRightEven product.toNat (product.toNat.log2 - 23)
+      else
+        product.toNat <<< (23 - product.toNat.log2) := by
+  have hlog : product.log2.toNat = product.toNat.log2 :=
+    FloatLib.Numerics.FixedWord.log2_toNat product
+  have h23 : ((23 : UInt64).toNat) = 23 := by
+    decide
+  by_cases hleadingSmall : product.log2 < 23
+  · have hleadingSmallNat : product.toNat.log2 < 23 := by
+      have h := UInt64.lt_iff_toNat_lt.mp hleadingSmall
+      rw [hlog] at h
+      simpa using h
+    rw [ite_eq_left hleadingSmall, ite_eq_right (Nat.not_le_of_lt hleadingSmallNat)]
+    have hleadingWord : product.log2 ≤ (23 : UInt64) := by
+      apply UInt64.le_iff_toNat_le.mpr
+      rw [hlog, h23]
+      exact Nat.le_of_lt hleadingSmallNat
+    have hshift :
+        ((23 : UInt64) - product.log2).toNat =
+          23 - product.toNat.log2 := by
+      rw [UInt64.toNat_sub_of_le
+        (23 : UInt64) product.log2 hleadingWord]
+      rw [h23, hlog]
+    have hfit :
+        product.toNat <<< (23 - product.toNat.log2) < 2 ^ 64 :=
+      lt_trans
+        (FloatLib.Numerics.FixedWord.shiftLeft_sub_log2_lt_two_pow
+          23 product.toNat hleadingSmallNat.le)
+        (by norm_num)
+    simpa only [← hshift, UInt64.ofNat_toNat] using
+      FloatLib.Numerics.FixedWord.shiftLeft_toNat product
+        (23 - product.toNat.log2) hfit
+  · have hleadingSmallNat :
+        ¬product.toNat.log2 < 23 := by
+      intro hlt
+      apply hleadingSmall
+      apply UInt64.lt_iff_toNat_lt.mpr
+      rw [hlog]
+      simpa using hlt
+    have hleadingNat : 23 ≤ product.toNat.log2 :=
+      Nat.le_of_not_gt hleadingSmallNat
+    rw [ite_eq_right hleadingSmall, ite_eq_left hleadingNat]
+    have hleadingWord : (23 : UInt64) ≤ product.log2 := by
+      apply UInt64.le_iff_toNat_le.mpr
+      rw [hlog, h23]
+      exact hleadingNat
+    have hshift :
+        (product.log2 - (23 : UInt64)).toNat =
+          product.toNat.log2 - 23 := by
+      rw [UInt64.toNat_sub_of_le
+        product.log2 (23 : UInt64) hleadingWord]
+      rw [hlog, h23]
+    rw [FloatLib.Numerics.FixedWord.roundShiftRightEven_toNat, hshift]
+
+/--
 Native word rounding agrees with the generic dyadic rounder.
 
 The scale bound covers binary32 multiplication and aligned addition. The magnitude needs no
@@ -300,77 +430,7 @@ theorem roundProduct_eq_roundDyadic
         simp only [Int.ofNat_eq_natCast]
         omega
       rw [ite_eq_left hsubnormalGeneric]
-      let nativeFraction : UInt64 :=
-        if scale < 149 then
-          FloatLib.Numerics.FixedWord.roundShiftRightEven product (149 - scale).toNat
-        else
-          product <<< (scale - 149)
-      let genericFraction : Nat :=
-        match Int.ofNat scale.toNat - 298 + 149 with
-        | .ofNat shift => product.toNat <<< shift
-        | .negSucc shift =>
-            Numerics.roundShiftRightEven product.toNat (shift + 1)
-      have h149 : ((149 : UInt64).toNat) = 149 := by
-        decide
-      have hfraction : nativeFraction.toNat = genericFraction := by
-        dsimp only [nativeFraction, genericFraction]
-        by_cases hscaleSmall : scale < 149
-        · rw [ite_eq_left hscaleSmall]
-          have hscaleNat : scale.toNat < 149 := by
-            simpa using UInt64.lt_iff_toNat_lt.mp hscaleSmall
-          have hscaleWord : scale ≤ (149 : UInt64) := by
-            apply UInt64.le_iff_toNat_le.mpr
-            simpa [h149] using Nat.le_of_lt hscaleNat
-          have hshift :
-              ((149 : UInt64) - scale).toNat = 149 - scale.toNat := by
-            rw [UInt64.toNat_sub_of_le (149 : UInt64) scale hscaleWord]
-            simp [h149]
-          have hexponent :
-              Int.ofNat scale.toNat - 298 + 149 =
-                Int.negSucc (148 - scale.toNat) := by
-            simp only [Int.ofNat_eq_natCast]
-            omega
-          rw [hshift, FloatLib.Numerics.FixedWord.roundShiftRightEven_toNat, hexponent]
-          congr 1
-          omega
-        · rw [ite_eq_right hscaleSmall]
-          have hscaleNat : 149 ≤ scale.toNat := by
-            have hnot : ¬scale.toNat < (149 : UInt64).toNat := by
-              intro hlt
-              exact hscaleSmall (UInt64.lt_iff_toNat_lt.mpr hlt)
-            simpa [h149] using Nat.le_of_not_gt hnot
-          have hscaleWord : (149 : UInt64) ≤ scale := by
-            apply UInt64.le_iff_toNat_le.mpr
-            simpa [h149] using hscaleNat
-          have hshift :
-              (scale - (149 : UInt64)).toNat = scale.toNat - 149 := by
-            rw [UInt64.toNat_sub_of_le scale (149 : UInt64) hscaleWord]
-            simp [h149]
-          have hshiftLt : scale.toNat - 149 < 64 := by
-            omega
-          have hshifted :
-              product.toNat <<< (scale.toNat - 149) <
-                2 ^ (product.toNat.log2 + 1 + (scale.toNat - 149)) :=
-            Nat.shiftLeft_lt Nat.lt_log2_self
-          have hexponentLt :
-              product.toNat.log2 + 1 + (scale.toNat - 149) < 64 := by
-            omega
-          have hfit :
-              product.toNat <<< (scale.toNat - 149) < 2 ^ 64 :=
-            lt_trans hshifted (Nat.pow_lt_pow_right (by decide) hexponentLt)
-          have hexponent :
-              Int.ofNat scale.toNat - 298 + 149 =
-                Int.ofNat (scale.toNat - 149) := by
-            simp only [Int.ofNat_eq_natCast]
-            omega
-          have hnativeShift :
-              (product <<< (scale - 149)).toNat =
-                product.toNat <<< (scale.toNat - 149) := by
-            simpa only [← hshift, UInt64.ofNat_toNat] using
-              FloatLib.Numerics.FixedWord.shiftLeft_toNat product
-                (scale.toNat - 149) hfit
-          rw [hnativeShift, hexponent]
-      exact roundSubnormal_eq sign nativeFraction genericFraction hfraction
+      exact roundSubnormal_eq sign _ _ (subnormalFraction_toNat product scale hsubnormalNat)
     · rw [ite_eq_right hsubnormal]
       have hsubnormalNat :
           172 ≤ product.toNat.log2 + scale.toNat := by
@@ -389,67 +449,6 @@ theorem roundProduct_eq_roundDyadic
         simp only [Int.ofNat_eq_natCast]
         omega
       rw [ite_eq_right hsubnormalGeneric]
-      let nativeRounded : UInt64 :=
-        if product.log2 < 23 then
-          product <<< (23 - product.log2)
-        else
-          FloatLib.Numerics.FixedWord.roundShiftRightEven product (product.log2 - 23).toNat
-      let genericRounded : Nat :=
-        if 23 ≤ product.toNat.log2 then
-          Numerics.roundShiftRightEven product.toNat
-            (product.toNat.log2 - 23)
-        else
-          product.toNat <<< (23 - product.toNat.log2)
-      have h23 : ((23 : UInt64).toNat) = 23 := by
-        decide
-      have hrounded : nativeRounded.toNat = genericRounded := by
-        dsimp only [nativeRounded, genericRounded]
-        by_cases hleadingSmall : product.log2 < 23
-        · have hleadingSmallNat : product.toNat.log2 < 23 := by
-            have h := UInt64.lt_iff_toNat_lt.mp hleadingSmall
-            rw [hlog] at h
-            simpa using h
-          rw [ite_eq_left hleadingSmall, ite_eq_right (Nat.not_le_of_lt hleadingSmallNat)]
-          have hleadingWord : product.log2 ≤ (23 : UInt64) := by
-            apply UInt64.le_iff_toNat_le.mpr
-            rw [hlog, h23]
-            exact Nat.le_of_lt hleadingSmallNat
-          have hshift :
-              ((23 : UInt64) - product.log2).toNat =
-                23 - product.toNat.log2 := by
-            rw [UInt64.toNat_sub_of_le
-              (23 : UInt64) product.log2 hleadingWord]
-            rw [h23, hlog]
-          have hfit :
-              product.toNat <<< (23 - product.toNat.log2) < 2 ^ 64 :=
-            lt_trans
-              (FloatLib.Numerics.FixedWord.shiftLeft_sub_log2_lt_two_pow
-                23 product.toNat hleadingSmallNat.le)
-              (by norm_num)
-          simpa only [← hshift, UInt64.ofNat_toNat] using
-            FloatLib.Numerics.FixedWord.shiftLeft_toNat product
-              (23 - product.toNat.log2) hfit
-        · have hleadingSmallNat :
-              ¬product.toNat.log2 < 23 := by
-            intro hlt
-            apply hleadingSmall
-            apply UInt64.lt_iff_toNat_lt.mpr
-            rw [hlog]
-            simpa using hlt
-          have hleadingNat : 23 ≤ product.toNat.log2 :=
-            Nat.le_of_not_gt hleadingSmallNat
-          rw [ite_eq_right hleadingSmall, ite_eq_left hleadingNat]
-          have hleadingWord : (23 : UInt64) ≤ product.log2 := by
-            apply UInt64.le_iff_toNat_le.mpr
-            rw [hlog, h23]
-            exact hleadingNat
-          have hshift :
-              (product.log2 - (23 : UInt64)).toNat =
-                product.toNat.log2 - 23 := by
-            rw [UInt64.toNat_sub_of_le
-              product.log2 (23 : UInt64) hleadingWord]
-            rw [hlog, h23]
-          rw [FloatLib.Numerics.FixedWord.roundShiftRightEven_toNat, hshift]
       have hpositionSuccBound :
           product.toNat.log2 + scale.toNat + 1 < 2 ^ 64 := by
         omega
@@ -470,8 +469,7 @@ theorem roundProduct_eq_roundDyadic
         dsimp only [genericTotal]
         simp only [Int.ofNat_eq_natCast, Nat.cast_add]
         omega
-      exact roundNormal_eq sign nativeRounded (product.log2 + scale)
-        genericRounded (product.toNat.log2 + scale.toNat) genericTotal
-        hrounded hposition hpositionSucc htotal hsubnormalNat
+      exact roundNormal_eq sign _ (product.log2 + scale) _ (product.toNat.log2 + scale.toNat)
+        genericTotal (roundedMantissa_toNat product) hposition hpositionSucc htotal hsubnormalNat
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.NativeBinary32

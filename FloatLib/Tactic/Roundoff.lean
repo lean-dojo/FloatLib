@@ -656,6 +656,198 @@ def realName (head : Name) : Name :=
   | ``Real.log => `logarithm
   | _ => `term
 
+/-- `(kabstract expression pattern).instantiate1 replacement` for a closed `pattern` and a free
+variable `replacement`: the occurrences of `pattern` up to definitional equality are replaced.
+Each distinct subterm is visited once; `kabstract` skips a repeated subterm only when it holds no
+match, and visits one that holds a match once per path. Subterms are identified with their binder
+names, so the result is the same. -/
+private def replaceDefEq (expression pattern replacement : Lean.Expr) : MetaM Lean.Expr := do
+  let head := pattern.toHeadIndex
+  let arity := pattern.headNumArgs
+  let visited ← IO.mkRef ({} : Std.HashMap ExprStructEq Lean.Expr)
+  let rec visit (term : Lean.Expr) : MetaM Lean.Expr := do
+    if let some done := (← visited.get).get? term then return done
+    let matched ← if term.hasLooseBVars || term.toHeadIndex != head ||
+        term.headNumArgs != arity then pure false
+      else isDefEq term pattern
+    let result ← if matched then pure replacement else match term with
+      | .app function argument => do
+          pure (term.updateApp! (← visit function) (← visit argument))
+      | .mdata _ inner => do pure (term.updateMData! (← visit inner))
+      | .proj _ _ inner => do pure (term.updateProj! (← visit inner))
+      | .letE _ type value body _ => do
+          pure (term.updateLetE! (← visit type) (← visit value) (← visit body))
+      | .lam _ type body _ => do
+          pure (term.updateLambdaE! (← visit type) (← visit body))
+      | .forallE _ type body _ => do
+          pure (term.updateForallE! (← visit type) (← visit body))
+      | _ => pure term
+    visited.modify (·.insert term result)
+    return result
+  visit (← instantiateMVars expression)
+
+/-- The number of nodes of every distinct subterm of `expression`, as `termSize` counts them but
+without a limit, each computed once. -/
+private def subtermSizes (expression : Lean.Expr) : Std.HashMap Lean.Expr Nat :=
+  -- The table so far and the size of `term`, which `visit` returns along with it.
+  let rec visit (term : Lean.Expr) (table : Std.HashMap Lean.Expr Nat) :
+      Std.HashMap Lean.Expr Nat × Nat :=
+    match table.get? term with
+    | some size => (table, size)
+    | none =>
+      let (table, size) := match term with
+        | .app function argument =>
+            let (table, first) := visit function table
+            let (table, second) := visit argument table
+            (table, 1 + first + second)
+        | .lam _ type body _ | .forallE _ type body _ =>
+            let (table, first) := visit type table
+            let (table, second) := visit body table
+            (table, 1 + first + second)
+        | .letE _ type value body _ =>
+            let (table, first) := visit type table
+            let (table, second) := visit value table
+            let (table, third) := visit body table
+            (table, 1 + first + second + third)
+        | .mdata _ inner | .proj _ _ inner =>
+            let (table, first) := visit inner table
+            (table, 1 + first)
+        | _ => (table, 1)
+      (table.insert term size, size)
+  (visit expression {}).1
+
+/-- Whether a term is `function` applied to one or more arguments. -/
+private def appliedTo (function : Lean.Expr) : Lean.Expr → Bool
+  | .app inner _ => inner == function || appliedTo function inner
+  | _ => false
+
+/-- The distinct subterms of `expression`, itself included. -/
+private def subterms (expression : Lean.Expr) : Std.HashSet Lean.Expr :=
+  let rec visit (term : Lean.Expr) (seen : Std.HashSet Lean.Expr) : Std.HashSet Lean.Expr :=
+    if seen.contains term then seen else
+    let seen := seen.insert term
+    match term with
+    | .app function argument => visit argument (visit function seen)
+    | .lam _ type body _ | .forallE _ type body _ => visit body (visit type seen)
+    | .letE _ type value body _ => visit body (visit value (visit type seen))
+    | .mdata _ inner | .proj _ _ inner => visit inner seen
+    | _ => seen
+  visit expression {}
+
+/-- The distinct subterms of `expression` that have no loose bound variables and are not free
+variables, constants, sorts or literals, in the order of their first occurrence, and every
+distinct subterm with whether it occurs more than once in `expression`. -/
+private def occurrences (expression : Lean.Expr) :
+    Array Lean.Expr × Std.HashMap Lean.Expr Bool :=
+  -- A subterm occurs more than once when it is reached along two edges, or inside a subterm
+  -- that does: a subterm reached again is marked with the subterms below it, each once.
+  let rec mark (term : Lean.Expr) (seen : Std.HashMap Lean.Expr Bool) :
+      Std.HashMap Lean.Expr Bool :=
+    match seen.get? term with
+    | some true => seen
+    | _ =>
+      let seen := seen.insert term true
+      match term with
+      | .app function argument => mark argument (mark function seen)
+      | .lam _ type body _ | .forallE _ type body _ => mark body (mark type seen)
+      | .letE _ type value body _ => mark body (mark value (mark type seen))
+      | .mdata _ inner | .proj _ _ inner => mark inner seen
+      | _ => seen
+  let rec visit (term : Lean.Expr) (closed : Array Lean.Expr)
+      (seen : Std.HashMap Lean.Expr Bool) : Array Lean.Expr × Std.HashMap Lean.Expr Bool :=
+    match seen.get? term with
+    | some true => (closed, seen)
+    | some false => (closed, mark term seen)
+    | none =>
+      let closed := if term.hasLooseBVars || term.isFVar || term.isConst || term.isSort ||
+        term.isLit then closed else closed.push term
+      let seen := seen.insert term false
+      match term with
+      | .app function argument =>
+          let (closed, seen) := visit function closed seen
+          visit argument closed seen
+      | .lam _ type body _ | .forallE _ type body _ =>
+          let (closed, seen) := visit type closed seen
+          visit body closed seen
+      | .letE _ type value body _ =>
+          let (closed, seen) := visit type closed seen
+          let (closed, seen) := visit value closed seen
+          visit body closed seen
+      | .mdata _ inner | .proj _ _ inner => visit inner closed seen
+      | _ => (closed, seen)
+  visit expression #[] {}
+
+/-- Bind `term` by a `let` around what `rest` builds from its variable, omitting the `let` when
+the result does not use the variable. The variable is named `name`, or else the first
+`name.appendIndexAfter i` for `i = 2, 3, …` that `used` does not contain, and `rest` receives
+`used` with that name. -/
+private def letFresh (name : Name) (used : NameSet) (term : Lean.Expr)
+    (rest : Lean.Expr → NameSet → MetaM Lean.Expr) : MetaM Lean.Expr := do
+  let mut fresh := name
+  let mut index := 2
+  while used.contains fresh do
+    fresh := name.appendIndexAfter index
+    index := index + 1
+  mapLetDecl fresh (← inferType term) term fun shared => rest shared (used.insert fresh)
+
+/-- Bind `term` as `letFresh` does around what `rest` builds from `body` with the occurrences of
+`term` replaced by its variable. With `defeq`, occurrences that differ from `term` only up to
+reducible unfolding and instances, such as in a literal's representation or an `id` around a
+coordinate, are replaced as well. -/
+private def letIn (name : Name) (used : NameSet) (term body : Lean.Expr)
+    (rest : Lean.Expr → NameSet → MetaM Lean.Expr) (defeq : Bool := false) :
+    MetaM Lean.Expr :=
+  letFresh name used term fun shared used => do
+    let replaced := body.replace fun child => if child == term then some shared else none
+    let replaced ← if defeq then withReducibleAndInstances (replaceDefEq replaced term shared)
+      else pure replaced
+    rest replaced used
+
+/-- Bind `terms` in order as `letFresh` does, each under its name, around `body`. Each term, and
+`body` once all are bound, reads the terms bound before it through their variables: `bound` maps
+the terms bound so far, as listed, to their variables. `shareSubterms` lists the large repeated
+real terms of a statement smallest first, so each term occurs in the statement, and no term bound
+before it, which is no larger, holds it. -/
+private def bindAll (terms : List (Lean.Expr × Name)) (body : Lean.Expr) (used : NameSet)
+    (bound : Std.HashMap Lean.Expr Lean.Expr) : MetaM Lean.Expr := do
+  let named (expression : Lean.Expr) : Lean.Expr :=
+    if bound.isEmpty then expression else expression.replace bound.get?
+  let (original, name) :: more := terms | return named body
+  letFresh name used (named original) fun shared used =>
+    bindAll more body used (bound.insert original shared)
+
+/-- Name the parts of the bound that `body` concludes under its binders by `letIn`, from the part at
+position `index` on, also where they occur once: the generated conditions, premises of `body`,
+may use them. A mixed bound has the parts `output`, the value whose finiteness precedes it if
+one does, then `reference`, `relative` and `absolute`. An absolute bound
+`|actual - reference| ≤ error` has `reference` and `error`. Natural-number literals, free
+variables, terms with loose bound variables and terms of fewer than ten nodes stay as written,
+and so does a `body` that concludes neither bound. -/
+private partial def nameConclusion (index : Nat) (body : Lean.Expr) (used : NameSet) :
+    MetaM Lean.Expr := do
+  let conclusion := body.getForallBody
+  let (finite?, bound) := match finiteMixed? conclusion with
+    | some (finite, bound) => (some finite, bound)
+    | none => (none, conclusion)
+  let output := match finite?.bind (·.getArg! 1 |>.getAppArgs.back?) with
+    | some value => #[(value, `output)]
+    | none => #[]
+  let parts ← if bound.isAppOfArity ``MixedError 4 then
+      pure (output ++ #[(bound.getArg! 1, `reference), (bound.getArg! 2, `relative),
+        (bound.getArg! 3, `absolute)])
+    else do
+      -- An absolute bound `|actual - reference| ≤ error`, read as written.
+      unless bound.isAppOfArity ``LE.le 4 do return body
+      let left := bound.getArg! 2
+      unless left.isAppOfArity ``abs 4 && left.appArg!.isAppOfArity ``HSub.hSub 6 do return body
+      pure #[(left.appArg!.appArg!, `reference), (bound.getArg! 3, `error)]
+  let some (term, name) := parts[index]? | return body
+  -- A constant of the format, such as the unit roundoff, reads better than a name for it.
+  if term.nat?.isSome || term.isFVar || term.hasLooseBVars ||
+      termSize term (limit := 10) < 10 then
+    return ← nameConclusion (index + 1) body used
+  letIn name used term body (nameConclusion (index + 1))
+
 /-- Name the parts of a generated statement that are hard to read when repeated in full. These are
 the recurrence functions of folds, the folds and their accumulated errors, with `decoded` large
 repeated decoded values and coordinates, large repeated real terms, and the value, reference and
@@ -751,73 +943,14 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
         a < b || (a == b && i < j)).map (·.1)
       return sorted.map fun (term, name, _) => (term, name, term)
     return functions ++ folds
-  -- Bind `term` as `name`, or a numbered variant of it, around the rest of the statement. With
-  -- `defeq`, occurrences that differ from `term` only up to reducible unfolding and instances,
-  -- such as in a literal's representation or an `id` around a coordinate, are bound as well.
-  let letIn (name : Name) (used : NameSet) (term body : Lean.Expr)
-      (rest : Lean.Expr → NameSet → MetaM Lean.Expr) (defeq : Bool := false) :
-      MetaM Lean.Expr := do
-    let mut fresh := name
-    let mut index := 2
-    while used.contains fresh do
-      fresh := name.appendIndexAfter index
-      index := index + 1
-    withLetDecl fresh (← inferType term) term fun shared => do
-      let replaced := body.replace fun child => if child == term then some shared else none
-      let replaced ← if defeq then withReducibleAndInstances (replaceDefEq replaced term shared)
-        else pure replaced
-      mkLetFVars #[shared] (← rest replaced (used.insert fresh)) (generalizeNondepLet := false)
-  -- Repeated real terms are collected once, smallest first, and bound in that order; a later
-  -- term reads the earlier ones through their names (`bound`), and so does the statement once
-  -- all are bound. Each term occurs there: it was read off the statement, and no term bound
-  -- before it, which is no larger, holds it.
-  let rec bindAll (terms : List (Lean.Expr × Name)) (body : Lean.Expr) (used : NameSet)
-      (bound : Std.HashMap Lean.Expr Lean.Expr) : MetaM Lean.Expr := do
-    let named (expression : Lean.Expr) : Lean.Expr :=
-      if bound.isEmpty then expression else expression.replace bound.get?
-    let (original, name) :: more := terms | return named body
-    let term := named original
-    let mut fresh := name
-    let mut index := 2
-    while used.contains fresh do
-      fresh := name.appendIndexAfter index
-      index := index + 1
-    withLetDecl fresh (← inferType term) term fun shared => do
-      mkLetFVars #[shared] (← bindAll more body (used.insert fresh) (bound.insert original shared))
-        (generalizeNondepLet := false)
   -- One scan of a statement serves its decoded values and, once none is left, its real terms.
   let rec rest (body : Lean.Expr) (used : NameSet) : MetaM Lean.Expr := do
     let (terms, seen) := occurrences body
-    let table := sizes body
+    let table := subtermSizes body
     let some (term, name, _) := (← classify terms seen table true)[0]? | do
       let found ← classify terms seen table true (real := true)
       bindAll (found.map fun (term, name, _) => (term, name)).toList body used {}
     letIn name used term body rest (defeq := true)
-  -- The value, reference and budgets of the concluding bound are named even when they occur
-  -- once. The generated conditions, an implication's premise, may use them.
-  let rec conclude (index : Nat) (body : Lean.Expr) (used : NameSet) : MetaM Lean.Expr := do
-    let conclusion := body.getForallBody
-    let (finite?, bound) := match finiteMixed? conclusion with
-      | some (finite, bound) => (some finite, bound)
-      | none => (none, conclusion)
-    let output := match finite?.bind (·.getArg! 1 |>.getAppArgs.back?) with
-      | some value => #[(value, `output)]
-      | none => #[]
-    let parts ← if bound.isAppOfArity ``MixedError 4 then
-        pure (output ++ #[(bound.getArg! 1, `reference), (bound.getArg! 2, `relative),
-          (bound.getArg! 3, `absolute)])
-      else do
-        -- An absolute bound `|actual - reference| ≤ error`, read as written.
-        unless bound.isAppOfArity ``LE.le 4 do return body
-        let left := bound.getArg! 2
-        unless left.isAppOfArity ``abs 4 && left.appArg!.isAppOfArity ``HSub.hSub 6 do return body
-        pure #[(left.appArg!.appArg!, `reference), (bound.getArg! 3, `error)]
-    let some (term, name) := parts[index]? | return body
-    -- A constant of the format, such as the unit roundoff, reads better than a name for it.
-    if term.nat?.isSome || term.isFVar || term.hasLooseBVars ||
-        termSize term (limit := 10) < 10 then
-      return ← conclude (index + 1) body used
-    letIn name used term body (conclude (index + 1))
   -- Bind the first candidate as `letIn` does, then go on with the others. Replacing a closed term
   -- by a variable changes the occurrences of no other term, so only subterms of the bound term can
   -- stop being repeated or move, and only terms it heads change their head. Unless a remaining
@@ -839,14 +972,9 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
     let some (original, name, _) := found[0]? | do
       let concluded := [`output, `reference, `relative, `absolute, `error].foldl NameSet.insert
         used
-      rest (← conclude 0 body used) concluded
+      rest (← nameConclusion 0 body used) concluded
     let term := if bound.isEmpty then original else original.replace bound.get?
-    let mut fresh := name
-    let mut index := 2
-    while used.contains fresh do
-      fresh := name.appendIndexAfter index
-      index := index + 1
-    withLetDecl fresh (← inferType term) term fun shared => do
+    letFresh name used term fun shared used => do
       let syntactic := body.replace fun child => if child == term then some shared else none
       let replaced ← if term.isLambda then
           withReducibleAndInstances (replaceDefEq syntactic term shared)
@@ -858,123 +986,9 @@ partial def shareSubterms (statement : Lean.Expr) (threshold : Nat := 60) (full 
           !inside.contains candidate && !inside.contains source &&
             !appliedTo original candidate && !appliedTo original source)
       let next := if unchanged then (some remaining, bound.insert original shared) else (none, {})
-      mkLetFVars #[shared] (← share replaced (used.insert fresh) next.1 next.2)
-        (generalizeNondepLet := false)
-  unless full do return ← conclude 0 statement {}
+      share replaced used next.1 next.2
+  unless full do return ← nameConclusion 0 statement {}
   share (← canonicalArguments statement) {} none {}
-where
-  /-- `(kabstract expression pattern).instantiate1 replacement` for a closed `pattern` and a free
-  variable `replacement`: the occurrences of `pattern` up to definitional equality are replaced.
-  Unlike `kabstract`, which walks the term as a tree, each distinct subterm is visited once.
-  Subterms are identified with their binder names, so the result is the same. -/
-  replaceDefEq (expression pattern replacement : Lean.Expr) : MetaM Lean.Expr := do
-    let head := pattern.toHeadIndex
-    let arity := pattern.headNumArgs
-    let visited ← IO.mkRef ({} : Std.HashMap ExprStructEq Lean.Expr)
-    let rec visit (term : Lean.Expr) : MetaM Lean.Expr := do
-      if let some done := (← visited.get).get? term then return done
-      let matched ← if term.hasLooseBVars || term.toHeadIndex != head ||
-          term.headNumArgs != arity then pure false
-        else isDefEq term pattern
-      let result ← if matched then pure replacement else match term with
-        | .app function argument => do
-            pure (term.updateApp! (← visit function) (← visit argument))
-        | .mdata _ inner => do pure (term.updateMData! (← visit inner))
-        | .proj _ _ inner => do pure (term.updateProj! (← visit inner))
-        | .letE _ type value body _ => do
-            pure (term.updateLetE! (← visit type) (← visit value) (← visit body))
-        | .lam _ type body _ => do
-            pure (term.updateLambdaE! (← visit type) (← visit body))
-        | .forallE _ type body _ => do
-            pure (term.updateForallE! (← visit type) (← visit body))
-        | _ => pure term
-      visited.modify (·.insert term result)
-      return result
-    visit (← instantiateMVars expression)
-  /-- The size `termSize` of every distinct subterm of `expression`, each computed once. -/
-  sizes (expression : Lean.Expr) : Std.HashMap Lean.Expr Nat :=
-    -- The table so far and the size of `term`, which `visit` returns along with it.
-    let rec visit (term : Lean.Expr) (table : Std.HashMap Lean.Expr Nat) :
-        Std.HashMap Lean.Expr Nat × Nat :=
-      match table.get? term with
-      | some size => (table, size)
-      | none =>
-        let (table, size) := match term with
-          | .app function argument =>
-              let (table, first) := visit function table
-              let (table, second) := visit argument table
-              (table, 1 + first + second)
-          | .lam _ type body _ | .forallE _ type body _ =>
-              let (table, first) := visit type table
-              let (table, second) := visit body table
-              (table, 1 + first + second)
-          | .letE _ type value body _ =>
-              let (table, first) := visit type table
-              let (table, second) := visit value table
-              let (table, third) := visit body table
-              (table, 1 + first + second + third)
-          | .mdata _ inner | .proj _ _ inner =>
-              let (table, first) := visit inner table
-              (table, 1 + first)
-          | _ => (table, 1)
-        (table.insert term size, size)
-    (visit expression {}).1
-  /-- Whether `term` is `function` applied to one or more arguments. -/
-  appliedTo (function : Lean.Expr) : Lean.Expr → Bool
-    | .app inner _ => inner == function || appliedTo function inner
-    | _ => false
-  /-- The distinct subterms of `expression`, itself included. -/
-  subterms (expression : Lean.Expr) : Std.HashSet Lean.Expr :=
-    let rec visit (term : Lean.Expr) (seen : Std.HashSet Lean.Expr) : Std.HashSet Lean.Expr :=
-      if seen.contains term then seen else
-      let seen := seen.insert term
-      match term with
-      | .app function argument => visit argument (visit function seen)
-      | .lam _ type body _ | .forallE _ type body _ => visit body (visit type seen)
-      | .letE _ type value body _ => visit body (visit value (visit type seen))
-      | .mdata _ inner | .proj _ _ inner => visit inner seen
-      | _ => seen
-    visit expression {}
-  /-- The distinct closed subterms of `expression` in the order of their first occurrence, and
-  every distinct subterm with whether it occurs more than once in it. -/
-  occurrences (expression : Lean.Expr) : Array Lean.Expr × Std.HashMap Lean.Expr Bool :=
-    -- A subterm occurs more than once when it is reached along two edges, or inside a subterm
-    -- that does: a subterm reached again is marked with the subterms below it, each once.
-    let rec mark (term : Lean.Expr) (seen : Std.HashMap Lean.Expr Bool) :
-        Std.HashMap Lean.Expr Bool :=
-      match seen.get? term with
-      | some true => seen
-      | _ =>
-        let seen := seen.insert term true
-        match term with
-        | .app function argument => mark argument (mark function seen)
-        | .lam _ type body _ | .forallE _ type body _ => mark body (mark type seen)
-        | .letE _ type value body _ => mark body (mark value (mark type seen))
-        | .mdata _ inner | .proj _ _ inner => mark inner seen
-        | _ => seen
-    let rec visit (term : Lean.Expr) (closed : Array Lean.Expr)
-        (seen : Std.HashMap Lean.Expr Bool) : Array Lean.Expr × Std.HashMap Lean.Expr Bool :=
-      match seen.get? term with
-      | some true => (closed, seen)
-      | some false => (closed, mark term seen)
-      | none =>
-        let closed := if term.hasLooseBVars || term.isFVar || term.isConst || term.isSort ||
-          term.isLit then closed else closed.push term
-        let seen := seen.insert term false
-        match term with
-        | .app function argument =>
-            let (closed, seen) := visit function closed seen
-            visit argument closed seen
-        | .lam _ type body _ | .forallE _ type body _ =>
-            let (closed, seen) := visit type closed seen
-            visit body closed seen
-        | .letE _ type value body _ =>
-            let (closed, seen) := visit type closed seen
-            let (closed, seen) := visit value closed seen
-            visit body closed seen
-        | .mdata _ inner | .proj _ _ inner => visit inner closed seen
-        | _ => (closed, seen)
-    visit expression #[] {}
 
 /-- Restate the reference of the concluding mixed bound of `statement`, which `value` proves, by
 the equation `equation`: its left side must unify with the inferred reference, and its right side

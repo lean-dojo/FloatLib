@@ -26,7 +26,7 @@ variable {format : Format}
 /-- Read the two persistent limbs without reconstructing the exact-width proof model. -/
 @[always_inline, inline] def word (code : PairCode format) :
     FloatLib.Numerics.FixedWord.UInt128 :=
-  code.1
+  code.val
 
 /--
 Store a two-limb encoding whose range is already checked.

@@ -18,9 +18,12 @@ The functions here take and return `Int` and compute the same values (`ZProof`) 
 to read each operand and `Nat` operations on its magnitude. The next operation can read the
 result directly from its constructor.
 
-Core Lean has the comparisons in this form already (`Int.ble'`, `Int.blt'`, `Int.beq'`, "for
-kernel reduction"), and this module adds the arithmetic. A statement about integers can therefore
-be rewritten operation by operation (`a * b + c ≤ d` becomes
+Core Lean has the comparisons in this form (`Int.ble'`, `Int.blt'`, `Int.beq'`, "for kernel
+reduction"), and also kernel forms of the arithmetic (`Init.Data.Int.Kernel`: `Int.add_k`,
+`Int.mul_k` and others, which `lia` certificates use), without compiled code. This module keeps its
+own: its functions compile to core's operations through the `…_eq_compiled` theorems, and it adds
+kernel forms beyond `Init.Data.Int.Kernel`, such as shifts and ceiling division. A statement about
+integers can therefore be rewritten operation by operation (`a * b + c ≤ d` becomes
 `Int.ble' (Z.add (Z.mul a b) c) d = true`) and then decided by the kernel.
 
 The definitions use recursors, so they have no compiled code of their own (`noncomputable`).

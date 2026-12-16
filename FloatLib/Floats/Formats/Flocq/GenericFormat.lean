@@ -64,17 +64,17 @@ instance (β : Numerics.Radix) (fexp : ℤ → ℤ) [ValidExp fexp] :
 
 noncomputable instance (β : Numerics.Radix) (fexp : ℤ → ℤ) [ValidExp fexp] :
     FormatSemantics (GenericFormat β fexp) where
-  denote code := .finite (toReal code.1)
+  denote code := .finite (toReal code.val)
 
 variable (β : Numerics.Radix) (fexp : ℤ → ℤ) [ValidExp fexp]
 
 /-- A canonical code represents `x` if and only if `x` is the real built from its mantissa and
 exponent. -/
 @[simp] theorem represents_iff (code : FormatCode (GenericFormat β fexp)) (x : ℝ) :
-    FormatRepresents (GenericFormat β fexp) code x ↔ toReal code.1 = x := by
+    FormatRepresents (GenericFormat β fexp) code x ↔ toReal code.val = x := by
   change
-    NumericalValue.finite (toReal code.1) = NumericalValue.finite x ↔
-      toReal code.1 = x
+    NumericalValue.finite (toReal code.val) = NumericalValue.finite x ↔
+      toReal code.val = x
   simp
 
 /--
@@ -86,10 +86,10 @@ theorem representable_iff_genericRepresentable (x : ℝ) :
       GenericRepresentable β fexp x := by
   constructor
   · rintro ⟨code, hcode⟩
-    have hvalue : toReal code.1 = x :=
+    have hvalue : toReal code.val = x :=
       (represents_iff β fexp code x).1 hcode
     rw [← hvalue]
-    exact genericRepresentable_of_canonical code.1 code.2
+    exact genericRepresentable_of_canonical code.val code.property
   · intro hx
     obtain ⟨value, hvalue, hcanonical⟩ :=
       canonical_exists_of_generic (β := β) (fexp := fexp) hx

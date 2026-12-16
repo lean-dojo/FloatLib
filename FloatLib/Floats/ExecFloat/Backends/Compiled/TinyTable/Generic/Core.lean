@@ -64,7 +64,7 @@ variable {Model : Type u} (encoding : Encoding Model)
 
 /-- Convert a direct byte code into the exact model. -/
 @[always_inline, inline] def decodeCode (code : Code encoding) : Model :=
-  encoding.decode ⟨code.1.toNat, code.2⟩
+  encoding.decode ⟨code.val.toNat, code.property⟩
 
 /-- Pack an exact model into the direct byte carrier. -/
 @[always_inline, inline] def encodeCode (value : Model) : Code encoding :=
@@ -85,7 +85,7 @@ private theorem toNat_ofNat_encode (value : Model) :
 @[simp] theorem decodeCode_encodeCode (value : Model) :
     encoding.decodeCode (encoding.encodeCode value) = value := by
   have hcode :
-      (⟨(UInt8.ofNat (encoding.encode value).val).toNat, (encoding.encodeCode value).2⟩ :
+      (⟨(UInt8.ofNat (encoding.encode value).val).toNat, (encoding.encodeCode value).property⟩ :
         Fin encoding.radix) = encoding.encode value :=
     Fin.ext (encoding.toNat_ofNat_encode value)
   change encoding.decode
@@ -96,15 +96,15 @@ private theorem toNat_ofNat_encode (value : Model) :
 /-- Encoding a decoded direct byte code recovers that code. -/
 @[simp] theorem encodeCode_decodeCode (code : Code encoding) :
     encoding.encodeCode (encoding.decodeCode code) = code := by
-  let ordinal : Fin encoding.radix := ⟨code.1.toNat, code.2⟩
+  let ordinal : Fin encoding.radix := ⟨code.val.toNat, code.property⟩
   have hval :
-      (encoding.encode (encoding.decode ordinal)).val = code.1.toNat :=
+      (encoding.encode (encoding.decode ordinal)).val = code.val.toNat :=
     congrArg Fin.val (encoding.encode_decode ordinal)
   apply Subtype.ext
   apply UInt8.toNat_inj.mp
   change
     (UInt8.ofNat (encoding.encode (encoding.decode ordinal)).val).toNat =
-      code.1.toNat
+      code.val.toNat
   rw [encoding.toNat_ofNat_encode, hval]
 
 end Encoding

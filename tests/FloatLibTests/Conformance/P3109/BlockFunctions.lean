@@ -20,6 +20,7 @@ namespace FloatLibTests.Conformance.P3109.BlockFunctions
 open FloatLib.Numerics FloatLib.Floats
 open Formats.P3109
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 local macro "check_unary " blockName:ident scaledName:ident " via " operation:term : command =>
   `(section
     variable {length : ℕ+} {Scale ScaleExact Source SourceExact ResultScale ResultScaleExact : Type}
@@ -72,6 +73,7 @@ check_unary Block.BlockArcCosPi Arithmetic.Mixed.ScaledArcCosPi via Functions.Un
 check_unary Block.BlockArcTanPi Arithmetic.Mixed.ScaledArcTanPi via Functions.Unary.arcTanPi
 check_unary Block.BlockSoftplus Arithmetic.Mixed.ScaledSoftplus via Functions.Unary.softplus
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 local macro "check_angle " blockName:ident scaledName:ident " via " piScaled:term : command =>
   `(section
     variable {length : ℕ+}

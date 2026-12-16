@@ -475,18 +475,18 @@ example :
 /-- One third in decimal64, with its flag, and an exact quotient at its preferred exponent. -/
 example : Arithmetic.div .decimal64 .nearest (.finite false 1 0) (.finite false 3 0) =
       { value := .finite false 3333333333333333 (-16), status := { inexact := true } } ∧
-    (Arithmetic.div .decimal64 .nearest (.finite false 1000 0) (.finite true 8 2)).1 =
+    (Arithmetic.div .decimal64 .nearest (.finite false 1000 0) (.finite true 8 2)).value =
       .finite true 125 (-2) ∧
-    (Arithmetic.div .decimal128 .nearest (.finite false 2 0) (.finite false 3 0)).1 =
+    (Arithmetic.div .decimal128 .nearest (.finite false 2 0) (.finite false 3 0)).value =
       .finite false 6666666666666666666666666666666667 (-34) := by
   float_decide
 
 /-- The square root of two, of an exact square, and a reciprocal square root. -/
-example : (Arithmetic.sqrt .decimal64 .nearest (.finite false 2 0)).1 =
+example : (Arithmetic.sqrt .decimal64 .nearest (.finite false 2 0)).value =
       .finite false 1414213562373095 (-15) ∧
-    (Arithmetic.sqrt .decimal64 .nearest (.finite false 144 0)).1 = .finite false 12 0 ∧
-    (Arithmetic.rSqrt .decimal64 .nearest (.finite false 4 0)).1 = .finite false 5 (-1) ∧
-    (Arithmetic.hypot .decimal64 .nearest (.finite false 3 0) (.finite false 4 0)).1 =
+    (Arithmetic.sqrt .decimal64 .nearest (.finite false 144 0)).value = .finite false 12 0 ∧
+    (Arithmetic.rSqrt .decimal64 .nearest (.finite false 4 0)).value = .finite false 5 (-1) ∧
+    (Arithmetic.hypot .decimal64 .nearest (.finite false 3 0) (.finite false 4 0)).value =
       .finite false 5 0 := by
   float_decide
 

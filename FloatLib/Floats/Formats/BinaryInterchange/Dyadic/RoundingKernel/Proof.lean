@@ -462,6 +462,139 @@ float model. The compiler uses this checked equality to replace the logical mode
     · exact ieeeRoundDyadic_eq_internal_of_normal fmt d hm (le_of_not_gt hsub)
 
 /--
+On an IEEE descriptor, a dyadic with nonzero significand below the normal range rounds to the
+same word under `roundDyadicGeneral` and `Internal.ieeeRoundDyadic`: both pack the same
+subnormal-aligned fraction as signed zero, the smallest normal value or a subnormal word.
+-/
+private theorem roundDyadicGeneral_eq_internal_ieeeRoundDyadic_of_isIEEE_of_subnormal
+    (fmt : FloatFormat) (d : Numerics.Dyadic) (hfmt : fmt.isIEEE = true)
+    (hm : d.significand ≠ 0)
+    (hsub : (d.significand.log2 : Int) + d.exponent < fmt.minNormalExponent) :
+    roundDyadicGeneral fmt d = Internal.ieeeRoundDyadic fmt d := by
+  have hsubIEEE :
+      (d.significand.log2 : Int) + d.exponent <
+        FloatFormat.ieeeMinNormalExponent fmt := by
+    rwa [← FloatFormat.minNormalExponent_eq_ieee fmt hfmt]
+  have hoverflow :
+      ¬fmt.maxNormalExponent < (d.significand.log2 : Int) + d.exponent :=
+    not_lt_of_ge (hsub.le.trans (minNormalExponent_le_maxNormalExponent fmt))
+  have halign :
+      d.exponent - fmt.minSubnormalExponent =
+        d.exponent + Int.ofNat (FloatFormat.ieeeSubnormalAlignExp fmt) := by
+    rw [FloatFormat.minSubnormalExponent_eq_ieee fmt hfmt,
+      ieeeSubnormalAlignExp_eq_neg_minSubnormalExp]
+    omega
+  let fraction :=
+    match d.exponent + Int.ofNat (FloatFormat.ieeeSubnormalAlignExp fmt) with
+    | .ofNat shift => d.significand <<< shift
+    | .negSucc shift => Numerics.roundShiftRightEven d.significand (shift + 1)
+  have hfractionEq :
+      roundMantissaAtExponentEven d.significand d.exponent
+          (FloatFormat.ieeeMinSubnormalExponent fmt) =
+        fraction := by
+    simpa only [fraction] using
+      roundMantissaAtExponentEven_minSubnormal_eq_match fmt d.significand d.exponent
+  have hfractionLe : fraction ≤ pow2 fmt.fracWidth := by
+    rw [← hfractionEq]
+    exact roundMantissaAtExponentEven_minSubnormal_le_pow2
+      fmt d.significand d.exponent hsubIEEE
+  have hgeneral :
+      roundDyadicGeneral fmt d =
+        if fraction == 0 then
+          zero fmt d.negative
+        else if fraction ≥ pow2 fmt.fracWidth then
+          ofFields fmt d.negative 1 0
+        else
+          ofFields fmt d.negative 0 fraction := by
+    unfold roundDyadicGeneral
+    simp only [beq_iff_eq, hm, ite_false]
+    rw [ite_eq_right hoverflow, ite_eq_left hsub, halign]
+    simp only [packRoundedSubnormal, beq_iff_eq, fraction]
+    rfl
+  have himpl :
+      Internal.ieeeRoundDyadic fmt d =
+        if fraction == 0 then
+          if d.negative then negZero fmt else posZero fmt
+        else if fraction == pow2 fmt.fracWidth then
+          ofFields fmt d.negative 1 0
+        else
+          ofFields fmt d.negative 0 fraction :=
+    Internal.ieeeRoundDyadic_of_subnormal fmt d hm hsubIEEE
+  rw [hgeneral, himpl]
+  by_cases hzero : fraction = 0
+  · simp [hzero, zero_eq_signedZero_of_isIEEE fmt hfmt]
+  · by_cases hcarry : fraction = pow2 fmt.fracWidth
+    · have hpow : pow2 fmt.fracWidth ≠ 0 :=
+        (pow2_pos _).ne'
+      simp [hcarry, hpow]
+    · have hbelow : ¬fraction ≥ pow2 fmt.fracWidth := by
+        omega
+      simp [hzero, hcarry, hbelow]
+
+/--
+In every format, a dyadic with nonzero significand whose leading exponent is at least the smallest
+normal exponent, the overflow range included, rounds under `roundDyadicGeneral` to
+`packRoundedNormal` with the native overflow value, applied to that leading exponent and to the
+significand rounded to nearest-even at precision `fracWidth + 1`.
+-/
+private theorem roundDyadicGeneral_eq_packRoundedNormal
+    (fmt : FloatFormat) (d : Numerics.Dyadic) (hm : d.significand ≠ 0)
+    (hnormal : fmt.minNormalExponent ≤ (d.significand.log2 : Int) + d.exponent) :
+    roundDyadicGeneral fmt d =
+      packRoundedNormal fmt d.negative (nativeOverflow fmt d.negative)
+        ((d.significand.log2 : Int) + d.exponent)
+        (roundMantissaToLeadingBitEven d.significand fmt.fracWidth) := by
+  unfold roundDyadicGeneral
+  simp only [beq_iff_eq, hm, ite_false]
+  rw [ite_eq_right (not_lt_of_ge hnormal)]
+  by_cases hoverflow : fmt.maxNormalExponent < (d.significand.log2 : Int) + d.exponent
+  · -- The normalized exponent is at least the leading one, so the packer overflows too.
+    rw [ite_eq_left hoverflow]
+    simp only [packRoundedNormal]
+    split_ifs <;> first | rfl | omega
+  · rw [ite_eq_right hoverflow]
+    rfl
+
+/--
+On an IEEE descriptor, `packRoundedNormal` with the native overflow value packs a significand
+`rounded ≤ 2 ^ (fracWidth + 1)` at `totalExponent` as the normal branch of
+`Internal.ieeeRoundDyadic` does: after the normalization carry it is the signed infinity above the
+largest normal exponent, and otherwise the fields with the exponent biased by `fmt.bias` and the
+significand without its hidden bit.
+-/
+private theorem packRoundedNormal_nativeOverflow_of_isIEEE
+    (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) (sign : Bool) (totalExponent : Int)
+    (rounded : Nat) (hrounded : rounded ≤ pow2 (fmt.fracWidth + 1)) :
+    packRoundedNormal fmt sign (nativeOverflow fmt sign) totalExponent rounded =
+      let carry := rounded == pow2 (fmt.fracWidth + 1)
+      let normalizedExponent := if carry then totalExponent + 1 else totalExponent
+      if normalizedExponent > Int.ofNat (FloatFormat.ieeeMaxNormalExponent fmt) then
+        if sign then negInf fmt else posInf fmt
+      else
+        let normalizedMantissa := if carry then pow2 fmt.fracWidth else rounded
+        ofFields fmt sign (Int.toNat (normalizedExponent + Int.ofNat fmt.bias))
+          (normalizedMantissa - pow2 fmt.fracWidth) := by
+  simp only [packRoundedNormal, ← FloatFormat.maxNormalExponent_eq_ieee fmt hfmt,
+    ← FloatFormat.exponentBias_eq_bias_of_isIEEE fmt hfmt,
+    nativeOverflow_eq_signedInf_of_isIEEE fmt hfmt]
+  generalize (if rounded == pow2 (fmt.fracWidth + 1) then totalExponent + 1
+    else totalExponent) = exponent
+  generalize hmantissa :
+    (if rounded == pow2 (fmt.fracWidth + 1) then pow2 fmt.fracWidth else rounded) = mantissa
+  have hhigh : mantissa < pow2 (fmt.fracWidth + 1) := by
+    rw [← hmantissa]
+    split <;> rename_i hcarry
+    · simp [pow2_eq_two_pow, pow_succ]
+    · exact lt_of_le_of_ne hrounded (by simpa using hcarry)
+  by_cases hoverflow : exponent > fmt.maxNormalExponent
+  · simp only [hoverflow, ite_true]
+  · have hguard :=
+      Directed.Internal.normalizedGuard_eq_false fmt hfmt mantissa exponent hhigh
+        (le_of_not_gt hoverflow)
+    dsimp only at hguard
+    simp only [hoverflow, hguard, Bool.false_eq_true, ite_false]
+
+/--
 On conventional IEEE descriptors, the descriptor-general integer rounder and the specialized
 IEEE integer rounder produce the same packed word.
 
@@ -471,223 +604,17 @@ overflow, and the final exponent/fraction fields without passing through real-va
 private theorem roundDyadicGeneral_eq_internal_ieeeRoundDyadic_of_isIEEE
     (fmt : FloatFormat) (d : Numerics.Dyadic) (hfmt : fmt.isIEEE = true) :
     roundDyadicGeneral fmt d = Internal.ieeeRoundDyadic fmt d := by
-  have hmin :=
-    FloatFormat.minNormalExponent_eq_ieee fmt hfmt
-  have hsubnormal :=
-    FloatFormat.minSubnormalExponent_eq_ieee fmt hfmt
-  have hmax :=
-    FloatFormat.maxNormalExponent_eq_ieee fmt hfmt
-  have hbias :=
-    FloatFormat.exponentBias_eq_bias_of_isIEEE fmt hfmt
-  have halign :
-      d.exponent - fmt.minSubnormalExponent =
-        d.exponent + Int.ofNat (FloatFormat.ieeeSubnormalAlignExp fmt) := by
-    rw [hsubnormal, ieeeSubnormalAlignExp_eq_neg_minSubnormalExp]
-    omega
   by_cases hm : d.significand = 0
   · simp [roundDyadicGeneral, Internal.ieeeRoundDyadic, hm,
       zero_eq_signedZero_of_isIEEE fmt hfmt]
-  · let totalExponent : Int :=
-      (d.significand.log2 : Int) + d.exponent
-    by_cases hoverflow : fmt.maxNormalExponent < totalExponent
-    · have hoverflow' :
-          fmt.maxNormalExponent <
-            (d.significand.log2 : Int) + d.exponent := by
-        simpa only [totalExponent] using hoverflow
-      have hoverflowIEEE :
-          Int.ofNat (FloatFormat.ieeeMaxNormalExponent fmt) < totalExponent := by
-        rwa [← hmax]
-      have hnormalBounds :
-          FloatFormat.ieeeMinNormalExponent fmt ≤
-            Int.ofNat (FloatFormat.ieeeMaxNormalExponent fmt) := by
-        rw [← hmin, ← hmax]
-        exact minNormalExponent_le_maxNormalExponent fmt
-      have hnormalIEEE :
-          FloatFormat.ieeeMinNormalExponent fmt ≤ totalExponent :=
-        hnormalBounds.trans hoverflowIEEE.le
-      let rounded :=
-        roundMantissaToLeadingBitEven d.significand fmt.fracWidth
-      have hgeneral :
-          roundDyadicGeneral fmt d = nativeOverflow fmt d.negative := by
-        unfold roundDyadicGeneral
-        simp only [beq_iff_eq, hm, ite_false]
-        rw [ite_eq_left hoverflow']
-      rw [hgeneral, Internal.ieeeRoundDyadic_of_normal fmt d hm hnormalIEEE,
-        nativeOverflow_eq_signedInf_of_isIEEE fmt hfmt]
-      rw [show roundMantissaToLeadingBitEven d.significand fmt.fracWidth = rounded from rfl,
-        show (d.significand.log2 : Int) + d.exponent = totalExponent from rfl]
-      simp only [beq_iff_eq]
-      by_cases hcarry : rounded = pow2 (fmt.fracWidth + 1)
-      · have hoverflowCarry :
-            Int.ofNat (FloatFormat.ieeeMaxNormalExponent fmt) <
-              totalExponent + 1 := by
-          omega
-        simp only [hcarry, ite_true]
-        rw [ite_eq_left hoverflowCarry]
-      · simp only [hcarry, ite_false]
-        rw [ite_eq_left hoverflowIEEE]
-    · have htotalMax : totalExponent ≤ fmt.maxNormalExponent :=
-        le_of_not_gt hoverflow
-      have hoverflow' :
-          ¬fmt.maxNormalExponent <
-            (d.significand.log2 : Int) + d.exponent := by
-        simpa only [totalExponent] using hoverflow
-      by_cases hsub : totalExponent < fmt.minNormalExponent
-      · have hsub' :
-            (d.significand.log2 : Int) + d.exponent <
-              fmt.minNormalExponent := by
-          simpa only [totalExponent] using hsub
-        have hsubIEEE :
-            totalExponent < FloatFormat.ieeeMinNormalExponent fmt := by
-          rwa [← hmin]
-        have hsubIEEE' :
-            (d.significand.log2 : Int) + d.exponent <
-              FloatFormat.ieeeMinNormalExponent fmt := by
-          simpa only [totalExponent] using hsubIEEE
-        let fraction :=
-          match d.exponent +
-              Int.ofNat (FloatFormat.ieeeSubnormalAlignExp fmt) with
-          | .ofNat shift => d.significand <<< shift
-          | .negSucc shift => Numerics.roundShiftRightEven d.significand (shift + 1)
-        have hfractionEq :
-            roundMantissaAtExponentEven d.significand d.exponent
-                (FloatFormat.ieeeMinSubnormalExponent fmt) =
-              fraction := by
-          simpa only [fraction] using
-            roundMantissaAtExponentEven_minSubnormal_eq_match
-              fmt d.significand d.exponent
-        have hfractionLe : fraction ≤ pow2 fmt.fracWidth := by
-          rw [← hfractionEq]
-          exact roundMantissaAtExponentEven_minSubnormal_le_pow2
-            fmt d.significand d.exponent hsubIEEE
-        have hgeneral :
-            roundDyadicGeneral fmt d =
-              if fraction == 0 then
-                zero fmt d.negative
-              else if fraction ≥ pow2 fmt.fracWidth then
-                ofFields fmt d.negative 1 0
-              else
-                ofFields fmt d.negative 0 fraction := by
-          unfold roundDyadicGeneral
-          simp only [beq_iff_eq, hm, ite_false]
-          rw [ite_eq_right hoverflow', ite_eq_left hsub', halign]
-          simp only [packRoundedSubnormal, beq_iff_eq, fraction]
-          rfl
-        have himpl :
-            Internal.ieeeRoundDyadic fmt d =
-              if fraction == 0 then
-                if d.negative then negZero fmt else posZero fmt
-              else if fraction == pow2 fmt.fracWidth then
-                ofFields fmt d.negative 1 0
-              else
-                ofFields fmt d.negative 0 fraction :=
-          Internal.ieeeRoundDyadic_of_subnormal fmt d hm hsubIEEE'
-        rw [hgeneral, himpl]
-        by_cases hzero : fraction = 0
-        · simp [hzero, zero_eq_signedZero_of_isIEEE fmt hfmt]
-        · by_cases hcarry : fraction = pow2 fmt.fracWidth
-          · have hpow : pow2 fmt.fracWidth ≠ 0 :=
-              (pow2_pos _).ne'
-            simp [hcarry, hpow]
-          · have hbelow : ¬fraction ≥ pow2 fmt.fracWidth := by
-              omega
-            simp [hzero, hcarry, hbelow]
-      · have hnormal : fmt.minNormalExponent ≤ totalExponent :=
-          le_of_not_gt hsub
-        have hsub' :
-            ¬(d.significand.log2 : Int) + d.exponent <
-              fmt.minNormalExponent := by
-          simpa only [totalExponent] using hsub
-        have hnormalIEEE :
-            FloatFormat.ieeeMinNormalExponent fmt ≤ totalExponent := by
-          rwa [← hmin]
-        let rounded :=
-          roundMantissaToLeadingBitEven d.significand fmt.fracWidth
-        have hroundedHigh :
-            rounded ≤ pow2 (fmt.fracWidth + 1) :=
-          roundMantissaToLeadingBitEven_le_pow2_succ
-            d.significand fmt.fracWidth
-        have hgeneral :
-            roundDyadicGeneral fmt d =
-              let carry := rounded == pow2 (fmt.fracWidth + 1)
-              let normalizedExponent :=
-                if carry then totalExponent + 1 else totalExponent
-              let normalizedMantissa :=
-                if carry then pow2 fmt.fracWidth else rounded
-              let encodedExponent :=
-                Int.toNat
-                  (normalizedExponent + Int.ofNat fmt.exponentBias)
-              let encodedFraction :=
-                normalizedMantissa - pow2 fmt.fracWidth
-              if normalizedExponent > fmt.maxNormalExponent ||
-                  encodedExponent > fmt.maxFiniteExpField ||
-                  (encodedExponent == fmt.maxFiniteExpField &&
-                    encodedFraction > fmt.maxFiniteFracField) then
-                nativeOverflow fmt d.negative
-              else
-                ofFields fmt d.negative encodedExponent encodedFraction := by
-          unfold roundDyadicGeneral
-          simp only [beq_iff_eq, hm, ite_false]
-          rw [ite_eq_right hoverflow', ite_eq_right hsub']
-          simp only [packRoundedNormal, rounded, roundMantissaToLeadingBitEven, totalExponent,
-            Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, ite_or]
-        rw [hgeneral, Internal.ieeeRoundDyadic_of_normal fmt d hm hnormalIEEE]
-        rw [show roundMantissaToLeadingBitEven d.significand fmt.fracWidth = rounded from rfl,
-          show (d.significand.log2 : Int) + d.exponent = totalExponent from rfl]
-        simp only [beq_iff_eq]
-        by_cases hcarry : rounded = pow2 (fmt.fracWidth + 1)
-        · have hmantissaHigh :
-              pow2 fmt.fracWidth < pow2 (fmt.fracWidth + 1) := by
-            simp [pow2_eq_two_pow, pow_succ]
-          by_cases hnormalizedOverflow :
-              fmt.maxNormalExponent < totalExponent + 1
-          · have hnormalizedOverflowIEEE :
-                Int.ofNat (FloatFormat.ieeeMaxNormalExponent fmt) <
-                  totalExponent + 1 := by
-              rwa [← hmax]
-            have hnormalizedOverflowBool :
-                decide (fmt.maxNormalExponent < totalExponent + 1) = true :=
-              decide_eq_true hnormalizedOverflow
-            simp only [hcarry, ite_true, hnormalizedOverflowBool,
-              Bool.true_or, nativeOverflow_eq_signedInf_of_isIEEE fmt hfmt]
-            rw [ite_eq_left hnormalizedOverflowIEEE]
-          · have hnormalizedMax :
-                totalExponent + 1 ≤ fmt.maxNormalExponent :=
-              le_of_not_gt hnormalizedOverflow
-            have hguard :=
-              Directed.Internal.normalizedGuard_eq_false fmt hfmt
-                (pow2 fmt.fracWidth) (totalExponent + 1)
-                hmantissaHigh hnormalizedMax
-            dsimp only at hguard
-            have hnormalizedMaxIEEE :
-                totalExponent + 1 ≤
-                  Int.ofNat (FloatFormat.ieeeMaxNormalExponent fmt) := by
-              rwa [← hmax]
-            have hnormalizedOverflowBool :
-                decide (fmt.maxNormalExponent < totalExponent + 1) = false :=
-              decide_eq_false hnormalizedOverflow
-            simp only [hcarry, ite_true, hnormalizedOverflowBool,
-              Bool.false_or, hguard, Bool.false_eq_true, ite_false]
-            rw [ite_eq_right (not_lt_of_ge hnormalizedMaxIEEE)]
-            rw [hbias]
-        · have hmantissaHigh :
-              rounded < pow2 (fmt.fracWidth + 1) :=
-            lt_of_le_of_ne hroundedHigh hcarry
-          have hguard :=
-            Directed.Internal.normalizedGuard_eq_false fmt hfmt
-              rounded totalExponent hmantissaHigh htotalMax
-          dsimp only at hguard
-          have htotalMaxIEEE :
-              totalExponent ≤
-                Int.ofNat (FloatFormat.ieeeMaxNormalExponent fmt) := by
-            rwa [← hmax]
-          have hoverflowBool :
-              decide (fmt.maxNormalExponent < totalExponent) = false :=
-            decide_eq_false hoverflow
-          simp only [hcarry, ite_false, hoverflowBool, Bool.false_or,
-            hguard, Bool.false_eq_true, ite_false]
-          rw [ite_eq_right (not_lt_of_ge htotalMaxIEEE)]
-          rw [hbias]
+  · by_cases hsub : (d.significand.log2 : Int) + d.exponent < fmt.minNormalExponent
+    · exact roundDyadicGeneral_eq_internal_ieeeRoundDyadic_of_isIEEE_of_subnormal fmt d hfmt hm hsub
+    · have hnormal := le_of_not_gt hsub
+      rw [roundDyadicGeneral_eq_packRoundedNormal fmt d hm hnormal,
+        packRoundedNormal_nativeOverflow_of_isIEEE fmt hfmt _ _ _
+          (roundMantissaToLeadingBitEven_le_pow2_succ d.significand fmt.fracWidth),
+        Internal.ieeeRoundDyadic_of_normal fmt d hm
+          (by rwa [← FloatFormat.minNormalExponent_eq_ieee fmt hfmt])]
 
 /--
 The descriptor-general nearest-even dyadic algorithm computes `roundDyadic`.

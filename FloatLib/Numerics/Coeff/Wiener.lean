@@ -97,7 +97,7 @@ noncomputable instance : NormedSpace ℂ Wiener :=
 /-- The Wiener algebra is complete, as `ℓ¹(ℤ)` is. -/
 instance : CompleteSpace Wiener := inferInstanceAs (CompleteSpace (lp (fun _ : ℤ => ℂ) 1))
 
-instance : CoeFun Wiener fun _ => ℤ → ℂ := ⟨fun (f : lp (fun _ : ℤ => ℂ) 1) => ⇑f⟩
+noncomputable instance : CoeFun Wiener fun _ => ℤ → ℂ := ⟨fun (f : lp (fun _ : ℤ => ℂ) 1) => ⇑f⟩
 
 /-- Two elements with the same coefficients are equal. -/
 @[ext] theorem ext {f g : Wiener} (h : ∀ n, f n = g n) : f = g :=
@@ -358,7 +358,7 @@ theorem eval_ofRow (u : ℝ) (xs : List ℤ) (c : ℤ) :
       eval u (aeval (single 1 1) (ofCoeffList xs)) :=
     aeval_algHom_apply ((eval u).restrictScalars ℤ) _ _
   rw [ofRow, map_mul, laurent, ← h, eval_single, eval_single,
-    show ((-c : ℤ) : ℂ) * u * I = ((-c : ℤ) : ℂ) * (u * I) by ring, exp_int_mul]
+    show ((-c : ℤ) : ℂ) * u * I = ((-c : ℤ) : ℂ) * (u * I) by ring, exp_intCast_mul]
   simp
 
 /-- A Cauchy product of rows is the product in the algebra, with the centres added. -/

@@ -357,7 +357,6 @@ theorem resolve_roundsTo {mode : IEEERoundingMode}
   cases mode
   case nearest =>
     unfold resolve
-    dsimp only
     cases hfound : hint () with
     | none => exact round_roundsTo compare hne hcompare
     | some found =>
@@ -418,7 +417,6 @@ theorem Rule.isZero_deliver {rule : Rule} (hrule : rule.Locates 0) (mode : IEEER
       cases mode
       case nearest =>
         unfold resolve
-        dsimp only
         cases hfound : hint () with
         | none => exact hround .nearest
         | some found =>

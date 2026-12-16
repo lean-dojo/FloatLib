@@ -77,13 +77,13 @@ private theorem exp_neg_two (a : ℝ) : Real.exp (-(2 * a)) = (Real.exp (2 * a))
   Real.exp_neg _
 
 private theorem exp_neg_four (a : ℝ) : Real.exp (-(4 * a)) = ((Real.exp (2 * a))⁻¹) ^ 2 := by
-  rw [← Real.exp_neg, ← Real.exp_nat_mul]
+  rw [← Real.exp_neg, ← Real.exp_natCast_mul]
   congr 1
   push_cast
   ring
 
 private theorem exp_four (a : ℝ) : Real.exp (4 * a) = Real.exp (2 * a) ^ 2 := by
-  rw [← Real.exp_nat_mul]
+  rw [← Real.exp_natCast_mul]
   congr 1
   push_cast
   ring

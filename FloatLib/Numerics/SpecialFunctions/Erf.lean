@@ -197,7 +197,7 @@ theorem abs_integral_exp_neg_sq_sub_sum_le (n : ℕ) {x : ℝ} (hx : 0 ≤ x) :
 /-- `exp (-k) ≤ 1 / 2 ^ k` for a natural `k`. -/
 theorem exp_neg_natCast_le_one_div_two_pow (k : ℕ) : exp (-(k : ℝ)) ≤ 1 / 2 ^ k := by
   have hform : exp (-(k : ℝ)) = (exp 1 ^ k)⁻¹ := by
-    rw [← Real.exp_nat_mul, Real.exp_neg, mul_one]
+    rw [← exp_natCast_mul, Real.exp_neg, mul_one]
   have htwo : (2 : ℝ) ≤ exp 1 := by linarith [Real.add_one_le_exp 1]
   rw [hform, one_div]
   exact inv_anti₀ (by positivity) (pow_le_pow_left₀ (by norm_num) htwo _)

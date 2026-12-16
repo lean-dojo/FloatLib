@@ -104,31 +104,31 @@ theorem ternaryIndex_noOverflow
     (encoding : Encoding Model) (radixWord : USize)
     (hradixWord : radixWord.toNat = encoding.radix)
     (left right addend : Code encoding) :
-    left.1.toNat * radixWord.toNat < 2 ^ System.Platform.numBits ∧
-    left.1.toNat * radixWord.toNat + right.1.toNat <
+    left.val.toNat * radixWord.toNat < 2 ^ System.Platform.numBits ∧
+    left.val.toNat * radixWord.toNat + right.val.toNat <
       2 ^ System.Platform.numBits ∧
-    (left.1.toNat * radixWord.toNat + right.1.toNat) * radixWord.toNat <
+    (left.val.toNat * radixWord.toNat + right.val.toNat) * radixWord.toNat <
       2 ^ System.Platform.numBits ∧
-    (left.1.toNat * radixWord.toNat + right.1.toNat) * radixWord.toNat +
-        addend.1.toNat <
+    (left.val.toNat * radixWord.toNat + right.val.toNat) * radixWord.toNat +
+        addend.val.toNat <
       2 ^ System.Platform.numBits := by
-  have hleft : left.1.toNat ≤ 255 := Nat.le_pred_of_lt (UInt8.toNat_lt left.1)
-  have hright : right.1.toNat ≤ 255 := Nat.le_pred_of_lt (UInt8.toNat_lt right.1)
-  have haddend : addend.1.toNat ≤ 255 :=
-    Nat.le_pred_of_lt (UInt8.toNat_lt addend.1)
+  have hleft : left.val.toNat ≤ 255 := Nat.le_pred_of_lt (UInt8.toNat_lt left.val)
+  have hright : right.val.toNat ≤ 255 := Nat.le_pred_of_lt (UInt8.toNat_lt right.val)
+  have haddend : addend.val.toNat ≤ 255 :=
+    Nat.le_pred_of_lt (UInt8.toNat_lt addend.val)
   have hleftMul :
-      left.1.toNat * encoding.radix ≤ 255 * 256 :=
+      left.val.toNat * encoding.radix ≤ 255 * 256 :=
     Nat.mul_le_mul hleft encoding.radix_le_byte
   have hpair :
-      left.1.toNat * encoding.radix + right.1.toNat ≤ 255 * 256 + 255 :=
+      left.val.toNat * encoding.radix + right.val.toNat ≤ 255 * 256 + 255 :=
     Nat.add_le_add hleftMul hright
   have hpairMul :
-      (left.1.toNat * encoding.radix + right.1.toNat) * encoding.radix ≤
+      (left.val.toNat * encoding.radix + right.val.toNat) * encoding.radix ≤
         (255 * 256 + 255) * 256 :=
     Nat.mul_le_mul hpair encoding.radix_le_byte
   have hall :
-      (left.1.toNat * encoding.radix + right.1.toNat) * encoding.radix +
-          addend.1.toNat ≤
+      (left.val.toNat * encoding.radix + right.val.toNat) * encoding.radix +
+          addend.val.toNat ≤
         (255 * 256 + 255) * 256 + 255 :=
     Nat.add_le_add hpairMul haddend
   rcases System.Platform.numBits_eq with hbits | hbits <;>
@@ -139,7 +139,7 @@ theorem binaryIndex_noOverflow
     (encoding : Encoding Model) (radixWord : USize)
     (hradixWord : radixWord.toNat = encoding.radix)
     (left right : Code encoding) :
-    left.1.toNat * radixWord.toNat + right.1.toNat <
+    left.val.toNat * radixWord.toNat + right.val.toNat <
       2 ^ System.Platform.numBits :=
   (ternaryIndex_noOverflow encoding radixWord hradixWord left right left).2.1
 
@@ -160,32 +160,32 @@ theorem binaryIndex_noOverflow
 theorem binaryIndex_lt
     (encoding : Encoding Model)
     (op : Model → Model → Model) (left right : Code encoding) :
-    (binaryByteIndex (radixWord encoding) left.1 right.1).toNat <
+    (binaryByteIndex (radixWord encoding) left.val right.val).toNat <
       (binaryTotal encoding op).size := by
-  rw [binaryByteIndex_toNat (radixWord encoding) left.1 right.1
+  rw [binaryByteIndex_toNat (radixWord encoding) left.val right.val
     (binaryIndex_noOverflow encoding (radixWord encoding)
       (radixWord_toNat encoding) left right)]
   simpa only [binaryTotal, ByteArray.size_ofFn, radixWord_toNat, Nat.mul_comm] using
-    Nat.mul_add_lt_mul_of_lt_of_lt left.2 right.2
+    Nat.mul_add_lt_mul_of_lt_of_lt left.property right.property
 
 /-- Valid input bytes select an in-bounds unary table entry. -/
 theorem unaryIndex_lt
     (encoding : Encoding Model) (op : Model → Model) (value : Code encoding) :
-    (unaryByteIndex value.1).toNat < (unaryTotal encoding op).size := by
-  simpa only [unaryByteIndex_toNat, unaryTotal, ByteArray.size_ofFn] using value.2
+    (unaryByteIndex value.val).toNat < (unaryTotal encoding op).size := by
+  simpa only [unaryByteIndex_toNat, unaryTotal, ByteArray.size_ofFn] using value.property
 
 /-- Valid input bytes select an in-bounds ternary table entry. -/
 theorem ternaryIndex_lt
     (encoding : Encoding Model)
     (op : Model → Model → Model → Model)
     (left right addend : Code encoding) :
-    (ternaryByteIndex (radixWord encoding) left.1 right.1 addend.1).toNat <
+    (ternaryByteIndex (radixWord encoding) left.val right.val addend.val).toNat <
       (ternaryTotal encoding op).size := by
-  rw [ternaryByteIndex_toNat (radixWord encoding) left.1 right.1 addend.1
+  rw [ternaryByteIndex_toNat (radixWord encoding) left.val right.val addend.val
     (ternaryIndex_noOverflow encoding (radixWord encoding)
       (radixWord_toNat encoding) left right addend).2.2.2]
   simpa only [ternaryTotal, ByteArray.size_ofFn, radixWord_toNat, Nat.mul_comm] using
     Nat.mul_add_lt_mul_of_lt_of_lt
-      (Nat.mul_add_lt_mul_of_lt_of_lt left.2 right.2) addend.2
+      (Nat.mul_add_lt_mul_of_lt_of_lt left.property right.property) addend.property
 
 end FloatLib.Floats.ExecFloat.Backend.TinyTable

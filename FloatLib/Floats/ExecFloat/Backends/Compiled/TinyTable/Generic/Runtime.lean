@@ -31,7 +31,7 @@ variable {Model : Type u}
     (table_eq : table.get = binaryTotal encoding op)
     (left right : Code encoding) : UInt8 :=
   table.get.uget
-    (binaryByteIndex (radixWord encoding) left.1 right.1)
+    (binaryByteIndex (radixWord encoding) left.val right.val)
     (by
       simpa only [table_eq] using
         binaryIndex_lt encoding op left right)
@@ -64,7 +64,7 @@ variable {Model : Type u}
     (encoding : Encoding Model) (op : Model → Model)
     (table : Thunk ByteArray) (table_eq : table.get = unaryTotal encoding op)
     (value : Code encoding) : UInt8 :=
-  table.get.uget (unaryByteIndex value.1)
+  table.get.uget (unaryByteIndex value.val)
     (by simpa only [table_eq] using unaryIndex_lt encoding op value)
 
 /-- Execute one generated unary table on a byte code, with a single byte load. -/
@@ -92,7 +92,7 @@ variable {Model : Type u}
     (table : Thunk ByteArray) (table_eq : table.get = ternaryTotal encoding op)
     (left right addend : Code encoding) : UInt8 :=
   table.get.uget
-    (ternaryByteIndex (radixWord encoding) left.1 right.1 addend.1)
+    (ternaryByteIndex (radixWord encoding) left.val right.val addend.val)
     (by
       simpa only [table_eq] using
         ternaryIndex_lt encoding op left right addend)

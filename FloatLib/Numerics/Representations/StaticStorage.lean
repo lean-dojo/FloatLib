@@ -43,7 +43,7 @@ variable {α : Type u} {read : α → Nat} {capacity bound : Nat}
 theorem read_ofNat {encode : Nat → α}
     {read_encode : ∀ {bits}, bits < capacity → read (encode bits) = bits}
     {bits : Nat} {hbound : bits < bound} {hcapacity : bits < capacity} :
-    read (ofNat encode read_encode bits hbound hcapacity).1 = bits :=
+    read (ofNat encode read_encode bits hbound hcapacity).val = bits :=
   read_encode hcapacity
 
 end BoundedCode
@@ -76,7 +76,7 @@ namespace ByteCode
 /-- Reading a byte immediately after packing returns the supplied encoding. -/
 @[simp, grind =] theorem toNat_ofNat {bound bits : Nat}
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 8) :
-    (ofNat bits hbound hcapacity).1.toNat = bits :=
+    (ofNat bits hbound hcapacity).val.toNat = bits :=
   BoundedCode.read_ofNat
 
 end ByteCode
@@ -91,7 +91,7 @@ namespace Word16Code
 /-- Reading a 16-bit word immediately after packing returns the supplied encoding. -/
 @[simp, grind =] theorem toNat_ofNat {bound bits : Nat}
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 16) :
-    (ofNat bits hbound hcapacity).1.toNat = bits :=
+    (ofNat bits hbound hcapacity).val.toNat = bits :=
   BoundedCode.read_ofNat
 
 end Word16Code
@@ -106,7 +106,7 @@ namespace Word32Code
 /-- Reading a 32-bit word immediately after packing returns the supplied encoding. -/
 @[simp, grind =] theorem toNat_ofNat {bound bits : Nat}
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 32) :
-    (ofNat bits hbound hcapacity).1.toNat = bits :=
+    (ofNat bits hbound hcapacity).val.toNat = bits :=
   BoundedCode.read_ofNat
 
 end Word32Code
@@ -121,7 +121,7 @@ namespace Word64Code
 /-- Reading a 64-bit word immediately after packing returns the supplied encoding. -/
 @[simp, grind =] theorem toNat_ofNat {bound bits : Nat}
     (hbound : bits < bound) (hcapacity : bits < 2 ^ 64) :
-    (ofNat bits hbound hcapacity).1.toNat = bits :=
+    (ofNat bits hbound hcapacity).val.toNat = bits :=
   BoundedCode.read_ofNat
 
 end Word64Code

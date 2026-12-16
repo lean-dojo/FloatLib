@@ -209,7 +209,7 @@ roundoff theorem head_call_error :=
   fun (fs : List (Value → Nat)) (x : Value) => ((headCall fs x : Nat) : ℝ)
 
 /-- The function of a subtype, applied to `x`. -/
-def callSubtype {α : Type} (s : {f : α → Nat // f = f}) (x : α) : Nat := s.1 x
+def callSubtype {α : Type} (s : {f : α → Nat // f = f}) (x : α) : Nat := s.val x
 
 /--
 error: roundoff: ↑(callSubtype s x) casts an integer computed from real or floating-point values, so

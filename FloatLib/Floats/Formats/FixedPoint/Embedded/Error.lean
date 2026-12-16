@@ -112,9 +112,9 @@ theorem roundfx_error_le_half {format : Format} (rounding : NearestRounding)
       (roundCoefficient rounding format.fractionalBits (bitsfx value) count : ℚ)
       (bitsfx value : ℚ)
     have hlo : (format.quantizer.qmin : ℚ) ≤ (bitsfx value : ℚ) := by
-      exact_mod_cast value.2.1
+      exact_mod_cast value.property.1
     have hhi : (bitsfx value : ℚ) ≤ (format.quantizer.qmax : ℚ) := by
-      exact_mod_cast value.2.2
+      exact_mod_cast value.property.2
     rw [Saturating.clamp_eq_self hlo hhi] at hclamp
     rw [← hresult]
     change |format.quantizer.scale * ((format.quantizer.clampCode

@@ -63,8 +63,8 @@ open FloatLib.Floats
 @[always_inline, inline] def add32
     {width_le : FloatFormat.binary32.bitWidth ≤ 32}
     (left right : NativeFPU.Binary32Value width_le) : NativeFPU.Binary32Value width_le :=
-  let leftBits := left.raw.1
-  let rightBits := right.raw.1
+  let leftBits := left.raw.val
+  let rightBits := right.raw.val
   if binary32Finite leftBits && binary32Finite rightBits then
     NativeFPU.ofBinary32Bits <|
       (Float32.ofBits leftBits + Float32.ofBits rightBits).toBits
@@ -75,8 +75,8 @@ open FloatLib.Floats
 @[always_inline, inline] def sub32
     {width_le : FloatFormat.binary32.bitWidth ≤ 32}
     (left right : NativeFPU.Binary32Value width_le) : NativeFPU.Binary32Value width_le :=
-  let leftBits := left.raw.1
-  let rightBits := right.raw.1
+  let leftBits := left.raw.val
+  let rightBits := right.raw.val
   if binary32Finite leftBits && binary32Finite rightBits then
     NativeFPU.ofBinary32Bits <|
       (Float32.ofBits leftBits - Float32.ofBits rightBits).toBits
@@ -87,8 +87,8 @@ open FloatLib.Floats
 @[always_inline, inline] def mul32
     {width_le : FloatFormat.binary32.bitWidth ≤ 32}
     (left right : NativeFPU.Binary32Value width_le) : NativeFPU.Binary32Value width_le :=
-  let leftBits := left.raw.1
-  let rightBits := right.raw.1
+  let leftBits := left.raw.val
+  let rightBits := right.raw.val
   if binary32Finite leftBits && binary32Finite rightBits then
     NativeFPU.ofBinary32Bits <|
       (Float32.ofBits leftBits * Float32.ofBits rightBits).toBits
@@ -104,8 +104,8 @@ library's exact invalid-result policy are not delegated to host NaN selection.
 @[always_inline, inline] def div32
     {width_le : FloatFormat.binary32.bitWidth ≤ 32}
     (left right : NativeFPU.Binary32Value width_le) : NativeFPU.Binary32Value width_le :=
-  let leftBits := left.raw.1
-  let rightBits := right.raw.1
+  let leftBits := left.raw.val
+  let rightBits := right.raw.val
   if binary32Finite leftBits && binary32Finite rightBits && !binary32Zero rightBits then
     NativeFPU.ofBinary32Bits <|
       (Float32.ofBits leftBits / Float32.ofBits rightBits).toBits
@@ -137,7 +137,7 @@ without admitting any negative nonzero input.
 @[always_inline, inline] def sqrt32
     {width_le : FloatFormat.binary32.bitWidth ≤ 32}
     (value : NativeFPU.Binary32Value width_le) : NativeFPU.Binary32Value width_le :=
-  let bits := value.raw.1
+  let bits := value.raw.val
   if binary32Finite bits && (binary32Nonnegative bits || binary32Zero bits) then
     NativeFPU.ofBinary32Bits <| (Float32.ofBits bits).sqrt.toBits
   else
@@ -149,8 +149,8 @@ without admitting any negative nonzero input.
 @[always_inline, inline] def add64
     {width_le : FloatFormat.binary64.bitWidth ≤ 64}
     (left right : NativeFPU.Binary64Value width_le) : NativeFPU.Binary64Value width_le :=
-  let leftBits := left.raw.1
-  let rightBits := right.raw.1
+  let leftBits := left.raw.val
+  let rightBits := right.raw.val
   if binary64Finite leftBits && binary64Finite rightBits then
     NativeFPU.ofBinary64Bits <|
       (Float.ofBits leftBits + Float.ofBits rightBits).toBits
@@ -161,8 +161,8 @@ without admitting any negative nonzero input.
 @[always_inline, inline] def sub64
     {width_le : FloatFormat.binary64.bitWidth ≤ 64}
     (left right : NativeFPU.Binary64Value width_le) : NativeFPU.Binary64Value width_le :=
-  let leftBits := left.raw.1
-  let rightBits := right.raw.1
+  let leftBits := left.raw.val
+  let rightBits := right.raw.val
   if binary64Finite leftBits && binary64Finite rightBits then
     NativeFPU.ofBinary64Bits <|
       (Float.ofBits leftBits - Float.ofBits rightBits).toBits
@@ -173,8 +173,8 @@ without admitting any negative nonzero input.
 @[always_inline, inline] def mul64
     {width_le : FloatFormat.binary64.bitWidth ≤ 64}
     (left right : NativeFPU.Binary64Value width_le) : NativeFPU.Binary64Value width_le :=
-  let leftBits := left.raw.1
-  let rightBits := right.raw.1
+  let leftBits := left.raw.val
+  let rightBits := right.raw.val
   if binary64Finite leftBits && binary64Finite rightBits then
     NativeFPU.ofBinary64Bits <|
       (Float.ofBits leftBits * Float.ofBits rightBits).toBits
@@ -188,8 +188,8 @@ software. This function has no refinement certificate.
 @[always_inline, inline] def div64
     {width_le : FloatFormat.binary64.bitWidth ≤ 64}
     (left right : NativeFPU.Binary64Value width_le) : NativeFPU.Binary64Value width_le :=
-  let leftBits := left.raw.1
-  let rightBits := right.raw.1
+  let leftBits := left.raw.val
+  let rightBits := right.raw.val
   if binary64Finite leftBits && binary64Finite rightBits && !binary64Zero rightBits then
     NativeFPU.ofBinary64Bits <|
       (Float.ofBits leftBits / Float.ofBits rightBits).toBits
@@ -206,7 +206,7 @@ without admitting any negative nonzero input.
 @[always_inline, inline] def sqrt64
     {width_le : FloatFormat.binary64.bitWidth ≤ 64}
     (value : NativeFPU.Binary64Value width_le) : NativeFPU.Binary64Value width_le :=
-  let bits := value.raw.1
+  let bits := value.raw.val
   if binary64Finite bits && (binary64Nonnegative bits || binary64Zero bits) then
     NativeFPU.ofBinary64Bits <| (Float.ofBits bits).sqrt.toBits
   else

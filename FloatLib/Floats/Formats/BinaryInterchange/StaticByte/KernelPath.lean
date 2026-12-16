@@ -43,7 +43,7 @@ itself. It is what a kernel decision about two static-byte values compares.
 -/
 instance (F : Type u) [Family F] : DecidableEq (FormatCode F) :=
   fun left right =>
-    if h : left.1 = right.1 then isTrue (Subtype.ext h)
+    if h : left.val = right.val then isTrue (Subtype.ext h)
     else isFalse fun equality => h (congrArg Subtype.val equality)
 
 /-- Every static-byte family has the natural-number view of its byte. -/
@@ -52,7 +52,7 @@ instance natView (F : Type u) [Family F] : NatView F (Family.format (F := F)) wh
   ofNat := fun n hn => (⟨⟨⟨⟨n, lt_byte_of_lt (F := F) hn⟩⟩⟩, hn⟩ : Code F)
   toModel := codeToModel
   ofModel := modelToCode
-  toNat_eq := fun c => (Model.toNatBits_ofNatBits_of_lt _ c.2).symm
+  toNat_eq := fun c => (Model.toNatBits_ofNatBits_of_lt _ c.property).symm
   toNat_ofNat := fun _ _ => rfl
   ofModel_toModel := modelToCode_codeToModel
 

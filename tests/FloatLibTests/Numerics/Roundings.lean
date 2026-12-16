@@ -44,17 +44,17 @@ example (value : ℕ) : (OutwardRounding.exact (α := ℕ)).enclose? value =
     some (Interval.point value) := rfl
 
 example : (OutwardRounding.exact (α := ℚ)).enclose? (1 / 3) =
-    some (RationalInterval.mk (1 / 3) (1 / 3)) := rfl
+    some ⟨1 / 3, 1 / 3⟩ := rfl
 
-example : ¬(RationalInterval.mk 2 1).Contains (3 / 2) := by
+example : ¬RationalInterval.Contains ⟨2, 1⟩ (3 / 2) := by
   norm_num [RationalInterval.Contains]
 
 example (lower upper : ℚ) (x : ℝ) :
     RationalInterval.Contains ⟨lower, upper⟩ x ↔ (lower : ℝ) ≤ x ∧ x ≤ upper := Iff.rfl
 
-example (interval : RationalInterval) : RationalInterval.mk interval.lo interval.hi = interval :=
-  RationalInterval.recOn (motive := fun box => RationalInterval.mk box.lo box.hi = box)
-    interval fun _ _ => rfl
+example (interval : RationalInterval) : Interval.mk interval.lo interval.hi = interval := by
+  cases interval
+  rfl
 
 example (box : RationalInterval) : box.add (box.scaleNonnegative 0) = box := by
   simp only [RationalInterval.add_def, RationalInterval.scaleNonnegative_def, zero_mul, add_zero]

@@ -63,6 +63,241 @@ def statedOf (delta growth bound : Lean.Expr) : BackM (Q(ℝ) × Lean.Expr) := d
   | .real _ (some stated) => return (stated, proof)
   | _ => return (q($growth - 1), proof)
 
+/-- What the perturbations change in `value`, which none of them reaches: nothing, with the bound
+zero. -/
+private def Deviation.unchanged (value : Q(ℝ)) : MetaM Deviation :=
+  return ⟨value, value, q(0), ← mkAppM ``FloatLib.Numerics.exact_error #[value]⟩
+
+/-- What its perturbation changes in the input read of the slot `index`: at most `|v| * b` for the
+read `v * (1 + δ)` of the input `v`, with `δ` bounded by `b` as the statement shows it
+(`statedOf`), and nothing for a read without a perturbation. -/
+private def Deviation.slot (index : Nat) : BackM Deviation := do
+  let slot := (← get).slots[index]!
+  let key := slot.key
+  match slot.delta?, slot.bound? with
+  | some delta, some bound =>
+    let (stated, proof) ← statedOf delta slot.growth bound
+    let delta : Q(ℝ) := delta
+    return ⟨q($key * (1 + $delta)), key, q(|$key| * $stated),
+      ← mkAppM ``FloatLib.Numerics.Backward.deviation_leaf #[key, proof]⟩
+  | _, _ => Deviation.unchanged key
+
+/-- What the perturbations change in a sum, from what they change in its terms: at most the sum
+of their bounds. -/
+private def Deviation.add (left right : Deviation) : MetaM Deviation := do
+  let (x, y, r, s, a, b) :=
+    (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
+  Deviation.tidy ⟨q($x + $y), q($r + $s), q($a + $b),
+    ← mkAppM ``FloatLib.Numerics.Backward.add #[left.proof, right.proof]⟩
+
+/-- What the perturbations change in a difference, from what they change in its terms: at most
+the sum of their bounds. -/
+private def Deviation.sub (left right : Deviation) : MetaM Deviation := do
+  let (x, y, r, s, a, b) :=
+    (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
+  Deviation.tidy ⟨q($x - $y), q($r - $s), q($a + $b),
+    ← mkAppM ``FloatLib.Numerics.Backward.sub #[left.proof, right.proof]⟩
+
+/-- The argument `s` when the difference of `left` and `right` is `exp s - 1 - s`: `left` is
+`exp s - 1` for a one that takes no perturbation, and `right` renders as `s` does. `none`
+otherwise. -/
+private def Tree.expSubOneSub? (left right : Tree) : BackM (Option Tree) := do
+  let .sub (.apply function inner) one := left | return none
+  let unperturbedOne ← match one with
+    | .const value _ _ => pure (value.nat? == some 1)
+    | .slot index =>
+      let slot := (← get).slots[index]!
+      pure (slot.key.nat? == some 1 && slot.delta?.isNone)
+    | _ => pure false
+  if function == ``Real.exp && unperturbedOne && (← inner.render) == (← right.render) then
+    return some inner
+  return none
+
+/-- What the perturbations change in `exp x - 1 - x`, from what they change in `x`: at most
+`(exp (|r| + a) - 1) * a` for `x` within `a` of its exact value `r`. The bound follows the
+derivative of the exponential, not the changes of the three terms. -/
+private def Deviation.expSubOneSub (operand : Deviation) : MetaM Deviation := do
+  let (x, r, a) := (operand.reference, operand.exact, operand.bound)
+  Deviation.tidy ⟨q(Real.exp $x - 1 - $x), q(Real.exp $r - 1 - $r),
+    q((Real.exp (|$r| + $a) - 1) * $a),
+    ← mkAppM ``FloatLib.Numerics.Backward.deviation_exp_sub_one_sub #[operand.proof]⟩
+
+/-- What the perturbations change in a negation: what they change in its operand. -/
+private def Deviation.neg (operand : Deviation) : MetaM Deviation := do
+  let (x, r) := (operand.reference, operand.exact)
+  return { operand with
+    reference := q(-$x), exact := q(-$r)
+    proof := ← mkAppM ``FloatLib.Numerics.Backward.neg #[operand.proof] }
+
+/-- What the perturbations change in a product, from what they change in its factors: at most
+`a * (|s| + b) + |r| * b` for factors within `a` and `b` of their exact values `r` and `s`. -/
+private def Deviation.mul (left right : Deviation) : MetaM Deviation := do
+  let (x, y, r, s, a, b) :=
+    (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
+  Deviation.tidy ⟨q($x * $y), q($r * $s), q($a * (|$s| + $b) + |$r| * $b),
+    ← mkAppM ``FloatLib.Numerics.Backward.deviation_mul #[left.proof, right.proof]⟩
+
+/-- What the perturbations change in a quotient `x / y`, from what they change in `x` and `y`,
+which are within `a` and `b` of their exact values `r` and `s`: at most `a / |y|` when `b` is
+zero, and otherwise `(a * |s| + |r| * b) / (|s| * (|s| - b))` with the premise `b < |s|` left
+open. Fails for a perturbed divisor inside a loop step. -/
+private def Deviation.div (left right : Deviation) : BackM Deviation := do
+  let (x, y, r, s, a, b) :=
+    (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
+  if b.nat? == some 0 then
+    return ← Deviation.tidy ⟨q($x / $y), q($r / $s), q($a / |$y|),
+      ← mkAppM ``FloatLib.Numerics.Backward.div #[left.proof, right.proof]⟩
+  -- A perturbed divisor must stay away from zero: that is a premise of the statement.
+  if (← get).accumulator?.isSome then
+    throwError "roundoff: the divisor `{right.exact}` is perturbed inside a loop step, and the \
+      closed forward bound does not divide by a perturbed value there. Use `roundoff mixed \
+      theorem`."
+  let apart ← mkFreshExprMVar q($b < |$s|)
+  modifyThe Analysis fun analysis =>
+    { analysis with pending := analysis.pending.push apart.mvarId! }
+  Deviation.tidy ⟨q($x / $y), q($r / $s), q(($a * |$s| + |$r| * $b) / (|$s| * (|$s| - $b))),
+    ← mkAppM ``FloatLib.Numerics.Backward.deviation_div #[left.proof, right.proof, apart]⟩
+
+/-- What the perturbations change in the branch on `condition`, decided by `decidable`, between
+`positive` and `negative`: at most the same branch between their bounds. -/
+private def Deviation.ite (condition decidable : Lean.Expr) (positive negative : Deviation) :
+    MetaM Deviation := do
+  let branch (first second : Q(ℝ)) : Q(ℝ) :=
+    mkApp5 (mkConst `ite [Level.one]) q(ℝ) condition decidable first second
+  Deviation.tidy ⟨branch positive.reference negative.reference,
+    branch positive.exact negative.exact, branch positive.bound negative.bound,
+    ← mkAppOptM ``FloatLib.Numerics.Backward.branch #[none, none, none, none,
+      some condition, some decidable, none, none, some positive.proof, some negative.proof]⟩
+
+/-- What the perturbations change in a square root: at most the square root of what they change
+in its operand. -/
+private def Deviation.sqrt (operand : Deviation) : MetaM Deviation := do
+  let (x, r, a) := (operand.reference, operand.exact, operand.bound)
+  Deviation.tidy ⟨q(Real.sqrt $x), q(Real.sqrt $r), q(Real.sqrt $a),
+    ← mkAppM ``FloatLib.Numerics.Backward.sqrt #[operand.proof]⟩
+
+/-- What the perturbations change in the maximum (`upper`) or the minimum of two operands, from
+what they change in them: at most `max a b` for operands within `a` and `b` of their exact values,
+or the one of `a` and `b` that is not zero when the other is. -/
+private def Deviation.lattice (upper : Bool) (left right : Deviation) : MetaM Deviation := do
+  let (x, y, r, s, a, b) :=
+    (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
+  let (reference, exact) : Q(ℝ) × Q(ℝ) :=
+    if upper then (q(max $x $y), q(max $r $s)) else (q(min $x $y), q(min $r $s))
+  let proof ← mkAppM (if upper then ``FloatLib.Numerics.Backward.maximum
+    else ``FloatLib.Numerics.Backward.minimum) #[left.proof, right.proof]
+  -- The larger of a bound and zero is the bound.
+  if b.nat? == some 0 && a.nat? != some 0 then
+    return ⟨reference, exact, a, ← mkAppM ``LE.le.trans_eq #[proof, ← mkAppM ``max_eq_left
+      #[← mkAppM ``FloatLib.Numerics.Backward.budget_nonneg #[left.proof]]]⟩
+  if a.nat? == some 0 && b.nat? != some 0 then
+    return ⟨reference, exact, b, ← mkAppM ``LE.le.trans_eq #[proof, ← mkAppM ``max_eq_right
+      #[← mkAppM ``FloatLib.Numerics.Backward.budget_nonneg #[right.proof]]]⟩
+  Deviation.tidy ⟨reference, exact, q(max $a $b), proof⟩
+
+/-- What the perturbations change in `x * (1 + δ)`, an operand `x` perturbed as a whole by the
+perturbation `δ` of the slot `index`: at most `a + (|r| + a) * b` for `x` within `a` of its exact
+value `r` and `δ` bounded by `b` as the statement shows it, and what they change in `x` when the
+slot has no perturbation. -/
+private def Deviation.unit (operand : Deviation) (index : Nat) : BackM Deviation := do
+  let slot := (← get).slots[index]!
+  match slot.delta?, slot.bound? with
+  | some delta, some bound =>
+    let (stated, proof) ← statedOf delta slot.growth bound
+    let delta : Q(ℝ) := delta
+    let (x, r, a) := (operand.reference, operand.exact, operand.bound)
+    Deviation.tidy ⟨q($x * (1 + $delta)), r, q($a + (|$r| + $a) * $stated),
+      ← mkAppM ``FloatLib.Numerics.Backward.deviation_node #[operand.proof, proof]⟩
+  | _, _ => return operand
+
+/-- What the perturbations change in the exponential or the logarithm `function` of an operand
+within `a` of its exact value `r`: at most `exp r * (exp a - 1)` for the exponential, and for the
+logarithm nothing when `a` is zero and otherwise `a / (r - a)`, with the premise `a < r` left
+open. Fails for a perturbed argument of a logarithm inside a loop step. -/
+private def Deviation.apply (function : Name) (operand : Deviation) : BackM Deviation := do
+  let (x, r, a) := (operand.reference, operand.exact, operand.bound)
+  let (reference, exact) : Q(ℝ) × Q(ℝ) := (mkApp (mkConst function) x, mkApp (mkConst function) r)
+  if function == ``Real.exp then
+    return ← Deviation.tidy ⟨reference, exact, q((Real.exp $r) * (Real.exp $a - 1)),
+      ← mkAppM ``FloatLib.Numerics.Backward.deviation_exp #[operand.proof]⟩
+  if a.nat? == some 0 then
+    return ⟨reference, exact, q(0),
+      ← mkAppM ``FloatLib.Numerics.Backward.log_exact #[operand.proof]⟩
+  -- The change of the argument of a logarithm must stay below it: a premise of the statement.
+  if (← get).accumulator?.isSome then
+    throwError "roundoff: the argument `{r}` of a logarithm is perturbed inside a loop step, \
+      and the closed forward bound does not follow it there. Use `roundoff mixed theorem`."
+  let apart ← mkFreshExprMVar q($a < $r)
+  modifyThe Analysis fun analysis =>
+    { analysis with pending := analysis.pending.push apart.mvarId! }
+  Deviation.tidy ⟨reference, exact, q($a / ($r - $a)),
+    ← mkAppM ``FloatLib.Numerics.Backward.deviation_log #[operand.proof, apart]⟩
+
+/-- What its perturbation changes in the start of the loop: at most `|v| * b` for a start `v`
+that took a perturbation `δ`, read as `v * (1 + δ)` with `δ` bounded by `b` as the statement
+shows it, and nothing for a start without one. -/
+private def Fold.startDeviation (fold : Fold) : BackM Deviation := do
+  let reference := fold.start (fold.startWitness?.map (·.term))
+  let exact := fold.start none
+  match fold.start?, fold.startWitness? with
+  | some value, some witness =>
+    let .real growth _ := witness.shape |
+      throwError "roundoff: unexpected perturbation of the start of a loop"
+    let (stated, proof) ← statedOf witness.term growth witness.proof
+    let value : Q(ℝ) := value
+    return ⟨reference, exact, q(|$value| * $stated),
+      ← mkAppM ``FloatLib.Numerics.Backward.deviation_leaf #[value, proof]⟩
+  | _, _ =>
+    return ⟨reference, exact, q(0), ← mkAppM ``FloatLib.Numerics.exact_error #[reference]⟩
+
+/-- The tables `state` with the perturbations of one step of the loop of `record` placed as
+`Record.parts` says. `part` is the right-nested tuple of the `count` perturbations, and `proof`
+proves their bounds, of the shape `shape`. Each read that a perturbation feeds takes it with its
+bound and its growth, and each loop inside the step takes it at its position among the
+perturbations of that loop. -/
+private def Record.perturb (record : Record) (state : State) (part proof : Lean.Expr)
+    (shape : Shape) (count : Nat) : MetaM State := do
+  let parts ← projections part count
+  let proofs ← conjuncts proof count
+  let mut state := state
+  for (indices, loop?) in record.parts, piece in parts, pieceProof in proofs,
+      position in [0:count] do
+    let pieceShape := shape.component position count
+    for index in indices do
+      let .real growth _ := pieceShape |
+        throwError "roundoff: unexpected perturbation of an entry of a loop"
+      let slots := state.slots.modify index fun slot =>
+        { slot with delta? := some piece, bound? := some pieceProof, growth := growth }
+      state := { state with slots }
+    if let some (index, witnessPosition) := loop? then
+      let folds := state.folds.modify index
+        (·.setWitness witnessPosition piece pieceProof (some pieceShape))
+      state := { state with folds }
+  return state
+
+/-- The bound of the slope in its accumulator of the exact step `tree` at the tables `state`,
+which are restored afterwards: `1` with `true` when the slope is the literal one, and otherwise,
+with `false`, `|μ|` for the slope `μ` or `|0|` when `tree` does not read its accumulator. -/
+private def Tree.slopeBound (tree : Tree) (state : State) : BackM (Q(ℝ) × Bool) := do
+  let saved ← get
+  set state
+  let slope? ← try tree.slope {} finally set saved
+  match slope? with
+  | some slope => return if slope.nat? == some 1 then (q(1), true) else (q(|$slope|), false)
+  | none => return (q(|(0 : ℝ)|), false)
+
+/-- The proof `proof` of the bound `(List.finRange n).foldl (fun e j => e * 1 + changes j) start`
+of a loop whose step has slope one, with the bound restated as the sum `start + ∑ j, changes j`
+over `indexType`, which is `Fin n` (`List.foldl_finRange_add_eq_sum`). -/
+private def sumBound (indexType changes : Lean.Expr) (start : Q(ℝ)) (proof : Lean.Expr) :
+    MetaM Lean.Expr := do
+  let proof ← mkAppM ``LE.le.trans_eq
+    #[proof, ← mkAppM ``List.foldl_finRange_add_eq_sum #[changes, start]]
+  let sum : Q(ℝ) ← mkAppM ``Finset.sum
+    #[← mkAppOptM ``Finset.univ #[some indexType, none], changes]
+  mkExpectedTypeHint proof
+    (mkApp (← whnfR (← inferType proof)).appFn! q($start + $sum))
+
 mutual
 
 /-- What the perturbations change in the exact computation `tree`: a bound of the distance
@@ -71,141 +306,25 @@ terms of the exact values and the bounds of the perturbations. The reads and loo
 the state. A perturbed divisor adds the premise that its change is below its magnitude, and has
 no such bound inside a loop step. -/
 partial def Tree.deviation (tree : Tree) : BackM Deviation := do
-  let unchanged (value : Q(ℝ)) : BackM Deviation :=
-    return ⟨value, value, q(0), ← mkAppM ``FloatLib.Numerics.exact_error #[value]⟩
   match tree with
-  | .const value _ _ => unchanged value
-  | .acc => unchanged (← tree.render)
-  | .slot index =>
-    let slot := (← get).slots[index]!
-    let key := slot.key
-    match slot.delta?, slot.bound? with
-    | some delta, some bound =>
-      let (stated, proof) ← statedOf delta slot.growth bound
-      let delta : Q(ℝ) := delta
-      return ⟨q($key * (1 + $delta)), key, q(|$key| * $stated),
-        ← mkAppM ``FloatLib.Numerics.Backward.deviation_leaf #[key, proof]⟩
-    | _, _ => unchanged key
-  | .add left right =>
-    let left ← left.deviation
-    let right ← right.deviation
-    let (x, y, r, s, a, b) :=
-      (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
-    Deviation.tidy ⟨q($x + $y), q($r + $s), q($a + $b),
-      ← mkAppM ``FloatLib.Numerics.Backward.add #[left.proof, right.proof]⟩
+  | .const value _ _ => Deviation.unchanged value
+  | .acc => Deviation.unchanged (← tree.render)
+  | .slot index => Deviation.slot index
+  | .add left right => Deviation.add (← left.deviation) (← right.deviation)
   | .sub left right =>
     -- `exp s - 1 - s` moves with its argument by its derivative, not term by term.
-    if let .sub (.apply function inner) one := left then
-      let unperturbedOne ← match one with
-        | .const value _ _ => pure (value.nat? == some 1)
-        | .slot index =>
-          let slot := (← get).slots[index]!
-          pure (slot.key.nat? == some 1 && slot.delta?.isNone)
-        | _ => pure false
-      if function == ``Real.exp && unperturbedOne && (← inner.render) == (← right.render) then
-        let operand ← inner.deviation
-        let (x, r, a) := (operand.reference, operand.exact, operand.bound)
-        return ← Deviation.tidy ⟨q(Real.exp $x - 1 - $x), q(Real.exp $r - 1 - $r),
-          q((Real.exp (|$r| + $a) - 1) * $a),
-          ← mkAppM ``FloatLib.Numerics.Backward.deviation_exp_sub_one_sub #[operand.proof]⟩
-    let left ← left.deviation
-    let right ← right.deviation
-    let (x, y, r, s, a, b) :=
-      (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
-    Deviation.tidy ⟨q($x - $y), q($r - $s), q($a + $b),
-      ← mkAppM ``FloatLib.Numerics.Backward.sub #[left.proof, right.proof]⟩
-  | .neg operand =>
-    let operand ← operand.deviation
-    let (x, r) := (operand.reference, operand.exact)
-    return { operand with
-      reference := q(-$x), exact := q(-$r)
-      proof := ← mkAppM ``FloatLib.Numerics.Backward.neg #[operand.proof] }
-  | .mul left right =>
-    let left ← left.deviation
-    let right ← right.deviation
-    let (x, y, r, s, a, b) :=
-      (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
-    Deviation.tidy ⟨q($x * $y), q($r * $s), q($a * (|$s| + $b) + |$r| * $b),
-      ← mkAppM ``FloatLib.Numerics.Backward.deviation_mul #[left.proof, right.proof]⟩
-  | .div left right =>
-    let left ← left.deviation
-    let right ← right.deviation
-    let (x, y, r, s, a, b) :=
-      (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
-    if b.nat? == some 0 then
-      return ← Deviation.tidy ⟨q($x / $y), q($r / $s), q($a / |$y|),
-        ← mkAppM ``FloatLib.Numerics.Backward.div #[left.proof, right.proof]⟩
-    -- A perturbed divisor must stay away from zero: that is a premise of the statement.
-    if (← get).accumulator?.isSome then
-      throwError "roundoff: the divisor `{right.exact}` is perturbed inside a loop step, and the \
-        closed forward bound does not divide by a perturbed value there. Use `roundoff mixed \
-        theorem`."
-    let apart ← mkFreshExprMVar q($b < |$s|)
-    modifyThe Analysis fun analysis =>
-      { analysis with pending := analysis.pending.push apart.mvarId! }
-    Deviation.tidy ⟨q($x / $y), q($r / $s), q(($a * |$s| + |$r| * $b) / (|$s| * (|$s| - $b))),
-      ← mkAppM ``FloatLib.Numerics.Backward.deviation_div #[left.proof, right.proof, apart]⟩
+    match ← Tree.expSubOneSub? left right with
+    | some inner => Deviation.expSubOneSub (← inner.deviation)
+    | none => Deviation.sub (← left.deviation) (← right.deviation)
+  | .neg operand => Deviation.neg (← operand.deviation)
+  | .mul left right => Deviation.mul (← left.deviation) (← right.deviation)
+  | .div left right => Deviation.div (← left.deviation) (← right.deviation)
   | .ite condition decidable positive negative =>
-    let positive ← positive.deviation
-    let negative ← negative.deviation
-    let branch (first second : Q(ℝ)) : Q(ℝ) :=
-      mkApp5 (mkConst `ite [Level.one]) q(ℝ) condition decidable first second
-    Deviation.tidy ⟨branch positive.reference negative.reference,
-      branch positive.exact negative.exact, branch positive.bound negative.bound,
-      ← mkAppOptM ``FloatLib.Numerics.Backward.branch #[none, none, none, none,
-        some condition, some decidable, none, none, some positive.proof, some negative.proof]⟩
-  | .sqrt operand =>
-    let operand ← operand.deviation
-    let (x, r, a) := (operand.reference, operand.exact, operand.bound)
-    Deviation.tidy ⟨q(Real.sqrt $x), q(Real.sqrt $r), q(Real.sqrt $a),
-      ← mkAppM ``FloatLib.Numerics.Backward.sqrt #[operand.proof]⟩
-  | .lattice upper left right =>
-    let left ← left.deviation
-    let right ← right.deviation
-    let (x, y, r, s, a, b) :=
-      (left.reference, right.reference, left.exact, right.exact, left.bound, right.bound)
-    let (reference, exact) : Q(ℝ) × Q(ℝ) :=
-      if upper then (q(max $x $y), q(max $r $s)) else (q(min $x $y), q(min $r $s))
-    let proof ← mkAppM (if upper then ``FloatLib.Numerics.Backward.maximum
-      else ``FloatLib.Numerics.Backward.minimum) #[left.proof, right.proof]
-    -- The larger of a bound and zero is the bound.
-    if b.nat? == some 0 && a.nat? != some 0 then
-      return ⟨reference, exact, a, ← mkAppM ``LE.le.trans_eq #[proof, ← mkAppM ``max_eq_left
-        #[← mkAppM ``FloatLib.Numerics.Backward.budget_nonneg #[left.proof]]]⟩
-    if a.nat? == some 0 && b.nat? != some 0 then
-      return ⟨reference, exact, b, ← mkAppM ``LE.le.trans_eq #[proof, ← mkAppM ``max_eq_right
-        #[← mkAppM ``FloatLib.Numerics.Backward.budget_nonneg #[right.proof]]]⟩
-    Deviation.tidy ⟨reference, exact, q(max $a $b), proof⟩
-  | .unit operand index =>
-    let operand ← operand.deviation
-    let slot := (← get).slots[index]!
-    match slot.delta?, slot.bound? with
-    | some delta, some bound =>
-      let (stated, proof) ← statedOf delta slot.growth bound
-      let delta : Q(ℝ) := delta
-      let (x, r, a) := (operand.reference, operand.exact, operand.bound)
-      Deviation.tidy ⟨q($x * (1 + $delta)), r, q($a + (|$r| + $a) * $stated),
-        ← mkAppM ``FloatLib.Numerics.Backward.deviation_node #[operand.proof, proof]⟩
-    | _, _ => return operand
-  | .apply function operand =>
-    let operand ← operand.deviation
-    let (x, r, a) := (operand.reference, operand.exact, operand.bound)
-    let (reference, exact) : Q(ℝ) × Q(ℝ) := (mkApp (mkConst function) x, mkApp (mkConst function) r)
-    if function == ``Real.exp then
-      return ← Deviation.tidy ⟨reference, exact, q((Real.exp $r) * (Real.exp $a - 1)),
-        ← mkAppM ``FloatLib.Numerics.Backward.deviation_exp #[operand.proof]⟩
-    if a.nat? == some 0 then
-      return ⟨reference, exact, q(0),
-        ← mkAppM ``FloatLib.Numerics.Backward.log_exact #[operand.proof]⟩
-    -- The change of the argument of a logarithm must stay below it: a premise of the statement.
-    if (← get).accumulator?.isSome then
-      throwError "roundoff: the argument `{r}` of a logarithm is perturbed inside a loop step, \
-        and the closed forward bound does not follow it there. Use `roundoff mixed theorem`."
-    let apart ← mkFreshExprMVar q($a < $r)
-    modifyThe Analysis fun analysis =>
-      { analysis with pending := analysis.pending.push apart.mvarId! }
-    Deviation.tidy ⟨reference, exact, q($a / ($r - $a)),
-      ← mkAppM ``FloatLib.Numerics.Backward.deviation_log #[operand.proof, apart]⟩
+    Deviation.ite condition decidable (← positive.deviation) (← negative.deviation)
+  | .sqrt operand => Deviation.sqrt (← operand.deviation)
+  | .lattice upper left right => Deviation.lattice upper (← left.deviation) (← right.deviation)
+  | .unit operand index => Deviation.unit (← operand.deviation) index
+  | .apply function operand => Deviation.apply function (← operand.deviation)
   | .fold index => (← get).folds[index]!.deviation
 
 /-- What the perturbations change in a loop: the differences of one step, accumulated through
@@ -219,18 +338,7 @@ partial def Fold.deviation (fold : Fold) : BackM Deviation := do
   let entries := fold.entries
   let count := fold.names.size
   -- The start: an input that took a factor is perturbed.
-  let startReference := fold.start (fold.startWitness?.map (·.term))
-  let startExact := fold.start none
-  let (startBound, startProof) ← match fold.start?, fold.startWitness? with
-    | some value, some witness =>
-      let .real growth _ := witness.shape |
-        throwError "roundoff: unexpected perturbation of the start of a loop"
-      let (stated, proof) ← statedOf witness.term growth witness.proof
-      let value : Q(ℝ) := value
-      pure ((q(|$value| * $stated) : Q(ℝ)),
-        ← mkAppM ``FloatLib.Numerics.Backward.deviation_leaf #[value, proof])
-    | _, _ =>
-      pure ((q(0) : Q(ℝ)), ← mkAppM ``FloatLib.Numerics.exact_error #[startReference])
+  let start ← fold.startDeviation
   -- The tables of the step at the accumulator `s`, without perturbations.
   let plain (s : Q(ℝ)) : State := {
     slots := record.slots.map ({ · with delta? := none, bound? := none })
@@ -239,45 +347,13 @@ partial def Fold.deviation (fold : Fold) : BackM Deviation := do
   -- One step at the accumulator `s` and the perturbations `part`, with bounds `shape` by `proof`.
   let stepAt (s : Q(ℝ)) (part proof : Lean.Expr) (shape : Shape) : BackM Deviation := do
     let saved ← get
-    let parts ← projections part count
-    let proofs ← conjuncts proof count
-    let mut state := plain s
-    for (indices, loop?) in record.parts, piece in parts, pieceProof in proofs,
-        position in [0:count] do
-      let pieceShape := shape.component position count
-      for index in indices do
-        let .real growth _ := pieceShape |
-          throwError "roundoff: unexpected perturbation of an entry of a loop"
-        let slots := state.slots.modify index fun slot =>
-          { slot with delta? := some piece, bound? := some pieceProof, growth := growth }
-        state := { state with slots }
-      if let some (index, witnessPosition) := loop? then
-        let folds := state.folds.modify index
-          (·.setWitness witnessPosition piece pieceProof (some pieceShape))
-        state := { state with folds }
-    set state
+    set (← record.perturb (plain s) part proof shape count)
     try record.tree.deviation finally set saved
-  -- The slope of the exact step in its accumulator.
-  let slopeAt (s : Q(ℝ)) : BackM (Q(ℝ) × Bool) := do
-    let saved ← get
-    set (plain s)
-    let slope? ← try record.tree.slope {} finally set saved
-    match slope? with
-    | some slope => return if slope.nat? == some 1 then (q(1), true) else (q(|$slope|), false)
-    | none => return (q(|(0 : ℝ)|), false)
   let dependent : MessageData := m!"roundoff: what the perturbations change in a step of the \
     loop over `{fold.input}` depends on its accumulator, so the loop has no closed forward \
     bound. Use `roundoff mixed theorem`."
   let stored := record.binders[1]!
   let value := mkFVar stored.fvarId
-  -- The accumulated changes of a step with slope one, as a sum over the indices.
-  let total (indexType changes : Lean.Expr) (proof : Lean.Expr) : BackM Lean.Expr := do
-    let proof ← mkAppM ``LE.le.trans_eq
-      #[proof, ← mkAppM ``List.foldl_finRange_add_eq_sum #[changes, startBound]]
-    let sum : Q(ℝ) ← mkAppM ``Finset.sum
-      #[← mkAppOptM ``Finset.univ #[some indexType, none], changes]
-    mkExpectedTypeHint proof
-      (mkApp (← whnfR (← inferType proof)).appFn! q($startBound + $sum))
   let (proof, exact) ← do
     if fold.overFin then
       let .family _ body _ := entries.shape |
@@ -286,7 +362,7 @@ partial def Fold.deviation (fold : Fold) : BackM Deviation := do
         let deviation ←
           stepAt s (mkApp entries.term value).headBeta (mkApp entries.proof value) (body value)
         if deviation.bound.containsFVar s.fvarId! then throwError dependent
-        let (slope, unit) ← slopeAt s
+        let (slope, unit) ← record.tree.slopeBound (plain s)
         let step ← mkLambdaFVars #[s, value] deviation.reference
         let exactStep ← mkLambdaFVars #[s, value] deviation.exact
         let slopes ← mkLambdaFVars #[value] slope
@@ -298,9 +374,10 @@ partial def Fold.deviation (fold : Fold) : BackM Deviation := do
           #[step, exactStep, slopes, changes, signs]
         let slopeProof ← slopeLaw (← whnfR (← inferType head)).bindingDomain! unit
         let stepLaw ← mkLambdaFVars #[value, s] deviation.proof
-        let proof ← mkAppM' (mkApp2 head slopeProof stepLaw) #[startProof]
-        let proof ← if unit then total fold.elementType changes proof else pure proof
-        return (proof, ← mkAppM ``List.foldl #[exactStep, startExact, fold.input])
+        let proof ← mkAppM' (mkApp2 head slopeProof stepLaw) #[start.proof]
+        let proof ← if unit then sumBound fold.elementType changes start.bound proof
+          else pure proof
+        return (proof, ← mkAppM ``List.foldl #[exactStep, start.exact, fold.input])
     else
       let .list _ body := entries.shape |
         throwError "roundoff: unexpected perturbations of a loop over a list"
@@ -322,7 +399,7 @@ partial def Fold.deviation (fold : Fold) : BackM Deviation := do
         let deviation ← stepAt s part (mkApp3 bounds position inside inPerturbations)
           (body position inside)
         if deviation.bound.containsFVar s.fvarId! then throwError dependent
-        let (slope, unit) ← slopeAt s
+        let (slope, unit) ← record.tree.slopeBound (plain s)
         let atEntry (term : Lean.Expr) : Lean.Expr := term.replaceFVar value entry
         -- The exact step is a function of the accumulator and of any entry.
         let exactStep := Lean.Expr.lam fold.binders.1 q(ℝ) (.lam stored.userName stored.type
@@ -337,10 +414,10 @@ partial def Fold.deviation (fold : Fold) : BackM Deviation := do
           #[fold.input, entries.term, fold.exactStep, exactStep, slopes, changes, lengths, signs]
         let slopeProof ← slopeLaw (← whnfR (← inferType head)).bindingDomain! unit
         let stepLaw ← mkLambdaFVars #[k, s] (atEntry deviation.proof)
-        let proof ← mkAppM' (mkApp2 head slopeProof stepLaw) #[startProof]
-        let proof ← if unit then total indexType changes proof else pure proof
-        return (proof, ← mkAppM ``List.foldl #[exactStep, startExact, fold.input])
-  let reference ← fold.loop startReference entries.term
+        let proof ← mkAppM' (mkApp2 head slopeProof stepLaw) #[start.proof]
+        let proof ← if unit then sumBound indexType changes start.bound proof else pure proof
+        return (proof, ← mkAppM ``List.foldl #[exactStep, start.exact, fold.input])
+  let reference ← fold.loop start.reference entries.term
   let exact : Q(ℝ) := exact
   let bound : Q(ℝ) := (← whnfR (← instantiateMVars (← inferType proof))).getArg! 3
   Deviation.tidy ⟨reference, exact, bound,

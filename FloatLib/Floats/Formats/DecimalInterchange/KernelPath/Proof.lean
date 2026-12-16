@@ -438,7 +438,9 @@ theorem roundedPair_of_fits (f : Format) (mode : RoundingMode) (negative : Bool)
     apply Nat.ne_of_lt
     rw [← Nat.log_lt_iff_lt_pow (by decide) (Nat.mul_ne_zero hc (by positivity)), log_mul_pow hc]
     omega
-  rw [roundedPair, hquantum, hround, f.carry_eq, ite_eq_right hcoefficient]
+  rw [roundedPair, hquantum]
+  dsimp only
+  rw [hround, f.carry_eq, ite_eq_right hcoefficient]
 
 /--
 The specified projection of a nonzero value whose coefficient fits the precision at an exponent
@@ -471,8 +473,9 @@ theorem projectMagnitude_scaled_of_fits (f : Format) (mode : RoundingMode) (nega
   by_cases hrange : a < f.exponentBound
   · have hno : ¬ f.maxQuantum < (shift : Int) - f.bias := by omega
     have hfuel : (min e f.maxQuantum - ((shift : Int) - f.bias)).toNat = a - shift := by omega
-    rw [ite_eq_right hno, ite_eq_left hrange, preferredCohort, hfuel,
-      stripTrailing_mul_pow hc (a - shift) (a - shift) le_rfl]
+    rw [ite_eq_right hno, ite_eq_left hrange, preferredCohort, hfuel]
+    dsimp only
+    rw [stripTrailing_mul_pow hc (a - shift) (a - shift) le_rfl]
     simp only [Nat.sub_self, Nat.pow_zero, Nat.mul_one]
     congr 2
     omega
@@ -486,8 +489,9 @@ theorem projectMagnitude_scaled_of_fits (f : Format) (mode : RoundingMode) (nega
     · have hno : ¬ f.maxQuantum < (shift : Int) - f.bias := by omega
       have hfuel : (min e f.maxQuantum - ((shift : Int) - f.bias)).toNat =
           f.exponentBound - 1 - shift := by omega
-      rw [ite_eq_right hno, ite_eq_left (hscaled.2 hover), preferredCohort, hfuel,
-        stripTrailing_mul_pow hc (f.exponentBound - 1 - shift) (a - shift) (by omega)]
+      rw [ite_eq_right hno, ite_eq_left (hscaled.2 hover), preferredCohort, hfuel]
+      dsimp only
+      rw [stripTrailing_mul_pow hc (f.exponentBound - 1 - shift) (a - shift) (by omega)]
       have hpower : a - shift - (f.exponentBound - 1 - shift) = a - (f.exponentBound - 1) := by
         omega
       rw [hpower]
@@ -612,7 +616,9 @@ theorem projectMagnitude_scaled_of_wide (f : Format) (mode : RoundingMode) (nega
   have hpair : roundedPair f mode negative ((c : ℚ) * (10 : ℚ) ^ e) =
       if R = f.coefficientBound then (f.payloadBound, ((shift + 1 : Nat) : Int) - f.bias)
       else (R, (shift : Int) - f.bias) := by
-    rw [roundedPair, hquantum, hround, f.carry_eq, hsucc]
+    rw [roundedPair, hquantum]
+    dsimp only
+    rw [hround, f.carry_eq, hsucc]
   rw [projectMagnitude_eq, natBeq_eq, ← f.coefficientBound_eq, hhalf]
   dsimp only
   rw [hinexact, hpair]

@@ -98,7 +98,7 @@ package floatlib where
     ⟨`relaxedAutoImplicit, false⟩] ++ linterOptions
 
 require mathlib from git
-  "https://github.com/leanprover-community/mathlib4" @ "v4.36.0"
+  "https://github.com/leanprover-community/mathlib4" @ "v4.37.0"
 
 /--
 Reusable semantics and refinement proofs for numerical representations.

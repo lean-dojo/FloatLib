@@ -314,7 +314,7 @@ theorem roundRatEven_neg (x : ℚ) : roundRatEven (-x) = -roundRatEven x := by
   by_cases hx : x = 0
   · simp [hx, roundRatEven, roundQuotientEven]
   · have hn : x.num ≠ 0 := by simpa using hx
-    simp only [roundRatEven, Rat.num_neg_eq_neg_num, Rat.den_neg_eq_den,
+    simp only [roundRatEven, Rat.neg_num, Rat.neg_den,
       Int.natAbs_neg, neg_lt_zero]
     split_ifs <;> omega
 

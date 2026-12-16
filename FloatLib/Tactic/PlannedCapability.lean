@@ -26,6 +26,7 @@ namespace FloatLib.Floats.Formats.Posit.Configured
 open FloatLib.Floats.ExecFloat
 open FloatLib.Floats.ExecFloat.Backend
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `planned_capability op for Spec.op` declares the static capability of one operation on a

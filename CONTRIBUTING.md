@@ -35,10 +35,12 @@ public operation has one name, and its variants are options of that name, such a
 that decides whether a result can be missing, or which algorithm runs and what it guarantees,
 is different and gets its own name: a `?` name for a partial variant, or the same short name
 in a namespace that states the contract, such as `ExecFloat.Mixed.mul` or
-`ExecFloat.Binary.Certified.exp`. Keep published names and import paths working. When two
-published theorems express the same result, prove the general statement once and keep the old
-statements as corollaries. For definitions, consider how existing proofs unfold them as well
-as their types. Finished proofs should have no `sorry`, `admit`, or new project-local axioms.
+`ExecFloat.Binary.Certified.exp`. Keep published names and import paths working, including those
+used in the paper. When two published theorems express the same result, prove the general
+statement once and keep the old statements as corollaries. Older compatibility aliases that the
+paper does not use can be removed after updating their callers and documenting the replacement.
+For definitions, consider how existing proofs unfold them as well as their types. Finished proofs
+should have no `sorry`, `admit`, or new project-local axioms.
 
 The kernel number types under `FloatLib/Numerics/Kernel`, the packed rows, the core kernel
 paths of posits and P3109 and a few tactic modules import nothing beyond Lean itself, so a

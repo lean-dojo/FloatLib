@@ -87,7 +87,7 @@ theorem laurent_exp (xs : List ℤ) (c : ℤ) (u : ℝ) :
       ∑ k ∈ range xs.length, (xs.getD k 0 : ℂ) * exp (((((k : ℤ) - c : ℤ) : ℝ) * u : ℝ) * I) := by
   rw [laurent, aeval_ofCoeffList, Finset.mul_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
-  rw [← exp_int_mul, ← exp_nat_mul, mul_left_comm, ← exp_add]
+  rw [← exp_intCast_mul, ← exp_natCast_mul, mul_left_comm, ← exp_add]
   congr 2
   push_cast
   ring

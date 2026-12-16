@@ -39,11 +39,11 @@ variable {format : Format} {plan : StoragePlan format}
 /-- Decode a packed runtime code into the exact-width proof model. -/
 @[always_inline, inline] def toModel : Code plan → Model format :=
   match plan with
-  | .byte _ => fun code => Model.ofNatBits code.1.toNat
-  | .word16 _ => fun code => Model.ofNatBits code.1.toNat
-  | .word32 _ => fun code => Model.ofNatBits code.1.toNat
-  | .word64 _ => fun code => Model.ofNatBits code.1.toNat
-  | .pair _ => fun code => Model.ofNatBits code.1.toNat
+  | .byte _ => fun code => Model.ofNatBits code.val.toNat
+  | .word16 _ => fun code => Model.ofNatBits code.val.toNat
+  | .word32 _ => fun code => Model.ofNatBits code.val.toNat
+  | .word64 _ => fun code => Model.ofNatBits code.val.toNat
+  | .pair _ => fun code => Model.ofNatBits code.val.toNat
   | .wide => fun code => code
 
 /-- Pack an exact proof-model value into the selected runtime carrier. -/

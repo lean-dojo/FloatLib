@@ -699,16 +699,16 @@ theorem foldl_finRange_add_eq_sum {n : ℕ} (D : Fin n → ℝ) (e : ℝ) :
 
 /-- A loop over a list is the loop over its positions. -/
 private theorem foldl_eq_foldl_finRange (input : List β) (F₀ : ℝ → β → ℝ) (b : ℝ) :
-    input.foldl F₀ b = (List.finRange input.length).foldl (fun s k => F₀ s input[k.1]) b := by
+    input.foldl F₀ b = (List.finRange input.length).foldl (fun s k => F₀ s input[k.val]) b := by
   conv_lhs => rw [← List.map_getElem_finRange input, List.foldl_map]
 
 /-- A loop over a list beside as many perturbations is the loop over the positions. -/
 private theorem foldl_zip_eq_foldl_finRange (input : List β) (ps : List P)
     (hlen : ps.length = input.length) (F : ℝ → β × P → ℝ) (a : ℝ) :
     (input.zip ps).foldl F a = (List.finRange input.length).foldl
-      (fun s k => F s (input[k.1], ps[k.1]'(by rw [hlen]; exact k.2))) a := by
+      (fun s k => F s (input[k.val], ps[k.val]'(by rw [hlen]; exact k.isLt))) a := by
   have hzip : input.zip ps = (List.finRange input.length).map
-      fun k => (input[k.1], ps[k.1]'(by rw [hlen]; exact k.2)) := by
+      fun k => (input[k.val], ps[k.val]'(by rw [hlen]; exact k.isLt)) := by
     apply List.ext_getElem
     · simp [hlen]
     · intro i h₁ h₂
@@ -720,9 +720,9 @@ loop over the list: the differences are accumulated over the positions. -/
 theorem abs_foldl_zip_sub_foldl_le (input : List β) (ps : List P) (G : ℝ → β → P → ℝ)
     (F₀ : ℝ → β → ℝ) (L D : Fin input.length → ℝ) (hlen : ps.length = input.length)
     (hL0 : ∀ k, 0 ≤ L k)
-    (hL : ∀ s s' (k : Fin input.length), |F₀ s input[k.1] - F₀ s' input[k.1]| ≤ L k * |s - s'|)
+    (hL : ∀ s s' (k : Fin input.length), |F₀ s input[k.val] - F₀ s' input[k.val]| ≤ L k * |s - s'|)
     (hD : ∀ (k : Fin input.length) s,
-      |G s input[k.1] (ps[k.1]'(by rw [hlen]; exact k.2)) - F₀ s input[k.1]| ≤ D k)
+      |G s input[k.val] (ps[k.val]'(by rw [hlen]; exact k.isLt)) - F₀ s input[k.val]| ≤ D k)
     {a b e : ℝ} (he : |a - b| ≤ e) :
     |(input.zip ps).foldl (fun s vp => G s vp.1 vp.2) a - input.foldl F₀ b| ≤
       (List.finRange input.length).foldl (fun e k => e * L k + D k) e := by
@@ -945,11 +945,11 @@ theorem exists_fin_of_zip_finRange {n : ℕ} (Q : ℕ → Fin n → P → Prop)
       T (fun s vp => G s vp.1 vp.2) ((List.finRange n).map fun j => (j, p j)) := by
   obtain ⟨ps, hlength, hbounds, hmain⟩ := h
   rw [List.length_finRange] at hlength
-  refine ⟨fun j => ps[j.1]'(hlength ▸ j.2), fun j => ?_, ?_⟩
-  · have := hbounds j.1 (by simp) (hlength ▸ j.2)
+  refine ⟨fun j => ps[j.val]'(hlength ▸ j.isLt), fun j => ?_, ?_⟩
+  · have := hbounds j.val (by simp) (hlength ▸ j.isLt)
     simpa using this
   · have hzip : (List.finRange n).zip ps =
-        (List.finRange n).map fun j => (j, ps[j.1]'(hlength ▸ j.2)) := by
+        (List.finRange n).map fun j => (j, ps[j.val]'(hlength ▸ j.isLt)) := by
       apply List.ext_getElem
       · simp [hlength]
       · intro k hk₁ hk₂

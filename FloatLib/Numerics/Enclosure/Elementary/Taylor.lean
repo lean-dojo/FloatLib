@@ -548,7 +548,9 @@ theorem atan_eq_sum (x : ℚ) (n : Nat) :
     atan x n = ∑ i ∈ Finset.range n, (-1) ^ i * x ^ (2 * i + 1) / ((2 * i + 1 : Nat) : ℚ) := by
   have he := eval_split (atanStep x) 0 n 0
   simp only [Block.eval, mul_zero, add_zero] at he
-  rw [atan, Rat.mkRat_eq_div, he, horner_atanStep, Finset.mul_sum]
+  rw [atan]
+  dsimp only
+  rw [Rat.mkRat_eq_div, he, horner_atanStep, Finset.mul_sum]
   apply Finset.sum_congr rfl
   intro i _
   rw [neg_pow, ← pow_mul, pow_succ, Nat.zero_add]
@@ -559,7 +561,9 @@ theorem sin_eq_sum (x : ℚ) (n : Nat) :
     sin x n = ∑ i ∈ Finset.range n, (-1) ^ i * x ^ (2 * i + 1) / ((2 * i + 1).factorial : ℚ) := by
   have he := eval_split (trigStep x 1) 0 n 0
   simp only [Block.eval, mul_zero, add_zero] at he
-  rw [sin, Rat.mkRat_eq_div, he, horner_trigStep, Finset.mul_sum]
+  rw [sin]
+  dsimp only
+  rw [Rat.mkRat_eq_div, he, horner_trigStep, Finset.mul_sum]
   apply Finset.sum_congr rfl
   intro i _
   rw [neg_pow, ← pow_mul, pow_succ, Nat.factorial_one, Nat.cast_one]

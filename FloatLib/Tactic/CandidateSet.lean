@@ -24,6 +24,7 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Configured.Plan
 open FloatLib.Floats.ExecFloat
 open FloatLib.Floats.ExecFloat.Backend
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `candidate_set Op op kind "name"` and `candidate_set Op op kind routed "name"` declare

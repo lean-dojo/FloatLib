@@ -572,6 +572,54 @@ private theorem roundFmaJamBelow_eq
     simp only [hsignBeq, Bool.false_eq_true, ite_false]
 
 /--
+Rounding the exact sum of a nonzero product below `2^48` at scale `productScale` and a finite
+nonzero addend `z` of the same sign at scale `zProductScale` (its finite scale plus 149) gives the
+bits of `z` when `zProductScale` exceeds `productScale` by more than 48.
+-/
+private theorem roundFmaFarAdd_eq
+    (z : Value) (product productScale zProductScale : UInt64)
+    (hproduct : product ≠ 0)
+    (hproductBound : product.toNat < 2 ^ 48)
+    (hzFinite : expField (toUInt32 z) ≠ 0xff)
+    (hz : finiteMantissa (expField (toUInt32 z)) (fracField (toUInt32 z)) ≠ 0)
+    (hzProductScale :
+      zProductScale.toNat = (finiteScale (expField (toUInt32 z))).toNat + 149)
+    (hscale : productScale ≤ zProductScale)
+    (hshift : 48 < zProductScale - productScale) :
+    roundDyadic
+        (Model.addDyadic
+          { negative := signBit (toUInt32 z)
+            significand := product.toNat
+            exponent := Int.ofNat productScale.toNat - 298 }
+          { negative := signBit (toUInt32 z)
+            significand :=
+              (finiteMantissa (expField (toUInt32 z)) (fracField (toUInt32 z))).toNat
+            exponent := Int.ofNat zProductScale.toNat - 298 }) =
+      toUInt32 z := by
+  set zMantissa := finiteMantissa (expField (toUInt32 z)) (fracField (toUInt32 z))
+  have hscaleNat : productScale.toNat ≤ zProductScale.toNat :=
+    UInt64.le_iff_toNat_le.mp hscale
+  have hshiftNat : 48 < zProductScale.toNat - productScale.toNat := by
+    have h := UInt64.lt_iff_toNat_lt.mp hshift
+    rw [UInt64.toNat_sub_of_le zProductScale productScale hscale] at h
+    simpa using h
+  have hproductNe : product.toNat ≠ 0 := by
+    simpa [← UInt64.toNat_inj] using hproduct
+  have hzNe : zMantissa.toNat ≠ 0 := by
+    simpa [← UInt64.toNat_inj] using hz
+  have hzShiftedNe :
+      zMantissa.toNat <<< (zProductScale.toNat - productScale.toNat) ≠ 0 := by
+    simp [Nat.shiftLeft_eq, hzNe]
+  have halign := addDyadic_alignRightOffset 298 (signBit (toUInt32 z)) (signBit (toUInt32 z))
+    product.toNat zMantissa.toNat productScale.toNat zProductScale.toNat hproductNe hscaleNat
+  norm_num at halign
+  simp only [Int.ofNat_eq_natCast] at halign ⊢
+  rw [halign, addDyadic_sameSign_sameExponent _ _ _ _ hproductNe hzShiftedNe,
+    Nat.add_comm product.toNat]
+  exact roundFmaFarAddValue z product.toNat productScale.toNat
+    (zProductScale.toNat - productScale.toNat) hproductBound hzFinite hz hshiftNat (by omega)
+
+/--
 Word-level fused multiply-add equals the exact-dyadic `fmaFinite?`.
 -/
 theorem fmaFiniteWord_eq (x y z : Value) :
@@ -691,93 +739,10 @@ theorem fmaFiniteWord_eq (x y z : Value) :
       · rw [ite_eq_left hcondition]
         simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hcondition
         obtain ⟨hfar, hsign⟩ := hcondition
-        have hscaleNat : productScale.toNat ≤ zProductScale.toNat :=
-          UInt64.le_iff_toNat_le.mp hscale
-        have hshiftToNat :
-            (zProductScale - productScale).toNat =
-              zProductScale.toNat - productScale.toNat := by
-          rw [UInt64.toNat_sub_of_le zProductScale productScale hscale]
-        have hfarNat :
-            48 < zProductScale.toNat - productScale.toNat := by
-          rw [← hshiftToNat]
-          have h := UInt64.lt_iff_toNat_lt.mp hfar
-          simpa using h
-        have hproductNatNonzero : product.toNat ≠ 0 := by
-          simpa [← UInt64.toNat_inj] using hproductZero
-        have hzNatNonzero : zMantissa.toNat ≠ 0 := by
-          simpa [← UInt64.toNat_inj] using hzZero
-        have hzShiftedNonzero :
-            zMantissa.toNat <<<
-                (zProductScale.toNat - productScale.toNat) ≠ 0 := by
-          simp [Nat.shiftLeft_eq, hzNatNonzero]
-        have hzMantissaValue :
-            zMantissa =
-              finiteMantissa
-                (expField (toUInt32 z)) (fracField (toUInt32 z)) := by
-          rw [hzMantissa, hzExponent, hzFraction]
-        have hzScaleValue :
-            zScale = finiteScale (expField (toUInt32 z)) := by
-          rw [hzScale, hzExponent]
-        have hzActualFinite :
-            expField (toUInt32 z) ≠ 0xff := by
-          rw [← hzExponent]
-          exact hzExceptional
-        have hscaleValue :
-            productScale.toNat +
-                (zProductScale.toNat - productScale.toNat) =
-              (finiteScale (expField (toUInt32 z))).toNat + 149 := by
-          rw [← hzScaleValue, ← hzProductScaleToNat]
-          omega
-        have halign := addDyadic_alignRightOffset 298
-          (signBit (toUInt32 x) ^^ signBit (toUInt32 y))
-          (signBit (toUInt32 z))
-          product.toNat zMantissa.toNat
-          productScale.toNat zProductScale.toNat
-          hproductNatNonzero hscaleNat
-        norm_num at halign
-        have hround :
-            roundDyadic
-                (Model.addDyadic
-                  { negative :=
-                      signBit (toUInt32 x) ^^ signBit (toUInt32 y)
-                    significand := product.toNat
-                    exponent := Int.ofNat productScale.toNat - 298 }
-                  { negative := signBit (toUInt32 z)
-                    significand := zMantissa.toNat
-                    exponent := Int.ofNat zProductScale.toNat - 298 }) =
-              toUInt32 z := by
-          simp only [Int.ofNat_eq_natCast] at halign ⊢
-          rw [halign, hsign]
-          rw [addDyadic_sameSign_sameExponent
-            (signBit (toUInt32 z)) product.toNat
-            (zMantissa.toNat <<<
-              (zProductScale.toNat - productScale.toNat))
-            ((productScale.toNat : Int) - 298)
-            hproductNatNonzero hzShiftedNonzero, Nat.add_comm product.toNat]
-          rw [hzMantissaValue]
-          exact roundFmaFarAddValue z product.toNat productScale.toNat
-            (zProductScale.toNat - productScale.toNat)
-            hproductBound hzActualFinite
-            (by simpa [hzMantissaValue] using hzZero)
-            hfarNat hscaleValue
+        have hround := roundFmaFarAdd_eq z product productScale zProductScale
+          hproductZero hproductBound hzExceptional hzZero hzProductScaleToNat hscale hfar
         rw [hproductToNat, hproductExponent, hzExponentValue] at hround
-        have hresult :
-            ofUInt32
-                (roundDyadic
-                  (Model.addDyadic
-                    { negative :=
-                        signBit (toUInt32 x) ^^ signBit (toUInt32 y)
-                      significand := xMantissa.toNat * yMantissa.toNat
-                      exponent :=
-                        (Int.ofNat xScale.toNat - 149) +
-                          (Int.ofNat yScale.toNat - 149) }
-                    { negative := signBit (toUInt32 z)
-                      significand := zMantissa.toNat
-                      exponent := Int.ofNat zScale.toNat - 149 })) =
-              z := by
-          rw [hround]
-          exact ofUInt32_toUInt32 z
-        exact congrArg some hresult.symm
+        rw [hsign, hround, ofUInt32_toUInt32]
       · rw [ite_eq_right hcondition]
         by_cases hzNormal : 0x800000 ≤ zMantissa
         · rw [ite_eq_left hzNormal]

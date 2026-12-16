@@ -96,7 +96,7 @@ theorem countlsfx_in_range {format : Format} (value : format.Code) :
       (P := fun count ↦ format.integerFormat.InRange (bitsfx value * (2 : Int) ^ count))
       (m := 0) (Nat.zero_le format.precision)
     simpa only [pow_zero, mul_one] using
-      (show format.integerFormat.InRange (bitsfx value) from value.2)
+      (show format.integerFormat.InRange (bitsfx value) from value.property)
 
 /-- For a nonzero input, every nonoverflowing shift is at most the reported count. -/
 theorem le_countlsfx {format : Format} (value : format.Code) (hnonzero : bitsfx value ≠ 0)

@@ -1404,8 +1404,10 @@ quotients, and one for the elementary functions, plus a table of elementary encl
 three decode endpoints alike and the table's enclosures are sound. `Backend.ofRounding` is the
 case of one rounding with the table that `interval` uses.
 
-`RationalInterval` is another name for `Interval ℚ`. With [[FloatLib.Numerics.OutwardRounding.exact]],
-the input $1/3$ gives the point interval $[1/3,1/3]$. No integer divided by a power of two equals
+`RationalInterval` is another name for `Interval ℚ`. Construct one with `⟨lo, hi⟩` or
+`Interval.mk lo hi`, and read its endpoints with `.lo` and `.hi`. Its eliminators and instances
+come from `Interval`. With [[FloatLib.Numerics.OutwardRounding.exact]], the input $1/3$ gives the
+point interval $[1/3,1/3]$. No integer divided by a power of two equals
 $1/3$, so rounding it onto a binary grid gives a wider interval. If `I : RationalInterval`,
 `I.Contains x` says its rational endpoints bracket the real number `x`. For an endpoint literal,
 write `RationalInterval.Contains ⟨a, b⟩ x`: Lean can otherwise select the generic

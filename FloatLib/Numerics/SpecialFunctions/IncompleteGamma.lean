@@ -9,6 +9,7 @@ module
 public import FloatLib.Numerics.SpecialFunctions.Gamma
 public import FloatLib.Numerics.SpecialFunctions.Hypergeometric
 public import FloatLib.Numerics.SpecialFunctions.PowerSlope
+import Mathlib.Topology.Algebra.Order.Floor
 
 /-!
 # The regularized incomplete gamma functions

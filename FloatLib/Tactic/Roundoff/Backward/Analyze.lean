@@ -562,6 +562,210 @@ structure Step where
   /-- The loops inside the step (`Fold.inner`). -/
   inner : Array Fold
 
+/-- The perturbations of a loop step that reads the slots `treeSlots` and the loops `treeFolds`
+of `state`: one for the slots with the same perturbation, named after their inputs, then those
+of each loop. A slot's pending refusal is raised; a backward bound refuses an input read with
+two perturbations, which joins the conflicts, and a step with none, which a forward bound gives
+the zero perturbation. -/
+private def stepComponents (state : State) (treeSlots treeFolds : Array Nat) :
+    BackM (Array Component) := do
+  for index in treeSlots do
+    if let some refusal := state.slots[index]!.pending? then throwError refusal
+  -- One input must not be read with two perturbations, unless a forward bound is wanted.
+  for index in (if (← read).forward then #[] else treeSlots) do
+    let slot := state.slots[index]!
+    for other in treeSlots do
+      let otherSlot := state.slots[other]!
+      if otherSlot.key == slot.key && otherSlot.delta? != slot.delta? then
+        (← read).conflicts.modify (·.push (← keyName slot.key))
+        throwError "roundoff: `{slot.key}` is read twice with different perturbations, so the \
+          loop step has no backward-error form in it; choose other inputs with \
+          `(perturb := [...])` or use `roundoff mixed theorem` for a forward bound"
+  let mut components : Array Component := #[]
+  let mut origins : Array (Array FVarId) := #[]
+  for index in treeSlots do
+    let slot := state.slots[index]!
+    let (some delta, some bound) := (slot.delta?, slot.bound?) | continue
+    let known? := components.findIdx? fun component =>
+      component.fold?.isNone && component.term == delta
+    match known? with
+    | some position =>
+      components := components.modify position fun component =>
+        { component with slots := component.slots.push index }
+      if let some origin := slot.origin? then
+        unless origins[position]!.contains origin do
+          origins := origins.modify position (·.push origin)
+    | none =>
+      components := components.push {
+        name := default, shape := .real slot.growth, term := delta, proof := bound
+        slots := #[index] }
+      origins := origins.push slot.origin?.toArray
+  for position in [0:components.size] do
+    let name ← perturbationName origins[position]!
+    components := components.modify position ({ · with name })
+  for index in treeFolds do
+    let witnesses := state.folds[index]!.witnesses
+    for witness in witnesses, position in [0:witnesses.size] do
+      components := components.push {
+        name := witness.name, shape := witness.shape, pattern := witness.pattern
+        term := witness.term, proof := witness.proof, fold? := some (index, position) }
+  if components.isEmpty then
+    unless (← read).forward do
+      throwError MessageData.tagged `roundoff.noEntry m!"roundoff: no entry of the loop step \
+        takes a perturbation, so the loop has no backward-error form in its entries: each \
+        rounding moved onto the accumulator. Use `roundoff mixed theorem` for a forward bound."
+    -- For a forward bound the step is given the zero perturbation, which nothing reads.
+    return #[{ name := `δ, shape := .real q((1 : ℝ)), pattern := .keep, term := q((0 : ℝ))
+               proof := mkConst ``FloatLib.Numerics.Backward.abs_zero_le }]
+  return components
+
+/-- How the perturbations `components` of a loop step take a factor `c` of the accumulator, read
+off by scaling the step's exact computation `form` by `c`: the scaling `fun c p => …`, the
+pattern of each, a proof of `∀ c s v p, exactStep (s * c) v (scale c p) = exactStep s v p * c`
+(under `0 ≤ c` when one takes `√c`) and whether one does; `none` when the step does not scale. -/
+private def stepScaling (form : Form) (state : State) (scaled : Accumulator)
+    (components : Array Component) (treeSlots : Array Nat) (type exactStep value : Lean.Expr) :
+    BackM (Option (Lean.Expr × Pattern × Lean.Expr × Bool)) :=
+  withLocalDeclD `c q(ℝ) fun c => do
+  let c' : Q(ℝ) := c
+  withLocalDeclD `h q(0 ≤ $c') fun nonneg => withLocalDeclD `g q(ℝ) fun g => do
+  let g' : Q(ℝ) := g
+  withLocalDeclD `hc q(|$c' - 1| ≤ $g' - 1) fun hc => withLocalDeclD `s q(ℝ) fun s =>
+  withLocalDeclD `δ type fun p => do
+    let parts ← projections p components.size
+    let mut statements : Array (Name × Lean.Expr) := #[]
+    for component in components, part in parts do
+      statements := statements.push (`hδ, ← component.shape.statement part)
+    withLocalDeclsDND statements fun hypotheses => do
+      let saved ← get
+      let mut slots := saved.slots
+      let mut folds := saved.folds
+      for component in components, part in parts, hypothesis in hypotheses do
+        for index in component.slots do
+          slots := slots.modify index ({ · with delta? := some part, bound? := some hypothesis })
+        if let some (index, position) := component.fold? then
+          folds := folds.modify index (·.setWitness position part hypothesis)
+      let s' : Q(ℝ) := s
+      set { saved with
+        slots, folds
+        accumulator? := some { scaled with
+          value := s', rho? := none, bound? := none, growth := q(1), scalable := true } }
+      let outcome? ← try
+          let law ← withReader ({ · with followAccumulator := true })
+            (form.tree.scale c' g' hc (some nonneg))
+          let after ← get
+          let mut scaledParts : Array Lean.Expr := #[]
+          let mut patterns : Array Pattern := #[]
+          for component in components, part in parts do
+            let scaledPart ← match component.fold? with
+              | some (index, position) =>
+                let witnesses := after.folds[index]!.witnesses
+                unless witnesses.size == saved.folds[index]!.witnesses.size do
+                  throwError "roundoff: a loop inside the step takes its first factor from \
+                    the accumulator"
+                pure witnesses[position]!.term
+              | none =>
+                let deltas := component.slots.map fun index => after.slots[index]!.delta?
+                unless deltas.all (some · == deltas[0]?) do
+                  throwError "roundoff: an entry of the loop step is read both squared and not"
+                pure ((deltas[0]?.getD none).getD part)
+            let pattern ← if scaledPart == part then pure Pattern.keep
+              else if scaledPart == (← component.shape.scaleTerm component.pattern part c) then
+                pure component.pattern
+              else if scaledPart == (← component.shape.scaleTerm .root part c) then
+                pure Pattern.root
+              else throwError "roundoff: unexpected perturbation {scaledPart}"
+            scaledParts := scaledParts.push scaledPart
+            patterns := patterns.push pattern
+          -- An entry that had no perturbation must not take one from the accumulator.
+          for index in treeSlots do
+            if state.slots[index]!.delta?.isNone && after.slots[index]!.delta?.isSome then
+              throwError "roundoff: an entry of the loop step takes its first factor from \
+                the accumulator"
+          pure (some (law, scaledParts, patterns))
+        catch error =>
+          trace[roundoff] "the loop step does not scale with its accumulator: {error.toMessageData}"
+          pure none
+      set saved
+      let some (law, scaledParts, patterns) := outcome? | return none
+      let scaledTerm ← tuple scaledParts
+      let hidden := #[g, hc, s, nonneg] ++ hypotheses
+      if hidden.any fun binder => scaledTerm.containsFVar binder.fvarId! then return none
+      let scale ← mkLambdaFVars #[c, p] scaledTerm
+      let root := law.containsFVar nonneg.fvarId!
+      if (#[g, hc] ++ hypotheses).any fun binder => law.containsFVar binder.fvarId! then return none
+      let left : Q(ℝ) := (mkApp3 exactStep q($s' * $c') value scaledTerm).headBeta
+      let right : Q(ℝ) := (mkApp3 exactStep s value p).headBeta
+      let proof ← mkEqSymm law
+      let expected : Q(Prop) := q($left = $right * $c')
+      unless ← isDefEq (← inferType proof) expected do return none
+      let proof ← mkExpectedTypeHint proof expected
+      let homogeneous ← mkLambdaFVars (if root then #[c, nonneg, s, value, p]
+        else #[c, s, value, p]) proof
+      return some (scale, Pattern.nest patterns, homogeneous, root)
+
+/-- For a loop step with the result `form` whose slope in its accumulator reads the perturbations
+`p` of `components`: the slope `fun v p => …`, its bound `L v`, and the proof `fun v p hp => …`
+of `|slope| ≤ L v` from the bounds `initial` of the perturbations, where `viewAt s parts` reads
+the step at `s` and `parts`. A slope or bound that reads `s` is refused (`perturbedSlope`); a
+step that does not read its accumulator is an error. -/
+private def stepSlopeBound (form : Form) (components : Array Component) (initial : Shape)
+    (type value : Lean.Expr) (viewAt : Lean.Expr → Array Lean.Expr → BackM View) :
+    BackM (Lean.Expr × Lean.Expr × Lean.Expr) := do
+  let perturbedSlope : MessageData := m!"roundoff: the loop step has an absolute error and \
+    multiplies its accumulator by a perturbed loop of its own or by a quotient with a \
+    perturbed divisor, which the backward-error mode does not carry through the loop. Use \
+    `roundoff mixed theorem` for a forward bound."
+  let count := components.size
+  withLocalDeclD `s q(ℝ) fun s => withLocalDeclD `δ type fun p => do
+    withLocalDeclD `hδ (← initial.statement p) fun hp => do
+      let parts ← projections p count
+      let proofs ← conjuncts hp count
+      let mut facts : Array (Nat × Q(ℝ) × Lean.Expr) := #[]
+      for component in components, proof in proofs, position in [0:count] do
+        let .real raw _ := component.shape | continue
+        let .real grown _ := initial.component position count | continue
+        let proof ← if grown == raw then pure proof
+          else mkAppM ``FloatLib.Numerics.Backward.slot_stop #[proof]
+        for index in component.slots do facts := facts.push (index, raw, proof)
+      let some coefficient ← form.tree.coefficient |
+        throwError "roundoff: the loop step does not read its accumulator"
+      let view ← viewAt s parts
+      let slope ← coefficient.render view
+      let (bound, proof) ← coefficient.magnitude view p.fvarId! facts perturbedSlope
+      if slope.containsFVar s.fvarId! || bound.containsFVar s.fvarId! then
+        throwError perturbedSlope
+      return (← mkLambdaFVars #[value, p] slope, (bound : Lean.Expr),
+        ← mkLambdaFVars #[value, p, hp] proof)
+
+/-- A proof of the premise `∀ m v p c, B m v p → |c - 1| ≤ q - 1 → B (m + 1) v (scale c p)` of
+the loop lemma, for the bounds `B m = shapeAfter m` of the perturbations of a loop step after `m`
+further steps of growth `q` (`stepGrowth`), each taking the factor `c` by `pattern`. `small?`
+proves `q ≤ 2`, which a perturbation that takes `√c` needs; without it `unsigned` refuses it. -/
+private def stepGrowthLaw (shapeAfter : Q(ℕ) → Shape) (pattern : Pattern) (stepGrowth : Q(ℝ))
+    (type elementType value : Lean.Expr) (small? : Option Lean.Expr) (unsigned : MessageData) :
+    BackM Lean.Expr :=
+  withLocalDeclD `m q(ℕ) fun m => withLocalDeclD `δ type fun p =>
+      withLocalDeclD `c q(ℝ) fun c => do
+    let m' : Q(ℕ) := m
+    let c' : Q(ℝ) := c
+    let before := shapeAfter m'
+    withLocalDeclD `hδ (← before.statement p) fun hp =>
+        withLocalDeclD `hc q(|$c' - 1| ≤ $stepGrowth - 1) fun hc => do
+      let leaf (root : Bool) (delta grown bound : Lean.Expr) : BackM (Lean.Expr × Lean.Expr) := do
+        let raw : Q(ℝ) := grown.getArg! 4
+        let (factor, hfactor) ← if root then do
+            let some small := small? | throwError unsigned
+            let nonneg ← mkAppM ``FloatLib.Numerics.Backward.nonneg_of_abs_sub_one_le #[hc, small]
+            pure ((q(Real.sqrt $c') : Lean.Expr),
+              ← mkAppM ``FloatLib.Numerics.Backward.abs_sqrt_sub_one_le #[nonneg, hc])
+          else pure (c, hc)
+        return (q($raw * $stepGrowth ^ ($m' + 1)),
+          ← mkAppM ``FloatLib.Numerics.Backward.slot_growth
+            #[elementType, raw, stepGrowth, m, value, delta, factor, bound, hfactor])
+      let (_, proof) ← before.scaleM pattern p hp c leaf
+      mkLambdaFVars #[m, value, p, c, hp, hc] proof
+
 /-- The backward analysis of one step of a loop observed by `observe`, for a symbolic accumulator
 and entry. The exact computation of the step reads the scaled accumulator and perturbed entries.
 Its perturbations are those of the entries, one for the entries that took the same factors, and
@@ -593,57 +797,7 @@ def step (analyze : Q(ℝ) → Nat → BackM Form)
     let state ← get
     let some scaled := state.accumulator? | throwError "roundoff: no loop accumulator in scope"
     let (treeSlots, treeFolds) := form.tree.leaves
-    for index in treeSlots do
-      if let some refusal := state.slots[index]!.pending? then throwError refusal
-    -- One input must not be read with two perturbations, unless a forward bound is wanted.
-    for index in (if (← read).forward then #[] else treeSlots) do
-      let slot := state.slots[index]!
-      for other in treeSlots do
-        let otherSlot := state.slots[other]!
-        if otherSlot.key == slot.key && otherSlot.delta? != slot.delta? then
-          (← read).conflicts.modify (·.push (← keyName slot.key))
-          throwError "roundoff: `{slot.key}` is read twice with different perturbations, so the \
-            loop step has no backward-error form in it; choose other inputs with \
-            `(perturb := [...])` or use `roundoff mixed theorem` for a forward bound"
-    -- The perturbations of the step: one for the entries that took the same factors, and those
-    -- of each loop inside the step.
-    let mut components : Array Component := #[]
-    let mut origins : Array (Array FVarId) := #[]
-    for index in treeSlots do
-      let slot := state.slots[index]!
-      let (some delta, some bound) := (slot.delta?, slot.bound?) | continue
-      let known? := components.findIdx? fun component =>
-        component.fold?.isNone && component.term == delta
-      match known? with
-      | some position =>
-        components := components.modify position fun component =>
-          { component with slots := component.slots.push index }
-        if let some origin := slot.origin? then
-          unless origins[position]!.contains origin do
-            origins := origins.modify position (·.push origin)
-      | none =>
-        components := components.push {
-          name := default, shape := .real slot.growth, term := delta, proof := bound
-          slots := #[index] }
-        origins := origins.push slot.origin?.toArray
-    for position in [0:components.size] do
-      let name ← perturbationName origins[position]!
-      components := components.modify position ({ · with name })
-    for index in treeFolds do
-      let witnesses := state.folds[index]!.witnesses
-      for witness in witnesses, position in [0:witnesses.size] do
-        components := components.push {
-          name := witness.name, shape := witness.shape, pattern := witness.pattern
-          term := witness.term, proof := witness.proof, fold? := some (index, position) }
-    if components.isEmpty then
-      unless (← read).forward do
-        throwError MessageData.tagged `roundoff.noEntry m!"roundoff: no entry of the loop step \
-          takes a perturbation, so the loop has no backward-error form in its entries: each \
-          rounding moved onto the accumulator. Use `roundoff mixed theorem` for a forward bound."
-      -- For a forward bound the step is given the zero perturbation, which nothing reads.
-      components := components.push {
-        name := `δ, shape := .real q((1 : ℝ)), pattern := .keep, term := q((0 : ℝ))
-        proof := mkConst ``FloatLib.Numerics.Backward.abs_zero_le }
+    let components ← stepComponents state treeSlots treeFolds
     let count := components.size
     let shape := Shape.nest (components.map (·.shape))
     let type := shape.type
@@ -664,10 +818,6 @@ def step (analyze : Q(ℝ) → Nat → BackM Form)
           if component.fold?.any (·.1 == index) then terms := terms.push part
         folds := folds.push (index, ← state.folds[index]!.at terms)
       return { accumulator? := some s, deltas, folds }
-    let perturbedSlope : MessageData := m!"roundoff: the loop step has an absolute error and \
-      multiplies its accumulator by a perturbed loop of its own or by a quotient with a \
-      perturbed divisor, which the backward-error mode does not carry through the loop. Use \
-      `roundoff mixed theorem` for a forward bound."
     let (exactStep, slope?, readsEntry, perturbed) ← withLocalDeclD `s q(ℝ) fun s =>
         withLocalDeclD `δ type fun p => do
       let view ← viewAt s (← projections p count)
@@ -693,90 +843,7 @@ def step (analyze : Q(ℝ) → Nat → BackM Form)
       return (← mkLambdaFVars #[s, value, p] body, slope?, stated.containsFVar value.fvarId!,
         perturbed)
     let unitSlope := slope?.any (·.nat? == some 1)
-    -- How the perturbations take a factor of the accumulator, and the law that scaling the
-    -- accumulator scales the step: the step's exact computation is scaled by a symbolic factor.
-    let symbolic ← withLocalDeclD `c q(ℝ) fun c => do
-      let c' : Q(ℝ) := c
-      withLocalDeclD `h q(0 ≤ $c') fun nonneg => withLocalDeclD `g q(ℝ) fun g => do
-      let g' : Q(ℝ) := g
-      withLocalDeclD `hc q(|$c' - 1| ≤ $g' - 1) fun hc => withLocalDeclD `s q(ℝ) fun s =>
-      withLocalDeclD `δ type fun p => do
-        let parts ← projections p count
-        let mut statements : Array (Name × Lean.Expr) := #[]
-        for component in components, part in parts do
-          statements := statements.push (`hδ, ← component.shape.statement part)
-        withLocalDeclsDND statements fun hypotheses => do
-          let saved ← get
-          let mut slots := saved.slots
-          let mut folds := saved.folds
-          for component in components, part in parts, hypothesis in hypotheses do
-            for index in component.slots do
-              slots := slots.modify index
-                ({ · with delta? := some part, bound? := some hypothesis })
-            if let some (index, position) := component.fold? then
-              folds := folds.modify index (·.setWitness position part hypothesis)
-          let s' : Q(ℝ) := s
-          set { saved with
-            slots, folds
-            accumulator? := some { scaled with
-              value := s', rho? := none, bound? := none, growth := q(1), scalable := true } }
-          let outcome? ← try
-              let law ← withReader ({ · with followAccumulator := true })
-                (form.tree.scale c' g' hc (some nonneg))
-              let after ← get
-              let mut scaledParts : Array Lean.Expr := #[]
-              let mut patterns : Array Pattern := #[]
-              for component in components, part in parts do
-                let scaledPart ← match component.fold? with
-                  | some (index, position) =>
-                    let witnesses := after.folds[index]!.witnesses
-                    unless witnesses.size == saved.folds[index]!.witnesses.size do
-                      throwError "roundoff: a loop inside the step takes its first factor from \
-                        the accumulator"
-                    pure witnesses[position]!.term
-                  | none =>
-                    let deltas := component.slots.map fun index => after.slots[index]!.delta?
-                    unless deltas.all (some · == deltas[0]?) do
-                      throwError "roundoff: an entry of the loop step is read both squared and \
-                        not"
-                    pure ((deltas[0]?.getD none).getD part)
-                let pattern ← if scaledPart == part then pure Pattern.keep
-                  else if scaledPart == (← component.shape.scaleTerm component.pattern part c) then
-                    pure component.pattern
-                  else if scaledPart == (← component.shape.scaleTerm .root part c) then
-                    pure Pattern.root
-                  else throwError "roundoff: unexpected perturbation {scaledPart}"
-                scaledParts := scaledParts.push scaledPart
-                patterns := patterns.push pattern
-              -- An entry that had no perturbation must not take one from the accumulator.
-              for index in treeSlots do
-                if state.slots[index]!.delta?.isNone && after.slots[index]!.delta?.isSome then
-                  throwError "roundoff: an entry of the loop step takes its first factor from \
-                    the accumulator"
-              pure (some (law, scaledParts, patterns))
-            catch error =>
-              trace[roundoff] "the loop step does not scale with its accumulator: \
-                {error.toMessageData}"
-              pure none
-          set saved
-          let some (law, scaledParts, patterns) := outcome? | return none
-          let scaledTerm ← tuple scaledParts
-          let hidden := #[g, hc, s, nonneg] ++ hypotheses
-          if hidden.any fun binder => scaledTerm.containsFVar binder.fvarId! then return none
-          let scale ← mkLambdaFVars #[c, p] scaledTerm
-          let root := law.containsFVar nonneg.fvarId!
-          if (#[g, hc] ++ hypotheses).any fun binder => law.containsFVar binder.fvarId! then
-            return none
-          let s' : Q(ℝ) := s
-          let left : Q(ℝ) := (mkApp3 exactStep q($s' * $c') value scaledTerm).headBeta
-          let right : Q(ℝ) := (mkApp3 exactStep s value p).headBeta
-          let proof ← mkEqSymm law
-          let expected : Q(Prop) := q($left = $right * $c')
-          unless ← isDefEq (← inferType proof) expected do return none
-          let proof ← mkExpectedTypeHint proof expected
-          let homogeneous ← mkLambdaFVars (if root then #[c, nonneg, s, value, p]
-            else #[c, s, value, p]) proof
-          return some (scale, Pattern.nest patterns, homogeneous, root)
+    let symbolic ← stepScaling form state scaled components treeSlots type exactStep value
     let (scale, pattern, homogeneous?, root) := match symbolic with
       | some (scale, pattern, homogeneous, root) => (scale, pattern, some homogeneous, root)
       | none => (default, Pattern.whole, none, false)
@@ -788,74 +855,25 @@ def step (analyze : Q(ℝ) → Nat → BackM Form)
     let shapeAfter (steps : Q(ℕ)) : Shape := shape.scaleGrowth pattern q($stepGrowth ^ $steps)
     let bounds : Lean.Expr ← if fixed then
         withLocalDeclD `δ type fun p => do mkLambdaFVars #[value, p] (← shape.statement p)
-      else
-        withLocalDeclD `steps q(ℕ) fun steps => withLocalDeclD `δ type fun p => do
-          mkLambdaFVars #[steps, value, p] (← (shapeAfter steps).statement p)
-    -- A slope that reads the perturbations of the step, as a function of the entry and of
-    -- them, with its bound and the proof of the bound from the bounds the step states.
-    let bounded? ← if !perturbed then pure none else
-      withLocalDeclD `s q(ℝ) fun s => withLocalDeclD `δ type fun p => do
-        let initial := if fixed then shape else shapeAfter q(0)
-        withLocalDeclD `hδ (← initial.statement p) fun hp => do
-          let parts ← projections p count
-          let proofs ← conjuncts hp count
-          let mut facts : Array (Nat × Q(ℝ) × Lean.Expr) := #[]
-          for component in components, proof in proofs, position in [0:count] do
-            let .real raw _ := component.shape | continue
-            let .real grown _ := initial.component position count | continue
-            let proof ← if grown == raw then pure proof
-              else mkAppM ``FloatLib.Numerics.Backward.slot_stop #[proof]
-            for index in component.slots do facts := facts.push (index, raw, proof)
-          let some coefficient ← form.tree.coefficient |
-            throwError "roundoff: the loop step does not read its accumulator"
-          let view ← viewAt s parts
-          let slope ← coefficient.render view
-          let (bound, proof) ← coefficient.magnitude view p.fvarId! facts perturbedSlope
-          if slope.containsFVar s.fvarId! || bound.containsFVar s.fvarId! then
-            throwError perturbedSlope
-          return some (← mkLambdaFVars #[value, p] slope, (bound : Lean.Expr),
-            ← mkLambdaFVars #[value, p, hp] proof)
+      else withLocalDeclD `steps q(ℕ) fun steps => withLocalDeclD `δ type fun p => do
+        mkLambdaFVars #[steps, value, p] (← (shapeAfter steps).statement p)
+    let bounded? ← if !perturbed then pure none else some <$>
+      (stepSlopeBound form components (if fixed then shape else shapeAfter q(0)) type value viewAt)
     let slopeBody : Q(ℝ) := match slope?, bounded? with
       | _, some (_, bound, _) => bound
       | some slope, none => if unitSlope then slope else q(|$slope|)
       | none, none => q(1)
     let slopeFunction ← mkLambdaFVars #[value] slopeBody
-    -- Each perturbation that takes the factor of a step has then taken one more.
-    let growthLaw? ← if fixed then pure none else do
-        let law ← withLocalDeclD `m q(ℕ) fun m => withLocalDeclD `δ type fun p =>
-            withLocalDeclD `c q(ℝ) fun c => do
-          let m' : Q(ℕ) := m
-          let c' : Q(ℝ) := c
-          let stepGrowth : Q(ℝ) := stepGrowth
-          let before := shapeAfter m'
-          withLocalDeclD `hδ (← before.statement p) fun hp =>
-              withLocalDeclD `hc q(|$c' - 1| ≤ $stepGrowth - 1) fun hc => do
-            let leaf (root : Bool) (delta grown bound : Lean.Expr) :
-                BackM (Lean.Expr × Lean.Expr) := do
-              let raw : Q(ℝ) := grown.getArg! 4
-              let (factor, hfactor) ← if root then do
-                  let some small := small? | throwError unsigned
-                  let nonneg ←
-                    mkAppM ``FloatLib.Numerics.Backward.nonneg_of_abs_sub_one_le #[hc, small]
-                  pure ((q(Real.sqrt $c') : Lean.Expr),
-                    ← mkAppM ``FloatLib.Numerics.Backward.abs_sqrt_sub_one_le #[nonneg, hc])
-                else pure (c, hc)
-              return (q($raw * $stepGrowth ^ ($m' + 1)),
-                ← mkAppM ``FloatLib.Numerics.Backward.slot_growth
-                  #[elementType, raw, stepGrowth, m, value, delta, factor, bound, hfactor])
-            let (_, proof) ← before.scaleM pattern p hp c leaf
-            mkLambdaFVars #[m, value, p, c, hp, hc] proof
-        pure (some law)
+    let growthLaw? ← if fixed then pure none else
+      some <$> stepGrowthLaw shapeAfter pattern stepGrowth type elementType value small? unsigned
     -- The perturbations the step took, and their bounds before any later step.
     let taken ← tuple (components.map (·.term))
     let whole ← conjunction (components.map (·.proof))
-    let started ← if fixed then pure whole else do
-        let stepGrowth : Q(ℝ) := stepGrowth
-        let (_, started) ← shape.restateM pattern taken whole fun _ grown bound => do
-          let grown : Q(ℝ) := grown
-          return (.real q($grown * $stepGrowth ^ 0),
-            ← mkAppM ``FloatLib.Numerics.Backward.slot_start #[bound, stepGrowth])
-        pure started
+    let started ← if fixed then pure whole else
+      Prod.snd <$> shape.restateM pattern taken whole fun _ grown bound => do
+        let grown : Q(ℝ) := grown
+        return (.real q($grown * $stepGrowth ^ 0),
+          ← mkAppM ``FloatLib.Numerics.Backward.slot_start #[bound, stepGrowth])
     let absolute ← mkLambdaFVars #[accumulator, value] form.budget
     let lemmaName := match fixed, exact, overFin with
       | false, false, false => ``List.fold_backward
@@ -904,19 +922,13 @@ def step (analyze : Q(ℝ) → Nat → BackM Form)
           | some slope => (if unitSlope then pure unit else mkAppM ``abs_nonneg #[slope])
           | none => pure unit
         let budgetSign ← mkAppM ``FloatLib.Numerics.Backward.budget_nonneg #[form.proof]
-        let signs ← mkAppM ``And.intro
-          #[growthSign, ← mkAppM ``And.intro #[slopeSign, budgetSign]]
+        let signs ← mkAppM ``And.intro #[growthSign, ← mkAppM ``And.intro #[slopeSign, budgetSign]]
         pure (some ((slopeBody : Lean.Expr), (form.budget : Lean.Expr),
           ← mkLambdaFVars #[accumulator, value, evidence] signs))
       -- The lemma at this step, and the premises its statement leaves.
-      let parameters := match fixed, exact with
-        | false, false =>
-            #[observe, stepFunction, exactStep, scale, stepGrowth, slopeFunction, bounds, absolute,
-              condition]
-        | false, true => #[observe, stepFunction, exactStep, scale, stepGrowth, bounds, condition]
-        | true, false =>
-            #[observe, stepFunction, exactStep, slopeFunction, bounds, absolute, condition]
-        | true, true => #[observe, stepFunction, exactStep, bounds, condition]
+      let parameters := #[observe, stepFunction, exactStep] ++
+        (if fixed then #[] else #[scale, stepGrowth]) ++
+        (if exact then #[bounds] else #[slopeFunction, bounds, absolute]) ++ #[condition]
       unless fixed || homogeneous?.isSome do
         throwError "roundoff: scaling the accumulator of the loop step does not scale the step \
           {exactStep}, so the loop has no backward-error form; use `roundoff mixed theorem` for \
@@ -960,8 +972,7 @@ def step (analyze : Q(ℝ) → Nat → BackM Form)
     return ({ applied, condition, exactStep, binder := value, shape, pattern, scale, readsEntry
               names := components.map (·.name), fixed, exact
               growth := if fixed then q((1 : ℝ)) else stepGrowth
-              slope := slopeFunction, absolute, closed?, homogeneous?, root
-              inner := state.folds
+              slope := slopeFunction, absolute, closed?, homogeneous?, root, inner := state.folds
               record := {
                 tree := form.tree, slots := state.slots, accumulator := scaled
                 parts := components.map fun component => (component.slots, component.fold?)
@@ -1172,40 +1183,29 @@ def fold (analyze : Q(ℝ) → Nat → BackM Form) (actual : Q(ℝ)) (observe so
   modify fun state => { state with folds := state.folds.push loopNode }
   tidy ⟨.fold index, budget, main⟩
 
-/-- The backward analysis of the real value `actual`: the exact real operations of a local rule's
-reference, exact data, reads of inputs, components of pairs, branches, maxima and minima, loops,
-and floating-point operations through their local rules, after the expansion of definitions. -/
-partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
-  let actual : Q(ℝ) ← instantiateMVars actual
-  let actual : Q(ℝ) := stripHeadMetadata actual
-  if actual.headBeta != actual then return ← analyze actual.headBeta fuel
-  if fuel == 0 then throwError "roundoff: source expansion exceeded its traversal limit"
-  let fuel := fuel - 1
-  let name := actual.getAppFn.constName?.getD .anonymous
-  let arguments := actual.getAppArgs
+/-- The backward analysis of `actual`, of head `name` and arguments `arguments`, when it is an
+exact real operation of a local rule's reference (a sum, difference, product, quotient, maximum,
+minimum, square root or negation), with `analyze` for the operands; `none` otherwise. -/
+private def realOperationForm? (analyze : Q(ℝ) → Nat → BackM Form) (actual : Q(ℝ)) (name : Name)
+    (arguments : Array Lean.Expr) (fuel : Nat) : BackM (Option Form) := do
   let overReals := arguments[0]?.any (·.isConstOf ``Real)
   let binary := arguments.size == 6 && overReals
-  -- The exact real operations of a local rule's reference.
-  if binary && name == ``HAdd.hAdd then
+  if binary && (name == ``HAdd.hAdd || name == ``HSub.hSub) then
     let left ← settled (← analyze arguments[4]! fuel)
     let right ← settled (← analyze arguments[5]! fuel)
     let (a, b) := (left.budget, right.budget)
-    return ← tidy ⟨.add left.tree right.tree, q($a + $b),
-      ← mkAppM ``FloatLib.Numerics.Backward.add #[left.proof, right.proof]⟩
-  if binary && name == ``HSub.hSub then
-    let left ← settled (← analyze arguments[4]! fuel)
-    let right ← settled (← analyze arguments[5]! fuel)
-    let (a, b) := (left.budget, right.budget)
-    return ← tidy ⟨.sub left.tree right.tree, q($a + $b),
-      ← mkAppM ``FloatLib.Numerics.Backward.sub #[left.proof, right.proof]⟩
+    let (tree, rule) := if name == ``HAdd.hAdd then (Tree.add, ``FloatLib.Numerics.Backward.add)
+      else (Tree.sub, ``FloatLib.Numerics.Backward.sub)
+    return some (← tidy ⟨tree left.tree right.tree, q($a + $b),
+      ← mkAppM rule #[left.proof, right.proof]⟩)
   if binary && name == ``HMul.hMul then
     let x : Q(ℝ) := arguments[4]!
     let y : Q(ℝ) := arguments[5]!
     let left ← analyze x fuel
     let right ← analyze y fuel
     let (a, b) := (left.budget, right.budget)
-    return ← tidy (← settle ⟨.mul left.tree right.tree, q($a * |$y| + (|$x| + $a) * $b),
-      ← mkAppM ``FloatLib.Numerics.Backward.mul #[left.proof, right.proof]⟩)
+    return some (← tidy (← settle ⟨.mul left.tree right.tree, q($a * |$y| + (|$x| + $a) * $b),
+      ← mkAppM ``FloatLib.Numerics.Backward.mul #[left.proof, right.proof]⟩))
   if binary && name == ``HDiv.hDiv then
     let y : Q(ℝ) := arguments[5]!
     let left ← analyze arguments[4]! fuel
@@ -1223,11 +1223,12 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
       let apart ← mkFreshExprMVar q($b < |$y|)
       modifyThe Analysis fun analysis =>
         { analysis with pending := analysis.pending.push apart.mvarId! }
-      return ← tidy ⟨.div left.tree right.tree, q(($a * |$y| + |$x| * $b) / (|$y| * (|$y| - $b))),
-        ← mkAppM ``FloatLib.Numerics.Backward.div_of_lt #[left.proof, right.proof, apart]⟩
+      return some (← tidy ⟨.div left.tree right.tree,
+        q(($a * |$y| + |$x| * $b) / (|$y| * (|$y| - $b))),
+        ← mkAppM ``FloatLib.Numerics.Backward.div_of_lt #[left.proof, right.proof, apart]⟩)
     let a := left.budget
-    return ← tidy (← settle ⟨.div left.tree right.tree, q($a / |$y|),
-      ← mkAppM ``FloatLib.Numerics.Backward.div #[left.proof, right.proof]⟩)
+    return some (← tidy (← settle ⟨.div left.tree right.tree, q($a / |$y|),
+      ← mkAppM ``FloatLib.Numerics.Backward.div #[left.proof, right.proof]⟩))
   if (name == ``Max.max || name == ``Min.min) && arguments.size == 4 && overReals then
     let left ← settled (← analyze arguments[2]! fuel)
     let right ← settled (← analyze arguments[3]! fuel)
@@ -1237,22 +1238,59 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
       else ``FloatLib.Numerics.Backward.minimum) #[left.proof, right.proof]
     -- The larger of a budget and zero is the budget.
     if right.isExact && !left.isExact then
-      return ⟨tree, a, ← mkAppM ``LE.le.trans_eq #[proof, ← mkAppM ``max_eq_left
+      return some ⟨tree, a, ← mkAppM ``LE.le.trans_eq #[proof, ← mkAppM ``max_eq_left
         #[← mkAppM ``FloatLib.Numerics.Backward.budget_nonneg #[left.proof]]]⟩
     if left.isExact && !right.isExact then
-      return ⟨tree, b, ← mkAppM ``LE.le.trans_eq #[proof, ← mkAppM ``max_eq_right
+      return some ⟨tree, b, ← mkAppM ``LE.le.trans_eq #[proof, ← mkAppM ``max_eq_right
         #[← mkAppM ``FloatLib.Numerics.Backward.budget_nonneg #[right.proof]]]⟩
-    return ← tidy ⟨tree, q(max $a $b), proof⟩
+    return some (← tidy ⟨tree, q(max $a $b), proof⟩)
   if name == ``Real.sqrt && arguments.size == 1 then
     let operand ← settled (← analyze arguments[0]! fuel)
     let a := operand.budget
-    return ← tidy ⟨.sqrt operand.tree, q(Real.sqrt $a),
-      ← mkAppM ``FloatLib.Numerics.Backward.sqrt #[operand.proof]⟩
+    return some (← tidy ⟨.sqrt operand.tree, q(Real.sqrt $a),
+      ← mkAppM ``FloatLib.Numerics.Backward.sqrt #[operand.proof]⟩)
   if name == ``Neg.neg && arguments.size == 3 && overReals then
     let operand ← analyze arguments[2]! fuel
-    return ← settle { operand with
+    return some (← settle { operand with
       tree := .neg operand.tree
-      proof := (← mkAppM ``FloatLib.Numerics.Backward.neg #[operand.proof]) }
+      proof := (← mkAppM ``FloatLib.Numerics.Backward.neg #[operand.proof]) })
+  return none
+
+/-- The backward analysis of `actual`, which observes the loop or reduction `source`: that of
+`actual` as the fold laws rewrite it, by `fold` with the observation `observation` builds for a
+registered loop, or as a registered conversion rewrites it; `none` otherwise. -/
+private def loopForm? (analyze : Q(ℝ) → Nat → BackM Form) (actual : Q(ℝ)) (source : Lean.Expr)
+    (observation : MetaM Lean.Expr) (fuel : Nat) : BackM (Option Form) := do
+  unless (← isReduction source) || (← extension).loops.any (source.isAppOf ·.fold) do
+    return none
+  let session ← readThe Session
+  let (context, procedures) ← foldSimpContext session
+  let normalized ← session.normalize `fold actual context procedures
+  if normalized.expr != actual then
+    let form ← analyze normalized.expr fuel
+    return some (← transport form (← form.tree.render) (← normalized.getProof' actual))
+  if let some loop ← loopOf? source then
+    return some (← fold analyze actual (← observation) source loop fuel)
+  unless (← extension).conversions.isEmpty do
+    let context ← conversionSimpContext
+    let (normalized, _) ← simp actual context
+    if normalized.expr != actual then
+      let form ← analyze normalized.expr fuel
+      return some (← transport form (← form.tree.render) (← normalized.getProof' actual))
+  return none
+
+/-- The backward analysis of the real value `actual`: the exact real operations of a local rule's
+reference, exact data, reads of inputs, components of pairs, branches, maxima and minima, loops,
+and floating-point operations through their local rules, after the expansion of definitions. -/
+partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
+  let actual : Q(ℝ) ← instantiateMVars actual
+  let actual : Q(ℝ) := stripHeadMetadata actual
+  if actual.headBeta != actual then return ← analyze actual.headBeta fuel
+  if fuel == 0 then throwError "roundoff: source expansion exceeded its traversal limit"
+  let fuel := fuel - 1
+  let name := actual.getAppFn.constName?.getD .anonymous
+  let arguments := actual.getAppArgs
+  if let some form ← realOperationForm? analyze actual name arguments fuel then return form
   let exactLeaf : BackM Form := do
     let proof ← mkAppM ``FloatLib.Numerics.exact_error #[actual]
     -- For a forward bound an exact value other than zero may take a rounding as an input does.
@@ -1289,16 +1327,13 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
         if decoded.contains term then some q((0 : ℝ)) else none
       if fromInputs && !decoded.isEmpty && !(← readsFloat rest) then return ← exactLeaf
       -- The exponential and the logarithm of a computed value.
-      if name == ``Real.exp && arguments.size == 1 then
+      if (name == ``Real.exp || name == ``Real.log) && arguments.size == 1 then
         let x : Q(ℝ) := arguments[0]!
         let operand ← analyze x fuel
         let a := operand.budget
-        return ← tidy ⟨.apply name operand.tree, q((Real.exp $x) * (Real.exp $a - 1)),
-          ← mkAppM ``FloatLib.Numerics.Backward.exp #[operand.proof]⟩
-      if name == ``Real.log && arguments.size == 1 then
-        let x : Q(ℝ) := arguments[0]!
-        let operand ← analyze x fuel
-        let a := operand.budget
+        if name == ``Real.exp then
+          return ← tidy ⟨.apply name operand.tree, q((Real.exp $x) * (Real.exp $a - 1)),
+            ← mkAppM ``FloatLib.Numerics.Backward.exp #[operand.proof]⟩
         if operand.isExact then
           return ⟨.apply name operand.tree, q(0),
             ← mkAppM ``FloatLib.Numerics.Backward.log_exact #[operand.proof]⟩
@@ -1349,25 +1384,10 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
         (mkApp observe (inner.getArg! (if source.isAppOf ``Prod.fst then 2 else 3))) fuel
     if (← get).accumulator?.any (·.value == actual) then
       return ⟨.acc, q(0), ← mkAppM ``FloatLib.Numerics.exact_error #[actual]⟩
-    if (← isReduction inner) || (← extension).loops.any (inner.isAppOf ·.fold) then
-      let session ← readThe Session
-      let (context, procedures) ← foldSimpContext session
-      let normalized ← session.normalize `fold actual context procedures
-      if normalized.expr != actual then
-        let next : Q(ℝ) := normalized.expr
-        let form ← analyze next fuel
-        return ← transport form (← form.tree.render) (← normalized.getProof' actual)
-      if let some loop ← loopOf? inner then
-        let observed ← withLocalDeclD `state (← inferType inner) fun state =>
-          mkLambdaFVars #[state] (component state)
-        return ← fold analyze actual observed inner loop fuel
-      unless (← extension).conversions.isEmpty do
-        let context ← conversionSimpContext
-        let (normalized, _) ← simp actual context
-        if normalized.expr != actual then
-          let next : Q(ℝ) := normalized.expr
-          let form ← analyze next fuel
-          return ← transport form (← form.tree.render) (← normalized.getProof' actual)
+    let observed : MetaM Lean.Expr := do
+      withLocalDeclD `state (← inferType inner) fun state =>
+        mkLambdaFVars #[state] (component state)
+    if let some form ← loopForm? analyze actual inner observed fuel then return form
   -- A loop step reads its state through the observed component only.
   if let some accumulator := (← get).accumulator? then
     if (← headVariable? source) == some accumulator.binder.fvarId! then
@@ -1439,23 +1459,7 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
         budget := q($budget + max (0 * |$x| + 0) (0 * |$y| + 0))
         proof := ← mkAppM ``FloatLib.Numerics.Backward.offset #[exactRule, inner.proof] }
   -- Loops, after the forward analysis wrote them as registered ones.
-  if (← isReduction source) || (← extension).loops.any (source.isAppOf ·.fold) then
-    let session ← readThe Session
-    let (context, procedures) ← foldSimpContext session
-    let normalized ← session.normalize `fold actual context procedures
-    if normalized.expr != actual then
-      let next : Q(ℝ) := normalized.expr
-      let form ← analyze next fuel
-      return ← transport form (← form.tree.render) (← normalized.getProof' actual)
-    if let some loop ← loopOf? source then
-      return ← fold analyze actual observe source loop fuel
-    unless (← extension).conversions.isEmpty do
-      let context ← conversionSimpContext
-      let (normalized, _) ← simp actual context
-      if normalized.expr != actual then
-        let next : Q(ℝ) := normalized.expr
-        let form ← analyze next fuel
-        return ← transport form (← form.tree.render) (← normalized.getProof' actual)
+  if let some form ← loopForm? analyze actual source (pure observe) fuel then return form
   -- One floating-point operation: its local rule, then its exact operation on the operands.
   if let some (estimate, primitive) ← localRule? actual then
     if estimate.reference == actual then

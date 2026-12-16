@@ -63,7 +63,7 @@ theorem exp_neg_add_exp_neg_ne_ratCast (a b r : ℚ) (ha : 0 < a) (hb : 0 < b) :
       simpa [hm, hn] using congrArg (fun p : ℚ[X] => p.eval 0) hzero
     exact hr hroot
   · simp only [map_sub, map_add, map_pow, aeval_X, aeval_C,
-      ← Real.exp_nat_mul, hma, hnb, sub_eq_zero]
+      ← Real.exp_natCast_mul, hma, hnb, sub_eq_zero]
     exact hequal
 
 end FloatLib.Numerics.Enclosure

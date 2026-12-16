@@ -65,8 +65,8 @@ namespace Checked1
 theorem map_denote {A B : NumericalSystem} {run : A.Code → Option B.Code}
     {spec : A.Scalar → NumericalValue B.Scalar} (hrefines : Checked1 A B run spec)
     {value : A.Scalar} (code : A.AtFinite value) :
-    Option.map B.denote (run code.1) = some (spec value) :=
-  hrefines code.1 value code.2
+    Option.map B.denote (run code.val) = some (spec value) :=
+  hrefines code.val value code.property
 
 /-- Observe a checked unary operation with an independently stated result. -/
 theorem map_denote_eq {A B : NumericalSystem} {run : A.Code → Option B.Code}
@@ -74,21 +74,21 @@ theorem map_denote_eq {A B : NumericalSystem} {run : A.Code → Option B.Code}
     (hrefines : Checked1 A B run spec)
     {value : A.Scalar} (code : A.AtFinite value)
     (hspec : spec value = expected) :
-    Option.map B.denote (run code.1) = some expected := by
+    Option.map B.denote (run code.val) = some expected := by
   rw [map_denote hrefines code, hspec]
 
 /-- A checked unary refinement succeeds on every represented finite input. -/
 theorem exists_result {A B : NumericalSystem} {run : A.Code → Option B.Code}
     {spec : A.Scalar → NumericalValue B.Scalar} (hrefines : Checked1 A B run spec)
     {value : A.Scalar} (code : A.AtFinite value) :
-    ∃ result, run code.1 = some result ∧ B.denote result = spec value :=
+    ∃ result, run code.val = some result ∧ B.denote result = spec value :=
   exists_code_of_map_denote_eq (map_denote hrefines code)
 
 /-- Apply a checked unary refinement to a represented input, discharging the impossible failure. -/
 @[inline] def applyAt {A B : NumericalSystem} {run : A.Code → Option B.Code}
     {spec : A.Scalar → NumericalValue B.Scalar} (hrefines : Checked1 A B run spec)
     {value : A.Scalar} (code : A.AtFinite value) : B.At (spec value) :=
-  Internal.atOfCheckedResult (run code.1) (map_denote hrefines code)
+  Internal.atOfCheckedResult (run code.val) (map_denote hrefines code)
 
 end Checked1
 
@@ -101,8 +101,8 @@ theorem map_denote {A B C : NumericalSystem}
     (hrefines : Checked2 A B C run spec)
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue) :
-    Option.map C.denote (run left.1 right.1) = some (spec leftValue rightValue) :=
-  hrefines left.1 right.1 leftValue rightValue left.2 right.2
+    Option.map C.denote (run left.val right.val) = some (spec leftValue rightValue) :=
+  hrefines left.val right.val leftValue rightValue left.property right.property
 
 /-- Observe a checked two-input operation with an independently stated result. -/
 theorem map_denote_eq {A B C : NumericalSystem}
@@ -113,7 +113,7 @@ theorem map_denote_eq {A B C : NumericalSystem}
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue)
     (hspec : spec leftValue rightValue = expected) :
-    Option.map C.denote (run left.1 right.1) = some expected := by
+    Option.map C.denote (run left.val right.val) = some expected := by
   rw [map_denote hrefines left right, hspec]
 
 /-- A checked two-input refinement succeeds on represented finite inputs. -/
@@ -123,7 +123,7 @@ theorem exists_result {A B C : NumericalSystem}
     (hrefines : Checked2 A B C run spec)
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue) :
-    ∃ result, run left.1 right.1 = some result ∧
+    ∃ result, run left.val right.val = some result ∧
       C.denote result = spec leftValue rightValue :=
   exists_code_of_map_denote_eq (map_denote hrefines left right)
 
@@ -135,7 +135,7 @@ theorem exists_result {A B C : NumericalSystem}
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue) :
     C.At (spec leftValue rightValue) :=
-  Internal.atOfCheckedResult (run left.1 right.1) (map_denote hrefines left right)
+  Internal.atOfCheckedResult (run left.val right.val) (map_denote hrefines left right)
 
 end Checked2
 
@@ -149,10 +149,10 @@ theorem map_denote {A B C D : NumericalSystem}
     {firstValue : A.Scalar} {secondValue : B.Scalar} {thirdValue : C.Scalar}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue) :
-    Option.map D.denote (run first.1 second.1 third.1) =
+    Option.map D.denote (run first.val second.val third.val) =
       some (spec firstValue secondValue thirdValue) :=
-  hrefines first.1 second.1 third.1 firstValue secondValue thirdValue
-    first.2 second.2 third.2
+  hrefines first.val second.val third.val firstValue secondValue thirdValue
+    first.property second.property third.property
 
 /-- Observe a checked three-input operation with an independently stated result. -/
 theorem map_denote_eq {A B C D : NumericalSystem}
@@ -164,7 +164,7 @@ theorem map_denote_eq {A B C D : NumericalSystem}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue)
     (hspec : spec firstValue secondValue thirdValue = expected) :
-    Option.map D.denote (run first.1 second.1 third.1) = some expected := by
+    Option.map D.denote (run first.val second.val third.val) = some expected := by
   rw [map_denote hrefines first second third, hspec]
 
 /-- A checked three-input refinement succeeds on represented finite inputs. -/
@@ -175,7 +175,7 @@ theorem exists_result {A B C D : NumericalSystem}
     {firstValue : A.Scalar} {secondValue : B.Scalar} {thirdValue : C.Scalar}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue) :
-    ∃ result, run first.1 second.1 third.1 = some result ∧
+    ∃ result, run first.val second.val third.val = some result ∧
       D.denote result = spec firstValue secondValue thirdValue :=
   exists_code_of_map_denote_eq (map_denote hrefines first second third)
 
@@ -188,7 +188,7 @@ theorem exists_result {A B C D : NumericalSystem}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue) :
     D.At (spec firstValue secondValue thirdValue) :=
-  Internal.atOfCheckedResult (run first.1 second.1 third.1)
+  Internal.atOfCheckedResult (run first.val second.val third.val)
     (map_denote hrefines first second third)
 
 end Checked3
@@ -202,8 +202,8 @@ theorem map_denote {A B : NumericalSystem} {run : A.Code → Option B.Code}
     {spec : A.Scalar → NumericalValue B.Scalar} {pre : A.Scalar → Prop}
     (hrefines : Checked1On A B run spec pre) {value : A.Scalar}
     (hpre : pre value) (code : A.AtFinite value) :
-    Option.map B.denote (run code.1) = some (spec value) :=
-  hrefines code.1 value hpre code.2
+    Option.map B.denote (run code.val) = some (spec value) :=
+  hrefines code.val value hpre code.property
 
 /-- Observe a preconditioned checked unary operation with an independent result. -/
 theorem map_denote_eq {A B : NumericalSystem} {run : A.Code → Option B.Code}
@@ -212,7 +212,7 @@ theorem map_denote_eq {A B : NumericalSystem} {run : A.Code → Option B.Code}
     (hrefines : Checked1On A B run spec pre) {value : A.Scalar}
     (hpre : pre value) (code : A.AtFinite value)
     (hspec : spec value = expected) :
-    Option.map B.denote (run code.1) = some expected := by
+    Option.map B.denote (run code.val) = some expected := by
   rw [map_denote hrefines hpre code, hspec]
 
 /-- Apply a preconditioned checked unary refinement to a represented input. -/
@@ -220,7 +220,7 @@ theorem map_denote_eq {A B : NumericalSystem} {run : A.Code → Option B.Code}
     {spec : A.Scalar → NumericalValue B.Scalar} {pre : A.Scalar → Prop}
     (hrefines : Checked1On A B run spec pre) {value : A.Scalar}
     (hpre : pre value) (code : A.AtFinite value) : B.At (spec value) :=
-  Internal.atOfCheckedResult (run code.1) (map_denote hrefines hpre code)
+  Internal.atOfCheckedResult (run code.val) (map_denote hrefines hpre code)
 
 end Checked1On
 
@@ -235,8 +235,8 @@ theorem map_denote {A B C : NumericalSystem}
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (hpre : pre leftValue rightValue)
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue) :
-    Option.map C.denote (run left.1 right.1) = some (spec leftValue rightValue) :=
-  hrefines left.1 right.1 leftValue rightValue hpre left.2 right.2
+    Option.map C.denote (run left.val right.val) = some (spec leftValue rightValue) :=
+  hrefines left.val right.val leftValue rightValue hpre left.property right.property
 
 /-- Observe a preconditioned checked two-input operation with an independent result. -/
 theorem map_denote_eq {A B C : NumericalSystem}
@@ -248,7 +248,7 @@ theorem map_denote_eq {A B C : NumericalSystem}
     (hpre : pre leftValue rightValue)
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue)
     (hspec : spec leftValue rightValue = expected) :
-    Option.map C.denote (run left.1 right.1) = some expected := by
+    Option.map C.denote (run left.val right.val) = some expected := by
   rw [map_denote hrefines hpre left right, hspec]
 
 /-- Apply a preconditioned checked two-input refinement to represented inputs. -/
@@ -261,7 +261,7 @@ theorem map_denote_eq {A B C : NumericalSystem}
     (hpre : pre leftValue rightValue)
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue) :
     C.At (spec leftValue rightValue) :=
-  Internal.atOfCheckedResult (run left.1 right.1) (map_denote hrefines hpre left right)
+  Internal.atOfCheckedResult (run left.val right.val) (map_denote hrefines hpre left right)
 
 end Checked2On
 
@@ -277,10 +277,10 @@ theorem map_denote {A B C D : NumericalSystem}
     (hpre : pre firstValue secondValue thirdValue)
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue) :
-    Option.map D.denote (run first.1 second.1 third.1) =
+    Option.map D.denote (run first.val second.val third.val) =
       some (spec firstValue secondValue thirdValue) :=
-  hrefines first.1 second.1 third.1 firstValue secondValue thirdValue
-    hpre first.2 second.2 third.2
+  hrefines first.val second.val third.val firstValue secondValue thirdValue
+    hpre first.property second.property third.property
 
 /-- Observe a preconditioned checked three-input operation with an independent result. -/
 theorem map_denote_eq {A B C D : NumericalSystem}
@@ -294,7 +294,7 @@ theorem map_denote_eq {A B C D : NumericalSystem}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue)
     (hspec : spec firstValue secondValue thirdValue = expected) :
-    Option.map D.denote (run first.1 second.1 third.1) = some expected := by
+    Option.map D.denote (run first.val second.val third.val) = some expected := by
   rw [map_denote hrefines hpre first second third, hspec]
 
 /-- Apply a preconditioned checked three-input refinement to represented inputs. -/
@@ -308,7 +308,7 @@ theorem map_denote_eq {A B C D : NumericalSystem}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue) :
     D.At (spec firstValue secondValue thirdValue) :=
-  Internal.atOfCheckedResult (run first.1 second.1 third.1)
+  Internal.atOfCheckedResult (run first.val second.val third.val)
     (map_denote hrefines hpre first second third)
 
 end Checked3On

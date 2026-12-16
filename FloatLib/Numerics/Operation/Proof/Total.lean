@@ -51,7 +51,7 @@ theorem denote_eq {A B : NumericalSystem} {run : A.Code → B.Code}
     {spec : NumericalValue A.Scalar → NumericalValue B.Scalar}
     (hrefines : Total1 A B run spec) {value : NumericalValue A.Scalar}
     (code : A.At value) : B.At (spec value) :=
-  ⟨run code.1, by rw [hrefines code.1, NumericalSystem.At.denote code]⟩
+  ⟨run code.val, by rw [hrefines code.val, NumericalSystem.At.denote code]⟩
 
 end Total1
 
@@ -80,8 +80,9 @@ theorem denote_eq {A B C : NumericalSystem} {run : A.Code → B.Code → C.Code}
     {leftValue : NumericalValue A.Scalar} {rightValue : NumericalValue B.Scalar}
     (left : A.At leftValue) (right : B.At rightValue) :
     C.At (spec leftValue rightValue) :=
-  ⟨run left.1 right.1, by
-    rw [hrefines left.1 right.1, NumericalSystem.At.denote left, NumericalSystem.At.denote right]⟩
+  ⟨run left.val right.val, by
+    rw [hrefines left.val right.val, NumericalSystem.At.denote left,
+      NumericalSystem.At.denote right]⟩
 
 end Total2
 
@@ -121,8 +122,8 @@ theorem denote_eq {A B C D : NumericalSystem}
     {thirdValue : NumericalValue C.Scalar}
     (first : A.At firstValue) (second : B.At secondValue) (third : C.At thirdValue) :
     D.At (spec firstValue secondValue thirdValue) :=
-  ⟨run first.1 second.1 third.1, by
-    rw [hrefines first.1 second.1 third.1, NumericalSystem.At.denote first,
+  ⟨run first.val second.val third.val, by
+    rw [hrefines first.val second.val third.val, NumericalSystem.At.denote first,
       NumericalSystem.At.denote second, NumericalSystem.At.denote third]⟩
 
 end Total3

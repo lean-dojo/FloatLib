@@ -63,7 +63,7 @@ abbrev ByteCode (format : FloatFormat) :=
 /-- Interpret a direct byte code in its exact-width binary proof model. -/
 @[inline] def byteCodeToModel {format : FloatFormat} (code : ByteCode format) :
     ModelValue format :=
-  FloatLib.Floats.Formats.BinaryInterchange.Model.ofNatBits code.1.toNat
+  FloatLib.Floats.Formats.BinaryInterchange.Model.ofNatBits code.val.toNat
 
 /--
 Six byte kernels and their refinement equations for one binary-interchange model.
@@ -252,12 +252,12 @@ def encoding (format : FloatFormat) (width_le_eight : format.bitWidth ≤ 8) :
 /-- Read the direct byte stored by a static-byte value. -/
 @[inline] def toUInt8 {F : Type u} [Family F]
     (value : FloatLib.Floats.ExecFloat F) : UInt8 :=
-  value.raw.1
+  value.raw.val
 
 /-- Read the canonical natural-number bit pattern. -/
 @[inline] def toNatBits {F : Type u} [Family F]
     (value : FloatLib.Floats.ExecFloat F) : Nat :=
-  value.raw.1.toNat
+  value.raw.val.toNat
 
 namespace Spec
 

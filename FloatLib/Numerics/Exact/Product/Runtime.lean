@@ -59,6 +59,6 @@ def compare (compareFactor : ℚ → Ordering) (intervals : Nat → RationalInte
     (terminates : ∃ n, (decide? compareFactor (intervals n) boundary).isSome) : Ordering :=
   let found := findLeastFrom (fun n => (decide? compareFactor (intervals n) boundary).isSome)
     terminates 0 fun _ h => absurd h (Nat.not_lt_zero _)
-  (decide? compareFactor (intervals found.1) boundary).get found.2.1
+  (decide? compareFactor (intervals found.val) boundary).get found.property.1
 
 end FloatLib.Numerics.ProductComparison

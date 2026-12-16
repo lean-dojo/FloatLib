@@ -33,6 +33,7 @@ private theorem go_eq_nthRoot (n value fuel guess : Nat) (hguess : guess ≤ fue
     exact (Nat.nthRoot_eq_of_le_of_lt (by simp) hupper).symm
   | succ fuel ih =>
     rw [Nat.nthRoot.go]
+    dsimp only
     split
     · rename_i hnext
       apply ih _ (by omega)

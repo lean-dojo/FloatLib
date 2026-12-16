@@ -58,7 +58,7 @@ private theorem underflow_lt_exp {fmt : FloatFormat} {argument : ℚ}
     ((expUnderflowInterval fmt).hi : ℝ) < Real.exp (argument : ℝ) := by
   have hscale := minSubnormalExponent_sub_one_neg fmt
   simp only [expUnderflowArgumentBound] at hargument
-  simp only [expUnderflowInterval, RationalInterval.hi, Dyadic.cast_toRat, Dyadic.toReal_mk_false,
+  simp only [expUnderflowInterval, Dyadic.cast_toRat, Dyadic.toReal_mk_false,
     Nat.cast_one, one_mul]
   rw [← Real.log_lt_iff_lt_exp (by positivity), Real.log_zpow]
   calc

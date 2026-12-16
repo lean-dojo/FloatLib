@@ -148,7 +148,8 @@ arithmetic timings](benchmarks/results/exact/native.md).
   rounding. See [the
   guide](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/fresh-stochastic-rounding).
 - **Interval and affine arithmetic.** The exact rational evaluator uses `RationalInterval`, an
-  abbreviation for `Numerics.Interval ℚ`. Other backends supply an endpoint type, a decoder and
+  abbreviation for `Numerics.Interval ℚ`. Construct one with `⟨lo, hi⟩` and read its endpoints
+  with `.lo` and `.hi`. Other backends supply an endpoint type, a decoder and
   outward rounding. Their containment proofs must show that evaluation encloses the real result. The
   [`interval` tactic](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds)
   proves real inequalities and infeasibility of systems of constraints by certified evaluation

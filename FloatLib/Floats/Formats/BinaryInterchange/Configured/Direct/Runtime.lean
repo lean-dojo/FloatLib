@@ -69,7 +69,7 @@ erased `_h64` restricts this to binary64.
     (_h64 : FloatFormat.IsBinary64 format)
     (left right : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)) :=
-  match Model.NativeSmallWordAdd.addFiniteWord? format left.raw.1 right.raw.1 false with
+  match Model.NativeSmallWordAdd.addFiniteWord? format left.raw.val right.raw.val false with
   | some bits => ofRaw (word64Code hw bits)
   | none => Internal.Fallback.binary64Add hw left right
 
@@ -91,7 +91,7 @@ erased `_h64` restricts this to binary64, as for `binary64Add`.
     (_h64 : FloatFormat.IsBinary64 format)
     (left right : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)) :=
-  match Model.NativeSmallWordAdd.addFiniteWord? format left.raw.1 right.raw.1 true with
+  match Model.NativeSmallWordAdd.addFiniteWord? format left.raw.val right.raw.val true with
   | some bits => ofRaw (word64Code hw bits)
   | none => Internal.Fallback.binary64Sub hw left right
 
@@ -114,7 +114,7 @@ to binary64.
     (_h64 : FloatFormat.IsBinary64 format)
     (left right : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)) :=
-  match Model.NativeTwoWordMul.mulNormalWord? format left.raw.1 right.raw.1 with
+  match Model.NativeTwoWordMul.mulNormalWord? format left.raw.val right.raw.val with
   | some bits => ofRaw (word64Code hw bits)
   | none => Internal.Fallback.binary64Mul hw left right
 
@@ -135,7 +135,7 @@ binary64.
     (_h64 : FloatFormat.IsBinary64 format)
     (left right : FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)) :=
-  match Model.NativeBinary64.divNormalWord? left.raw.1 right.raw.1 with
+  match Model.NativeBinary64.divNormalWord? left.raw.val right.raw.val with
   | some bits => ofRaw (word64Code hw bits)
   | none => Internal.Fallback.binary64Div hw left right
 
@@ -158,7 +158,7 @@ binary64.
     (left right addend :
       FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.word64 hw)) (.word64 hw)) :=
-  match Model.NativeBinary64.fmaNormalWord? left.raw.1 right.raw.1 addend.raw.1 with
+  match Model.NativeBinary64.fmaNormalWord? left.raw.val right.raw.val addend.raw.val with
   | some bits => ofRaw (word64Code hw bits)
   | none => Internal.Fallback.binary64Fma hw left right addend
 
@@ -224,7 +224,7 @@ in a `pair` carrier need not have, so the erased `_hpair` restricts this to elig
     (left right :
       FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle)) :=
-  match Model.NativePair.addFiniteWords? format left.raw.1 right.raw.1 false with
+  match Model.NativePair.addFiniteWords? format left.raw.val right.raw.val false with
   | some words => ofRaw (pairCode hgt hle words)
   | none => Internal.Fallback.pairAdd hgt hle left right
 
@@ -246,7 +246,7 @@ erased `_hpair` restricts this to eligible formats, as for `pairAdd`.
     (left right :
       FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle)) :=
-  match Model.NativePair.addFiniteWords? format left.raw.1 right.raw.1 true with
+  match Model.NativePair.addFiniteWords? format left.raw.val right.raw.val true with
   | some words => ofRaw (pairCode hgt hle words)
   | none => Internal.Fallback.pairSub hgt hle left right
 
@@ -268,7 +268,7 @@ Multiplication on stored two-word codes through the two-word normal-product kern
     (left right :
       FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle)) :=
-  match Model.NativePair.mulNormalWords? format left.raw.1 right.raw.1 with
+  match Model.NativePair.mulNormalWords? format left.raw.val right.raw.val with
   | some words => ofRaw (pairCode hgt hle words)
   | none => Internal.Fallback.pairMul hgt hle left right
 
@@ -290,7 +290,7 @@ restricts this to eligible formats, as for `pairAdd`.
     (left right :
       FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle)) :=
-  match Model.NativePair.divNormalWords? format left.raw.1 right.raw.1 with
+  match Model.NativePair.divNormalWords? format left.raw.val right.raw.val with
   | some words => ofRaw (pairCode hgt hle words)
   | none => Internal.Fallback.pairDiv hgt hle left right
 
@@ -310,7 +310,7 @@ restricts this to eligible formats, as for `pairAdd`.
     (hle : format.bitWidth ≤ 128) (_hpair : Model.NativePair.Eligible format)
     (value : FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle)) :=
-  match Model.NativePair.sqrtNormalWords? format value.raw.1 with
+  match Model.NativePair.sqrtNormalWords? format value.raw.val with
   | some words => ofRaw (pairCode hgt hle words)
   | none => Internal.Fallback.pairSqrt hgt hle value
 
@@ -332,7 +332,7 @@ Fused multiply-add on stored two-word codes through the two-word finite FMA kern
     (left right addend :
       FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle))) :
     FloatLib.Floats.ExecFloat (Family format (Code (.pair hgt hle)) (.pair hgt hle)) :=
-  match Model.NativePair.fmaFiniteWords? format left.raw.1 right.raw.1 addend.raw.1 with
+  match Model.NativePair.fmaFiniteWords? format left.raw.val right.raw.val addend.raw.val with
   | some words => ofRaw (pairCode hgt hle words)
   | none => Internal.Fallback.pairFma hgt hle left right addend
 

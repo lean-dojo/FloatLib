@@ -179,11 +179,11 @@ example :
   numerics_refine (div (posZero customFormat) (posZero customFormat) (status := true))
 
 example (x : At customFormat (3 : ℝ)) :
-    toReal x.1 = 3 := by
+    toReal x.val = 3 := by
   numerics
 
 example (x : At customFormat (3 : ℝ)) :
-    toEReal x.1 = ((3 : ℝ) : EReal) := by
+    toEReal x.val = ((3 : ℝ) : EReal) := by
   numerics
 
 end FloatLibTests.Conformance.BinaryInterchange.ExecFloatAutomation

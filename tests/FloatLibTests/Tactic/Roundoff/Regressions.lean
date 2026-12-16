@@ -499,7 +499,7 @@ keep them; compute it from index data
 roundoff theorem count_below_error := fun (x : Value) => countBelow x
 
 /-- The stored bits of a value, which no comparison reads. -/
-noncomputable def storedBits (x : ExecFloat.Binary 8 23) : ℝ := ((x.1.1.toNat : Nat) : ℝ)
+noncomputable def storedBits (x : ExecFloat.Binary 8 23) : ℝ := ((x.val.val.toNat : Nat) : ℝ)
 
 /--
 error: roundoff: ↑(↑↑x).toNat casts an integer computed from real or floating-point values, so the

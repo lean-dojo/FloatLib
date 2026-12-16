@@ -169,9 +169,9 @@ theorem exists_common_factor (negative : Bool) (n d : Nat) (hn : n ≠ 0) (hd : 
   cases negative
   · exact ⟨c, hc, hnum, hden, decide_eq_false (not_lt.mpr hpos.le)⟩
   · refine ⟨c, hc, ?_, ?_, decide_eq_true ?_⟩
-    · simpa [neg_div, Rat.num_neg_eq_neg_num] using hnum
-    · simpa [neg_div, Rat.den_neg_eq_den] using hden
-    · simpa [neg_div, Rat.num_neg_eq_neg_num] using hpos
+    · simpa [neg_div, Rat.neg_num] using hnum
+    · simpa [neg_div, Rat.neg_den] using hden
+    · simpa [neg_div, Rat.neg_num] using hpos
 
 /-- The parity flag of `roundedOf` is the reference parity of the code of the floor. -/
 theorem even_eq (format : Format) (Qb beta lower : Nat) :

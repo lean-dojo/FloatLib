@@ -386,6 +386,101 @@ partial def ulpZeroExponent? (fexp : Lean.Expr) (fuel : Nat := 8) :
   let some unfolded ← unfoldDefinition? fexp | return none
   ulpZeroExponent? unfolded.headBeta (fuel - 1)
 
+/-- The truth of `premise` at the inputs when it is a relation `a R b` of real values by `<`, `≤`,
+`>`, `≥`, `=` or `≠`: `some (some true)` when `x R y` holds for every `x` in the enclosure that
+`real` gives `a` and every `y` in that of `b`, `some (some false)` when it holds for none of them,
+and `some none` otherwise or when `real` fails. `none` when `premise` is no such relation. -/
+private def decideComparison? (real : Lean.Expr → EvalM Range) (premise : Lean.Expr) :
+    EvalM (Option (Option Bool)) := do
+  -- `(strict, swapped)` for an order.
+  let order? : Option (Bool × Bool) :=
+    if premise.isAppOfArity ``LT.lt 4 then some (true, false)
+    else if premise.isAppOfArity ``LE.le 4 then some (false, false)
+    else if premise.isAppOfArity ``GT.gt 4 then some (true, true)
+    else if premise.isAppOfArity ``GE.ge 4 then some (false, true)
+    else none
+  if let some (strict, swapped) := order? then
+    if (← whnfR (premise.getArg! 0)).isConstOf ``Real then
+      try
+        let first ← real (premise.getArg! 2)
+        let second ← real (premise.getArg! 3)
+        let (left, right) := if swapped then (second, first) else (first, second)
+        if left.upper < right.lower || (!strict && left.upper ≤ right.lower) then
+          return some (some true)
+        if left.lower > right.upper || (strict && left.lower ≥ right.upper) then
+          return some (some false)
+        return some none
+      catch _ => return some none
+  let negated := premise.isAppOfArity ``Ne 3
+  if negated || premise.isAppOfArity ``Eq 3 then
+    if (← whnfR (premise.getArg! 0)).isConstOf ``Real then
+      try
+        let left ← real (premise.getArg! 1)
+        let right ← real (premise.getArg! 2)
+        if left.isPoint && right.isPoint && left.lower == right.lower then
+          return some (some !negated)
+        if left.upper < right.lower || right.upper < left.lower then return some (some negated)
+        return some none
+      catch _ => return some none
+  return none
+
+/-- The one-point enclosure of the closed real term `value` at the rational that running `decode`,
+a term of type `Option ℚ`, gives (`rational`); an error when it gives `none`, for a value that is
+not finite. -/
+private def decoded (value decode : Lean.Expr) : EvalM Range := do
+  let some q ← rational value decode |
+    throwError "roundoff_check: `{value}` is not finite at these inputs"
+  return .point q
+
+/-- The value of the closed natural number `term`, computed by running
+`some (Int.ofNat term, 1)` (`run`), which throws when it cannot evaluate the term. -/
+private def natural? (term : Lean.Expr) : MetaM (Option Nat) := do
+  let some (n, _) ← run (← mkAppM ``some
+    #[← mkAppM ``Prod.mk #[← mkAppM ``Int.ofNat #[term], q((1 : Nat))]]) | return none
+  return some n.toNat
+
+/-- `base ^ e` for the exponent `e = fexp (magnitude base q)` of the grid of the exponent function
+`fexp` at `q ≠ 0`, and at `q = 0` for the least exponent `e` that the family of `fexp` states
+(`ulpZeroExponent?`), with the exponents evaluated by `integer`; at `q = 0` the spacing is `0`
+for a family that states no least exponent.
+For `q ≥ 0` and the base `base` of `β`, this is the spacing `Flocq.ulp β fexp q`. An error at zero
+when `ulpZeroExponent?` does not read the family of `fexp`, or when its least exponent is below
+`-2 ^ 24`. -/
+private def spacing (integer : Lean.Expr → EvalM Int) (base : Nat) (fexp : Lean.Expr) (q : ℚ) :
+    EvalM ℚ := do
+  if q == 0 then
+    -- The spacing at zero is that of the least exponent, which the family states.
+    match ← ulpZeroExponent? fexp with
+    | some (some exponent) =>
+        let least ← integer exponent
+        if least < -(2 : Int) ^ 24 then
+          throwError "roundoff_check: the spacing at zero of the grid of \
+            `{fexp}` is `{base} ^ {least}`, which is too small to write out"
+        return power base least
+    | some none => return 0
+    | none =>
+        throwError "roundoff_check: no spacing at zero for the grid of \
+          `{fexp}`: its exponent function is none of `Flocq.fixExp`, \
+          `Flocq.flxExp`, `Flocq.fltExp` and `Flocq.ftzExp`"
+  return power base (← integer (mkApp fexp (toExpr (magnitude base q))))
+
+/-- The indices of a sum over the finset `set` of the type `domain`, in order: for `Finset.univ`
+of `Fin n`, each `⟨i, h⟩` with `i < n` and a placeholder `h` (`assumed`), and for
+`Finset.range n`, each natural number below `n`, where `n` is run (`natural?`). `none` for any
+other sum. -/
+private def indices? (domain set : Lean.Expr) : MetaM (Option (List Lean.Expr)) := do
+  let domain ← whnfR domain
+  if set.isAppOf ``Finset.univ && domain.isAppOfArity ``Fin 1 then
+    let some n ← natural? domain.appArg! | return none
+    let indices ← (List.range n).mapM fun index => do
+      let bound := assumed (← mkAppM ``LT.lt #[mkNatLit index, domain.appArg!])
+      mkAppM ``Fin.mk #[mkNatLit index, bound]
+    return some indices
+  if set.isAppOfArity ``Finset.range 1 then
+    let some n ← natural? set.appArg! | return none
+    return some ((List.range n).map mkNatLit)
+  return none
+
 mutual
 
 /-- `term`, a pair, as an explicit pair: a component of a pair, the state of a loop after its
@@ -481,35 +576,7 @@ partial def premise (premise : Lean.Expr) : EvalM (Option Bool) := do
     | some false => return some true
     | some true => return ← Check.premise body
     | none => return none
-  -- A comparison of real values: `(strict, swapped)` for an order, and an equality.
-  let order? : Option (Bool × Bool) :=
-    if premise.isAppOfArity ``LT.lt 4 then some (true, false)
-    else if premise.isAppOfArity ``LE.le 4 then some (false, false)
-    else if premise.isAppOfArity ``GT.gt 4 then some (true, true)
-    else if premise.isAppOfArity ``GE.ge 4 then some (false, true)
-    else none
-  if let some (strict, swapped) := order? then
-    if (← whnfR (premise.getArg! 0)).isConstOf ``Real then
-      try
-        let first ← real (premise.getArg! 2)
-        let second ← real (premise.getArg! 3)
-        let (left, right) := if swapped then (second, first) else (first, second)
-        if left.upper < right.lower || (!strict && left.upper ≤ right.lower) then
-          return some true
-        if left.lower > right.upper || (strict && left.lower ≥ right.upper) then
-          return some false
-        return none
-      catch _ => return none
-  let negated := premise.isAppOfArity ``Ne 3
-  if negated || premise.isAppOfArity ``Eq 3 then
-    if (← whnfR (premise.getArg! 0)).isConstOf ``Real then
-      try
-        let left ← real (premise.getArg! 1)
-        let right ← real (premise.getArg! 2)
-        if left.isPoint && right.isPoint && left.lower == right.lower then return some !negated
-        if left.upper < right.lower || right.upper < left.lower then return some negated
-        return none
-      catch _ => return none
+  if let some verdict ← decideComparison? real premise then return verdict
   if (premise.find? fun term => term.isConstOf ``Real).isSome then return none
   let some decidable ← synthInstance? (← mkAppM ``Decidable #[premise]) | return none
   try return some (← decide premise decidable) catch _ => return none
@@ -527,10 +594,6 @@ partial def real (term : Lean.Expr) : EvalM Range := do
   let arguments := term.getAppArgs
   let fail {α : Type} : EvalM α :=
     throwError "roundoff_check: no value for `{term}` at these inputs"
-  let closed (value decode : Lean.Expr) : EvalM Range := do
-    let some q ← rational value decode |
-      throwError "roundoff_check: `{value}` is not finite at these inputs"
-    return .point q
   match term.getAppFn.constName?, arguments.size with
   | some ``HAdd.hAdd, 6 => return (← real arguments[4]!).add (← real arguments[5]!)
   | some ``HSub.hSub, 6 => return (← real arguments[4]!).sub (← real arguments[5]!)
@@ -562,9 +625,8 @@ partial def real (term : Lean.Expr) : EvalM Range := do
       let base ← real arguments[4]!
       let exponentType ← whnfR arguments[1]!
       let exponent ← if exponentType.isConstOf ``Nat then do
-          let some (n, _) ← run (← mkAppM ``some
-            #[← mkAppM ``Prod.mk #[← mkAppM ``Int.ofNat #[arguments[5]!], q((1 : Nat))]]) | fail
-          pure n
+          let some n ← natural? arguments[5]! | fail
+          pure (n : Int)
         else if exponentType.isConstOf ``Int then integer arguments[5]!
         else do
           let value ← real arguments[5]!
@@ -577,18 +639,18 @@ partial def real (term : Lean.Expr) : EvalM Range := do
       let some n := arguments[1]!.rawNatLit? <|> arguments[1]!.nat? | fail
       return .point n
   | some ``OfScientific.ofScientific, 5 =>
-      closed term (← mkAppM ``some #[← mkAppOptM ``OfScientific.ofScientific
+      decoded term (← mkAppM ``some #[← mkAppOptM ``OfScientific.ofScientific
         #[q(ℚ), none, arguments[2]!, arguments[3]!, arguments[4]!]])
   | some ``Nat.cast, 3 | some ``NatCast.natCast, 3 =>
       if let some n ← literal? arguments[2]! then return .point n
-      closed term (← mkAppM ``some #[← mkAppOptM ``Nat.cast #[q(ℚ), none, arguments[2]!]])
+      decoded term (← mkAppM ``some #[← mkAppOptM ``Nat.cast #[q(ℚ), none, arguments[2]!]])
   | some ``Int.cast, 3 | some ``IntCast.intCast, 3 =>
-      closed term (← mkAppM ``some #[← mkAppOptM ``Int.cast #[q(ℚ), none, arguments[2]!]])
+      decoded term (← mkAppM ``some #[← mkAppOptM ``Int.cast #[q(ℚ), none, arguments[2]!]])
   | some ``Rat.cast, 3 | some ``RatCast.ratCast, 3 =>
-      closed term (← mkAppM ``some #[arguments[2]!])
+      decoded term (← mkAppM ``some #[arguments[2]!])
   | some ``ExecFloat.Binary.toReal, _ =>
-      closed term (← mkAppM ``ExecFloat.Binary.toRat? #[arguments.back!])
-  | some ``Model.toReal, _ => closed term (← mkAppM ``Model.toRat? #[arguments.back!])
+      decoded term (← mkAppM ``ExecFloat.Binary.toRat? #[arguments.back!])
+  | some ``Model.toReal, _ => decoded term (← mkAppM ``Model.toRat? #[arguments.back!])
   | some ``ite, 5 =>
       match ← branch arguments[1]! arguments[2]! with
       | some true => return ← real arguments[3]!
@@ -606,39 +668,13 @@ partial def real (term : Lean.Expr) : EvalM Range := do
       let range := (← real arguments[3]!).abs
       let base := (← integer
         (← mkAppM ``Int.ofNat #[← mkAppM ``Radix.base #[arguments[0]!]])).toNat
-      let spacing (q : ℚ) : EvalM ℚ := do
-        if q == 0 then
-          -- The spacing at zero is that of the least exponent, which the family states.
-          match ← ulpZeroExponent? arguments[1]! with
-          | some (some exponent) =>
-              let least ← integer exponent
-              if least < -(2 : Int) ^ 24 then
-                throwError "roundoff_check: the spacing at zero of the grid of \
-                  `{arguments[1]!}` is `{base} ^ {least}`, which is too small to write out"
-              return power base least
-          | some none => return 0
-          | none =>
-              throwError "roundoff_check: no spacing at zero for the grid of \
-                `{arguments[1]!}`: its exponent function is none of `Flocq.fixExp`, \
-                `Flocq.flxExp`, `Flocq.fltExp` and `Flocq.ftzExp`"
-        return power base (← integer (mkApp arguments[1]! (toExpr (magnitude base q))))
-      return ⟨← spacing range.lower, ← spacing range.upper⟩
+      return ⟨← spacing integer base arguments[1]! range.lower,
+        ← spacing integer base arguments[1]! range.upper⟩
   | some ``Finset.sum, 5 =>
       -- A sum over every index of `Fin n`, or over `Finset.range n`.
-      let domain ← whnfR arguments[0]!
-      let terms ← if arguments[3]!.isAppOf ``Finset.univ && domain.isAppOfArity ``Fin 1 then do
-          let some (n, _) ← run (← mkAppM ``some
-            #[← mkAppM ``Prod.mk #[← mkAppM ``Int.ofNat #[domain.appArg!], q((1 : Nat))]]) | fail
-          (List.range n.toNat).mapM fun index => do
-            let bound := assumed (← mkAppM ``LT.lt #[mkNatLit index, domain.appArg!])
-            mkAppM ``Fin.mk #[mkNatLit index, bound]
-        else if arguments[3]!.isAppOfArity ``Finset.range 1 then do
-          let some (n, _) ← run (← mkAppM ``some #[← mkAppM ``Prod.mk
-            #[← mkAppM ``Int.ofNat #[arguments[3]!.appArg!], q((1 : Nat))]]) | fail
-          pure ((List.range n.toNat).map mkNatLit)
-        else fail
+      let some indices ← indices? arguments[0]! arguments[3]! | fail
       let mut total := Range.point 0
-      for index in terms do
+      for index in indices do
         total := total.add (← real (mkApp arguments[4]! index))
       return total
   | some ``List.foldl, 5 => return ← real (← fold term)

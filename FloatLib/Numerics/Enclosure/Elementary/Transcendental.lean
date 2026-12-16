@@ -174,7 +174,7 @@ theorem transcendental_int_exp_intCast (m : ℤ) (hm : m ≠ 0) :
     fun s a a₀ ha₀ hs => ?_
   have hpow (k : ℕ) : Real.exp (m : ℝ) ^ k = Real.exp (((k : ℤ) * m : ℤ) : ℝ) := by
     push_cast
-    exact (Real.exp_nat_mul (m : ℝ) k).symm
+    exact (Real.exp_natCast_mul k (m : ℝ)).symm
   simp only [hpow]
   exact int_add_sum_exp_intCast_ne_zero s (fun k => (k : ℤ) * m)
     (fun k hk => mul_ne_zero (by exact_mod_cast hs k hk) hm) a a₀ ha₀
@@ -194,7 +194,7 @@ theorem transcendental_exp_ratCast (q : ℚ) (hq : q ≠ 0) :
   have hscale : (q.den : ℝ) * (q : ℝ) = (q.num : ℝ) := by
     rw [Rat.cast_def]
     field_simp
-  rw [← Real.exp_nat_mul, hscale] at hpower
+  rw [← Real.exp_natCast_mul, hscale] at hpower
   exact transcendental_exp_intCast q.num (Rat.num_ne_zero.mpr hq) hpower
 
 end FloatLib.Numerics.Enclosure

@@ -39,8 +39,8 @@ namespace At
 /-- The bundled runtime code has its indexed complete denotation. -/
 @[simp, grind =] theorem denote {S : NumericalSystem} {value : NumericalValue S.Scalar}
     (code : S.At value) :
-    S.denote code.1 = value :=
-  code.2
+    S.denote code.val = value :=
+  code.property
 
 end At
 
@@ -54,8 +54,8 @@ namespace AtFinite
 /-- The bundled runtime code represents its indexed finite value. -/
 @[simp, grind .] theorem represents {S : NumericalSystem} {value : S.Scalar}
     (code : S.AtFinite value) :
-    S.Represents code.1 value :=
-  code.2
+    S.Represents code.val value :=
+  code.property
 
 end AtFinite
 end NumericalSystem

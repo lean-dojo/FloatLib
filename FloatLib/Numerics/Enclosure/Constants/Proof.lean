@@ -171,14 +171,13 @@ theorem piQuarter_eq (degree : Nat) :
           (atanTaylor (1 / 239) (degree + 1) - 1 / (13651680 * 57121 ^ degree))⟩ := by
   simp only [piQuarter_def, atanSmall, RationalInterval.around_def,
     RationalInterval.scaleNonnegative_def, RationalInterval.sub_def,
-    RationalInterval.lo, RationalInterval.hi,
     Constants.atanRadius_one_div_five, Constants.atanRadius_one_div_239]
 
 /-- Machin's enclosure of π/4 has width at most `1 / (12 * 25 ^ degree)`. -/
 theorem piQuarter_width_le (degree : Nat) :
     (piQuarter degree).hi - (piQuarter degree).lo ≤ 1 / (12 * 25 ^ degree) := by
   rw [piQuarter_eq]
-  dsimp only [RationalInterval.hi, RationalInterval.lo]
+  dsimp only [Interval.hi, Interval.lo]
   have hu : (0 : ℚ) < 25 ^ degree := Rat.pow_pos rfl
   have hpow : (25 : ℚ) ^ degree ≤ 57121 ^ degree := pow_le_pow_left₀ (by norm_num) (by norm_num) _
   set w : ℚ := 1 / 25 ^ degree with hw
@@ -419,7 +418,7 @@ theorem logSeries_two_eq (degree : Nat) :
   have habs : |(-1 / 3 : ℚ)| = 1 / 3 := IsAbsoluteValue.abv_div abs (-1) 3
   have habs' : |(1 / 3 : ℚ)| = 1 / 3 := IsAbsoluteValue.abv_div abs 1 3
   simp only [logSeries_def, ht, hneg, logOneSub, logOneSubRadius_def, RationalInterval.around_def,
-    RationalInterval.sub_def, RationalInterval.lo, RationalInterval.hi, habs, habs']
+    RationalInterval.sub_def, habs, habs']
   have hradius : ((1 : ℚ) / 3) ^ (degree + 1) / (1 - 1 / 3) = 1 / 3 ^ degree / 2 := by
     rw [pow_succ, one_div_pow]
     field_simp
@@ -474,7 +473,7 @@ theorem ln2Fixed_spec (bits : Nat) : LowerApprox (Real.log 2) bits (ln2Fixed bit
   have hwidth : ((logSeries 2 (ln2Degree bits)).hi : ℝ) - (logSeries 2 (ln2Degree bits)).lo =
       2 / 3 ^ ln2Degree bits := by
     rw [logSeries_two_eq]
-    dsimp only [RationalInterval.hi, RationalInterval.lo]
+    dsimp only [Interval.hi, Interval.lo]
     push_cast
     ring
   have hlog := Real.log_two_gt_d9

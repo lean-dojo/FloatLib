@@ -29,36 +29,36 @@ theorem uget_binaryTotal
     (encoding : Encoding Model)
     (op : Model → Model → Model) (left right : Code encoding)
     (hindex :
-      (binaryByteIndex (radixWord encoding) left.1 right.1).toNat <
+      (binaryByteIndex (radixWord encoding) left.val right.val).toNat <
         (binaryTotal encoding op).size) :
     (binaryTotal encoding op).uget
-        (binaryByteIndex (radixWord encoding) left.1 right.1)
+        (binaryByteIndex (radixWord encoding) left.val right.val)
         hindex =
       UInt8.ofNat
         (encoding.encode
           (op (encoding.decodeCode left) (encoding.decodeCode right))).val := by
   have hidx :
-      (binaryByteIndex (radixWord encoding) left.1 right.1).toNat =
-        left.1.toNat * encoding.radix + right.1.toNat := by
+      (binaryByteIndex (radixWord encoding) left.val right.val).toNat =
+        left.val.toNat * encoding.radix + right.val.toNat := by
     simpa only [radixWord_toNat] using
-      binaryByteIndex_toNat (radixWord encoding) left.1 right.1
+      binaryByteIndex_toNat (radixWord encoding) left.val right.val
         (binaryIndex_noOverflow encoding (radixWord encoding)
           (radixWord_toNat encoding) left right)
   rw [uget_eq_get]
   simpa only [binaryTotal, hidx, Encoding.decodeCode] using
     Tabulation.getElem_binary encoding.radix
       (fun x y => UInt8.ofNat (encoding.encode (op (encoding.decode x) (encoding.decode y))).val)
-      ⟨left.1.toNat, left.2⟩ ⟨right.1.toNat, right.2⟩
+      ⟨left.val.toNat, left.property⟩ ⟨right.val.toNat, right.property⟩
       (by simpa only [binaryTotal, hidx] using hindex)
 
 /-- A native unary table read returns the encoded model-operation result. -/
 theorem uget_unaryTotal
     (encoding : Encoding Model) (op : Model → Model) (value : Code encoding)
     (hindex :
-      (unaryByteIndex value.1).toNat <
+      (unaryByteIndex value.val).toNat <
         (unaryTotal encoding op).size) :
     (unaryTotal encoding op).uget
-        (unaryByteIndex value.1) hindex =
+        (unaryByteIndex value.val) hindex =
       UInt8.ofNat
         (encoding.encode (op (encoding.decodeCode value))).val := by
   rw [uget_eq_get]
@@ -72,10 +72,10 @@ theorem uget_ternaryTotal
     (op : Model → Model → Model → Model)
     (left right addend : Code encoding)
     (hindex :
-      (ternaryByteIndex (radixWord encoding) left.1 right.1 addend.1).toNat <
+      (ternaryByteIndex (radixWord encoding) left.val right.val addend.val).toNat <
         (ternaryTotal encoding op).size) :
     (ternaryTotal encoding op).uget
-        (ternaryByteIndex (radixWord encoding) left.1 right.1 addend.1)
+        (ternaryByteIndex (radixWord encoding) left.val right.val addend.val)
         hindex =
       UInt8.ofNat
         (encoding.encode <|
@@ -85,17 +85,18 @@ theorem uget_ternaryTotal
     (ternaryIndex_noOverflow encoding (radixWord encoding)
       (radixWord_toNat encoding) left right addend).2.2.2
   have hidx :
-      (ternaryByteIndex (radixWord encoding) left.1 right.1 addend.1).toNat =
-        (left.1.toNat * encoding.radix + right.1.toNat) * encoding.radix +
-          addend.1.toNat := by
+      (ternaryByteIndex (radixWord encoding) left.val right.val addend.val).toNat =
+        (left.val.toNat * encoding.radix + right.val.toNat) * encoding.radix +
+          addend.val.toNat := by
     simpa only [radixWord_toNat] using
-      ternaryByteIndex_toNat (radixWord encoding) left.1 right.1 addend.1 hword
+      ternaryByteIndex_toNat (radixWord encoding) left.val right.val addend.val hword
   rw [uget_eq_get]
   simpa only [ternaryTotal, hidx, Encoding.decodeCode] using
     Tabulation.getElem_ternary encoding.radix
       (fun x y z => UInt8.ofNat
         (encoding.encode (op (encoding.decode x) (encoding.decode y) (encoding.decode z))).val)
-      ⟨left.1.toNat, left.2⟩ ⟨right.1.toNat, right.2⟩ ⟨addend.1.toNat, addend.2⟩
+      ⟨left.val.toNat, left.property⟩ ⟨right.val.toNat, right.property⟩
+      ⟨addend.val.toNat, addend.property⟩
       (by simpa only [ternaryTotal, hidx] using hindex)
 
 end FloatLib.Floats.ExecFloat.Backend.TinyTable

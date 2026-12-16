@@ -63,38 +63,38 @@ variable {format : Format} {plan : StoragePlan format}
   | byte width_le =>
       apply Subtype.ext
       apply UInt8.toNat_inj.mp
-      change (UInt8.ofNat (Model.ofNatBits code.1.toNat).toNatBits).toNat = code.1.toNat
-      rw [Model.toNatBits_ofNatBits_of_lt code.1.toNat code.2]
-      exact congrArg UInt8.toNat (@UInt8.ofNat_toNat code.1)
+      change (UInt8.ofNat (Model.ofNatBits code.val.toNat).toNatBits).toNat = code.val.toNat
+      rw [Model.toNatBits_ofNatBits_of_lt code.val.toNat code.property]
+      exact congrArg UInt8.toNat (@UInt8.ofNat_toNat code.val)
   | word16 width_le =>
       apply Subtype.ext
       apply UInt16.toNat_inj.mp
-      change (UInt16.ofNat (Model.ofNatBits code.1.toNat).toNatBits).toNat = code.1.toNat
-      rw [Model.toNatBits_ofNatBits_of_lt code.1.toNat code.2]
-      exact congrArg UInt16.toNat (@UInt16.ofNat_toNat code.1)
+      change (UInt16.ofNat (Model.ofNatBits code.val.toNat).toNatBits).toNat = code.val.toNat
+      rw [Model.toNatBits_ofNatBits_of_lt code.val.toNat code.property]
+      exact congrArg UInt16.toNat (@UInt16.ofNat_toNat code.val)
   | word32 width_le =>
       apply Subtype.ext
       apply UInt32.toNat_inj.mp
-      change (UInt32.ofNat (Model.ofNatBits code.1.toNat).toNatBits).toNat = code.1.toNat
-      rw [Model.toNatBits_ofNatBits_of_lt code.1.toNat code.2]
-      exact congrArg UInt32.toNat (@UInt32.ofNat_toNat code.1)
+      change (UInt32.ofNat (Model.ofNatBits code.val.toNat).toNatBits).toNat = code.val.toNat
+      rw [Model.toNatBits_ofNatBits_of_lt code.val.toNat code.property]
+      exact congrArg UInt32.toNat (@UInt32.ofNat_toNat code.val)
   | word64 width_le =>
       apply Subtype.ext
       apply UInt64.toNat_inj.mp
-      change (UInt64.ofNat (Model.ofNatBits code.1.toNat).toNatBits).toNat = code.1.toNat
-      rw [Model.toNatBits_ofNatBits_of_lt code.1.toNat code.2]
-      exact congrArg UInt64.toNat (@UInt64.ofNat_toNat code.1)
+      change (UInt64.ofNat (Model.ofNatBits code.val.toNat).toNatBits).toNat = code.val.toNat
+      rw [Model.toNatBits_ofNatBits_of_lt code.val.toNat code.property]
+      exact congrArg UInt64.toNat (@UInt64.ofNat_toNat code.val)
   | pair width_le =>
       apply Subtype.ext
       apply FloatLib.Numerics.FixedWord.UInt128.toNat_injective
       change
         (FloatLib.Numerics.FixedWord.UInt128.ofNat
-          (Model.ofNatBits code.1.toNat).toNatBits).toNat =
-            code.1.toNat
-      rw [Model.toNatBits_ofNatBits_of_lt code.1.toNat code.2]
+          (Model.ofNatBits code.val.toNat).toNatBits).toNat =
+            code.val.toNat
+      rw [Model.toNatBits_ofNatBits_of_lt code.val.toNat code.property]
       exact
-        FloatLib.Numerics.FixedWord.UInt128.toNat_ofNat code.1.toNat
-          (lt_of_lt_of_le code.2
+        FloatLib.Numerics.FixedWord.UInt128.toNat_ofNat code.val.toNat
+          (lt_of_lt_of_le code.property
             (by
               unfold Format.modulus
               exact Nat.pow_le_pow_right (by decide) width_le))

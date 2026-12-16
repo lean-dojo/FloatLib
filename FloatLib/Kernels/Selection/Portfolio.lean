@@ -6,9 +6,9 @@ Authors: FloatLib Team
 
 module
 
-public meta import Batteries.Tactic.Lint.Misc
+public meta import Batteries.Linter.Misc
 public import FloatLib.Kernels.Selection.Certified
-public import Batteries.Tactic.Lint
+public import Batteries.Linter
 
 /-!
 # Certified backend portfolios

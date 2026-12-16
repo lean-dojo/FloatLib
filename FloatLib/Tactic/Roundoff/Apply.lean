@@ -39,6 +39,219 @@ private def boundsActual (type : Lean.Expr) (actual : Lean.Expr) : TacticM Bool 
     return if ← withReducible (isDefEq (← instantiateMVars value) actual) then some () else none
   return matched?.isSome
 
+/-- The positions in `arguments`, the parameters of an instantiated rule, of its input-error
+premises: the open ones whose reference (`inputReference?`) contains a metavariable of `reference`
+that is not a proof. -/
+private def inputPositions (arguments : Array Lean.Expr) (reference : Lean.Expr) :
+    MetaM (Array Nat) := do
+  let needed ← getMVars (← instantiateMVars reference)
+  let mut inputs := #[]
+  for h : index in [:arguments.size] do
+    let argument ← instantiateMVars arguments[index]
+    unless argument.isMVar do continue
+    let type ← instantiateMVars (← argument.mvarId!.getType)
+    let some wanted ← inputReference? type | continue
+    let mut feedsReference := false
+    for dependency in wanted do
+      if needed.contains dependency && !(← isProp (← dependency.getType)) then
+        feedsReference := true
+    if feedsReference then inputs := inputs.push index
+  return inputs
+
+/-- Supply the input-error premise `argument` of a rule matched to `actual` from the analysis of
+its input, run from `state`: a bound at every value of a variable by `forallInput?`, a bound at
+one value by `deriveInput` at that value. Returns the state after the analysis, or `none` when the
+premise bounds `actual` itself, at some value (`boundsActual`) or as written, when it has no value
+or a value with metavariables, or when the analysis fails or its bound does not unify with the
+premise. -/
+private def supplyInput? (session : Session) (state : Analysis) (actual : Q(ℝ))
+    (argument : Lean.Expr) (deriveInput : Q(ℝ) → AnalyzeM Estimate) :
+    TacticM (Option Analysis) := do
+  let argument ← instantiateMVars argument
+  let type ← instantiateMVars (← inferType argument)
+  let supply (derive : AnalyzeM (Option Lean.Expr)) : TacticM (Option Analysis) :=
+    transaction? do
+      let (supplied?, next) ← (derive.run session).run state
+      let some supplied := supplied? | return none
+      let matched? ← attempt? 10000 do
+        unless ← isDefEq type (← inferType supplied) do return none
+        if argument.isMVar then argument.mvarId!.assign supplied
+        return some ()
+      return matched?.map fun _ => next
+  if type.isForall then
+    -- A bound at every coordinate of the container that `actual` reads is rejected like an
+    -- input equal to `actual`: supplying it would analyze the same read again.
+    if ← boundsActual type actual then return none
+    -- An error bound at every coordinate of a container input, from its analysis at a fresh one.
+    return ← supply (forallInput? type deriveInput)
+  let some (value, _, premise) ← boundConclusion? type | return none
+  let value : Q(ℝ) ← instantiateMVars value
+  if value.hasExprMVar || value == actual then return none
+  supply do return some (← presentInput (← deriveInput value) premise)
+
+/-- Fix, from `state`, the real parameters of a mixed rule that its budget `bound` mentions and
+that neither the computation nor the inputs fix, such as the margin of
+`MixedError.log_one_add_of_le`. A parameter that a premise bounds by a value without
+metavariables becomes the end of an enclosure of that value: of its analysis by `deriveInput` when
+it mentions a computed value, one that an input premise at a position in `inputs` bounds, and
+otherwise of the value itself. A premise on a computed value is preferred, and an analyzed
+enclosure also proves the premises that bound the parameter by the exact value of the enclosure.
+Returns the premises that mention a parameter, which become conditions rather than select the
+rule, with the state after the analyses, or `none` when an analysis is not mixed or its enclosure
+does not prove its premise. -/
+private def encloseParameters? (session : Session) (state : Analysis)
+    (arguments : Array Lean.Expr) (inputs : Array Nat) (bound : Bound)
+    (deriveInput : Q(ℝ) → AnalyzeM Estimate) : TacticM (Option (Array MVarId × Analysis)) := do
+  let budget ← match bound with
+    | .mixed relative absolute =>
+        pure [← instantiateMVars relative, ← instantiateMVars absolute]
+    | .absolute error => pure [← instantiateMVars error]
+  let computed ← inputs.filterMapM fun index => do
+    let type ← instantiateMVars (← inferType arguments[index]!)
+    return (← boundConclusion? type).map (·.1)
+  let mut state := state
+  let mut conditional := #[]
+  for argument in arguments do
+    let argument ← instantiateMVars argument
+    unless argument.isMVar do continue
+    let parameter := argument.mvarId!
+    unless ← withReducible (isDefEq (← parameter.getType) q(ℝ)) do continue
+    unless budget.any fun term => (term.findMVar? (· == parameter)).isSome do continue
+    let mut choice? := none
+    for premise in arguments do
+      let premise ← instantiateMVars premise
+      unless premise.isMVar do continue
+      let type ← instantiateMVars (← premise.mvarId!.getType)
+      if (type.findMVar? (· == parameter)).isSome then
+        conditional := conditional.push premise.mvarId!
+      let some (side, bounded) := parameterBound? parameter type | continue
+      if bounded.hasExprMVar then continue
+      let onComputed := computed.any fun value => (bounded.find? (· == value)).isSome
+      if choice?.isNone || onComputed then
+        choice? := some (premise.mvarId!, side, bounded, onComputed)
+    let some (premise, side, bounded, onComputed) := choice? | continue
+    let bounded : Q(ℝ) := bounded
+    unless onComputed do
+      parameter.assign (if side matches .magnitude then q(|$bounded|) else bounded)
+      premise.assign (← mkAppM ``le_refl #[← instantiateMVars (mkMVar parameter)])
+      continue
+    let (estimate, next) ← ((deriveInput bounded).run session).run state
+    state := next
+    let .mixed relative absolute := estimate.bound | return none
+    let center := estimate.reference
+    let (value, enclosed, centered?) : Q(ℝ) × Name × Option Name := match side with
+      | .upper => (q($center - ($relative * |$center| + $absolute)), ``MixedError.lower_le,
+          some ``MixedError.lower_le_center)
+      | .lower => (q($center + ($relative * |$center| + $absolute)), ``MixedError.le_upper,
+          some ``MixedError.center_le_upper)
+      | .magnitude => (q((1 + $relative) * |$center| + $absolute), ``MixedError.abs_le, none)
+    parameter.assign value
+    let enclosure ← mkAppM enclosed #[estimate.proof]
+    unless ← isDefEq (← premise.getType) (← inferType enclosure) do return none
+    premise.assign enclosure
+    -- A premise bounding the parameter by the exact value of the same enclosure holds too.
+    if let some centered := centered? then
+      let center ← mkAppM centered #[estimate.proof]
+      for other in conditional do
+        if ← other.isAssigned then continue
+        let matched? ← attempt? 1000 do
+          return if ← isDefEq (← other.getType) (← inferType center) then some () else none
+        if matched?.isSome then other.assign center
+  return some (conditional, state)
+
+/-- Whether the finiteness `type`, a test `test value = true`, concerns the value `source?`:
+`value` is it or, as a rule's instances may be spelled differently from the program's, is
+definitionally equal to it at reducible transparency. -/
+private def concernsSource (source? : Option Lean.Expr) (type : Lean.Expr) : MetaM Bool := do
+  let (some source, some value) := (source?, type.getAppArgs[1]!.getAppArgs.back?) |
+    return false
+  if value == source then return true
+  withReducible (isDefEq value source)
+
+/-- Settle, in order and from `state`, the open premises of a rule matched to `actual` once its
+inputs and parameters are fixed. Returns the obligations they leave and the state after their
+proofs, or `none` when a premise rejects the rule. The decoded rationals that an exact rule
+(`exact`) requires are evaluated, and the rule applies only when they hold. A condition in
+`conditional` is proved by `prove`, or else tidied and then discharged or kept (`require`). In
+mixed analysis an exact or mixed rule (`mixedRule`) is rejected unless `prove` proves its
+selection premises, and its nonzero tests, facts about every entry and real disequalities are
+proved by `prove` or else discharged or kept. A square-root domain that `prove` does not prove,
+and every other premise, is discharged or kept, in mixed analysis after tidying. The finiteness
+premises of mixed analysis come last, the result's own first, and those that `prove` does not
+prove remain obligations. -/
+private def settlePremises? (session : Session) (state : Analysis) (actual : Q(ℝ))
+    (arguments : Array Lean.Expr) (conditional : Array MVarId) (exact mixedRule : Bool)
+    (prove : MVarId → AnalyzeM Bool) : TacticM (Option (Array MVarId × Analysis)) := do
+  let selective := session.mixed && (exact || mixedRule)
+  let source? := decodedValue? actual
+  let cast := source?.any (·.isAppOf ``Model.cast)
+  let mut state := state
+  let mut pending := #[]
+  let mut finite := #[]
+  for argument in arguments do
+    let argument ← instantiateMVars argument
+    unless argument.isMVar do continue
+    let goal := argument.mvarId!
+    let type ← instantiateMVars (← goal.getType)
+    unless ← isProp type do continue
+    -- The exactness of a conversion, a decoded value `toRat? x = some q` such as that of a
+    -- literal, is evaluated; the rule applies only when it holds.
+    if exact && isDecodedRational type then
+      if type.hasFVar || type.hasMVar then return none
+      let decided? ← attempt? 10000 do
+        let remaining ← Lean.Elab.Tactic.run goal (evalTactic (← `(tactic| decide +kernel)))
+        return if remaining.isEmpty then some () else none
+      if decided?.isNone then return none
+      continue
+    if conditional.contains goal then
+      -- A condition the analysis does not prove, also when its search fails with an error,
+      -- stays a condition.
+      let proved? ← transaction? do
+        let (proved, next) ← ((prove goal).run session).run state
+        return if proved then some next else none
+      if let some next := proved? then state := next
+      else if let some condition ← session.tidy goal then
+        pending := pending ++ (← require session condition)
+    else if session.mixed && isFiniteness type then
+      finite := finite.push goal
+    else if selective && ((cast && isEncodingPolicy type) || (← isSelection type)) then
+      let (proved, next) ← ((prove goal).run session).run state
+      unless proved do return none
+      state := next
+    else if selective && (isNonzeroTest type || type.isForall ||
+        (type.isAppOfArity ``Ne 3 && (← isRealOrder type))) then
+      -- A nonzero divisor follows from its sign, and a fact about every entry from the facts
+      -- about one, or each remains an obligation.
+      let (proved, next) ← ((prove goal).run session).run state
+      state := next
+      unless proved do pending := pending ++ (← require session goal)
+    else if (domainValue? type).isSome then
+      -- The domain of a square root follows from the sign of its operand, or remains.
+      let proved? ← transaction? do
+        let (proved, next) ← ((prove goal).run session).run state
+        return if proved then some next else none
+      if let some next := proved? then state := next
+      else if !session.mixed then pending := pending ++ (← require session goal)
+      else if let some condition ← session.tidy goal then
+        pending := pending ++ (← require session condition)
+    else if session.mixed then
+      -- A premise of an instantiated rule reads its containers as the program does.
+      if let some condition ← session.tidy goal then
+        pending := pending ++ (← require session condition)
+    else pending := pending ++ (← require session goal)
+  -- The result's own finiteness comes first: its range theorem analyzes the operands.
+  let mut own := #[]
+  let mut operands := #[]
+  for goal in finite do
+    let type ← instantiateMVars (← goal.getType)
+    if ← concernsSource source? type then own := own.push goal
+    else operands := operands.push goal
+  for goal in own ++ operands do
+    let (proved, next) ← ((prove goal).run session).run state
+    state := next
+    unless proved do pending := pending.push goal
+  return some (pending, state)
+
 /-- Apply the bound built by `prepare` with its original instances. Input-error premises determine
 the reference before ordinary domain conditions are discharged or retained as obligations.
 In mixed analysis, every rule hands its finiteness premises, and exact operations and mixed rules
@@ -82,62 +295,14 @@ def applyRule? (actual : Q(ℝ)) (label : Name) (prepare : MetaM Lean.Expr) (exa
     trace[roundoff] "matched {label}; checking {arguments.size} parameters"
     -- Detect input-reference parameters before solving any premise. Two inputs may share a
     -- reference, so assigning it for the first must not hide the second input's error premise.
-    let needed ← getMVars (← instantiateMVars reference)
-    let mut inputs := #[]
-    for h : index in [:arguments.size] do
-      let argument ← instantiateMVars arguments[index]
-      unless argument.isMVar do continue
-      let type ← instantiateMVars (← argument.mvarId!.getType)
-      let some wanted ← inputReference? type | continue
-      let mut feedsReference := false
-      for dependency in wanted do
-        if needed.contains dependency && !(← isProp (← dependency.getType)) then
-          feedsReference := true
-      if feedsReference then inputs := inputs.push index
+    let inputs ← inputPositions arguments reference
     let propagatesInputs := !inputs.isEmpty
     let mut state := initial
     let mut allInputsAnalyzed := true
     for index in inputs do
-      let argument ← instantiateMVars arguments[index]!
-      let type ← instantiateMVars (← inferType argument)
-      if type.isForall then
-        -- A bound at every coordinate of the container that `actual` reads is rejected like an
-        -- input equal to `actual`: supplying it would analyze the same read again.
-        if ← boundsActual type actual then
-          allInputsAnalyzed := false
-          continue
-        -- An error bound at every coordinate of a container input, from its analysis at a fresh
-        -- one.
-        let resolved? ← transaction? do
-          let (supplied?, next) ← ((forallInput? type deriveInput).run session).run state
-          let some supplied := supplied? | return none
-          let matched? ← attempt? 10000 do
-            unless ← isDefEq type (← inferType supplied) do return none
-            if argument.isMVar then argument.mvarId!.assign supplied
-            return some ()
-          return matched?.map fun _ => next
-        if let some next := resolved? then state := next
-        else allInputsAnalyzed := false
-        continue
-      let some (value, _, premise) ← boundConclusion? type | do
-        allInputsAnalyzed := false
-        continue
-      let value : Q(ℝ) ← instantiateMVars value
-      if value.hasExprMVar || value == actual then
-        allInputsAnalyzed := false
-        continue
-      let resolved? ← transaction? do
-        let (bound, next) ← ((deriveInput value).run session).run state
-        let supplied ← presentInput bound premise
-        let matched? ← attempt? 10000 do
-          unless ← isDefEq type (← inferType supplied) do return none
-          if argument.isMVar then argument.mvarId!.assign supplied
-          return some ()
-        return matched?.map fun _ => next
-      if let some next := resolved? then
+      if let some next ← supplyInput? session state actual arguments[index]! deriveInput then
         state := next
-      else
-        allInputsAnalyzed := false
+      else allInputsAnalyzed := false
     -- In mixed analysis an input error the analysis cannot supply rejects the rule; it never
     -- becomes an obligation.
     if session.mixed then
@@ -155,138 +320,15 @@ def applyRule? (actual : Q(ℝ)) (label : Name) (prepare : MetaM Lean.Expr) (exa
         return some (← exactEstimate session.mixed actual, true, state)
     -- Capabilities still need their existing instance evidence; none is guessed or assumed.
     synthesizeInstances arguments binders
-    -- A real parameter that neither the computation nor the inputs fix, such as the margin of
-    -- `MixedError.log_one_add_of_le`, is the end of an enclosure that one of its premises bounds:
-    -- of a computed value, read off its analysis, or else of the bounded exact value itself. Its
-    -- other premises then become conditions rather than selecting the rule.
     let mut conditional := #[]
     if session.mixed && mixedRule then
-      let budget ← match bound with
-        | .mixed relative absolute =>
-            pure [← instantiateMVars relative, ← instantiateMVars absolute]
-        | .absolute error => pure [← instantiateMVars error]
-      let computed ← inputs.filterMapM fun index => do
-        let type ← instantiateMVars (← inferType arguments[index]!)
-        return (← boundConclusion? type).map (·.1)
-      for argument in arguments do
-        let argument ← instantiateMVars argument
-        unless argument.isMVar do continue
-        let parameter := argument.mvarId!
-        unless ← withReducible (isDefEq (← parameter.getType) q(ℝ)) do continue
-        unless budget.any fun term => (term.findMVar? (· == parameter)).isSome do continue
-        let mut choice? := none
-        for premise in arguments do
-          let premise ← instantiateMVars premise
-          unless premise.isMVar do continue
-          let type ← instantiateMVars (← premise.mvarId!.getType)
-          if (type.findMVar? (· == parameter)).isSome then
-            conditional := conditional.push premise.mvarId!
-          let some (side, bounded) := parameterBound? parameter type | continue
-          if bounded.hasExprMVar then continue
-          let onComputed := computed.any fun value => (bounded.find? (· == value)).isSome
-          if choice?.isNone || onComputed then
-            choice? := some (premise.mvarId!, side, bounded, onComputed)
-        let some (premise, side, bounded, onComputed) := choice? | continue
-        let bounded : Q(ℝ) := bounded
-        unless onComputed do
-          parameter.assign (if side matches .magnitude then q(|$bounded|) else bounded)
-          premise.assign (← mkAppM ``le_refl #[← instantiateMVars (mkMVar parameter)])
-          continue
-        let (estimate, next) ← ((deriveInput bounded).run session).run state
-        state := next
-        let .mixed relative absolute := estimate.bound | return none
-        let center := estimate.reference
-        let (value, enclosed, centered?) : Q(ℝ) × Name × Option Name := match side with
-          | .upper => (q($center - ($relative * |$center| + $absolute)), ``MixedError.lower_le,
-              some ``MixedError.lower_le_center)
-          | .lower => (q($center + ($relative * |$center| + $absolute)), ``MixedError.le_upper,
-              some ``MixedError.center_le_upper)
-          | .magnitude => (q((1 + $relative) * |$center| + $absolute), ``MixedError.abs_le, none)
-        parameter.assign value
-        let enclosure ← mkAppM enclosed #[estimate.proof]
-        unless ← isDefEq (← premise.getType) (← inferType enclosure) do return none
-        premise.assign enclosure
-        -- A premise bounding the parameter by the exact value of the same enclosure holds too.
-        if let some centered := centered? then
-          let center ← mkAppM centered #[estimate.proof]
-          for other in conditional do
-            if ← other.isAssigned then continue
-            let matched? ← attempt? 1000 do
-              return if ← isDefEq (← other.getType) (← inferType center) then some () else none
-            if matched?.isSome then other.assign center
-    let selective := session.mixed && (exact || mixedRule)
-    let cast := (decodedValue? actual).any (·.isAppOf ``Model.cast)
-    let mut pending := #[]
-    let mut finite := #[]
-    for argument in arguments do
-      let argument ← instantiateMVars argument
-      unless argument.isMVar do continue
-      let goal := argument.mvarId!
-      let type ← instantiateMVars (← goal.getType)
-      unless ← isProp type do continue
-      -- The exactness of a conversion, a decoded value `toRat? x = some q` such as that of a
-      -- literal, is evaluated; the rule applies only when it holds.
-      if exact && isDecodedRational type then
-        if type.hasFVar || type.hasMVar then return none
-        let decided? ← attempt? 10000 do
-          let remaining ← Lean.Elab.Tactic.run goal (evalTactic (← `(tactic| decide +kernel)))
-          return if remaining.isEmpty then some () else none
-        if decided?.isNone then return none
-        continue
-      if conditional.contains goal then
-        -- A condition the analysis does not prove, also when its search fails with an error,
-        -- stays a condition.
-        let proved? ← transaction? do
-          let (proved, next) ← ((prove goal).run session).run state
-          return if proved then some next else none
-        if let some next := proved? then state := next
-        else if let some condition ← session.tidy goal then
-          pending := pending ++ (← require session condition)
-      else if session.mixed && isFiniteness type then
-        finite := finite.push goal
-      else if selective && ((cast && isEncodingPolicy type) || (← isSelection type)) then
-        let (proved, next) ← ((prove goal).run session).run state
-        unless proved do return none
-        state := next
-      else if selective && (isNonzeroTest type || type.isForall ||
-          (type.isAppOfArity ``Ne 3 && (← isRealOrder type))) then
-        -- A nonzero divisor follows from its sign, and a fact about every entry from the facts
-        -- about one, or each remains an obligation.
-        let (proved, next) ← ((prove goal).run session).run state
-        state := next
-        unless proved do pending := pending ++ (← require session goal)
-      else if (domainValue? type).isSome then
-        -- The domain of a square root follows from the sign of its operand, or remains.
-        let proved? ← transaction? do
-          let (proved, next) ← ((prove goal).run session).run state
-          return if proved then some next else none
-        if let some next := proved? then state := next
-        else if !session.mixed then pending := pending ++ (← require session goal)
-        else if let some condition ← session.tidy goal then
-          pending := pending ++ (← require session condition)
-      else if session.mixed then
-        -- A premise of an instantiated rule reads its containers as the program does.
-        if let some condition ← session.tidy goal then
-          pending := pending ++ (← require session condition)
-      else pending := pending ++ (← require session goal)
-    -- The result's own finiteness comes first: its range theorem analyzes the operands.
-    let source? := decodedValue? actual
-    let mut own := #[]
-    let mut operands := #[]
-    -- A rule's instances may be spelled differently from the program's.
-    let concernsSource (type : Lean.Expr) : MetaM Bool := do
-      let (some source, some value) := (source?, type.getAppArgs[1]!.getAppArgs.back?) |
-        return false
-      if value == source then return true
-      withReducible (isDefEq value source)
-    for goal in finite do
-      let type ← instantiateMVars (← goal.getType)
-      if ← concernsSource type then own := own.push goal
-      else operands := operands.push goal
-    for goal in own ++ operands do
-      let (proved, next) ← ((prove goal).run session).run state
+      let some (conditions, next) ← encloseParameters? session state arguments inputs bound
+          deriveInput | return none
+      conditional := conditions
       state := next
-      unless proved do pending := pending.push goal
+    let some (pending, next) ← settlePremises? session state actual arguments conditional exact
+        mixedRule prove | return none
+    state := next
     for argument in arguments do
       let argument ← instantiateMVars argument
       unless argument.isMVar do continue
@@ -302,12 +344,13 @@ def applyRule? (actual : Q(ℝ)) (label : Name) (prepare : MetaM Lean.Expr) (exa
     if reference.hasExprMVar || unresolved then
       trace[roundoff] "unresolved reference or budget after {label}"
       return none
+    let source? := decodedValue? actual
     let mut finite? := none
     if session.mixed then
       for argument in arguments do
         let type ← instantiateMVars (← inferType argument)
         unless isFiniteness type do continue
-        if ← concernsSource type then finite? := some (← instantiateMVars argument)
+        if ← concernsSource source? type then finite? := some (← instantiateMVars argument)
       if let (true, none, some source) := (exact, finite?, source?) then
         finite? ← exactFinite? label arguments source
       -- A generated rule also concludes that its output is finite, under the conditions of its

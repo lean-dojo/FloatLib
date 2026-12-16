@@ -114,12 +114,12 @@ theorem mod_eq (x : Int) {d : Nat} (hd : 0 < d) : ((mod x d : Nat) : Int) = x % 
   cases x with
   | ofNat m =>
     change ((m % d : Nat) : Int) = _
-    rw [Int.natCast_mod]
+    rw [Int.natCast_emod]
     rfl
   | negSucc m =>
     change ((d - (m % d + 1) : Nat) : Int) = _
     have hlt : m % d < d := Nat.mod_lt m hd
-    rw [Int.negSucc_emod m (by exact_mod_cast hd), ← Int.natCast_mod]
+    rw [Int.negSucc_emod m (by exact_mod_cast hd), ← Int.natCast_emod]
     omega
 
 /-- `Z.ediv` is the division `/` of integers. -/

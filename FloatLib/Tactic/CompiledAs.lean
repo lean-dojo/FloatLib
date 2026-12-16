@@ -20,6 +20,7 @@ in the importing mathematical module.
 
 public meta section
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 /--
 `compiled_as f := g by lemma` declares the theorem `f_eq_compiled : @f = @g` and tags it
 `@[csimp]`, so that compiled code runs `g` in place of `f`. `lemma` states

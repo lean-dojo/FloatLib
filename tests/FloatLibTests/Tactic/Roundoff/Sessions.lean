@@ -870,4 +870,64 @@ run_meta do
   if next.seed == session.seed || next.seed == other.seed then
     throwError "a set prepared after the kept ones were dropped has the seed of an earlier one"
 
+/-! ## Two instances of one priority, activated in opposite orders -/
+
+/-- A class of this file with two scoped instances of the same priority. -/
+class Pick where
+  /-- The instance's choice. -/
+  choice : Nat
+
+namespace PickFirst
+/-- An instance that only `open PickFirst` activates. -/
+scoped instance first : Pick := ⟨1⟩
+end PickFirst
+
+namespace PickSecond
+/-- An instance that only `open PickSecond` activates. -/
+scoped instance second : Pick := ⟨2⟩
+end PickSecond
+
+open Lean Meta in
+-- Type class resolution tries the instance activated last first, so the two orders select
+-- different instances, and the instances of rule preparation have different keys for them. An
+-- activation repeated in between leaves the state, and the key, as they are.
+run_meta do
+  let base ← getEnv
+  let activate (namespaces : List Name) : Environment :=
+    namespaces.foldl (instanceExtension.activateScoped · ·) base
+  let first := (``PickFirst.first).getPrefix
+  let second := (``PickSecond.second).getPrefix
+  let chosen (environment : Environment) : MetaM Lean.Expr :=
+    withEnv environment do instantiateMVars (← synthInstance (mkConst ``Pick))
+  let keyAt (environment : Environment) : MetaM (Array (Name × Lean.Expr)) :=
+    withEnv environment Roundoff.instancesKey
+  if (← chosen (activate [first, second])) == (← chosen (activate [second, first])) then
+    throwError "the two activation orders select the same instance"
+  if (← keyAt (activate [first, second])) == (← keyAt (activate [second, first])) then
+    throwError "two activation orders that select different instances have the same key"
+  unless (← keyAt (activate [first, first, second])) == (← keyAt (activate [first, second])) do
+    throwError "the same instances in the same order give two keys"
+
+open Lean Meta in
+-- Type class resolution does not use private instances while the environment is exporting, and
+-- a smaller result size, depth or recursion limit can prune an answer, so the export mode, the
+-- limits and the compatibility option of backtracking are in the key.
+run_meta do
+  let base ← getEnv
+  if (← withEnv (base.setExporting true) Roundoff.instancesKey) ==
+      (← withEnv (base.setExporting false) Roundoff.instancesKey) then
+    throwError "the key does not tell the two export modes apart"
+  if (← withOptions (synthInstance.maxSize.set · 8) Roundoff.instancesKey) ==
+      (← Roundoff.instancesKey) then
+    throwError "the key does not tell two limits of the result size apart"
+  if (← withOptions (maxSynthPendingDepth.set · 2) Roundoff.instancesKey) ==
+      (← withOptions (maxSynthPendingDepth.set · 1) Roundoff.instancesKey) then
+    throwError "the key does not tell two depths of pending instances apart"
+  if (← withOptions (backward.synthInstance.canonInstances.set · false) Roundoff.instancesKey) ==
+      (← withOptions (backward.synthInstance.canonInstances.set · true) Roundoff.instancesKey) then
+    throwError "the key does not tell the two settings of canonInstances apart"
+  if (← withOptions (maxRecDepth.set · 2000) Roundoff.instancesKey) ==
+      (← withOptions (maxRecDepth.set · 1000) Roundoff.instancesKey) then
+    throwError "the key does not tell two recursion limits apart"
+
 end FloatLibTests.Conformance.BinaryInterchange.RoundoffSessions

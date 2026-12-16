@@ -70,7 +70,7 @@ def ofInt? (digits : ℤ) : Option FormatPrecision :=
 /-- A checked precision remains positive after conversion to the integer exponent parameter. -/
 @[simp] theorem toInt_pos (precision : FormatPrecision) : 0 < precision.toInt := by
   change (0 : ℤ) < ((precision : ℕ) : ℤ)
-  exact_mod_cast precision.2
+  exact_mod_cast precision.property
 
 /-- Natural precision validation fails at zero and nowhere else. -/
 @[simp] theorem ofNat?_eq_none_iff (digits : ℕ) :

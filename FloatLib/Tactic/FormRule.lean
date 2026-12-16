@@ -23,6 +23,7 @@ namespace FloatLib.Floats.ExecFloat.KernelPath
 
 open FloatLib.Numerics
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `form_rule rule [Class] operation (arguments) : lhs := lemma, "name"` declares `rule`, tagged

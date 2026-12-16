@@ -92,7 +92,7 @@ def fmaInputs {Word : Type} (cases : EdgeCases Word) : List (Word × Word × Wor
 /-- Sampled disagreements between the unchecked binary32 host API and proved software. -/
 def binary32UncheckedFailures : Thunk Nat := ⟨fun _ =>
   let ofBits : UInt32 → Binary32 := NativeFPU.ofBinary32Bits
-  let same (left right : Binary32) : Bool := left.raw.1 == right.raw.1
+  let same (left right : Binary32) : Bool := left.raw.val == right.raw.val
   pairFailures binary32Cases ofBits same NativeFPU.Unchecked.add32 Backend.wordAdd +
   pairFailures binary32Cases ofBits same NativeFPU.Unchecked.sub32 Backend.wordSub +
   pairFailures binary32Cases ofBits same NativeFPU.Unchecked.mul32 Backend.wordMul +
@@ -102,7 +102,7 @@ def binary32UncheckedFailures : Thunk Nat := ⟨fun _ =>
 /-- Sampled disagreements between public binary32 dispatch and the selected software kernels. -/
 def binary32DispatchFailures : Thunk Nat := ⟨fun _ =>
   let ofBits : UInt32 → Binary32 := NativeFPU.ofBinary32Bits
-  let same (left right : Binary32) : Bool := left.raw.1 == right.raw.1
+  let same (left right : Binary32) : Bool := left.raw.val == right.raw.val
   pairFailures binary32Cases ofBits same ExecFloat.add Backend.wordAdd +
   pairFailures binary32Cases ofBits same ExecFloat.sub Backend.wordSub +
   pairFailures binary32Cases ofBits same ExecFloat.mul Backend.wordMul +
@@ -113,7 +113,7 @@ def binary32DispatchFailures : Thunk Nat := ⟨fun _ =>
 /-- Sampled disagreements between the unchecked binary64 host API and proved software. -/
 def binary64UncheckedFailures : Thunk Nat := ⟨fun _ =>
   let ofBits : UInt64 → Binary64 := NativeFPU.ofBinary64Bits
-  let same (left right : Binary64) : Bool := left.raw.1 == right.raw.1
+  let same (left right : Binary64) : Bool := left.raw.val == right.raw.val
   pairFailures binary64Cases ofBits same NativeFPU.Unchecked.add64 Backend.wordAdd +
   pairFailures binary64Cases ofBits same NativeFPU.Unchecked.sub64 Backend.wordSub +
   pairFailures binary64Cases ofBits same NativeFPU.Unchecked.mul64 Backend.wordMul +
@@ -121,7 +121,7 @@ def binary64UncheckedFailures : Thunk Nat := ⟨fun _ =>
   sqrtFailures binary64Cases ofBits same NativeFPU.Unchecked.sqrt64 Backend.wordSqrt⟩
 
 /-- Bit equality of two stored binary64 words. -/
-def sameBinary64 (left right : Binary64) : Bool := left.raw.1 == right.raw.1
+def sameBinary64 (left right : Binary64) : Bool := left.raw.val == right.raw.val
 
 /-!
 The six binary64 dispatch comparisons are separate definitions on purpose. Each public operation

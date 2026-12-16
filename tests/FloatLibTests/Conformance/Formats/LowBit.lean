@@ -126,7 +126,7 @@ example {scaleValue value : Numerics.Dyadic}
     (scale : AtFinite scaleValue)
     (x : (NumericalSystem.exact Numerics.Dyadic).AtFinite value) :
     Option.map (NumericalSystem.exact Numerics.Dyadic).denote
-        (scaleDyadic? scale.1 x.1) =
+        (scaleDyadic? scale.val x.val) =
       some (.finite (Numerics.Dyadic.mul scaleValue value)) := by
   exact Operation.Checked2.map_denote scaleDyadic_refines scale x
 

@@ -507,7 +507,7 @@ theorem atanhValue_eq_log {w : ℂ} (hpos : w ≠ 1) :
         ← div_pow, Real.log_pow]
       push_cast
       ring
-    · rw [Complex.log_im, hP, Complex.arg_real_mul _ (Complex.normSq_pos.mpr hsub)]
+    · rw [Complex.log_im, hP, Complex.arg_ofReal_mul (Complex.normSq_pos.mpr hsub) _]
   rw [hlog, atanhValue, hN, hD]
   apply Complex.ext <;> simp
   ring
@@ -518,7 +518,7 @@ theorem tanh_atanhValue {w : ℂ} (hpos : w ≠ 1) (hneg : w ≠ -1) :
   have hsub : 1 - w ≠ 0 := sub_ne_zero.mpr (Ne.symm hpos)
   have hadd : 1 + w ≠ 0 := fun h => hneg (by linear_combination h)
   have hexp : Complex.exp (atanhValue w) ^ 2 = (1 + w) / (1 - w) := by
-    rw [← Complex.exp_nat_mul, atanhValue_eq_log hpos,
+    rw [← Complex.exp_natCast_mul, atanhValue_eq_log hpos,
       show ((2 : ℕ) : ℂ) * (Complex.log ((1 + w) / (1 - w)) / 2) =
         Complex.log ((1 + w) / (1 - w)) by push_cast; ring]
     exact Complex.exp_log (div_ne_zero hadd hsub)

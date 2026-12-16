@@ -26,6 +26,7 @@ namespace FloatLib.Floats.Formats.Posit.Configured.Plan
 open FloatLib.Floats.ExecFloat
 open FloatLib.Floats.ExecFloat.Backend
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `plan_capability Op op kind byte_eq "Name" for Spec.op := pair` declares

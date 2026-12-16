@@ -283,8 +283,13 @@ meta def largestFinite (summary : Summary) : String :=
   withApproximation s!"(2 - 2^-{gap}) * 2^{summary.maxNormalExponent}"
     (2 ^ (gap + 1) - 1) (summary.maxNormalExponent - gap)
 
-/-- The theorem groups about the proof model `Model format`, the binary descriptor's own values. -/
-meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
+/--
+The theorem groups about what `Model format` values mean and what its operations return: the
+meaning of every bit pattern, arithmetic and its reference operations, rounding and exception
+flags, and classification, comparison, neighbors, remainder, rounding to integers, and the other
+operations.
+-/
+private meta def operationSurfaces (summary : Summary) : List TheoremSurface :=
   [ { topic := "meaning of every bit pattern"
       declarations := []
       definitions := [``Model.exactValue, ``Model.AtExact, ``Model.AtValue]
@@ -460,7 +465,14 @@ meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
       applicability := integralApplicability summary
       scope := "IEEE-style descriptor with fracWidth ≤ maxNormalExponent; finite inputs as \
         stated by each theorem" }
-  , { topic := "IEEE directed rounding and interval enclosures"
+  ]
+
+/--
+The theorem groups about directed rounding and interval enclosures in `Model format`, for IEEE
+descriptors and, within the largest finite magnitude, for all-words-finite encodings.
+-/
+private meta def enclosureSurfaces (summary : Summary) : List TheoremSurface :=
+  [ { topic := "IEEE directed rounding and interval enclosures"
       declarations :=
         [ ``Model.toEReal_add_down_le
         , ``Model.le_toEReal_add_up
@@ -509,7 +521,16 @@ meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
         statement :=
           "Range-limited directed endpoints enclose exact dyadic add, subtract, and multiply \
             results." } }
-  , { topic := "generic rounding-grid error bounds"
+  ]
+
+/--
+The theorem groups about rounding error in `Model format`: the error bounds of the rounding grid,
+exact compatible widening, mixed-precision sequential reductions and matrix entries,
+requested-precision decimal and hexadecimal output, half-ulp error and the exact operations, and
+mixed relative and absolute error.
+-/
+private meta def roundoffSurfaces (summary : Summary) : List TheoremSurface :=
+  [ { topic := "generic rounding-grid error bounds"
       declarations :=
         [ ``Model.abs_roundAt_sub_le
         , ``Model.roundAt_mem_Icc
@@ -641,7 +662,15 @@ meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
           "relative error r and absolute errors d and e_i has relative error " ++
           "(1 + u)^n * (1 + r) - 1 and absolute error (1 + u)^n * (d + sum e_i), so exact " ++
           "inputs give (1 + u)^n - 1. A one-hot sum over distinct indices is exact." } }
-  , { topic := "casts to IEEE destinations"
+  ]
+
+/--
+The theorem groups about rounding exact values into `Model format`: casts from any descriptor,
+directed conversion of rationals, exactly accumulated sums and dot products, and, through proof
+contracts, the values of transcendental functions.
+-/
+private meta def roundingSurfaces (summary : Summary) : List TheoremSurface :=
+  [ { topic := "casts to IEEE destinations"
       declarations :=
         [ ``Model.cast_eq_roundAt
         , ``Model.cast_exact_of_gridExtension
@@ -708,6 +737,11 @@ meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
           kernels; numerical accuracy or correct rounding requires an inhabited certificate \
           connecting the selected kernel to the real function" }
   ]
+
+/-- The theorem groups about the proof model `Model format`, the binary descriptor's own values. -/
+meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
+  operationSurfaces summary ++ enclosureSurfaces summary ++ roundoffSurfaces summary ++
+    roundingSurfaces summary
 
 /-- The theorem groups about configured values, such as `Binary32` values. -/
 private meta def configuredSurfaces (summary : Summary) (operations : CoreOperationCoverage) :

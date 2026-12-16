@@ -224,8 +224,12 @@ private meta def configuredSurfaces (carrier : Carrier) (operations : CoreOperat
         "every value, including NaR, for any lawful codec; exact decimal output, without a " ++
         "shortest-string guarantee" } ] ++ packed
 
-/-- The theorem groups about the posit proof model `Model format`. -/
-meta def modelSurfaces : List TheoremSurface :=
+/--
+The theorem groups about the values of `Model format`: zero and NaR, the standard comparison order
+and finite enumeration, exact coordinates of ordinary values, the exact tapered-field decoder, and
+the one-point and projective-line views.
+-/
+private meta def valueSurfaces : List TheoremSurface :=
   [ { topic := "exact zero and NaR semantics"
       declarations :=
         [ ``Model.decode_zero
@@ -286,7 +290,14 @@ meta def modelSurfaces : List TheoremSurface :=
         "finite values embed exactly from Rat into Real; projective views are optional and \
           deliberately identify NaR with the added point; primary NumericalValue semantics does \
           not" }
-  , { topic := "current-standard basic functions"
+  ]
+
+/--
+The theorem groups about the arithmetic of `Model format`: the standard basic functions, rounding
+of exact rationals, and the exact-dyadic refinement of the six core operations.
+-/
+private meta def arithmeticSurfaces : List TheoremSurface :=
+  [ { topic := "current-standard basic functions"
       declarations :=
         [ ``Model.prior_next
         , ``Model.next_prior
@@ -367,7 +378,14 @@ meta def modelSurfaces : List TheoremSurface :=
           "All six core operations refine their exact rational or real specification with one \
             final posit rounding; no uniform global relative-error constant is claimed for \
             tapered precision." } }
-  , { topic := "once-rounded algebraic functions"
+  ]
+
+/--
+The theorem groups about the elementary functions of `Model format`: the once-rounded algebraic
+functions, powers, exponentials, logarithms, and the trigonometric and hyperbolic functions.
+-/
+private meta def elementaryFunctionSurfaces : List TheoremSurface :=
+  [ { topic := "once-rounded algebraic functions"
       declarations :=
         [ ``Model.rSqrt_eq_roundPositive
         , ``Model.hypot_eq_roundPositive
@@ -514,7 +532,14 @@ meta def modelSurfaces : List TheoremSurface :=
         statement :=
           "Direct and inverse hyperbolic functions compare exact expressions with each " ++
           "rounding boundary, without rounding intermediate exponentials or logarithms." } }
-  , { topic := "exact decimal input and output"
+  ]
+
+/--
+The theorem groups about converting `Model format` values to and from decimal text and fixed-width
+signed integers.
+-/
+private meta def conversionSurfaces : List TheoremSurface :=
+  [ { topic := "exact decimal input and output"
       declarations :=
         [ ``Model.parse_eq_roundRat
         , ``Model.parse_display
@@ -546,7 +571,15 @@ meta def modelSurfaces : List TheoremSurface :=
           "Integer input sentinel maps to NaR. The reverse conversion rounds to nearest " ++
           "integer with even ties, checks range before encoding, and returns the sentinel " ++
           "for NaR or overflow." } }
-  , { topic := "mathematical square-root refinement"
+  ]
+
+/--
+The theorem groups about the executable rounding kernels of `Model format`: the square-root path,
+which equals rounding of `Real.sqrt` on nonnegative finite inputs, and the direct construction of
+rounded dyadic, quotient and square-root results.
+-/
+private meta def kernelSurfaces : List TheoremSurface :=
+  [ { topic := "mathematical square-root refinement"
       declarations :=
         [ ``Model.lowerSqrtCode_eq_realRounding_lowerCode
         , ``Model.roundSqrtCode_eq_roundPositiveCode
@@ -594,6 +627,11 @@ meta def modelSurfaces : List TheoremSurface :=
           root generates one destination-width integer-root prefix and jams its exact square \
           remainder; neither direct kernel has a candidate certificate or search path" }
   ]
+
+/-- The theorem groups about the posit proof model `Model format`. -/
+meta def modelSurfaces : List TheoremSurface :=
+  valueSurfaces ++ arithmeticSurfaces ++ elementaryFunctionSurfaces ++ conversionSurfaces ++
+  kernelSurfaces
 
 /-- The theorem groups about the standard quire `Quire.Model format` of a posit format. -/
 meta def quireSurfaces : List TheoremSurface :=

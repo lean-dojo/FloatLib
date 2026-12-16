@@ -30,7 +30,7 @@ open FloatLib.Numerics
 /-- Read the normal significand without allocating a separate array of fraction limbs. -/
 @[inline] def sqrtMantissa {fmt : FloatFormat} (x : Value fmt) : Nat :=
   let implicitBit := 1 <<< fmt.fracWidth
-  implicitBit + (LimbArray.Internal.toNat x.1 &&& (implicitBit - 1))
+  implicitBit + (LimbArray.Internal.toNat x.val &&& (implicitBit - 1))
 
 /--
 Square root of normal scalar fields, with remainder rounding and a possible exponent carry.

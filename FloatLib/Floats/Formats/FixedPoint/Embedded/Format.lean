@@ -90,11 +90,11 @@ abbrev Format.Code (format : Format) :=
 /-- WG14 N1169 (2006 TR 18037 draft), §4.1.7.4, C 7.18a.6.5: the stored signed or unsigned
     integer coefficient. -/
 @[inline] def bitsfx {format : Format} (value : format.Code) : Int :=
-  value.1
+  value.val
 
 /-- Exact rational denotation of a binary fixed-point code. -/
 @[inline] def Format.decode {format : Format} (value : format.Code) : ℚ :=
-  format.quantizer.dequantize value.1
+  format.quantizer.dequantize value.val
 
 /-- WG14 N1169 (2006 TR 18037 draft), §4.1.7.5, C 7.18a.6.6: an exactly representable integer
     coefficient.
@@ -125,7 +125,7 @@ theorem fxbits_eq_some_iff (format : Format) (coefficient : Int) (value : format
   · rename_i h
     simp only [reduceCtorEq, false_iff]
     intro he
-    exact h (he ▸ value.2)
+    exact h (he ▸ value.property)
 
 /-- Every stored coefficient survives the standard bitwise conversion round trip. -/
 @[simp] theorem fxbits_bitsfx {format : Format} (value : format.Code) :
@@ -135,8 +135,8 @@ theorem fxbits_eq_some_iff (format : Format) (coefficient : Int) (value : format
 /-- Complete nonpadding word, with two's-complement encoding for signed values. -/
 @[inline] def Format.toBits {format : Format} (value : format.Code) :
     BitVec format.width :=
-  if format.signed then BitVec.ofInt format.width value.1
-  else BitVec.ofNat format.width value.1.toNat
+  if format.signed then BitVec.ofInt format.width value.val
+  else BitVec.ofNat format.width value.val.toNat
 
 /-- Decode every nonpadding word into its signed or unsigned coefficient interval. -/
 @[inline] def Format.ofBits (format : Format) (bits : BitVec format.width) : format.Code :=
@@ -164,7 +164,7 @@ theorem bitsfx_ofBits (format : Format) (bits : BitVec format.width) :
   apply Subtype.ext
   change bitsfx _ = bitsfx value
   rw [bitsfx_ofBits]
-  have hr : format.integerFormat.InRange value.1 := value.2
+  have hr : format.integerFormat.InRange value.val := value.property
   by_cases hs : format.signed
   · simp only [hs, ↓reduceIte, Format.toBits]
     rw [Format.integerFormat, ite_eq_left hs] at hr

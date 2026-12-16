@@ -122,6 +122,86 @@ theorem roundNormalNative_eq_bounds
   rfl
 
 /--
+For a one-word format, packing the biased exponent `exponent + bias` of a normal-range exponent
+with a significand word of value at least `2 ^ fracWidth`, minus the implicit bit, gives
+`Model.ofFields` with that biased exponent and the fraction `mantissa.toNat - 2 ^ fracWidth`.
+-/
+private theorem ofWord_packFields_normal
+    (fmt : FloatFormat) (hwidth : fmt.bitWidth ≤ 64) (sign : Bool)
+    (exponent : Int)
+    (hmin : fmt.ieeeMinNormalExponent ≤ exponent)
+    (hmax : exponent ≤ Int.ofNat fmt.ieeeMaxNormalExponent)
+    (mantissa : UInt64) (hmantissa : 2 ^ fmt.fracWidth ≤ mantissa.toNat) :
+    NativeSmallWord.ofWord (fmt := fmt)
+        (NativeSmallWord.packFields fmt sign
+          (UInt64.ofNat (Int.toNat (exponent + Int.ofNat fmt.bias)))
+          (mantissa - NativeSmallWord.hiddenBit fmt)) =
+      Model.ofFields fmt sign (Int.toNat (exponent + Int.ofNat fmt.bias))
+        (mantissa.toNat - 2 ^ fmt.fracWidth) := by
+  have hhidden := NativeSmallWord.hiddenBit_toNat_of_width fmt hwidth
+  rw [NativeSmallWord.ofWord_packFields hwidth,
+    UInt64.toNat_ofNat_of_lt' (encodedExponent_fit fmt hwidth exponent hmin hmax),
+    UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega)), hhidden]
+
+/--
+For a one-word format, the carry handling, overflow test and field packing that end
+`roundNormalNativeBounds?` agree with the same steps of `normalSpec?` applied to the rounded word's
+natural value, whenever that value is at least `2 ^ fracWidth` and the leading exponent is at least
+`ieeeMinNormalExponent`.
+-/
+private theorem finish_eq_spec
+    (fmt : FloatFormat) (hwidth : fmt.bitWidth ≤ 64) (sign : Bool)
+    (rounded : UInt64) (roundedNat : Nat) (hrounded : rounded.toNat = roundedNat)
+    (hlower : 2 ^ fmt.fracWidth ≤ roundedNat)
+    (totalExponent : Int) (hmin : fmt.ieeeMinNormalExponent ≤ totalExponent) :
+    (let carry := rounded == NativeSmallWord.carryBit fmt
+      let normalizedExponent :=
+        if carry then totalExponent + 1 else totalExponent
+      if Int.ofNat fmt.ieeeMaxNormalExponent < normalizedExponent then
+        none
+      else
+        let normalizedMantissa :=
+          if carry then NativeSmallWord.hiddenBit fmt else rounded
+        let encodedExponent :=
+          UInt64.ofNat
+            (Int.toNat (normalizedExponent + Int.ofNat fmt.bias))
+        let fraction :=
+          normalizedMantissa - NativeSmallWord.hiddenBit fmt
+        some <| NativeSmallWord.ofWord <|
+          NativeSmallWord.packFields fmt sign encodedExponent fraction) =
+      (let carry := roundedNat == Model.pow2 (fmt.fracWidth + 1)
+        let normalizedExponent :=
+          if carry then totalExponent + 1 else totalExponent
+        if Int.ofNat fmt.ieeeMaxNormalExponent < normalizedExponent then
+          none
+        else
+          let normalizedMantissa :=
+            if carry then Model.pow2 fmt.fracWidth else roundedNat
+          some <| Model.ofFields fmt sign
+            (Int.toNat (normalizedExponent + Int.ofNat fmt.bias))
+            (normalizedMantissa - Model.pow2 fmt.fracWidth)) := by
+  have hhidden := NativeSmallWord.hiddenBit_toNat_of_width fmt hwidth
+  have hcarry :
+      (rounded == NativeSmallWord.carryBit fmt) =
+        (roundedNat == Model.pow2 (fmt.fracWidth + 1)) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq]
+    rw [← UInt64.toNat_inj, hrounded,
+      NativeSmallWord.carryBit_toNat_of_width fmt hwidth, Model.pow2_eq_two_pow]
+  simp only [hcarry, Model.pow2_eq_two_pow]
+  cases roundedNat == 2 ^ (fmt.fracWidth + 1)
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    split
+    · rfl
+    · rw [ofWord_packFields_normal fmt hwidth sign totalExponent hmin (by omega) rounded
+        (by omega), hrounded]
+  · simp only [↓reduceIte]
+    split
+    · rfl
+    · rw [ofWord_packFields_normal fmt hwidth sign (totalExponent + 1) (by omega) (by omega)
+        (NativeSmallWord.hiddenBit fmt) (by omega), hhidden]
+
+/--
 For nonzero significands of at most `fracWidth + 1` bits, the native normal-range quotient rounder
 of a one-word format returns the generic normal-range specification `normalSpec?`, declines
 included. The binary64 division kernel is this rounder at binary64.
@@ -150,9 +230,6 @@ theorem roundNormalNative_eq_spec
     simp [hdenNat]
   have hfloor :=
     floorLog2RatWord_eq num den hden
-  have hshift :=
-    NativeWordQuotient.normalShift_eq
-      fmt num den hnumFit
   have hdenFit63 : den.toNat < 2 ^ 63 := by
     have hpow :
         2 ^ (fmt.fracWidth + 1) ≤ 2 ^ 63 :=
@@ -180,170 +257,11 @@ theorem roundNormalNative_eq_spec
     simp only [hlow, hhigh, decide_false, decide_true, Bool.false_or,
       Bool.or_true, ite_true]
     rfl
-  simp only [hlow, hhigh, decide_false, Bool.false_or]
-  have htotalMin :
-      fmt.ieeeMinNormalExponent ≤
-        floorLog2RatWord num den + exponent := by
-    omega
-  have htotalMax :
-      floorLog2RatWord num den + exponent ≤
-        Int.ofNat fmt.ieeeMaxNormalExponent := by
-    omega
-  let shift :=
-    Int.toNat
-      (Int.ofNat fmt.fracWidth -
-        floorLog2RatWord num den)
-  let nativeMantissa :=
-    roundScaledQuotient num den shift
-  let genericMantissa :=
-    Numerics.roundQuotientEven
-      (num.toNat <<< shift) den.toNat
-  have hmantissa :
-      nativeMantissa.toNat = genericMantissa := by
-    simpa only [shift, nativeMantissa, genericMantissa] using hquotient
-  have hcarry :
-      nativeMantissa = NativeSmallWord.carryBit fmt ↔
-        genericMantissa = Model.pow2 (fmt.fracWidth + 1) := by
-    rw [← UInt64.toNat_inj, hmantissa,
-      NativeSmallWord.carryBit_toNat_of_width fmt hwidth]
-    simp only [Model.pow2_eq_two_pow]
-  have hbounds :
-      2 ^ fmt.fracWidth ≤ genericMantissa ∧
-        genericMantissa ≤ 2 ^ (fmt.fracWidth + 1) := by
-    simpa only [shift, genericMantissa] using
-      (NativeWordQuotient.roundedMantissa_bounds
-        fmt num den hnum hden hnumFit)
-  by_cases hnativeCarry :
-      nativeMantissa = NativeSmallWord.carryBit fmt
-  · have hgenericCarry := hcarry.mp hnativeCarry
-    have hnativeCarryBool :
-        (nativeMantissa == NativeSmallWord.carryBit fmt) = true := by
-      simpa using hnativeCarry
-    have hgenericCarryBool :
-        (genericMantissa ==
-          Model.pow2 (fmt.fracWidth + 1)) = true := by
-      simpa using hgenericCarry
-    simp only [shift, nativeMantissa, genericMantissa,
-      hnativeCarryBool, hgenericCarryBool]
-    simp only [Bool.false_eq_true, ↓reduceIte, Int.ofNat_eq_natCast, Order.lt_add_one_iff,
-      UInt64.sub_self, hdenZero, hnumZero, Bool.or_self, pow2_eq_two_pow, tsub_self]
-    split
-    · rfl
-    · have hencodedFit :
-          Int.toNat
-              (floorLog2RatWord num den + exponent +
-                1 + Int.ofNat fmt.bias) < 2 ^ 64 := by
-        have hcarryMin :
-            fmt.ieeeMinNormalExponent ≤
-              floorLog2RatWord num den + exponent + 1 := by
-          omega
-        have hstrict :
-            floorLog2RatWord num den + exponent <
-              Int.ofNat fmt.ieeeMaxNormalExponent :=
-          lt_of_not_ge ‹¬Int.ofNat fmt.ieeeMaxNormalExponent ≤
-            floorLog2RatWord num den + exponent›
-        have hcarryMax :
-            floorLog2RatWord num den + exponent + 1 ≤
-              Int.ofNat fmt.ieeeMaxNormalExponent := by
-          omega
-        exact encodedExponent_fit fmt hwidth
-          (floorLog2RatWord num den + exponent + 1)
-          hcarryMin hcarryMax
-      have hencodedWord :
-          (UInt64.ofNat
-              (Int.toNat
-                (floorLog2RatWord num den + exponent +
-                  1 + Int.ofNat fmt.bias))).toNat =
-            Int.toNat
-              (floorLog2RatWord num den + exponent +
-                1 + Int.ofNat fmt.bias) :=
-        UInt64.toNat_ofNat_of_lt hencodedFit
-      rw [NativeSmallWord.ofWord_packFields hwidth]
-      change
-        some
-            (Model.ofFields fmt sign
-              (UInt64.ofNat
-                (Int.toNat
-                  (floorLog2RatWord num den + exponent +
-                    1 + Int.ofNat fmt.bias))).toNat
-              (0 : UInt64).toNat) =
-          some
-            (Model.ofFields fmt sign
-              (Int.toNat
-                (floorLog2RatWord num den + exponent +
-                  1 + Int.ofNat fmt.bias))
-              0)
-      simp only [hencodedWord, UInt64.toNat_zero]
-  · have hgenericCarry :
-        genericMantissa ≠ Model.pow2 (fmt.fracWidth + 1) :=
-      (not_congr hcarry).mp hnativeCarry
-    have hnativeCarryBool :
-        (nativeMantissa == NativeSmallWord.carryBit fmt) = false := by
-      simpa using hnativeCarry
-    have hgenericCarryBool :
-        (genericMantissa ==
-          Model.pow2 (fmt.fracWidth + 1)) = false := by
-      simpa using hgenericCarry
-    have hbaseLe :
-        NativeSmallWord.hiddenBit fmt ≤ nativeMantissa := by
-      apply UInt64.le_iff_toNat_le.mpr
-      rw [NativeSmallWord.hiddenBit_toNat_of_width fmt hwidth, hmantissa]
-      exact hbounds.1
-    have hfractionFit :
-        genericMantissa - 2 ^ fmt.fracWidth < 2 ^ 64 := by
-      have hpow :
-          2 ^ (fmt.fracWidth + 1) ≤ 2 ^ 63 :=
-        Nat.pow_le_pow_right (by decide) (by omega)
-      omega
-    have hfraction :
-        nativeMantissa - NativeSmallWord.hiddenBit fmt =
-          UInt64.ofNat
-            (genericMantissa - 2 ^ fmt.fracWidth) := by
-      apply UInt64.toNat_inj.mp
-      rw [UInt64.toNat_sub_of_le _ _ hbaseLe,
-        NativeSmallWord.hiddenBit_toNat_of_width fmt hwidth, hmantissa]
-      exact (UInt64.toNat_ofNat_of_lt hfractionFit).symm
-    simp only [shift, nativeMantissa, genericMantissa,
-      hnativeCarryBool, hgenericCarryBool]
-    simp only [Bool.false_eq_true, ↓reduceIte, Int.ofNat_eq_natCast, hdenZero, hnumZero,
-      Bool.or_self, pow2_eq_two_pow]
-    split
-    · rfl
-    · have hencodedFit :
-          Int.toNat
-              (floorLog2RatWord num den + exponent +
-                Int.ofNat fmt.bias) < 2 ^ 64 := by
-        exact encodedExponent_fit fmt hwidth
-          (floorLog2RatWord num den + exponent)
-          htotalMin htotalMax
-      have hencodedWord :
-          (UInt64.ofNat
-              (Int.toNat
-                (floorLog2RatWord num den + exponent +
-                  Int.ofNat fmt.bias))).toNat =
-            Int.toNat
-              (floorLog2RatWord num den + exponent +
-                Int.ofNat fmt.bias) :=
-        UInt64.toNat_ofNat_of_lt hencodedFit
-      change
-        some
-            (NativeSmallWord.ofWord
-              (NativeSmallWord.packFields fmt sign
-                (UInt64.ofNat
-                  (Int.toNat
-                    (floorLog2RatWord num den + exponent +
-                      Int.ofNat fmt.bias)))
-                (nativeMantissa - NativeSmallWord.hiddenBit fmt))) =
-          some
-            (Model.ofFields fmt sign
-              (Int.toNat
-                (floorLog2RatWord num den + exponent +
-                  Int.ofNat fmt.bias))
-              (genericMantissa - 2 ^ fmt.fracWidth))
-      rw [hfraction, NativeSmallWord.ofWord_packFields hwidth]
-      rw [hencodedWord]
-      congr 3
-      exact UInt64.toNat_ofNat_of_lt hfractionFit
+  simp only [hlow, hhigh, hnumZero, hdenZero, decide_false, Bool.or_self,
+    Bool.false_eq_true, ↓reduceIte]
+  exact finish_eq_spec fmt hwidth sign _ _ hquotient
+    (NativeWordQuotient.roundedMantissa_bounds fmt num den hnum hden hnumFit).1 _
+    (not_lt.mp hlow)
 
 /-- Restoring division refines the finite kernel for every descriptor within its word capacity. -/
 theorem divNormal_refines_of_storage {fmt : FloatFormat}

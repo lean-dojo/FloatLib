@@ -121,15 +121,22 @@ def checkReplacementEquality (definition replacement proof : Name) : MetaM Unit 
       throwError "replacement proof `{.ofConstName proof}` must equate the two constants \
         at the same list of distinct universe parameters"
 
-/-- The registered replacement proofs: the replaced definition and the theorem. -/
-initialize replacementProofExt : SimpleScopedEnvExtension (Name × Name) (NameMap Name) ←
+/-- The registered replacement proofs: the replaced definition, the replacement that the theorem
+was checked against, and the theorem. -/
+initialize replacementProofExt :
+    SimpleScopedEnvExtension (Name × Name × Name) (NameMap (Name × Name)) ←
   registerSimpleScopedEnvExtension {
     initial := {}
-    addEntry := fun table (definition, proof) => table.insert definition proof }
+    addEntry := fun table (definition, replacement, proof) =>
+      table.insert definition (replacement, proof) }
 
-/-- The registered proof of the compiler replacement of `definition`, if there is one. -/
-def replacementProof? (env : Environment) (definition : Name) : Option Name :=
-  (replacementProofExt.getState env).find? definition
+/-- The registered proof of the compiler replacement of `definition`, if one is registered for its
+current `@[implemented_by]` target. A proof checked against other code, which an
+`attribute [implemented_by …]` command has replaced since, is not one. -/
+def replacementProof? (env : Environment) (definition : Name) : Option Name := do
+  let (replacement, proof) ← (replacementProofExt.getState env).find? definition
+  guard (Compiler.getImplementedBy? env definition == some replacement)
+  return proof
 
 /-- Whether an imported module name has one of the roots assumed to belong to the toolchain. -/
 def isToolchainModule (module : Name) : Bool :=

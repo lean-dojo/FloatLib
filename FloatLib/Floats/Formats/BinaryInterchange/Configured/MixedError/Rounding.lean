@@ -578,7 +578,7 @@ theorem toReal_ofScientific_nonneg (mantissa : Nat) (exponentSign : Bool) (decim
   rw [Configured.Family.toModel_ofModel] at hfinite ⊢
   rw [Model.toReal_ofRat_eq_roundAt _ hformat hfinite]
   refine Model.roundAt_nonneg _ (Rat.cast_nonneg.mpr ?_)
-  rw [← Rat.ofScientific_eq_ofScientific, Rat.ofScientific_def]
+  rw [← Rat.ofScientific_ofNat_ofNat, Rat.ofScientific_def]
   split
   · rw [Rat.mkRat_eq_div]
     positivity

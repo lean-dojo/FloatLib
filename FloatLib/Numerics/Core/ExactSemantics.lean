@@ -59,14 +59,14 @@ abbrev At (value : E.Exact) :=
 
 /-- The bundled runtime code has its indexed exact interpretation. -/
 @[simp, grind =] theorem decode_eq {value : E.Exact} (code : E.At value) :
-    E.decode code.1 = value :=
-  code.2
+    E.decode code.val = value :=
+  code.property
 
 /-- Forget exact distinctions while retaining the same runtime code. -/
 @[inline] def toAt {value : E.Exact} (code : E.At value) :
     S.At (E.forget value) :=
-  ⟨code.1, by
-    rw [← E.forget_decode code.1, code.2]⟩
+  ⟨code.val, by
+    rw [← E.forget_decode code.val, code.property]⟩
 
 /-- Use a system's complete denotation as its exact interpretation. -/
 def ofDenote (S : NumericalSystem) : ExactSemantics S where

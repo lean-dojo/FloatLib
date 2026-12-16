@@ -282,6 +282,7 @@ local macro "native_ofInt_rules" : command => do
 
 native_ofInt_rules
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `native_literal_rules` declares, for both native carriers, the two rules of a scientific

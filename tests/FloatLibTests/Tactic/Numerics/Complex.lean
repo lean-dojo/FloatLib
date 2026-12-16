@@ -29,29 +29,29 @@ abbrev customFormat : FloatFormat :=
 
 example {value : ℂ} (z : At customFormat value) :
     At customFormat (-value) :=
-  numerics_refine (ExecComplex.neg z.1)
+  numerics_refine (ExecComplex.neg z.val)
 
 example {value : ℂ} (z : At customFormat value) :
     At customFormat (starRingEnd ℂ value) :=
-  numerics_refine (ExecComplex.conj z.1)
+  numerics_refine (ExecComplex.conj z.val)
 
 example {left right : ℂ}
     (x : At customFormat left) (y : At customFormat right)
-    (hout : isFinite (ExecComplex.add x.1 y.1) = true) :
+    (hout : isFinite (ExecComplex.add x.val y.val) = true) :
     At customFormat (roundedAdd customFormat left right) :=
-  numerics_refine (ExecComplex.add x.1 y.1)
+  numerics_refine (ExecComplex.add x.val y.val)
 
 example {left right : ℂ}
     (x : At customFormat left) (y : At customFormat right)
-    (hout : isFinite (ExecComplex.sub x.1 y.1) = true) :
+    (hout : isFinite (ExecComplex.sub x.val y.val) = true) :
     At customFormat (roundedSub customFormat left right) :=
-  numerics_refine (ExecComplex.sub x.1 y.1)
+  numerics_refine (ExecComplex.sub x.val y.val)
 
 example {left right : ℂ}
     (x : At customFormat left) (y : At customFormat right)
-    (hfinite : MulFinite x.1 y.1) :
+    (hfinite : MulFinite x.val y.val) :
     At customFormat (roundedMul customFormat left right) :=
-  numerics_refine (ExecComplex.mul x.1 y.1)
+  numerics_refine (ExecComplex.mul x.val y.val)
 
 -- A quiet NaN does not hide an infinite component, in either position or sign.
 example :

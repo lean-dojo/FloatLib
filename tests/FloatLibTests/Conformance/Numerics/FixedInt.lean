@@ -26,7 +26,7 @@ open FloatLib.Numerics.Representations.FixedInt
 example {left right : Int}
     (x : AtFinite 8 left) (y : AtFinite 8 right) :
     AtFinite 8 ((left + right).bmod 256) :=
-  numerics_refine (wrapAdd x.1 y.1)
+  numerics_refine (wrapAdd x.val y.val)
 
 example {left right : Int}
     (hresult : InRange 8 (left + right))
@@ -37,6 +37,6 @@ example {left right : Int}
 example {left right : Int}
     (x : AtFinite 8 left) (y : AtFinite 8 right) :
     AtFinite 8 (clamp 8 (left + right)) :=
-  numerics_refine (saturatingAdd x.1 y.1)
+  numerics_refine (saturatingAdd x.val y.val)
 
 end FloatLibTests.Conformance.Numerics.FixedInt

@@ -45,8 +45,8 @@ theorem convert_coefficient (format : Format) (rounding : Rounding)
 /-- Decoding is multiplication by the format's common positive scale. -/
 theorem decode_eq_mul_scale {format : Format} (value : format.Code) :
     Format.decode value = (bitsfx value : ℚ) * format.quantizer.scale := by
-  change format.quantizer.scale * ((value.1 - 0 : Int) : ℚ) =
-    (value.1 : ℚ) * format.quantizer.scale
+  change format.quantizer.scale * ((value.val - 0 : Int) : ℚ) =
+    (value.val : ℚ) * format.quantizer.scale
   rw [Int.sub_zero, mul_comm]
 
 /-- Same-grid addition is exact integer addition followed by the common overflow step. -/

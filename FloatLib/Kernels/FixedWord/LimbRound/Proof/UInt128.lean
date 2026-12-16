@@ -44,7 +44,7 @@ theorem UInt128.increment_toNat (value : UInt128)
       sum.value.toNat + sum.carry.toNat * 2 ^ 64 =
         value.lo.toNat + 1 := by
     simpa [sum] using add64_toNat value.lo 1
-  have hcarry : sum.carry.toNat ≤ 1 := by
+  have _hcarry : sum.carry.toNat ≤ 1 := by
     simpa [sum] using add64_carry_le_one value.lo 1
   have hhighFit :
       value.hi.toNat + sum.carry.toNat < 2 ^ 64 := by

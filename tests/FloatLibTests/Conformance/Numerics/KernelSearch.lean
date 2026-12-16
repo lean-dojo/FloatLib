@@ -52,7 +52,7 @@ theorem findLeastFrom_start :
     (findLeastFrom (fun n => 1000000 ≤ n * n) (exists_square_ge _) 900
       (fun k hk => by
         have : k * k < 1000000 := Nat.mul_self_lt_mul_self (m := k) (n := 1000) (by omega)
-        omega)).1 = 1000 := by
+        omega)).val = 1000 := by
   decide +kernel
 
 /--
@@ -63,7 +63,11 @@ theorem find_thousand : Nat.find (exists_square_ge 1000000) = 1000 := by
   rw [← findLeast_eq_find]
   decide +kernel
 
-/-- info: 'FloatLibTests.Conformance.Numerics.KernelSearch.findWithPrefix_beyond' depends on axioms: [propext, Quot.sound] -/
+/--
+info: 'FloatLibTests.Conformance.Numerics.KernelSearch.findWithPrefix_beyond' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+-/
 #guard_msgs in
 #print axioms findWithPrefix_beyond
 

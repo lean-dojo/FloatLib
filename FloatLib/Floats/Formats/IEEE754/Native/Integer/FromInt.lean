@@ -175,6 +175,7 @@ namespace FloatLib.Floats.ExecFloat.Binary
 open Formats.BinaryInterchange
 open Numerics.Representations
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 local macro "native_from_signed" : command =>
   nativeSignedRules (fromInt := true) fun integer width native binary name => do
     let n := Lean.mkIdent `n

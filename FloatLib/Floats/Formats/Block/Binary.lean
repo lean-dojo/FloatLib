@@ -582,7 +582,7 @@ theorem RoundsTo.round_eq {fmt : FloatFormat} {M q v : ℚ} (h : RoundsTo fmt M 
     have hneg : dyadicRound fmt (-q) = dyadicRound fmt q := by
       simp [dyadicRound]
     have h := saturating_round_ratCast fmt (q := -q) (by linarith)
-      (by rw [Rat.den_neg_eq_den]; exact hden) (by rw [hneg]; exact hle')
+      (by rw [Rat.neg_den]; exact hden) (by rw [hneg]; exact hle')
     have hcast : (q : ℝ) = -((-q : ℚ) : ℝ) := by push_cast; ring
     rw [hcast, saturating_round_neg, h, hneg, ← hv]
     push_cast

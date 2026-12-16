@@ -340,7 +340,7 @@ theorem storedNativeLimbAdd_eq_spec
   rw [decode_ofRaw_packWord, ModelCodec.decode_liftBinary]
   rw [Model.NativeLimbPacked.ofNatBits_addCode_eq_add heligible
     (PairCode.word left.raw) (PairCode.word right.raw)
-    left.raw.2 right.raw.2]
+    left.raw.property right.raw.property]
   rw [Model.NativeLimbArithmetic.add_eq_spec]
   rfl
 
@@ -362,7 +362,7 @@ theorem storedNativeLimbSub_eq_spec
   rw [decode_ofRaw_packWord, ModelCodec.decode_liftBinary]
   rw [Model.NativeLimbPacked.ofNatBits_subCode_eq_sub heligible
     (PairCode.word left.raw) (PairCode.word right.raw)
-    left.raw.2 right.raw.2]
+    left.raw.property right.raw.property]
   rw [Model.NativeLimbArithmetic.sub_eq_spec]
   rfl
 
@@ -384,7 +384,7 @@ theorem storedNativeLimbMul_eq_spec
   rw [decode_ofRaw_packWord, ModelCodec.decode_liftBinary]
   rw [Model.NativeLimbPacked.ofNatBits_mulCode_eq_mul heligible
     (PairCode.word left.raw) (PairCode.word right.raw)
-    left.raw.2 right.raw.2]
+    left.raw.property right.raw.property]
   rw [Model.NativeLimbArithmetic.mul_eq_spec]
   rfl
 
@@ -407,7 +407,7 @@ theorem storedNativeLimbDiv_eq_spec
   rw [decode_ofRaw_pairPack, Model.ofNatBits_toNatBits, ModelCodec.decode_liftBinary]
   rw [Model.NativeLimbArithmetic.divWords_eq_div format
     (PairCode.word left.raw) (PairCode.word right.raw)
-    width_le left.raw.2 right.raw.2]
+    width_le left.raw.property right.raw.property]
   rw [Family.decode_eq_codeToModel left,
     Family.decode_eq_codeToModel right]
   exact Model.DirectDyadicArithmetic.div_eq_spec _ _
@@ -429,7 +429,7 @@ theorem storedNativeLimbSqrt_eq_spec
   unfold storedNativeLimbSqrt Spec.sqrt
   rw [decode_ofRaw_pairPack, ModelCodec.decode_liftUnary]
   rw [Model.NativeLimbPacked.ofNatBits_sqrtCode_eq_sqrt heligible
-    (PairCode.word value.raw) value.raw.2]
+    (PairCode.word value.raw) value.raw.property]
   rw [Model.DirectDyadicArithmetic.sqrt_eq_spec]
   rfl
 
@@ -452,7 +452,7 @@ theorem storedNativeLimbFma_eq_spec
   rw [Model.NativeLimbPacked.ofNatBits_fmaCode_eq_fma heligible
     (PairCode.word left.raw) (PairCode.word right.raw)
     (PairCode.word addend.raw)
-    left.raw.2 right.raw.2 addend.raw.2]
+    left.raw.property right.raw.property addend.raw.property]
   rw [Model.NativeLimbArithmetic.fma_eq_spec]
   rfl
 

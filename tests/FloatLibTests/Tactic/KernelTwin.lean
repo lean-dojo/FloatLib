@@ -158,7 +158,7 @@ example : fill = Twin.FloatLibTests.Conformance.Numerics.KernelTwin.fill ∧
 
 /--
 info: 'FloatLibTests.Conformance.Numerics.KernelTwin.check_eq' depends on axioms: [propext,
- Quot.sound]
+ Classical.choice, Quot.sound]
 -/
 #guard_msgs (info, whitespace := lax) in
 #print axioms check_eq

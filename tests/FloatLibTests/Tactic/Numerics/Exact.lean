@@ -26,12 +26,12 @@ open FloatLib.Numerics
 example {fmt : FloatFormat} {value : FloatLib.Numerics.Dyadic}
     (x : ExactAtFinite fmt value) :
     ExactAtFinite fmt (Model.negDyadic fmt value) :=
-  numerics_refine (Model.neg x.1)
+  numerics_refine (Model.neg x.val)
 
 example {fmt : FloatFormat} {leftValue rightValue : FloatLib.Numerics.Dyadic}
     (left : ExactAtFinite fmt leftValue) (right : ExactAtFinite fmt rightValue) :
     Option.map (exactNumericalSystem fmt).denote
-        (Model.mulFinite? fmt QuantizationPolicy.nearest 0 left.1 right.1) =
+        (Model.mulFinite? fmt QuantizationPolicy.nearest 0 left.val right.val) =
       some (Model.quantizedValue fmt QuantizationPolicy.nearest 0
         (Model.mulDyadic leftValue rightValue)) := by
   numerics

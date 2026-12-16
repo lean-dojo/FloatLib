@@ -22,22 +22,22 @@ open FloatLib.Numerics.Representations.Boolean
 
 example {x : Bool} (value : numericalSystem.AtFinite x) :
     numericalSystem.AtFinite (!x) :=
-  numerics_refine (FloatLib.Numerics.Representations.Boolean.not value.1)
+  numerics_refine (FloatLib.Numerics.Representations.Boolean.not value.val)
 
 example {x y : Bool} (left : numericalSystem.AtFinite x)
     (right : numericalSystem.AtFinite y) :
     numericalSystem.AtFinite (x && y) :=
-  numerics_refine (FloatLib.Numerics.Representations.Boolean.and left.1 right.1)
+  numerics_refine (FloatLib.Numerics.Representations.Boolean.and left.val right.val)
 
 example {x y : Bool} (left : numericalSystem.AtFinite x)
     (right : numericalSystem.AtFinite y) :
     numericalSystem.AtFinite (x || y) :=
-  numerics_refine (FloatLib.Numerics.Representations.Boolean.or left.1 right.1)
+  numerics_refine (FloatLib.Numerics.Representations.Boolean.or left.val right.val)
 
 example {x y : Bool} (left : numericalSystem.AtFinite x)
     (right : numericalSystem.AtFinite y) :
     numericalSystem.AtFinite (Bool.xor x y) :=
-  numerics_refine (FloatLib.Numerics.Representations.Boolean.xor left.1 right.1)
+  numerics_refine (FloatLib.Numerics.Representations.Boolean.xor left.val right.val)
 
 example : FloatLib.Numerics.Representations.Boolean.xor true false = true := by
   numerics_reduce

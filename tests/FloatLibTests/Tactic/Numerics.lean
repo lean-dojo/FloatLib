@@ -34,25 +34,25 @@ example {radix : Radix} {fractionalDigits : Nat} {a b : ℚ}
     (x : FixedPoint.AtFinite radix fractionalDigits a)
     (y : FixedPoint.AtFinite radix fractionalDigits b) :
     FixedPoint.AtFinite radix fractionalDigits (a + b) :=
-  numerics_refine (FixedPoint.Code.add x.1 y.1)
+  numerics_refine (FixedPoint.Code.add x.val y.val)
 
 example {radix : Radix} {p q : Nat} {a b : ℚ}
     (x : FixedPoint.AtFinite radix p a)
     (y : FixedPoint.AtFinite radix q b) :
     FixedPoint.AtFinite radix (p + q) (a * b) :=
-  numerics_refine (FixedPoint.Code.mul x.1 y.1)
+  numerics_refine (FixedPoint.Code.mul x.val y.val)
 
 example {radix : Radix} {a b : ℝ}
     (x : Logarithmic.AtFinite radix a)
     (y : Logarithmic.AtFinite radix b) :
     Logarithmic.AtFinite radix (a * b) :=
-  numerics_refine (Logarithmic.Code.mul x.1 y.1)
+  numerics_refine (Logarithmic.Code.mul x.val y.val)
 
 example {a b : ℤ}
     (x : Codebook.AtFinite Codebook.Catalog.bipolar1 a)
     (y : Codebook.AtFinite Codebook.Catalog.bipolar1 b) :
     Codebook.AtFinite Codebook.Catalog.bipolar1 (a * b) :=
-  numerics_refine (Codebook.Catalog.bipolar1.mul x.1 y.1)
+  numerics_refine (Codebook.Catalog.bipolar1.mul x.val y.val)
 
 example {a b : ℤ}
     (x : Codebook.AtFinite Codebook.Catalog.ternary2 a)
@@ -82,13 +82,13 @@ example :
 
 example {radix : Radix} {value : ℝ} (x : Flocq.FloatRep.AtFinite radix value) :
     Flocq.FloatRep.AtFinite radix (-value) :=
-  numerics_refine (Flocq.FloatRep.negExact x.1)
+  numerics_refine (Flocq.FloatRep.negExact x.val)
 
 example {radix : Radix} {left right : ℝ}
     (x : Flocq.FloatRep.AtFinite radix left)
     (y : Flocq.FloatRep.AtFinite radix right) :
     Flocq.FloatRep.AtFinite radix (left * right) :=
-  numerics_refine (Flocq.FloatRep.mulExact x.1 y.1)
+  numerics_refine (Flocq.FloatRep.mulExact x.val y.val)
 
 example :
     Flocq.FloatRep.negExact

@@ -154,14 +154,14 @@ theorem convert_above (format : Format) (rounding : Rounding)
 @[simp] theorem convert_decode (format : Format) (rounding : Rounding)
     (overflow : Overflow) (value : format.Code) :
     convert format rounding overflow (Format.decode value) = some value := by
-  have hx : Format.decode value / format.quantizer.scale = (value.1 : ℚ) := by
-    change format.quantizer.scale * ((value.1 - 0 : Int) : ℚ) /
+  have hx : Format.decode value / format.quantizer.scale = (value.val : ℚ) := by
+    change format.quantizer.scale * ((value.val - 0 : Int) : ℚ) /
       format.quantizer.scale = _
     rw [Int.sub_zero, mul_div_cancel_left₀ _ (ne_of_gt format.quantizer.scale_pos)]
   have hr : format.SourceInRange (Format.decode value) := by
     unfold Format.SourceInRange
     rw [hx]
-    exact ⟨by exact_mod_cast value.2.1, by exact_mod_cast value.2.2⟩
+    exact ⟨by exact_mod_cast value.property.1, by exact_mod_cast value.property.2⟩
   rw [convert_of_in_range _ _ _ _ hr, hx, rounding.run_intCast]
   exact fxbits_bitsfx value
 

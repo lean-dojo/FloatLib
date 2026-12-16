@@ -163,7 +163,7 @@ abbrev storedCode (q : AffineQuantizer) :=
 /-- Numerical system whose codes denote their exact affine reconstruction. -/
 def numericalSystem (q : AffineQuantizer) : NumericalSystem :=
   NumericalSystem.ofFinite
-    (fun code : storedCode q ↦ q.dequantize code.1)
+    (fun code : storedCode q ↦ q.dequantize code.val)
 
 /-- An affine-quantized code with an erased proof of its complete denotation. -/
 abbrev At (q : AffineQuantizer) (value : NumericalValue ℚ) :=
@@ -176,7 +176,7 @@ abbrev AtFinite (q : AffineQuantizer) (value : ℚ) :=
 /-- Representation in the affine system is equality with exact dequantization. -/
 @[simp, grind =] theorem numericalSystem_represents_iff (q : AffineQuantizer) (code : storedCode q)
     (x : ℚ) :
-    (numericalSystem q).Represents code x ↔ q.dequantize code.1 = x := by
+    (numericalSystem q).Represents code x ↔ q.dequantize code.val = x := by
   simp [numericalSystem]
 
 /--

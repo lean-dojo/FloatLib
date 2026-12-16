@@ -49,7 +49,7 @@ def addReplacementProof (proof : Name) (kind : AttributeKind) : MetaM Unit := do
   checkReplacementEquality definition replacement proof
   requireProved `replacement_proof proof
     "A replacement is registered only with a complete proof that it equals the definition"
-  replacementProofExt.add (definition, proof) kind
+  replacementProofExt.add (definition, replacement, proof) kind
 
 initialize
   registerBuiltinAttribute {

@@ -143,7 +143,7 @@ example : (shiftedLogAddExp (-3 * Complex.I) (3 * Complex.I)).im = -Real.pi := b
     linear_combination (-Complex.exp (3 * Complex.I)) * htwo - hinv
   have hbranch : ¬ (-3 * Complex.I).re < (3 * Complex.I).re := by simp
   simp only [shiftedLogAddExp, hbranch, ↓reduceIte]
-  rw [Complex.add_im, Complex.log_im, hfactor, Complex.arg_real_mul _ (by linarith),
+  rw [Complex.add_im, Complex.log_im, hfactor, Complex.arg_ofReal_mul (by linarith) _,
     Complex.exp_mul_I,
     Complex.arg_cos_add_sin_mul_I ⟨by linarith [Real.pi_pos], by linarith [Real.pi_gt_three]⟩]
   have him : (-3 * Complex.I).im = -3 := by simp

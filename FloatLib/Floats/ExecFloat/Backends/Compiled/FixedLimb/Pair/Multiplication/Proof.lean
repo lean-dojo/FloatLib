@@ -81,6 +81,94 @@ theorem fracWidth_toNat (h : Eligible fmt) :
 
 /-! ## Rounding a four-limb magnitude -/
 
+/--
+If `leading` is the leading-bit position of `product` and lies in
+`[2 * fracWidth, 2 * fracWidth + 2]`, rounding `product` with `roundShiftRightEven128` by
+`leading - fracWidth` bits is nearest-even rounding of its value by `log2 - fracWidth` bits.
+-/
+private theorem roundShiftRightEven128_leading_toNat (h : Eligible fmt)
+    (product : UInt256) (leading : UInt64)
+    (hleading : leading.toNat = product.toNat.log2)
+    (hleadingRange :
+      2 * fmt.fracWidth ≤ leading.toNat ∧ leading.toNat ≤ 2 * fmt.fracWidth + 2) :
+    (product.roundShiftRightEven128 (leading - UInt64.ofNat fmt.fracWidth).toNat).toNat =
+      Numerics.roundShiftRightEven product.toNat (product.toNat.log2 - fmt.fracWidth) := by
+  have hfrac := h.frac_gt
+  have hfracLe := h.frac_le
+  have hfracWord := fracWidth_toNat h
+  have hleadingWord : UInt64.ofNat fmt.fracWidth ≤ leading := by
+    apply UInt64.le_iff_toNat_le.mpr
+    rw [hfracWord]
+    omega
+  have hshift :
+      (leading - UInt64.ofNat fmt.fracWidth).toNat =
+        product.toNat.log2 - fmt.fracWidth := by
+    rw [UInt64.toNat_sub_of_le _ _ hleadingWord, hleading, hfracWord]
+  have hquotient :
+      (product.toNat >>> (leading - UInt64.ofNat fmt.fracWidth).toNat) + 1 < 2 ^ 128 := by
+    rw [Nat.shiftRight_eq_div_pow, hshift]
+    have hdiv :
+        product.toNat / 2 ^ (product.toNat.log2 - fmt.fracWidth) <
+          2 ^ (fmt.fracWidth + 1) := by
+      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add,
+        show fmt.fracWidth + 1 + (product.toNat.log2 - fmt.fracWidth) =
+          product.toNat.log2 + 1 by omega]
+      exact Nat.lt_log2_self
+    have hcapacity : 2 ^ (fmt.fracWidth + 1) < 2 ^ 128 :=
+      Nat.pow_lt_pow_right (by decide) (by omega)
+    omega
+  rw [UInt256.roundShiftRightEven128_toNat product _
+    (by rw [hshift]; omega) (by rw [hshift]; omega) hquotient, hshift]
+
+/--
+Carry normalization by `isCarry` takes a rounded significand in
+`[2^fracWidth, 2^(fracWidth + 1)]` to a significand in `[2^fracWidth, 2^(fracWidth + 1))`.
+-/
+private theorem normalizeCarry_bounds (h : Eligible fmt) (rounded : UInt128)
+    (hlower : 2 ^ fmt.fracWidth ≤ rounded.toNat)
+    (hupper : rounded.toNat ≤ 2 ^ (fmt.fracWidth + 1)) :
+    2 ^ fmt.fracWidth ≤ (normalizeCarry fmt (isCarry fmt rounded) rounded).toNat ∧
+      (normalizeCarry fmt (isCarry fmt rounded) rounded).toNat < 2 ^ (fmt.fracWidth + 1) := by
+  rw [normalizeCarry_toNat h]
+  by_cases hcarry : isCarry fmt rounded = true
+  · rw [ite_eq_left hcarry, pow2_eq_two_pow]
+    exact ⟨le_rfl, Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _)⟩
+  · rw [ite_eq_right hcarry]
+    refine ⟨hlower, lt_of_le_of_ne hupper fun heq => hcarry ((isCarry_iff h rounded).mpr ?_)⟩
+    rwa [pow2_eq_two_pow]
+
+/--
+Packing a significand in `[2^fracWidth, 2^(fracWidth + 1))` with exponent word
+`position - (bias + 2 * fracWidth - 2)` is `ofFields` with exponent
+`position.toNat - (bias + 2 * fracWidth - 2)`, for every position from `bias + 2 * fracWidth - 2`
+to `3 * bias + 2 * fracWidth - 2`.
+-/
+private theorem packNormal_position_eq_ofFields (h : Eligible fmt) (sign : Bool)
+    (position : UInt64) (mantissa : UInt128)
+    (hpositionLower : fmt.bias + 2 * fmt.fracWidth - 2 ≤ position.toNat)
+    (hpositionUpper : position.toNat ≤ 3 * fmt.bias + 2 * fmt.fracWidth - 2)
+    (hmantissaLower : 2 ^ fmt.fracWidth ≤ mantissa.toNat)
+    (hmantissaUpper : mantissa.toNat < 2 ^ (fmt.fracWidth + 1)) :
+    packNormal fmt sign (position - UInt64.ofNat (fmt.bias + 2 * fmt.fracWidth - 2)) mantissa =
+      ofFields fmt sign (position.toNat - (fmt.bias + 2 * fmt.fracWidth - 2))
+        (mantissa.toNat - pow2 fmt.fracWidth) := by
+  have hoffsetWord := exponentOffset_toNat h
+  have hexponentLe : UInt64.ofNat (fmt.bias + 2 * fmt.fracWidth - 2) ≤ position := by
+    apply UInt64.le_iff_toNat_le.mpr
+    rw [hoffsetWord]
+    exact hpositionLower
+  have hexponentNat :
+      (position - UInt64.ofNat (fmt.bias + 2 * fmt.fracWidth - 2)).toNat =
+        position.toNat - (fmt.bias + 2 * fmt.fracWidth - 2) := by
+    rw [UInt64.toNat_sub_of_le _ _ hexponentLe, hoffsetWord]
+  have hexponentBound :
+      (position - UInt64.ofNat (fmt.bias + 2 * fmt.fracWidth - 2)).toNat <
+        2 ^ fmt.expWidth := by
+    rw [hexponentNat, fmt.two_pow_expWidth_eq_two_mul_bias_add_two]
+    omega
+  rw [packNormal_eq_ofFields h sign _ mantissa hexponentBound hmantissaLower hmantissaUpper,
+    hexponentNat]
+
 /-- The fixed-limb normal branch agrees with generic unsigned product rounding. -/
 theorem roundNormalProduct_refines (h : Eligible fmt)
     (sign : Bool) (xExponent yExponent : UInt64)
@@ -102,8 +190,6 @@ theorem roundNormalProduct_refines (h : Eligible fmt)
   have hbias := h.bias_lt
   have hnormalWord := normalThreshold_toNat h
   have hoverflowWord := overflowThreshold_toNat h
-  have hoffsetWord := exponentOffset_toNat h
-  have hfracWord := fracWidth_toNat h
   have hlog2Ge : 2 * fmt.fracWidth ≤ product.toNat.log2 := hleading ▸ hleadingRange.1
   obtain ⟨words, hresult, hwords⟩ := Option.map_eq_some_iff.mp hresult
   unfold roundNormalProductWords? at hresult
@@ -162,34 +248,10 @@ theorem roundNormalProduct_refines (h : Eligible fmt)
     rw [hposition, hnormalWord]
     exact hlt
   have hfracLog : fmt.fracWidth ≤ product.toNat.log2 := by omega
-  have hleadingWord : UInt64.ofNat fmt.fracWidth ≤ leading := by
-    apply UInt64.le_iff_toNat_le.mpr
-    rw [hfracWord, hleading]
-    exact hfracLog
-  have hshift :
-      (leading - UInt64.ofNat fmt.fracWidth).toNat =
-        product.toNat.log2 - fmt.fracWidth := by
-    rw [UInt64.toNat_sub_of_le _ _ hleadingWord, hleading, hfracWord]
-  have hproductUpper : product.toNat < 2 ^ (product.toNat.log2 + 1) := Nat.lt_log2_self
-  have hquotient :
-      (product.toNat >>> (leading - UInt64.ofNat fmt.fracWidth).toNat) + 1 < 2 ^ 128 := by
-    rw [Nat.shiftRight_eq_div_pow, hshift]
-    have hdiv :
-        product.toNat / 2 ^ (product.toNat.log2 - fmt.fracWidth) <
-          2 ^ (fmt.fracWidth + 1) := by
-      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add,
-        show fmt.fracWidth + 1 + (product.toNat.log2 - fmt.fracWidth) =
-          product.toNat.log2 + 1 by omega]
-      exact hproductUpper
-    have hcapacity : 2 ^ (fmt.fracWidth + 1) < 2 ^ 128 :=
-      Nat.pow_lt_pow_right (by decide) (by omega)
-    omega
   have hrounded :
       rounded.toNat =
-        Numerics.roundShiftRightEven product.toNat (product.toNat.log2 - fmt.fracWidth) := by
-    unfold rounded
-    rw [UInt256.roundShiftRightEven128_toNat product _
-      (by rw [hshift]; omega) (by rw [hshift]; omega) hquotient, hshift]
+        Numerics.roundShiftRightEven product.toNat (product.toNat.log2 - fmt.fracWidth) :=
+    roundShiftRightEven128_leading_toNat h product leading hleading hleadingRange
   have hcarry : carry = true ↔ rounded.toNat = pow2 (fmt.fracWidth + 1) :=
     isCarry_iff h rounded
   have hroundedLower : 2 ^ fmt.fracWidth ≤ rounded.toNat := by
@@ -200,26 +262,8 @@ theorem roundNormalProduct_refines (h : Eligible fmt)
     rw [hrounded]
     simpa [roundMantissaToLeadingBitEven, hfracLog, pow2_eq_two_pow] using
       roundMantissaToLeadingBitEven_le_pow2_succ product.toNat fmt.fracWidth
-  have hnormalizedLower :
-      2 ^ fmt.fracWidth ≤ (normalizeCarry fmt carry rounded).toNat := by
-    rw [normalizeCarry_toNat h]
-    split
-    · simp [pow2_eq_two_pow]
-    · exact hroundedLower
-  have hnormalizedUpper :
-      (normalizeCarry fmt carry rounded).toNat < 2 ^ (fmt.fracWidth + 1) := by
-    rw [normalizeCarry_toNat h]
-    by_cases hcarryTrue : carry = true
-    · rw [ite_eq_left hcarryTrue, pow2_eq_two_pow]
-      exact Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self _)
-    · rw [ite_eq_right hcarryTrue]
-      have hne : rounded.toNat ≠ 2 ^ (fmt.fracWidth + 1) := by
-        intro heq
-        apply hcarryTrue
-        apply hcarry.mpr
-        rw [pow2_eq_two_pow]
-        exact heq
-      exact lt_of_le_of_ne hroundedUpper hne
+  obtain ⟨hnormalizedLower, hnormalizedUpper⟩ :=
+    normalizeCarry_bounds h rounded hroundedLower hroundedUpper
   have hpositionAdd : (position + 1).toNat = position.toNat + 1 := by
     rw [UInt64.toNat_add]
     change (position.toNat + 1) % 2 ^ 64 = position.toNat + 1
@@ -255,32 +299,17 @@ theorem roundNormalProduct_refines (h : Eligible fmt)
       fmt.bias + 2 * fmt.fracWidth - 2 ≤ normalizedPosition.toNat := by
     rw [hnormalized]
     split <;> omega
-  have hexponentLe :
-      UInt64.ofNat (fmt.bias + 2 * fmt.fracWidth - 2) ≤ normalizedPosition := by
-    apply UInt64.le_iff_toNat_le.mpr
-    rw [hoffsetWord]
-    exact hnormalizedPositionLower
-  have hexponentNat :
-      (normalizedPosition - UInt64.ofNat (fmt.bias + 2 * fmt.fracWidth - 2)).toNat =
-        normalizedPosition.toNat - (fmt.bias + 2 * fmt.fracWidth - 2) := by
-    rw [UInt64.toNat_sub_of_le _ _ hexponentLe, hoffsetWord]
-  have hexponentBound :
-      (normalizedPosition - UInt64.ofNat (fmt.bias + 2 * fmt.fracWidth - 2)).toNat <
-        2 ^ fmt.expWidth := by
-    rw [hexponentNat, fmt.two_pow_expWidth_eq_two_mul_bias_add_two]
-    omega
-  have hpackCanonical :=
-    packNormal_eq_ofFields h sign
-      (normalizedPosition - UInt64.ofNat (fmt.bias + 2 * fmt.fracWidth - 2))
-      (normalizeCarry fmt carry rounded)
-      hexponentBound hnormalizedLower hnormalizedUpper
+  have hnormalizedPositionUpper :
+      normalizedPosition.toNat ≤ 3 * fmt.bias + 2 * fmt.fracWidth - 2 := by
+    rw [hnormalized]
+    exact Nat.not_lt.mp hoverflowGeneric
   have hresultEq :
       ofFields fmt sign
           (normalizedPosition.toNat - (fmt.bias + 2 * fmt.fracWidth - 2))
           ((normalizeCarry fmt carry rounded).toNat - pow2 fmt.fracWidth) =
-        result := by
-    rw [← hexponentNat]
-    exact hpackCanonical.symm.trans hpackResult
+        result :=
+    (packNormal_position_eq_ofFields h sign normalizedPosition _ hnormalizedPositionLower
+      hnormalizedPositionUpper hnormalizedLower hnormalizedUpper).symm.trans hpackResult
   rw [← hresultEq]
   unfold FiniteProductRound.round
   simp only [beq_iff_eq, hproductNe, ite_false]

@@ -137,7 +137,7 @@ private theorem invMod_loop (a n : Nat) (hn : 0 < n) :
       · have hlt : r₀ / r₁ * s₁ % n < n := Nat.mod_lt _ hn
         have hcast : (((s₀ + (n - r₀ / r₁ * s₁ % n)) % n : Nat) : Int) =
             ((s₀ : Int) + (n - ((r₀ / r₁ : Nat) : Int) * s₁ % n)) % n := by
-          rw [Int.natCast_mod, Nat.cast_add, Nat.cast_sub hlt.le, Int.natCast_mod, Nat.cast_mul]
+          rw [Int.natCast_emod, Nat.cast_add, Nat.cast_sub hlt.le, Int.natCast_emod, Nat.cast_mul]
         have hr : ((r₀ % r₁ : Nat) : Int) = (r₀ : Int) - ((r₀ / r₁ : Nat) : Int) * r₁ := by
           have := Nat.div_add_mod r₀ r₁
           have hc : ((r₁ * (r₀ / r₁) + r₀ % r₁ : Nat) : Int) = (r₀ : Int) := by rw [this]
@@ -173,10 +173,10 @@ theorem invMod_spec {a n : Nat} (h : Nat.Coprime a n) : a * invMod a n % n = 1 %
         exact h)
       (by simp)
       (by
-        rw [Int.natCast_mod, Int.natCast_mod, Nat.cast_one, Int.emod_emod_of_dvd _ (dvd_refl _),
+        rw [Int.natCast_emod, Int.natCast_emod, Nat.cast_one, Int.emod_emod_of_dvd _ (dvd_refl _),
           Int.mul_emod, Int.emod_emod_of_dvd _ (dvd_refl _), ← Int.mul_emod, one_mul])
     have hcast : ((a * invMod a n % n : Nat) : Int) = ((1 % n : Nat) : Int) := by
-      rw [Int.natCast_mod, Nat.cast_mul, Int.natCast_mod, Nat.cast_one, mul_comm]
+      rw [Int.natCast_emod, Nat.cast_mul, Int.natCast_emod, Nat.cast_one, mul_comm]
       exact hloop
     exact_mod_cast hcast
 

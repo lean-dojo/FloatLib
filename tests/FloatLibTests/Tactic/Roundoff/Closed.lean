@@ -145,7 +145,7 @@ example (xs : List Value) (hformat : format.isIEEE = true)
     |ExecFloat.Binary.toReal (xs.foldl (fun s x => s + x) (0 : Value)) -
         xs.foldl (fun s x => s + ExecFloat.Binary.toReal x) 0| ≤
       ∑ k : Fin xs.length,
-        |ExecFloat.Binary.toReal xs[k.1]| * ((1 + u) ^ (xs.length - 1 - k + 1) - 1) :=
+        |ExecFloat.Binary.toReal xs[k.val]| * ((1 + u) ^ (xs.length - 1 - k + 1) - 1) :=
   sumList_closed xs hformat hfinite
 
 /-- One output of a linear layer: the bias takes the rounding of its addition. -/

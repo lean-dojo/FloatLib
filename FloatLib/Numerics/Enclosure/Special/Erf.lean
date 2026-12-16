@@ -254,7 +254,7 @@ private theorem contains_erf_of_le_sq {x : ℚ} (hx : 1 ≤ x) {n : Nat}
       rw [Real.exp_neg, inv_eq_one_div]
       exact one_div_le_one_div_of_le (by norm_num) (by linarith [Real.add_one_le_exp 1])
     calc Real.exp (-(x : ℝ) ^ 2) ≤ Real.exp (-(n : ℝ)) := Real.exp_le_exp.mpr (by linarith)
-      _ = Real.exp (-1) ^ n := by rw [← Real.exp_nat_mul]; ring_nf
+      _ = Real.exp (-1) ^ n := by rw [← Real.exp_natCast_mul]; ring_nf
       _ ≤ (1 / 2 : ℝ) ^ n := pow_le_pow_left₀ (Real.exp_pos _).le hhalf n
   constructor
   · push_cast

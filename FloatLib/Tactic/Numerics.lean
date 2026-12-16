@@ -10,7 +10,6 @@ public meta import Lean.Elab.Tactic.Omega -- shake: keep (public reexport)
 public import FloatLib.Numerics.Core.ExactSemantics
 public import FloatLib.Numerics.Operation
 public import FloatLib.Tactic.Numerics.Attribute
-public import Mathlib.Data.Finset.Attr -- shake: keep
 public import Mathlib.Tactic.FieldSimp
 public import Mathlib.Tactic.NormNum
 public import Mathlib.Tactic.SetLike -- shake: keep
@@ -169,11 +168,11 @@ private def reduceClosedGoals : TacticM Unit := do
 /--
 Simplify numerical semantics and search the registered operation contracts.
 
-The search uses the `Numerics` rules and Aesop's builtin rules only. Mathlib's rule sets that are
-enabled by default (`SetLike`, `finsetNonempty`) are switched off: a contract's acceptance goal
-`?accept x y result` has a metavariable head, so every rule matches it, and unifying it with
-`?a * ?b ∈ ?s` (`mul_mem`) compares two unrelated executable kernels. This module imports the two
-declaring modules so that both names resolve wherever `numerics` runs.
+The search uses the `Numerics` rules and Aesop's builtin rules only. Mathlib's rule set `SetLike`,
+which is enabled by default, is switched off: a contract's acceptance goal `?accept x y result`
+has a metavariable head, so every rule matches it, and unifying it with `?a * ?b ∈ ?s` (`mul_mem`)
+compares two unrelated executable kernels. This module imports the declaring module so that the
+name resolves wherever `numerics` runs.
 -/
 private def simplifyNumerics : TacticM Unit := do
   evalTactic (← `(tactic|
@@ -184,7 +183,7 @@ private def simplifyNumerics : TacticM Unit := do
   reduceClosedGoals
   evalTactic (← `(tactic|
     all_goals try (
-      aesop (rule_sets := [Numerics, -default, -SetLike, -finsetNonempty])
+      aesop (rule_sets := [Numerics, -default, -SetLike])
         (erase Aesop.BuiltinRules.ext)
         (config := {
           maxRuleApplications := 32

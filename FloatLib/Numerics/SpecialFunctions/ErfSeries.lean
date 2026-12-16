@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Numerics.SpecialFunctions.Erf
 public import FloatLib.Numerics.SpecialFunctions.Hypergeometric
+import Mathlib.Topology.Algebra.Order.Floor
 
 /-!
 # The error function as a hypergeometric series

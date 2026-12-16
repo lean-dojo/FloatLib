@@ -63,14 +63,14 @@ theorem denote_eq {A B : NumericalSystem} {run : A.Code → B.Code}
     (hrefines : Finite1 A B run spec) {value : A.Scalar}
     (code : A.AtFinite value)
     (hspec : spec value = expected) :
-    B.denote (run code.1) = .finite expected := by
+    B.denote (run code.val) = .finite expected := by
   rw [denote hrefines code.represents, hspec]
 
 /-- Apply a finite unary refinement to a proof-indexed finite value. -/
 @[inline] def applyAt {A B : NumericalSystem} {run : A.Code → B.Code}
     {spec : A.Scalar → B.Scalar} (hrefines : Finite1 A B run spec)
     {value : A.Scalar} (code : A.AtFinite value) : B.AtFinite (spec value) :=
-  ofRepresents (run code.1) (denote hrefines code.represents)
+  ofRepresents (run code.val) (denote hrefines code.represents)
 
 end Finite1
 
@@ -116,7 +116,7 @@ theorem denote_eq {A B C : NumericalSystem} {run : A.Code → B.Code → C.Code}
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue)
     (hspec : spec leftValue rightValue = expected) :
-    C.denote (run left.1 right.1) = .finite expected := by
+    C.denote (run left.val right.val) = .finite expected := by
   rw [denote hrefines left.represents right.represents, hspec]
 
 /-- Apply a finite two-input refinement to proof-indexed finite values. -/
@@ -125,7 +125,7 @@ theorem denote_eq {A B C : NumericalSystem} {run : A.Code → B.Code → C.Code}
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue) :
     C.AtFinite (spec leftValue rightValue) :=
-  ofRepresents (run left.1 right.1) (denote hrefines left.represents right.represents)
+  ofRepresents (run left.val right.val) (denote hrefines left.represents right.represents)
 
 end Finite2
 
@@ -172,7 +172,7 @@ theorem denote_eq {A B C D : NumericalSystem}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue)
     (hspec : spec firstValue secondValue thirdValue = expected) :
-    D.denote (run first.1 second.1 third.1) = .finite expected := by
+    D.denote (run first.val second.val third.val) = .finite expected := by
   rw [denote hrefines first.represents second.represents third.represents, hspec]
 
 /-- Apply a finite three-input refinement to proof-indexed finite values. -/
@@ -184,7 +184,7 @@ theorem denote_eq {A B C D : NumericalSystem}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue) :
     D.AtFinite (spec firstValue secondValue thirdValue) :=
-  ofRepresents (run first.1 second.1 third.1)
+  ofRepresents (run first.val second.val third.val)
     (denote hrefines first.represents second.represents third.represents)
 
 end Finite3
@@ -208,17 +208,17 @@ theorem denote_eq {A B : NumericalSystem} {run : A.Code → B.Code}
     {expected : B.Scalar}
     (hrefines : Finite1If A B run spec accept) {value : A.Scalar}
     (code : A.AtFinite value)
-    (haccept : accept code.1 (run code.1)) (hspec : spec value = expected) :
-    B.denote (run code.1) = .finite expected := by
+    (haccept : accept code.val (run code.val)) (hspec : spec value = expected) :
+    B.denote (run code.val) = .finite expected := by
   rw [denote hrefines code.represents haccept, hspec]
 
 /-- Apply a condition-aware finite unary refinement to a proof-indexed value. -/
 @[inline] def applyAt {A B : NumericalSystem} {run : A.Code → B.Code}
     {spec : A.Scalar → B.Scalar} {accept : A.Code → B.Code → Prop}
     (hrefines : Finite1If A B run spec accept) {value : A.Scalar}
-    (code : A.AtFinite value) (haccept : accept code.1 (run code.1)) :
+    (code : A.AtFinite value) (haccept : accept code.val (run code.val)) :
     B.AtFinite (spec value) :=
-  ofRepresents (run code.1) (denote hrefines code.represents haccept)
+  ofRepresents (run code.val) (denote hrefines code.represents haccept)
 
 end Finite1If
 
@@ -242,9 +242,9 @@ theorem denote_eq {A B C : NumericalSystem} {run : A.Code → B.Code → C.Code}
     (hrefines : Finite2If A B C run spec accept)
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue)
-    (haccept : accept left.1 right.1 (run left.1 right.1))
+    (haccept : accept left.val right.val (run left.val right.val))
     (hspec : spec leftValue rightValue = expected) :
-    C.denote (run left.1 right.1) = .finite expected := by
+    C.denote (run left.val right.val) = .finite expected := by
   rw [denote hrefines left.represents right.represents haccept, hspec]
 
 /-- Apply a condition-aware finite two-input refinement to proof-indexed values. -/
@@ -254,9 +254,9 @@ theorem denote_eq {A B C : NumericalSystem} {run : A.Code → B.Code → C.Code}
     (hrefines : Finite2If A B C run spec accept)
     {leftValue : A.Scalar} {rightValue : B.Scalar}
     (left : A.AtFinite leftValue) (right : B.AtFinite rightValue)
-    (haccept : accept left.1 right.1 (run left.1 right.1)) :
+    (haccept : accept left.val right.val (run left.val right.val)) :
     C.AtFinite (spec leftValue rightValue) :=
-  ofRepresents (run left.1 right.1) (denote hrefines left.represents right.represents haccept)
+  ofRepresents (run left.val right.val) (denote hrefines left.represents right.represents haccept)
 
 end Finite2If
 
@@ -288,9 +288,9 @@ theorem denote_eq {A B C D : NumericalSystem}
     {firstValue : A.Scalar} {secondValue : B.Scalar} {thirdValue : C.Scalar}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue)
-    (haccept : accept first.1 second.1 third.1 (run first.1 second.1 third.1))
+    (haccept : accept first.val second.val third.val (run first.val second.val third.val))
     (hspec : spec firstValue secondValue thirdValue = expected) :
-    D.denote (run first.1 second.1 third.1) = .finite expected := by
+    D.denote (run first.val second.val third.val) = .finite expected := by
   rw [denote hrefines first.represents second.represents third.represents haccept, hspec]
 
 /-- Apply a condition-aware finite three-input refinement to proof-indexed values. -/
@@ -302,9 +302,9 @@ theorem denote_eq {A B C D : NumericalSystem}
     {firstValue : A.Scalar} {secondValue : B.Scalar} {thirdValue : C.Scalar}
     (first : A.AtFinite firstValue) (second : B.AtFinite secondValue)
     (third : C.AtFinite thirdValue)
-    (haccept : accept first.1 second.1 third.1 (run first.1 second.1 third.1)) :
+    (haccept : accept first.val second.val third.val (run first.val second.val third.val)) :
     D.AtFinite (spec firstValue secondValue thirdValue) :=
-  ofRepresents (run first.1 second.1 third.1)
+  ofRepresents (run first.val second.val third.val)
     (denote hrefines first.represents second.represents third.represents haccept)
 
 end Finite3If

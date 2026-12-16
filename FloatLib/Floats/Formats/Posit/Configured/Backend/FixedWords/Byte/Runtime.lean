@@ -36,9 +36,9 @@ variable {format : Format}
     FloatLib.Floats.ExecFloat
       (Family format (Code (.byte width_le)) (.byte width_le)) :=
   FloatLib.Floats.ExecFloat.ofRaw
-    ⟨addRaw format width_le left.raw.1 right.raw.1 left.raw.2 right.raw.2,
+    ⟨addRaw format width_le left.raw.val right.raw.val left.raw.property right.raw.property,
       FixedWords.addRaw_lt_modulus FixedWords.uint8Carrier
-        width_le left.raw.1 right.raw.1 left.raw.2 right.raw.2⟩
+        width_le left.raw.val right.raw.val left.raw.property right.raw.property⟩
 
 /-- Subtract two posits held in their packed `UInt8` carrier. -/
 @[always_inline] def sub
@@ -49,9 +49,9 @@ variable {format : Format}
     FloatLib.Floats.ExecFloat
       (Family format (Code (.byte width_le)) (.byte width_le)) :=
   FloatLib.Floats.ExecFloat.ofRaw
-    ⟨subRaw format width_le left.raw.1 right.raw.1 left.raw.2 right.raw.2,
+    ⟨subRaw format width_le left.raw.val right.raw.val left.raw.property right.raw.property,
       FixedWords.subRaw_lt_modulus FixedWords.uint8Carrier
-        width_le left.raw.1 right.raw.1 left.raw.2 right.raw.2⟩
+        width_le left.raw.val right.raw.val left.raw.property right.raw.property⟩
 
 /-- Multiply two posits held in their packed `UInt8` carrier. -/
 @[always_inline] def mul
@@ -62,10 +62,10 @@ variable {format : Format}
     FloatLib.Floats.ExecFloat
       (Family format (Code (.byte width_le)) (.byte width_le)) :=
   FloatLib.Floats.ExecFloat.ofRaw
-    ⟨mulRaw format width_le left.raw.1 right.raw.1 left.raw.2 right.raw.2,
+    ⟨mulRaw format width_le left.raw.val right.raw.val left.raw.property right.raw.property,
       FixedWords.mulRaw_lt_modulus FixedWords.uint8Carrier
-        width_le left.raw.1 right.raw.1
-        left.raw.2 right.raw.2⟩
+        width_le left.raw.val right.raw.val
+        left.raw.property right.raw.property⟩
 
 /-- Divide two posits held in their packed `UInt8` carrier. -/
 @[always_inline] def div
@@ -76,10 +76,10 @@ variable {format : Format}
     FloatLib.Floats.ExecFloat
       (Family format (Code (.byte width_le)) (.byte width_le)) :=
   FloatLib.Floats.ExecFloat.ofRaw
-    ⟨divRaw format width_le left.raw.1 right.raw.1 left.raw.2 right.raw.2,
+    ⟨divRaw format width_le left.raw.val right.raw.val left.raw.property right.raw.property,
       FixedWords.divRaw_lt_modulus FixedWords.uint8Carrier
-        width_le left.raw.1 right.raw.1
-        left.raw.2 right.raw.2⟩
+        width_le left.raw.val right.raw.val
+        left.raw.property right.raw.property⟩
 
 /-- Take the square root of a posit held in its packed `UInt8` carrier. -/
 @[always_inline] def sqrt
@@ -90,9 +90,9 @@ variable {format : Format}
     FloatLib.Floats.ExecFloat
       (Family format (Code (.byte width_le)) (.byte width_le)) :=
   FloatLib.Floats.ExecFloat.ofRaw
-    ⟨sqrtRaw format width_le value.raw.1 value.raw.2,
+    ⟨sqrtRaw format width_le value.raw.val value.raw.property,
       FixedWords.sqrtRaw_lt_modulus FixedWords.uint8Carrier
-        width_le value.raw.1 value.raw.2⟩
+        width_le value.raw.val value.raw.property⟩
 
 /-- Fused multiply-add for posits held in their packed `UInt8` carrier. -/
 @[always_inline] def fma
@@ -103,10 +103,10 @@ variable {format : Format}
     FloatLib.Floats.ExecFloat
       (Family format (Code (.byte width_le)) (.byte width_le)) :=
   FloatLib.Floats.ExecFloat.ofRaw
-    ⟨fmaRaw format width_le left.raw.1 right.raw.1 addend.raw.1
-        left.raw.2 right.raw.2 addend.raw.2,
+    ⟨fmaRaw format width_le left.raw.val right.raw.val addend.raw.val
+        left.raw.property right.raw.property addend.raw.property,
       FixedWords.fmaRaw_lt_modulus FixedWords.uint8Carrier
-        width_le left.raw.1 right.raw.1 addend.raw.1
-        left.raw.2 right.raw.2 addend.raw.2⟩
+        width_le left.raw.val right.raw.val addend.raw.val
+        left.raw.property right.raw.property addend.raw.property⟩
 
 end FloatLib.Floats.Formats.Posit.Configured.Backend.Byte

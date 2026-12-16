@@ -22,8 +22,9 @@ namespace FloatLib.Numerics
 /-- The search from any starting point returns Mathlib's least satisfying natural. -/
 theorem findLeastFrom_eq_find (predicate : Nat → Prop) [DecidablePred predicate]
     (exists_value : ∃ n, predicate n) (start : Nat) (below : ∀ k < start, ¬predicate k) :
-    (findLeastFrom predicate exists_value start below).1 = Nat.find exists_value :=
-  ((Nat.find_eq_iff exists_value).mpr (findLeastFrom predicate exists_value start below).2).symm
+    (findLeastFrom predicate exists_value start below).val = Nat.find exists_value :=
+  ((Nat.find_eq_iff exists_value).mpr
+    (findLeastFrom predicate exists_value start below).property).symm
 
 /-- The kernel-reducible search returns Mathlib's least satisfying natural. -/
 theorem findLeast_eq_find (predicate : Nat → Prop) [DecidablePred predicate]

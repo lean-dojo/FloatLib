@@ -67,7 +67,7 @@ namespace ExecFloat.Binary
 
 /-- Extract the exact 32-bit interchange word from configured IEEE binary32. -/
 @[inline] def toBits32 (value : Binary32) : UInt32 :=
-  value.raw.1
+  value.raw.val
 
 /-- Extracting the word just used to construct binary32 returns that word. -/
 @[simp, grind =] theorem toBits32_ofBits32 (bits : UInt32) :
@@ -88,7 +88,7 @@ namespace ExecFloat.Binary
 
 /-- Extract the exact 64-bit interchange word from configured IEEE binary64. -/
 @[inline] def toBits64 (value : Binary64) : UInt64 :=
-  value.raw.1
+  value.raw.val
 
 /-- Extracting the word just used to construct binary64 returns that word. -/
 @[simp, grind =] theorem toBits64_ofBits64 (bits : UInt64) :
@@ -161,7 +161,7 @@ payload-preserving serialization.
 @[inline] def toFloat (value : Value) (mode : Model.IEEERoundingMode := .nearest) : Float :=
   match plan, value with
   | .word64 _, value =>
-      if format = FloatFormat.binary64 then Float.ofBits value.raw.1
+      if format = FloatFormat.binary64 then Float.ofBits value.raw.val
       else Float.ofBits (Internal.Native.toWord64 (toModel value) mode)
   | _, value => Float.ofBits (Internal.Native.toWord64 (toModel value) mode)
 
@@ -194,7 +194,7 @@ payload-preserving serialization.
 @[inline] def toFloat32 (value : Value) (mode : Model.IEEERoundingMode := .nearest) : Float32 :=
   match plan, value with
   | .word32 _, value =>
-      if format = FloatFormat.binary32 then Float32.ofBits value.raw.1
+      if format = FloatFormat.binary32 then Float32.ofBits value.raw.val
       else Float32.ofBits (Internal.Native.toWord32 (toModel value) mode)
   | _, value => Float32.ofBits (Internal.Native.toWord32 (toModel value) mode)
 

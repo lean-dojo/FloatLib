@@ -24,6 +24,7 @@ namespace Plans
 
 open FloatLib.Floats.ExecFloat
 
+set_option linter.style.whitespace false in -- it misreads `s!` strings and quotations here
 set_option hygiene false in
 /--
 `table_plan_capability Op op "name"` declares the static capability of one operation for a

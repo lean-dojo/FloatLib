@@ -28,7 +28,7 @@ variable {format : Format}
 
 /-- The model's optional real view agrees with the total ordinary real coordinate. -/
 @[simp] theorem model_toReal?_eq_some (value : Ordinary format) :
-    value.1.toReal? = some value.toReal := by
+    value.val.toReal? = some value.toReal := by
   simp [Model.toReal?, toReal]
 
 /-- Ordinary posit zero denotes real zero. -/

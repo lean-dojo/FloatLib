@@ -34,11 +34,9 @@ site/tooling/export.sh --skip-lean  # reuse last raw export while editing the re
 ```
 
 First the exporter runs `lake -KbuildDir="$FLOATLIB_BUILD_DIR" build` on the modules in
-`site/content/phases.json`: `FloatLib`, the opt-in `NativeFPU.Unchecked`,
-`Configured.Transcendentals`, `Configured.CorrectlyRounded`, the complex elementary functions
-(`Complex.Elementary.PowerProof` and `ValueProof`), `Tactic.Roundoff`, `Block.Roundoff`, and
-`DecimalInterchange.Transcendentals.Certified.Proof`. (A default `lake build` skips those optional
-modules.) Next,
+the `imports` list in [`site/content/phases.json`](../content/phases.json). This includes
+`FloatLib` and the optional APIs used by the guide; a default `lake build` skips those optional
+modules. Next,
 `ExportNodes.lean` imports them, resolves every listed constant, and writes out each declaration's
 kind, signature, docstring, module, source range, axioms, and dependencies. An unresolved or
 duplicate name stops the export. Last, Python reduces the graph, attaches GitHub URLs, validates
@@ -134,6 +132,10 @@ python3 site/tooling/check_chapters.py --strict --no-compile \
 ```
 
 It's no substitute for the full build before publication.
+
+After an API, toolchain or dependency change, rebuild the library and regenerate the raw Lean
+export. Don't reuse `--skip-lean` or skip the chapter checks for that release. Publish from a clean,
+committed tree with `--require-clean`, so declaration links and examples describe the same code.
 
 ## Source links during editing
 

@@ -526,7 +526,7 @@ private theorem logInterval_hull_spec {unit : RationalInterval} {factor : ℚ} {
       rw [mul_one_div, le_div_iff₀ hpow]
       exact h
     have hproduct := mul_le_mul_of_nonneg_left hunit hfactorReal
-    simp only [scaleNonnegative_def, RationalInterval.lo, RationalInterval.hi]
+    simp only [scaleNonnegative_def]
     push_cast
     linarith
   have hlog := log_sub_log_le_of_narrow hloReal he he1 hwidth hlower hhalfReal hupper

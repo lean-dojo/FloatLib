@@ -48,13 +48,14 @@ allowed_native = {
 }
 # Replacements are invisible to collectAxioms. The sole approved implementation replaces
 # toDyadic?; its equality theorem follows it in the same file and is registered with
-# `@[replacement_proof]`. The four test sites are the inputs of the registration check
+# `@[replacement_proof]`. The six test sites are the inputs of the registration check
 # (`Provenance.requireCompiled`): a wrong replacement that `@[compiler_optimize]` must refuse,
-# a correct one that it accepts with its registered proof, and two constructor indices written
+# a correct one that it accepts with its registered proof, a correct one that an `attribute`
+# command then retargets, which it must refuse (two sites), and two constructor indices written
 # by hand that it must refuse, where Lean's generated one is accepted.
 allowed_replacements = {
     "FloatLib/Floats/Formats/Posit/Model/Decode.lean": 1,
-    "tests/FloatLibTests/Tactic/KernelOptimize.lean": 4,
+    "tests/FloatLibTests/Tactic/KernelOptimize.lean": 6,
 }
 # The inspection command evaluates a closed String in MetaM. The roundoff registry evaluates a
 # registered `Extension` declaration, as Lean's attribute registries do. `#roundoff_check` runs a
@@ -356,7 +357,8 @@ run_cmd liftCoreM do
   let modules := environment.header.moduleNames
   let mut constants : Nat := 0
   let mut found : Array Name := #[]
-  for (name, _) in environment.constants.map₁.toList do
+  let names := environment.constants.map₁.foldl (init := #[]) fun names name _ => names.push name
+  for name in names do
     let some index := environment.getModuleIdxFor? name | continue
     unless (`FloatLib).isPrefixOf modules[index.toNat]! do continue
     constants := constants + 1

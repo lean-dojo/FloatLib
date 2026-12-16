@@ -11,7 +11,7 @@ exchanges vectors with independent numerical tools; see `tests/README.md` for co
 
 /--
 The linters the test modules are built with: those of the library (`linterOptions` in the root
-`lakefile.lean`), without four that ask a test for what it is not.
+`lakefile.lean`), without five that ask a test for what it is not.
 -/
 def linterOptions : Array LeanOption := #[
   ⟨`weak.linter.mathlibStandardSet, true⟩,
@@ -30,7 +30,9 @@ def linterOptions : Array LeanOption := #[
   -- The tests print values and run compiled code on purpose. `checks/trust-surface.sh` counts
   -- every `native_decide`.
   ⟨`weak.linter.hashCommand, false⟩,
-  ⟨`weak.linter.style.native, false⟩]
+  ⟨`weak.linter.style.native, false⟩,
+  -- A conformance table or an audit is one command however many cases it lists.
+  ⟨`weak.linter.longDeclaration, false⟩]
 
 package floatlibTests where
   packagesDir := "../.lake/packages"
