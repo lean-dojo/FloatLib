@@ -38,8 +38,7 @@ private theorem roundRatGeneralOfDenNeZero_nearest_eq_zero
     (fmt : FloatFormat) (entropy : Nat) (sign : Bool) (num den : Nat) (hden : den ≠ 0) :
     roundRatGeneralOfDenNeZero fmt QuantizationPolicy.nearest entropy sign num den hden =
       roundRatGeneralOfDenNeZero fmt QuantizationPolicy.nearest 0 sign num den hden := by
-  unfold roundRatGeneralOfDenNeZero
-  simp only [QuantizationPolicy.nearest, RationalBinary.applyScaled, roundQuot_nearest_eq_zero]
+  rfl
 
 /-- Nearest-even dyadic quantization is independent of the entropy argument. -/
 theorem roundDyadic_nearest_eq_zero (fmt : FloatFormat) (entropy : Nat)

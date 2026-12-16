@@ -17,6 +17,29 @@ binary bit layout, so they live in the family-independent operation layer.
 
 A concrete format may support only part of this vocabulary. Its quantizer gives each policy a
 meaning or rejects unsupported combinations at a higher API layer.
+
+## The two flush-to-zero modes
+
+Both flushing modes first round with gradual underflow and then decide whether to replace the
+result by the zero of its sign. They differ in the test.
+
+* `UnderflowMode.flushToZero` reads the delivered encoding: it flushes exactly the subnormal
+  results.
+* `UnderflowMode.flushTinyAfterRounding` flushes exactly the results that are *tiny after
+  rounding* in the sense of IEEE 754-2019 §7.5: rounded to the destination precision with an
+  unbounded exponent range, the exact value has magnitude below the smallest normal number. This
+  is the flush-to-zero of several GPU instruction sets (for example PTX `.ftz`) and the test that
+  raises the IEEE underflow flag.
+
+Every subnormal result is tiny after rounding, so the second mode flushes everything the first
+does. It also flushes the values that gradual rounding carries up to the smallest normal number
+although their unbounded-exponent rounding stays below it. Write `minNormal` for the smallest
+normal magnitude and `step` for the subnormal spacing. Just below `minNormal` the
+unbounded-exponent grid has spacing `step / 2`, so under nearest rounding a magnitude in the band
+`[minNormal - step / 2, minNormal - step / 4)` rounds to `minNormal` with gradual underflow but to
+`minNormal - step / 2` with an unbounded exponent. In that band `flushToZero` delivers `minNormal`
+and `flushTinyAfterRounding` delivers zero. A direction that increases the magnitude has the band
+`(minNormal - step, minNormal - step / 2]`, and a truncating direction has none.
 -/
 
 @[expose] public section
@@ -56,8 +79,20 @@ inductive OverflowMode where
 inductive UnderflowMode where
   /-- Preserve the representation's gradual-underflow values when they exist. -/
   | gradual
-  /-- Replace tiny stored outputs with the representation's zero. -/
+  /--
+  Replace tiny stored outputs with the representation's zero: a result whose gradually rounded
+  encoding is subnormal becomes the zero of its sign.
+  -/
   | flushToZero
+  /--
+  Replace a result that is tiny after rounding (IEEE 754-2019 §7.5) with the zero of its sign.
+
+  A result is tiny after rounding when the exact value, rounded to the destination precision with
+  an unbounded exponent range, lies below the smallest normal magnitude. This flushes every
+  subnormal result and also the band just below the smallest normal number that gradual rounding
+  carries up to it; the module documentation gives the band for each direction.
+  -/
+  | flushTinyAfterRounding
   deriving DecidableEq, Repr
 
 /-- Shared policy for converting an exact scalar to a finite numerical representation. -/
@@ -80,6 +115,11 @@ def saturating : QuantizationPolicy := { overflow := .saturate }
 
 /-- Nearest-even rounding with native overflow and output flush-to-zero. -/
 def flushToZero : QuantizationPolicy := { underflow := .flushToZero }
+
+/--
+Nearest-even rounding with native overflow, flushing every result that is tiny after rounding.
+-/
+def flushTinyAfterRounding : QuantizationPolicy := { underflow := .flushTinyAfterRounding }
 
 end QuantizationPolicy
 end FloatLib.Numerics

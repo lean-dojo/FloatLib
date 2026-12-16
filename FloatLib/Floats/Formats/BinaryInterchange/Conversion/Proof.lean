@@ -594,7 +594,7 @@ theorem finiteStatus_of_ieeeRoundingMode?_eq_some {format : FloatFormat} (contex
       let inexact := Model.toRat? rounded != some exact
       { inexact
         overflow
-        underflow := (tiny || (context.quantization.underflow == .flushToZero &&
+        underflow := (tiny || (context.quantization.underflow != .gradual &&
           Model.isTinyAfterRounding rounded)) && inexact
         saturated := overflow && context.quantization.overflow == .saturate } := by
   simp only [finiteStatus, hmode]
@@ -616,7 +616,7 @@ theorem finiteStatus_of_nearestAway {format : FloatFormat} (context : Context)
       let inexact := Model.toRat? rounded != some exact
       { inexact
         overflow
-        underflow := (tiny || (context.quantization.underflow == .flushToZero &&
+        underflow := (tiny || (context.quantization.underflow != .gradual &&
           Model.isTinyAfterRounding rounded)) && inexact
         saturated := overflow && context.quantization.overflow == .saturate } := by
   -- The nearest-away tininess classifier unfolds to the nearest-even one.
@@ -645,7 +645,7 @@ theorem finiteStatus_eq_roundedSignificandStatus_of_nearestAway {format : FloatF
       let inexact := Model.toRat? rounded != some exact
       { inexact
         overflow
-        underflow := (tiny || (context.quantization.underflow == .flushToZero &&
+        underflow := (tiny || (context.quantization.underflow != .gradual &&
           Model.isTinyAfterRounding rounded)) && inexact
         saturated := overflow && context.quantization.overflow == .saturate } := by
   have hdenominator : exact.den ≠ 0 := exact.den_nz
@@ -669,9 +669,14 @@ theorem finiteStatus_eq_roundedSignificandStatus_of_nearestAway {format : FloatF
     subst hexact
     have hzero : rounded = Model.zero format negative := by
       rw [hroundedEq, hpolicy]
+      -- Flushing a zero gives the zero of its own sign back.
+      have hkeep : Model.zero format (negative && format.supportsSignedZero) =
+          Model.zero format negative := by
+        cases negative <;> cases hsigned : format.supportsSignedZero <;>
+          simp [Model.zero, hsigned]
       cases context.quantization.underflow <;>
         simp [Model.Policy.roundRatGeneralOfDenNeZero, Model.Policy.applyUnderflow,
-          Model.isSubnormal_eq_false_of_isZero (Model.isZero_zero format negative)]
+          Model.isSubnormal_eq_false_of_isZero (Model.isZero_zero format negative), hkeep]
     have hexactResult : Model.toRat? rounded = some 0 := by
       simp [hzero, Model.toRat?]
     simp [hexactResult, roundedSignificandStatus, Model.rationalNearestAwayOverflowsScaled,

@@ -153,10 +153,12 @@ theorem Policy.roundDyadic_significand_zero (fmt : FloatFormat) (policy : Quanti
       have hzero : Model.isSubnormal (Model.zero fmt sign) = false := by
         unfold Model.zero
         split <;> simp [Model.isSubnormal]
+      have hkeep : Model.zero fmt (sign && fmt.supportsSignedZero) = Model.zero fmt sign := by
+        cases sign <;> cases hsigned : fmt.supportsSignedZero <;> simp [Model.zero, hsigned]
       rcases policy with ⟨rounding, overflow, underflow⟩
       cases exponent <;> cases underflow <;>
         simp [Policy.roundDyadicGeneral, Policy.roundRatGeneralOfDenNeZero,
-          Policy.applyUnderflow, hzero]
+          Policy.applyUnderflow, hzero, hkeep]
 
 private theorem mulFiniteSpec_nearest_eq_mul_of_finite
     (fmt : FloatFormat) (entropy : Nat) (x y : Model fmt)

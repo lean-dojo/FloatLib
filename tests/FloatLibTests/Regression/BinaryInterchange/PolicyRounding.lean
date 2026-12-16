@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.InputFlush
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.ResultFlush
 public import FloatLibTests.Regression.BinaryInterchange.Harness
 
 /-!
@@ -333,7 +334,8 @@ def nearestAwayStatusSweepFailures : Thunk Nat := ⟨fun _ =>
   let policies : List QuantizationPolicy :=
     [ nearestAwayPolicy, { rounding := .nearestAway, overflow := .saturate },
       { rounding := .nearestAway, underflow := .flushToZero },
-      { rounding := .nearestAway, overflow := .saturate, underflow := .flushToZero } ]
+      { rounding := .nearestAway, overflow := .saturate, underflow := .flushToZero },
+      { rounding := .nearestAway, underflow := .flushTinyAfterRounding } ]
   smallFormats.foldl (init := 0) fun failures fmt =>
     failures + countWhereFailures sweepRationals fun (numerator, denominator, exponent) =>
       policies.all fun policy => [false, true].all fun negative =>
@@ -350,7 +352,7 @@ def nearestAwayStatusSweepFailures : Thunk Nat := ⟨fun _ =>
             Floats.ExecFloat.Binary.Conversion.finiteStatus context exact rounded ==
               { inexact
                 overflow
-                underflow := (tiny || (policy.underflow == .flushToZero &&
+                underflow := (tiny || (policy.underflow != .gradual &&
                   Model.isTinyAfterRounding rounded)) && inexact
                 saturated := overflow && policy.overflow == .saturate }⟩
 
@@ -410,6 +412,67 @@ example : |Model.toReal (Model.Policy.applyUnderflow FloatFormat.binary32 .flush
       (2 : ℝ) ^ FloatFormat.binary32.minNormalExponent :=
   Model.Policy.abs_toReal_applyUnderflow_flushToZero_sub_lt _ _
 
+/-! ## The two flush-to-zero modes -/
+
+/-- Round `±significand * 2^exponent` with the general engine under `rounding` and `underflow`. -/
+def flushRound (fmt : FloatFormat) (rounding : RoundingMode) (underflow : UnderflowMode)
+    (negative : Bool) (significand : Nat) (exponent : Int) : Model fmt :=
+  Model.Policy.roundDyadic fmt { rounding := rounding, underflow := underflow } 0
+    (dyadic negative significand exponent)
+
+/--
+Check the band where `.flushToZero` and `.flushTinyAfterRounding` differ.
+
+In units of `2^-12`, the smallest normal E4M3 magnitude is `64` and the subnormal step is `8`.
+Under nearest rounding the band is `[minNormal - step/2, minNormal - step/4) = [60, 62)`. Gradual
+rounding takes it to the smallest normal `0x08`, which `.flushToZero` keeps. Its rounding with an
+unbounded exponent range stays below `64`, so it is tiny after rounding, and
+`.flushTinyAfterRounding` delivers the zero of its sign. Both modes flush `59` and keep `62`.
+Rounding up has the band `(56, 60]` instead: `58` is flushed and `61` is not, while nearest
+rounding flushes `61`. So the result of the new mode depends on the rounding direction even where
+the gradual results agree. The binary32 point `(2^26 - 3) * 2^-152` lies in the nearest band
+below `2^-126`.
+-/
+def flushTinyBandFailures : Thunk Nat := ⟨fun _ =>
+  let b32 := FloatFormat.binary32
+  let e4 := FloatFormat.e4m3
+  countFailures
+    [ hasBits e4 (flushRound e4 .nearest .flushToZero false 60 (-12)) 0x08
+    , hasBits e4 (flushRound e4 .nearest .flushTinyAfterRounding false 60 (-12)) 0x00
+    , hasBits e4 (flushRound e4 .nearest .flushToZero false 61 (-12)) 0x08
+    , hasBits e4 (flushRound e4 .nearest .flushTinyAfterRounding false 61 (-12)) 0x00
+    , hasBits e4 (flushRound e4 .nearest .flushToZero true 61 (-12)) 0x88
+    , hasBits e4 (flushRound e4 .nearest .flushTinyAfterRounding true 61 (-12)) 0x80
+    , hasBits e4 (flushRound e4 .nearest .flushToZero false 62 (-12)) 0x08
+    , hasBits e4 (flushRound e4 .nearest .flushTinyAfterRounding false 62 (-12)) 0x08
+    , hasBits e4 (flushRound e4 .nearest .flushToZero false 59 (-12)) 0x00
+    , hasBits e4 (flushRound e4 .nearest .flushTinyAfterRounding false 59 (-12)) 0x00
+    , hasBits e4 (flushRound e4 .nearestAway .flushTinyAfterRounding false 61 (-12)) 0x00
+    , hasBits e4 (flushRound e4 .up .flushToZero false 58 (-12)) 0x08
+    , hasBits e4 (flushRound e4 .up .flushTinyAfterRounding false 58 (-12)) 0x00
+    , hasBits e4 (flushRound e4 .up .flushTinyAfterRounding false 61 (-12)) 0x08
+    , hasBits e4 (flushRound e4 .towardZero .flushTinyAfterRounding false 63 (-12)) 0x00
+    , hasBits e4 (flushRound e4 .towardZero .flushTinyAfterRounding false 64 (-12)) 0x08
+    , hasBits b32 (flushRound b32 .nearest .flushToZero false (2 ^ 26 - 3) (-152)) 0x00800000
+    , hasBits b32 (flushRound b32 .nearest .flushTinyAfterRounding false (2 ^ 26 - 3) (-152))
+        0x00000000
+    ]⟩
+
+/--
+Flushing by tininess after rounding moves an E4M3 result by at most the smallest normal magnitude
+beyond the gradual error.
+-/
+example (rounding : RoundingMode) (numerator denominator : Nat) (hdenominator : denominator ≠ 0) :
+    |Model.toReal (Model.Policy.roundRatGeneralOfDenNeZero FloatFormat.e4m3
+        { rounding := rounding, underflow := .flushTinyAfterRounding } 0 false
+        numerator denominator hdenominator) -
+        Model.signedScaledRatToReal false numerator denominator 0| ≤
+      max |Model.toReal (Model.Policy.roundRatGeneralOfDenNeZero FloatFormat.e4m3
+          { rounding := rounding } 0 false numerator denominator hdenominator) -
+          Model.signedScaledRatToReal false numerator denominator 0|
+        ((2 : ℝ) ^ FloatFormat.e4m3.minNormalExponent) :=
+  Model.Policy.abs_toReal_roundRatGeneralOfDenNeZero_flushTinyAfterRounding_sub_le _ _ _ _ _ _ _ _
+
 /-- Named failure counters for the policy-aware binary-format checks. -/
 def failureRows : Thunk (List (String × Nat)) := ⟨fun _ =>
   [ ("smallFormatRoundTrips", smallFormatRoundTripFailures.get)
@@ -423,6 +486,7 @@ def failureRows : Thunk (List (String × Nat)) := ⟨fun _ =>
   , ("nearestAwayStatusSweep", nearestAwayStatusSweepFailures.get)
   , ("away", awayFailures.get)
   , ("inputFlush", inputFlushFailures.get)
+  , ("flushTinyBand", flushTinyBandFailures.get)
   ]⟩
 
 /-- Aggregate failure count for the policy-aware binary-format regression checks. -/

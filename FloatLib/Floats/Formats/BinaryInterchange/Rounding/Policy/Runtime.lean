@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Decode
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Dyadic
+public import FloatLib.Floats.Formats.BinaryInterchange.Status.Runtime
 
 /-!
 # Executable policy-aware binary quantization
@@ -22,7 +23,7 @@ binary format:
 
 1. integer rounding at the discarded-bit boundary,
 2. behavior beyond the largest finite magnitude,
-3. gradual underflow or flush-to-zero after rounding.
+3. gradual underflow, or one of two flush-to-zero rules applied after rounding.
 
 Everything runs in natural-number arithmetic and never passes through a host float. Given
 `entropy`, the local stochastic choice in `roundQuot` is deterministic, and it is unbiased when
@@ -109,7 +110,7 @@ rounders instead of the general engine.
 def policyIEEERoundingMode? (policy : QuantizationPolicy) : Option IEEERoundingMode :=
   match policy.overflow, policy.underflow with
   | .native, .gradual => ieeeRoundingMode? policy.rounding
-  | .native, .flushToZero | .saturate, _ => none
+  | .native, .flushToZero | .native, .flushTinyAfterRounding | .saturate, _ => none
 
 /--
 Whether an overflowing magnitude of sign `sign` is carried upward under `mode`.
@@ -156,13 +157,38 @@ carried downward becomes the largest finite value of the requested sign.
   | .saturate => Model.maxFinite fmt sign
   | .native => directedOverflow fmt sign (overflowRoundsMagnitudeUp rounding sign)
 
-/-- Apply output flush-to-zero after gradual rounding has selected an encoding. -/
+/--
+Apply output flush-to-zero after gradual rounding has selected the encoding `x`.
+
+`.flushToZero` replaces a subnormal `x` with the zero of its sign. `.flushTinyAfterRounding`
+replaces `x` with that zero when `tiny` holds. The caller passes as `tiny` whether the exact value
+is tiny after rounding (`tinyAfterRounding`); the default judges the delivered encoding alone.
+-/
 @[inline] def applyUnderflow (fmt : FloatFormat) (mode : UnderflowMode)
-    (x : Model fmt) : Model fmt :=
+    (x : Model fmt) (tiny : Bool := isTinyAfterRounding x) : Model fmt :=
   match mode with
   | .gradual => x
   | .flushToZero =>
       if Model.isSubnormal x then Model.zero fmt (Model.signBit x) else x
+  | .flushTinyAfterRounding =>
+      if tiny then Model.zero fmt (Model.signBit x) else x
+
+/--
+Whether the exact magnitude `num / den` of sign `sign` is tiny after rounding under `rounding`,
+given its gradually rounded encoding `rounded`.
+
+For the six `IEEERoundingMode` directions this is IEEE 754-2019 tininess after rounding,
+`rationalIsTinyAfterRoundingScaled`: rounding to the destination precision with an unbounded
+exponent range gives a magnitude below the smallest normal. Stochastic rounding has no such
+direction, and a second random draw on the unbounded grid would not be coupled with the draw that
+chose `rounded`. So for stochastic rounding the delivered encoding decides: it is tiny when it is a
+zero or a subnormal (`isTinyAfterRounding`), which keeps every flushed result free of subnormals.
+-/
+@[inline] def tinyAfterRounding (fmt : FloatFormat) (rounding : RoundingMode) (sign : Bool)
+    (num den : Nat) (rounded : Model fmt) : Bool :=
+  match ieeeRoundingMode? rounding with
+  | some mode => rationalIsTinyAfterRoundingScaled fmt mode sign num den 0 rounded
+  | none => isTinyAfterRounding rounded
 
 /--
 Round the nonnegative rational magnitude `num / den` into `fmt` with the requested sign.
@@ -206,13 +232,15 @@ def roundRatGeneralOfDenNeZero (fmt : FloatFormat) (policy : QuantizationPolicy)
           num den shift
         Model.packRoundedNormal fmt sign overflow exponent rounded
   applyUnderflow fmt policy.underflow gradual
+    (tinyAfterRounding fmt policy.rounding sign num den gradual)
 
 /--
 Round the nonnegative rational magnitude `num / den` into `fmt` with the requested sign.
 
 A zero denominator returns `none`. Otherwise the function first performs gradual quantization and
 then applies `policy.underflow`. The order matters at the normal/subnormal boundary, where a value
-below the smallest normal can still round up to that normal value.
+below the smallest normal can still round up to that normal value: `.flushToZero` keeps that
+value, and `.flushTinyAfterRounding` flushes it when the value is tiny after rounding.
 -/
 def roundRatGeneral (fmt : FloatFormat) (policy : QuantizationPolicy) (entropy : Nat)
     (sign : Bool) (num den : Nat) : Option (Model fmt) :=

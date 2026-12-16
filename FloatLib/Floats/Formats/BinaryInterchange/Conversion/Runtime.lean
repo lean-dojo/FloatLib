@@ -208,7 +208,8 @@ exact value above the largest finite value does not signal overflow when roundin
 into range. Rounding modes with an `IEEERoundingMode` direction use the exact classifiers
 `rationalRoundingOverflows` and `rationalIsTinyAfterRoundingScaled`. Stochastic policies use
 `roundedSignificandStatus` at the same precision boundary, with their own integer rounding rule
-and the supplied entropy.
+and the supplied entropy. Under either flush-to-zero mode a delivered zero or subnormal also counts
+as tiny, so a flushed inexact result always signals underflow.
 
 `rounded` must be the value that `Model.Policy.roundRat` delivers for `exact` under `context`, as in
 `quantizeFiniteWith`. The flags read it, and the direction classifiers count a delivered zero or
@@ -232,7 +233,7 @@ subnormal as tiny, so a status computed for an unrelated pair means nothing.
   let inexact := Model.toRat? rounded != some exact
   { inexact
     overflow
-    underflow := (tiny || (context.quantization.underflow == .flushToZero &&
+    underflow := (tiny || (context.quantization.underflow != .gradual &&
       Model.isTinyAfterRounding rounded)) && inexact
     saturated := overflow && context.quantization.overflow == .saturate }
 

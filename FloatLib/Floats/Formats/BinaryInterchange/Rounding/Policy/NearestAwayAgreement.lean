@@ -28,7 +28,10 @@ subnormal carry, ties at the overflow midpoint and finite-only overflow words in
 To prove it, we compare the engine with itself under two other rounding modes. By
 `roundRatGeneralOfDenNeZero_congr_rounding`, the engine depends on its rounding mode only through
 the overflow direction, the decision for values below half the least subnormal, and the one
-quotient that the input's leading exponent selects. Off a grid tie that quotient isn't a tie
+quotient that the input's leading exponent selects. That holds for gradual underflow and
+`.flushToZero`. Under `.flushTinyAfterRounding` the flush also reads the tininess classifier of the
+rounding mode, so `roundRatGeneralOfDenNeZero_congr_rounding_of_tinyAfterRounding` adds agreement of
+that classifier as a hypothesis. Off a grid tie that quotient isn't a tie
 either, so nearest-away and nearest-even choose the same integer and the nearest-even agreement of
 `Rounding.Policy.ScaledDyadic` applies. A grid tie is never below half the least subnormal. There
 nearest-away takes the ceiling of the tied quotient, and the engine agrees with the directed
@@ -182,13 +185,104 @@ private theorem roundQuot_awayFromZero_eq_roundQuotDirected (sign : Bool)
 /-! ## Rounding-mode congruence of the general engine -/
 
 /--
+Two underflow decisions agree when they act on the same gradual result, and the tininess bits
+that `.flushTinyAfterRounding` reads agree whenever that mode is selected.
+-/
+private theorem applyUnderflow_congr (fmt : FloatFormat) (underflow : UnderflowMode)
+    (x y : Model fmt) (tiny tiny' : Model fmt → Bool) (hxy : x = y)
+    (htiny : underflow = .flushTinyAfterRounding → ∀ rounded, tiny rounded = tiny' rounded) :
+    applyUnderflow fmt underflow x (tiny x) = applyUnderflow fmt underflow y (tiny' y) := by
+  subst hxy
+  cases underflow with
+  | gradual => rfl
+  | flushToZero => rfl
+  | flushTinyAfterRounding => rw [htiny rfl x]
+
+/--
 The general engine depends on its rounding mode only through the overflow direction, the decision
-below half the least subnormal, and the one quotient that it rounds.
+below half the least subnormal, the one quotient that it rounds, and, under
+`.flushTinyAfterRounding`, the tininess bit `tinyAfterRounding`.
 
 For a fixed input, two rounding modes and two entropies give the same packed result when the
 modes agree on `overflowRoundsMagnitudeUp`, on `tinyRoundsMagnitudeUp?` for a value below half the
 least subnormal, and on `roundQuot` at the quotient the leading exponent selects. That quotient is
-the subnormal alignment below the normal range and the significand quotient within it.
+the subnormal alignment below the normal range and the significand quotient within it. Tininess
+after rounding depends on the direction as well, so the mode that flushes by it also needs the two
+modes to agree on `tinyAfterRounding`. Nearest-even and nearest-away do
+(`rationalIsTinyAfterRoundingScaled_nearestAway`), and nearest-even and upward rounding don't: a
+positive magnitude in `(minNormal - step / 2, minNormal - step / 4)` rounds to `minNormal` under
+both, is tiny after rounding to nearest and isn't tiny after rounding upward.
+-/
+theorem roundRatGeneralOfDenNeZero_congr_rounding_of_tinyAfterRounding (fmt : FloatFormat)
+    (overflow : OverflowMode) (underflow : UnderflowMode) (rounding rounding' : RoundingMode)
+    (entropy entropy' : Nat) (sign : Bool) (numerator denominator : Nat)
+    (hdenominator : denominator ≠ 0)
+    (hoverflow :
+      overflowRoundsMagnitudeUp rounding sign = overflowRoundsMagnitudeUp rounding' sign)
+    (htiny : numerator ≠ 0 →
+      Numerics.RationalBinary.floorLog2 numerator denominator + 1 <
+        fmt.minSubnormalExponent →
+      tinyRoundsMagnitudeUp? rounding sign = tinyRoundsMagnitudeUp? rounding' sign)
+    (hsubnormal : numerator ≠ 0 →
+      Numerics.RationalBinary.floorLog2 numerator denominator < fmt.minNormalExponent →
+      roundQuot rounding sign entropy
+          (Nat.shiftLeft numerator fmt.subnormalAlignExp) denominator =
+        roundQuot rounding' sign entropy'
+          (Nat.shiftLeft numerator fmt.subnormalAlignExp) denominator)
+    (hnormal : numerator ≠ 0 →
+      fmt.minNormalExponent ≤ Numerics.RationalBinary.floorLog2 numerator denominator →
+      Numerics.RationalBinary.floorLog2 numerator denominator ≤ fmt.maxNormalExponent →
+      let scaled :=
+        Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator
+          (Int.ofNat fmt.fracWidth - Numerics.RationalBinary.floorLog2 numerator denominator)
+      roundQuot rounding sign entropy scaled.1 scaled.2 =
+        roundQuot rounding' sign entropy' scaled.1 scaled.2)
+    (htinyAfterRounding : underflow = .flushTinyAfterRounding → ∀ rounded : Model fmt,
+      tinyAfterRounding fmt rounding sign numerator denominator rounded =
+        tinyAfterRounding fmt rounding' sign numerator denominator rounded) :
+    roundRatGeneralOfDenNeZero fmt
+        { rounding := rounding, overflow := overflow, underflow := underflow }
+        entropy sign numerator denominator hdenominator =
+      roundRatGeneralOfDenNeZero fmt
+        { rounding := rounding', overflow := overflow, underflow := underflow }
+        entropy' sign numerator denominator hdenominator := by
+  have hresult :
+      overflowResult fmt overflow rounding sign = overflowResult fmt overflow rounding' sign := by
+    cases overflow <;> simp [overflowResult, hoverflow]
+  unfold roundRatGeneralOfDenNeZero
+  dsimp only
+  rw [hresult]
+  refine applyUnderflow_congr fmt underflow _ _
+    (tinyAfterRounding fmt rounding sign numerator denominator)
+    (tinyAfterRounding fmt rounding' sign numerator denominator) ?_ htinyAfterRounding
+  by_cases hnumerator : numerator = 0
+  · simp [hnumerator]
+  simp only [beq_iff_eq, hnumerator, ite_false]
+  by_cases hover : Numerics.RationalBinary.floorLog2 numerator denominator > fmt.maxNormalExponent
+  · simp only [hover, ite_true]
+  simp only [hover, ite_false]
+  by_cases hsub : Numerics.RationalBinary.floorLog2 numerator denominator < fmt.minNormalExponent
+  · simp only [hsub, ite_true]
+    rw [hsubnormal hnumerator hsub]
+    by_cases hfar :
+        Numerics.RationalBinary.floorLog2 numerator denominator + 1 < fmt.minSubnormalExponent
+    · simp only [hfar, ite_true, htiny hnumerator hfar]
+    · simp only [hfar, ite_false]
+  · simp only [hsub, ite_false]
+    exact congrArg
+      (packRoundedNormal fmt sign (overflowResult fmt overflow rounding' sign)
+        (Numerics.RationalBinary.floorLog2 numerator denominator))
+      (hnormal hnumerator (by omega) (by omega))
+
+/--
+The general engine depends on its rounding mode only through the overflow direction, the decision
+below half the least subnormal, and the one quotient that it rounds, under gradual underflow and
+`.flushToZero`.
+
+This is `roundRatGeneralOfDenNeZero_congr_rounding_of_tinyAfterRounding` for the underflow modes
+that don't read the tininess bit. The default proof of `hunderflow` covers every concrete such
+mode, and after `apply` the goal closes by `decide`. Under `.flushTinyAfterRounding` the statement
+is false without the tininess hypothesis of that theorem.
 -/
 theorem roundRatGeneralOfDenNeZero_congr_rounding (fmt : FloatFormat)
     (overflow : OverflowMode) (underflow : UnderflowMode) (rounding rounding' : RoundingMode)
@@ -213,38 +307,17 @@ theorem roundRatGeneralOfDenNeZero_congr_rounding (fmt : FloatFormat)
         Numerics.RationalBinary.scaleByPowerOfTwo numerator denominator
           (Int.ofNat fmt.fracWidth - Numerics.RationalBinary.floorLog2 numerator denominator)
       roundQuot rounding sign entropy scaled.1 scaled.2 =
-        roundQuot rounding' sign entropy' scaled.1 scaled.2) :
+        roundQuot rounding' sign entropy' scaled.1 scaled.2)
+    (hunderflow : underflow ≠ .flushTinyAfterRounding := by decide) :
     roundRatGeneralOfDenNeZero fmt
         { rounding := rounding, overflow := overflow, underflow := underflow }
         entropy sign numerator denominator hdenominator =
       roundRatGeneralOfDenNeZero fmt
         { rounding := rounding', overflow := overflow, underflow := underflow }
-        entropy' sign numerator denominator hdenominator := by
-  have hresult :
-      overflowResult fmt overflow rounding sign = overflowResult fmt overflow rounding' sign := by
-    cases overflow <;> simp [overflowResult, hoverflow]
-  unfold roundRatGeneralOfDenNeZero
-  dsimp only
-  rw [hresult]
-  congr 1
-  by_cases hnumerator : numerator = 0
-  · simp [hnumerator]
-  simp only [beq_iff_eq, hnumerator, ite_false]
-  by_cases hover : Numerics.RationalBinary.floorLog2 numerator denominator > fmt.maxNormalExponent
-  · simp only [hover, ite_true]
-  simp only [hover, ite_false]
-  by_cases hsub : Numerics.RationalBinary.floorLog2 numerator denominator < fmt.minNormalExponent
-  · simp only [hsub, ite_true]
-    rw [hsubnormal hnumerator hsub]
-    by_cases hfar :
-        Numerics.RationalBinary.floorLog2 numerator denominator + 1 < fmt.minSubnormalExponent
-    · simp only [hfar, ite_true, htiny hnumerator hfar]
-    · simp only [hfar, ite_false]
-  · simp only [hsub, ite_false]
-    exact congrArg
-      (packRoundedNormal fmt sign (overflowResult fmt overflow rounding' sign)
-        (Numerics.RationalBinary.floorLog2 numerator denominator))
-      (hnormal hnumerator (by omega) (by omega))
+        entropy' sign numerator denominator hdenominator :=
+  roundRatGeneralOfDenNeZero_congr_rounding_of_tinyAfterRounding fmt overflow underflow rounding
+    rounding' entropy entropy' sign numerator denominator hdenominator hoverflow htiny hsubnormal
+    hnormal fun h => absurd h hunderflow
 
 /-! ## The quotient sites of an exact dyadic -/
 
@@ -406,6 +479,7 @@ theorem roundDyadicGeneral_nearestAway_eq_roundDyadicNearestAway (fmt : FloatFor
           (hnormalTie hnormal)]
         exact (roundQuot_awayFromZero_eq_roundQuotDirected sign entropy _ _
           hshiftedDenominator).symm
+      · decide
     rw [haway]
     have hdirected :=
       roundRatGeneralOfDenNeZero_directed_dyadic_eq fmt
@@ -457,6 +531,7 @@ theorem roundDyadicGeneral_nearestAway_eq_roundDyadicNearestAway (fmt : FloatFor
         intro hsiteTie
         exact htie ((normalQuotient_tie_iff fmt sign mantissa exponent hmantissa hnormal).mp
           hsiteTie)
+      · decide
     rw [heven]
     rw [roundDyadicNearestAway, ite_eq_right htie]
     exact (roundRatGeneralOfDenNeZero_nearest_dyadic_eq fmt sign entropy mantissa
@@ -546,16 +621,21 @@ private theorem isTinyAfterRounding_nativeOverflow (fmt : FloatFormat) (sign : B
       simp only [nativeOverflow, hencoding]
       exact isTinyAfterRounding_maxFinite fmt sign
 
-/-- Nearest-away overflow, saturating or native, is never tiny. -/
-private theorem isTinyAfterRounding_overflowResult_nearestAway (fmt : FloatFormat)
-    (overflow : OverflowMode) (sign : Bool) :
-    isTinyAfterRounding (Policy.overflowResult fmt overflow .nearestAway sign) = false := by
-  cases overflow
-  · exact isTinyAfterRounding_nativeOverflow fmt sign
-  · exact isTinyAfterRounding_maxFinite fmt sign
+/-- An overflow result, saturating or native, is never tiny, in every rounding mode. -/
+theorem isTinyAfterRounding_overflowResult (fmt : FloatFormat) (overflow : OverflowMode)
+    (rounding : RoundingMode) (sign : Bool) :
+    isTinyAfterRounding (Policy.overflowResult fmt overflow rounding sign) = false := by
+  cases overflow with
+  | native =>
+      change isTinyAfterRounding
+        (directedOverflow fmt sign (Policy.overflowRoundsMagnitudeUp rounding sign)) = false
+      cases Policy.overflowRoundsMagnitudeUp rounding sign
+      · exact isTinyAfterRounding_maxFinite fmt sign
+      · exact isTinyAfterRounding_nativeOverflow fmt sign
+  | saturate => exact isTinyAfterRounding_maxFinite fmt sign
 
 /-- Packing a significand at or above the normal range never gives a tiny result. -/
-private theorem isTinyAfterRounding_packRoundedNormal (fmt : FloatFormat) (sign : Bool)
+theorem isTinyAfterRounding_packRoundedNormal (fmt : FloatFormat) (sign : Bool)
     (overflow : Model fmt) (totalExponent : Int) (roundedMantissa : Nat)
     (hexponent : fmt.minNormalExponent ≤ totalExponent)
     (hoverflow : isTinyAfterRounding overflow = false) :
@@ -584,10 +664,17 @@ private theorem isTinyAfterRounding_packRoundedSubnormal_of_le (fmt : FloatForma
   simp only [packRoundedSubnormal, beq_iff_eq, hne, ite_false, ge_iff_le, hfraction, ite_true]
   exact isTinyAfterRounding_ofFields_eq_false fmt sign 1 0 (by decide) hone
 
-/-- Flush-to-zero leaves a result that is not tiny unchanged. -/
+/--
+At or above `underflowMidpoint`, no underflow mode turns a gradual nearest-away result that is not
+tiny into a tiny one. `.flushToZero` flushes only subnormals, and the nearest-away tininess bit of
+`.flushTinyAfterRounding` is false there.
+-/
 private theorem isTinyAfterRounding_applyUnderflow (fmt : FloatFormat) (mode : UnderflowMode)
+    (sign : Bool) (numerator denominator : Nat) (hdenominator : denominator ≠ 0)
+    (hbound : (underflowMidpoint fmt).toReal ≤ (numerator : ℝ) / denominator)
     (x : Model fmt) (hx : isTinyAfterRounding x = false) :
-    isTinyAfterRounding (Policy.applyUnderflow fmt mode x) = false := by
+    isTinyAfterRounding (Policy.applyUnderflow fmt mode x
+      (Policy.tinyAfterRounding fmt .nearestAway sign numerator denominator x)) = false := by
   cases mode with
   | gradual => exact hx
   | flushToZero =>
@@ -600,6 +687,16 @@ private theorem isTinyAfterRounding_applyUnderflow (fmt : FloatFormat) (mode : U
             exact hcase.1
           simp [isTinyAfterRounding, hfinite, hexponent] at hx
       simp [Policy.applyUnderflow, hsubnormal, hx]
+  | flushTinyAfterRounding =>
+      have htiny :
+          Policy.tinyAfterRounding fmt .nearestAway sign numerator denominator x = false := by
+        -- Nearest-away tininess unfolds to the nearest-even classifier.
+        change rationalIsTinyAfterRoundingScaled fmt .nearest sign numerator denominator 0 x =
+          false
+        rw [rationalIsTinyAfterRoundingScaled_nearest_eq sign numerator denominator hdenominator,
+          hx, decide_eq_false (not_lt.mpr hbound)]
+        rfl
+      simp [Policy.applyUnderflow, htiny, hx]
 
 /-- The underflow midpoint is the real number `(4 * 2^fracWidth - 1) * 2^(minSubnormal - 2)`. -/
 private theorem toReal_underflowMidpoint (fmt : FloatFormat) :
@@ -672,12 +769,13 @@ theorem isTinyAfterRounding_roundRatGeneralOfDenNeZero_nearestAway_eq_false (fmt
     linarith [hbounds.2]
   unfold roundRatGeneralOfDenNeZero
   dsimp only
-  apply isTinyAfterRounding_applyUnderflow
+  apply isTinyAfterRounding_applyUnderflow fmt underflow sign numerator denominator hdenominator
+    hbound
   simp only [beq_iff_eq, hnumerator, ite_false]
   by_cases hover :
       Numerics.RationalBinary.floorLog2 numerator denominator > fmt.maxNormalExponent
   · simp only [hover, ite_true]
-    exact isTinyAfterRounding_overflowResult_nearestAway fmt overflow sign
+    exact isTinyAfterRounding_overflowResult fmt overflow .nearestAway sign
   simp only [hover, ite_false]
   by_cases hsub :
       Numerics.RationalBinary.floorLog2 numerator denominator < fmt.minNormalExponent
@@ -736,7 +834,7 @@ theorem isTinyAfterRounding_roundRatGeneralOfDenNeZero_nearestAway_eq_false (fmt
     exact_mod_cast hneededReal
   · simp only [hsub, ite_false]
     exact isTinyAfterRounding_packRoundedNormal fmt sign _ _ _ (by omega)
-      (isTinyAfterRounding_overflowResult_nearestAway fmt overflow sign)
+      (isTinyAfterRounding_overflowResult fmt overflow .nearestAway sign)
 
 end Policy
 

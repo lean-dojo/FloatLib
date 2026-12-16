@@ -64,6 +64,8 @@ In the table below, `maxFinite` takes the sign of the exact result and `Model.in
 selects the format's invalid-result encoding. "Away from zero" is IEEE 754-2019 §7.4. With
 `overflow := .saturate` you always get signed `maxFinite`, and `underflow := .flushToZero`
 replaces a subnormal by zero, keeping its sign when the encoding has a signed zero.
+`underflow := .flushTinyAfterRounding` also replaces a value that rounds up to the smallest normal
+number but is tiny after rounding, the result rule of hardware flush-to-zero such as PTX `.ftz`.
 
 | Encoding | Overflow, nearest | Toward zero | Toward ±∞ | `x / 0` (finite nonzero) | Invalid |
 | --- | --- | --- | --- | --- | --- |

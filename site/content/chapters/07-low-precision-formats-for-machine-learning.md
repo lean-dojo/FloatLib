@@ -198,7 +198,7 @@ OFP8 specifies two overflow modes for conversion. In CUDA, `__NV_SATFINITE` clam
 | --- | --- |
 | Rounding | `nearest` (ties to even), `nearestAway`, `towardZero`, `up`, `down`, `away`, `stochastic` |
 | Overflow | native or saturate |
-| Underflow | gradual or flush to zero |
+| Underflow | gradual, flush to zero, or flush when tiny after rounding |
 
 If nearest-even rounding carries $x$ past $M_F$, the largest finite magnitude of $F$, then
 

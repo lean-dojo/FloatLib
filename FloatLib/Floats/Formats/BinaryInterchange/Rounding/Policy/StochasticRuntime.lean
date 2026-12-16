@@ -54,16 +54,16 @@ private theorem quotient_choice (sign : Bool) (e num den : ℕ) (hd : 0 < den) :
   · simp [h, show 0 < num % den by omega]
   · simp [h]
 
-/-- The complete runtime is a single two-encoding choice, including exceptional policies. -/
-theorem roundRat_stochastic_choice (fmt : FloatFormat) (policy : QuantizationPolicy)
-    (hs : policy.rounding = .stochastic) (e : ℕ) (sign : Bool) (num den : ℕ)
-    (hd : den ≠ 0) :
+/-- Under gradual underflow the runtime is a single two-encoding choice. -/
+private theorem roundRat_stochastic_choice_gradual (fmt : FloatFormat)
+    (policy : QuantizationPolicy) (hs : policy.rounding = .stochastic)
+    (hu : policy.underflow = .gradual) (e : ℕ) (sign : Bool) (num den : ℕ) (hd : den ≠ 0) :
     let ratio := alignedRatio fmt num den
     let out := fun e ↦ roundRatGeneralOfDenNeZero fmt policy e sign num den hd
     out e = if e % ratio.2 < ratio.1 % ratio.2 then out 0 else out (ratio.2 - 1) := by
   dsimp only
   unfold roundRatGeneralOfDenNeZero alignedRatio
-  simp only [hs, tinyRoundsMagnitudeUp?, ite_self]
+  simp only [hs, hu, applyUnderflow, tinyRoundsMagnitudeUp?, ite_self]
   by_cases hz : num = 0
   · simp [hz]
   simp only [beq_iff_eq, hz, ite_false]
@@ -81,6 +81,32 @@ theorem roundRat_stochastic_choice (fmt : FloatFormat) (policy : QuantizationPol
       (Nat.pos_of_ne_zero (RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _ hd))]
     simp only [apply_ite]
     split_ifs <;> rfl
+
+/--
+The complete runtime is a single two-encoding choice, including exceptional policies.
+
+Every underflow policy acts on the gradual result through a function of that result alone: the
+tininess bit of stochastic rounding reads only the delivered gradual value.
+-/
+theorem roundRat_stochastic_choice (fmt : FloatFormat) (policy : QuantizationPolicy)
+    (hs : policy.rounding = .stochastic) (e : ℕ) (sign : Bool) (num den : ℕ)
+    (hd : den ≠ 0) :
+    let ratio := alignedRatio fmt num den
+    let out := fun e ↦ roundRatGeneralOfDenNeZero fmt policy e sign num den hd
+    out e = if e % ratio.2 < ratio.1 % ratio.2 then out 0 else out (ratio.2 - 1) := by
+  dsimp only
+  let gradual : QuantizationPolicy :=
+    { rounding := policy.rounding, overflow := policy.overflow, underflow := .gradual }
+  have hchoice := roundRat_stochastic_choice_gradual fmt gradual hs rfl e sign num den hd
+  dsimp only at hchoice
+  let flush : Model fmt → Model fmt := fun rounded =>
+    applyUnderflow fmt policy.underflow rounded
+      (tinyAfterRounding fmt policy.rounding sign num den rounded)
+  have hout : ∀ entropy, roundRatGeneralOfDenNeZero fmt policy entropy sign num den hd =
+      flush (roundRatGeneralOfDenNeZero fmt gradual entropy sign num den hd) :=
+    fun _ => rfl
+  rw [hout e, hout 0, hout ((alignedRatio fmt num den).2 - 1), hchoice]
+  exact apply_ite flush _ _ _
 
 /-- Exact expectation of every real observation of the complete stochastic runtime. -/
 theorem integral_roundRat_stochastic (fmt : FloatFormat) (policy : QuantizationPolicy)

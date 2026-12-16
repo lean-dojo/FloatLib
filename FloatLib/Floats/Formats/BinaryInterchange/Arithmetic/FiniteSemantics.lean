@@ -255,9 +255,11 @@ theorem Policy.roundRat_num_zero (fmt : FloatFormat) (policy : QuantizationPolic
   · have hzero : Model.isSubnormal (Model.zero fmt sign) = false := by
       unfold Model.zero
       split <;> simp [Model.isSubnormal]
+    have hkeep : Model.zero fmt (sign && fmt.supportsSignedZero) = Model.zero fmt sign := by
+      cases sign <;> cases hsigned : fmt.supportsSignedZero <;> simp [Model.zero, hsigned]
     rcases policy with ⟨rounding, overflow, underflow⟩
     cases underflow <;>
-      simp [Policy.roundRatGeneralOfDenNeZero, Policy.applyUnderflow, hzero]
+      simp [Policy.roundRatGeneralOfDenNeZero, Policy.applyUnderflow, hzero, hkeep]
 
 /--
 A zero dividend over a nonzero finite divisor gives the zero signed by the exclusive or of the two
