@@ -9,12 +9,14 @@ module -- shake: keep-all
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Absorption
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Adjacent
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.BFloat16
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.BlockDot
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.DoubleRounding
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Error
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Attribute
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.PowerSum
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
+public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Steps
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Sterbenz
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Summation
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Constants

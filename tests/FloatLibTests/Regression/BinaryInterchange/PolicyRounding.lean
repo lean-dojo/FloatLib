@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Runtime
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.InputFlush
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Proof
 public import FloatLibTests.Regression.BinaryInterchange.Harness
 
@@ -390,6 +391,25 @@ def awayFailures : Thunk Nat := ⟨fun _ =>
         0 (dyadic false 449 0)) 0x7e
     ]⟩
 
+/--
+Check input flushing (denormals are zero) on E4M3 words: the subnormal `0x81` becomes negative
+zero, while the least normal `0x08` and the NaN `0x7f` are unchanged.
+-/
+def inputFlushFailures : Thunk Nat := ⟨fun _ =>
+  let flush (bits : Nat) : Nat :=
+    (Model.Policy.applyUnderflow FloatFormat.e4m3 .flushToZero
+      (Model.ofNatBits bits : Model FloatFormat.e4m3)).toBits.toNat
+  failureCount (flush 0x81 == 0x80) +
+  failureCount (flush 0x01 == 0x00) +
+  failureCount (flush 0x08 == 0x08) +
+  failureCount (flush 0x7f == 0x7f)⟩
+
+/-- Input flushing changes a binary32 operand by less than the smallest normal magnitude. -/
+example : |Model.toReal (Model.Policy.applyUnderflow FloatFormat.binary32 .flushToZero
+    (Model.ofNatBits 1)) - Model.toReal (Model.ofNatBits 1 : Model FloatFormat.binary32)| <
+      (2 : ℝ) ^ FloatFormat.binary32.minNormalExponent :=
+  Model.Policy.abs_toReal_applyUnderflow_flushToZero_sub_lt _ _
+
 /-- Named failure counters for the policy-aware binary-format checks. -/
 def failureRows : Thunk (List (String × Nat)) := ⟨fun _ =>
   [ ("smallFormatRoundTrips", smallFormatRoundTripFailures.get)
@@ -402,6 +422,7 @@ def failureRows : Thunk (List (String × Nat)) := ⟨fun _ =>
   , ("nearestAwayStatusVectors", nearestAwayStatusVectorFailures.get)
   , ("nearestAwayStatusSweep", nearestAwayStatusSweepFailures.get)
   , ("away", awayFailures.get)
+  , ("inputFlush", inputFlushFailures.get)
   ]⟩
 
 /-- Aggregate failure count for the policy-aware binary-format regression checks. -/

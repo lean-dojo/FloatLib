@@ -56,6 +56,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Mode
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Agreement
+public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.InputFlush
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.NearestAwayAgreement
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.ScaledDyadic
 public import FloatLib.Floats.Formats.BinaryInterchange.Semantics

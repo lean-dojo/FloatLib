@@ -46,6 +46,7 @@ public import FloatLibTests.Conformance.BinaryInterchange.NativeOperations
 public import FloatLibTests.Conformance.BinaryInterchange.Negation
 public import FloatLibTests.Conformance.BinaryInterchange.PowerSum
 public import FloatLibTests.Conformance.BinaryInterchange.Saturating
+public import FloatLibTests.Conformance.BinaryInterchange.Steps
 public import FloatLibTests.Conformance.BinaryInterchange.Symmetry
 public import FloatLibTests.Conformance.BinaryInterchange.Through
 public import FloatLibTests.Conformance.BinaryInterchange.ThroughFunction

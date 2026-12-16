@@ -10,6 +10,7 @@ public import FloatLib.Numerics.Executable.Comparison
 public import FloatLib.Numerics.Executable.Conversion.Proof
 public import FloatLib.Numerics.Executable.ModelCodec
 public import FloatLib.Numerics.Executable.Packed
+public import FloatLib.Numerics.ApproxError
 public import FloatLib.Numerics.Capabilities
 public import FloatLib.Numerics.Coeff.Defect
 public import FloatLib.Numerics.Core
