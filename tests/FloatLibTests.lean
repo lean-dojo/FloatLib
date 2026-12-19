@@ -13,6 +13,7 @@ import FloatLibTests.Numerics.Diagnose
 import FloatLibTests.Numerics.DyadicComparison
 import FloatLibTests.Numerics.ElementaryTable
 import FloatLibTests.Numerics.Exact
+import FloatLibTests.Numerics.Refine
 import FloatLibTests.Numerics.Rounding
 import FloatLibTests.Numerics.Roundings
 import FloatLibTests.Numerics.SharpTrig

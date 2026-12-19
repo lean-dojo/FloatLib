@@ -38,6 +38,9 @@ public import FloatLib.Numerics.Quantization.Spec
 public import FloatLib.Numerics.Reduction
 public import FloatLib.Numerics.Reduction.Blocked
 public import FloatLib.Numerics.Reduction.Error
+public import FloatLib.Numerics.Refine.Certificate
+public import FloatLib.Numerics.Refine.Search
+public import FloatLib.Numerics.Refine.Table
 public import FloatLib.Numerics.Representations
 public import FloatLib.Numerics.ShiftRightJam.Proof
 public import FloatLib.Tactic.Cover -- shake: keep (public reexport)
@@ -46,6 +49,7 @@ public import FloatLib.Tactic.Interval
 public import FloatLib.Tactic.Interval.Constraints -- shake: keep (public reexport)
 public import FloatLib.Tactic.LaneTable -- shake: keep (public reexport)
 public import FloatLib.Tactic.Numerics
+public import FloatLib.Tactic.Refines -- shake: keep (public reexport)
 public import FloatLib.Util.Packed
 
 /-!
@@ -70,6 +74,15 @@ summable Fourier series turns kernel-checked defects into exact inverses and inv
 `interval` proves bounds on a trigonometric polynomial over the whole circle, a polynomial or a
 Chebyshev series over an interval, and the norm of a polynomial on the unit circle of `ℂ` from
 their coefficients, before it tries any box.
+
+`Refine` is refinement between specifications: a spec is the results it allows on each input, and
+`Refine.Refines under level impl spec` says that every result of `impl` matches one `spec` allows,
+under the premises `under` and at the level `level` (the same bits, the same value once read, or
+within `ε`). Its laws compose refinements one after another, side by side and over families, and
+`Refine.Certificate` turns a checked witness into a refinement. `Refine.Contract` and
+`Refine.Profile` are its instances for arithmetic: what an operation may return, in any format
+given as a `Refine.Arithmetic`, and `Refine.Table` gives one to any format from the values of its
+words. Libraries built on FloatLib state their refinements with the same notion.
 
 Use these definitions when you implement a format or prove a result that doesn't depend on its
 encoding. Application examples start with `import FloatLib`, and the concrete families are under

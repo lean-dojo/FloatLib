@@ -9,6 +9,7 @@ module -- shake: keep-all
 public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Command
 public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Complex
 public meta import FloatLib.Tactic.FloatInfo.BinaryInterchange.Profile
+public meta import FloatLib.Floats.Formats.BinaryInterchange.Contract
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.Homogeneous
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.FormatOf.SquareRoot.Runtime
@@ -39,6 +40,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Plan.Instance
 public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Rational
 public import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.Recommended.KernelPath
+public import FloatLib.Floats.Formats.BinaryInterchange.Contract
 public import FloatLib.Floats.Formats.BinaryInterchange.Interval
 public import FloatLib.Floats.Formats.BinaryInterchange.Interval.Activations
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Lanes

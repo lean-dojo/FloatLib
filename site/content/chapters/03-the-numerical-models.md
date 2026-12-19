@@ -419,6 +419,38 @@ $$
 
 The first term depends on the *computed* intermediate $s_1$. Even a correct rounding at each call does not reduce the program to a single rounding of $x+y+z$. For a longer expression, [`roundoff`](#/chapter/proving-numerical-bounds/roundoff-error-in-a-floating-point-program) composes these local results and generates the corresponding range conditions.
 
+## Specifications that refine one another
+
+Processors and libraries differ in *which* arithmetic they promise. An x86 core with denormals-are-zero reads a subnormal operand as zero, a GPU kernel compiled with `-ftz=true` flushes a subnormal result, and a library function is documented within a few values of the correct result. To compare such promises with IEEE 754, we write each one down and let Lean check the comparison.
+
+A specification is the set of results it allows on each input. [[FloatLib.Numerics.Refine.Refines]] says that every result of one is a result the other allows:
+$$
+\operatorname{Refines}\,\mathit{under}\,\mathit{level}\,I\,S \iff
+\forall a\,a',\ \mathit{under}\,a\,a' \to \forall b,\ I\,a\,b \to \exists b',\ S\,a'\,b' \wedge \mathit{level}\,b\,b'.
+$$
+Here $\mathit{under}$ relates the inputs and $\mathit{level}$ says how results are compared: the same bits, the same value, or within $\varepsilon$. For arithmetic, a [[FloatLib.Numerics.Refine.Contract]] says what one operation may return: its rounding direction, whether it flushes subnormals, and how many values its result may be off. A profile gives a contract to each of `add`, `sub`, `mul`, `div`, `fma`, `sqrt` and `cast`.
+
+Here is a refinement check. E2M1 is the 4-bit float of the OCP MX standard, which AI chips use for low-precision weights and activations. Its 16 values are ±0, ±1/2, ±1, ±3/2, ±2, ±3, ±4 and ±6, where ±1/2 are subnormal. A [[FloatLib.Numerics.Refine.Table]] lists the positive ones, and we ask whether flush-to-zero arithmetic is as good as IEEE 754 arithmetic in this format:
+
+```lean
+open FloatLib.Numerics.Refine
+
+def e2m1 := Table.symmetric [1/2, 1, 3/2, 2, 3, 4, 6] (minNormal := some 1)
+
+#refines Profile.flushToZero, Profile.ieee754 in e2m1
+```
+
+The command prints one answer per operation, the first of which is
+
+```
+add: does not refine
+  underflow: flushToZero vs gradual
+  subnormal operands: read as zero vs kept
+  at (0, 1/2) the first allows 0; the second allows only 1/2
+```
+
+and ends with `The first does not refine the second`. Under flush-to-zero `0 + 1/2` is `0`, where IEEE 754 says `1/2`. The kernel checks this answer: [[FloatLib.Numerics.Refine.Profile.not_refines_of_counterexample?]] turns the input `(0, 1/2)` into a proof that the first profile does not refine the second, and [[FloatLib.Numerics.Refine.Profile.refines_of_check]] proves the refinements that do hold, such as IEEE 754 refining IEEE 754 within one value. Both theorems hold in every format, so the same check works in binary32 with `in FloatFormat.binary32`.
+
 ## Extending the library
 
 The proof obligation depends on what the extension changes.
@@ -426,6 +458,7 @@ The proof obligation depends on what the extension changes.
 - **A new layout.** When an existing descriptor can express the field widths, bias and exceptional encodings, we can reuse the format family. The [telemetry example](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Examples/CustomFormats.lean) does this for a 16-bit word.
 - **A new arithmetic backend.** Keep the reference operation and prove `run = spec` for the proposed implementation. The [backend guide](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/ExecFloat/Backends/README.md) describes how to register the certificate and its cost estimate.
 - **A new family.** Supply the code type, its numerical interpretation and the operation contracts. The [fixed-point implementation](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats/Formats/FixedPoint) gives a compact example.
+- **A format given by its values.** List the value and sign bit of each word in a [[FloatLib.Numerics.Refine.Table]]. Its arithmetic contracts, the comparison with IEEE 754 and the checks of an implementation at every input then need no further code.
 - **A new rounding policy.** State the rounding direction, saturation and flush-to-zero choices with [[FloatLib.Numerics.QuantizationPolicy]]. Then prove [[FloatLib.Numerics.Quantization.Spec.Implements]] for the proposed implementation.
 
 We began with a question about substituting one addition routine for another. Equality of the *word* justifies that substitution, even at a NaN or signed zero. Interpreting the word as a *real number* requires the format and finiteness hypotheses we used above. Once those are established, the mathematics of rounding supplies an error bound for the enclosing program.

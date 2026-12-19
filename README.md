@@ -224,6 +224,44 @@ The [native-model table](https://lean-dojo.github.io/FloatLib/#/chapter/lean-nat
 lists agreements with Lean's logical `Float32` and `Float` models, their premises, and unsigned-cast
 gaps. The table lists opaque host operations separately; it gives no theorem about their results.
 
+## Specs for whatever comes next
+
+We're quite optimistic about where numerical software is going. A lot of it is about to be
+rewritten, much of it by AI: new kernels, new compilers, and new number formats. That's a good
+thing, as long as we can say precisely what the new code should compute and check that it does.
+`FloatLib.Numerics.Refine` does this, and it works today, for the formats we already have.
+
+Here is a refinement check. E2M1 is the 4-bit float of the OCP MX standard, which AI chips use for
+low-precision weights and activations. It has 16 values: ±0, ±1/2, ±1, ±3/2, ±2, ±3, ±4 and ±6, and
+FloatLib needs nothing more than that list. We ask whether flush-to-zero arithmetic, which many
+chips use and which reads tiny values like 1/2 as zero, is as good as IEEE 754 arithmetic in this
+format:
+
+```lean
+open FloatLib.Numerics.Refine
+
+def e2m1 := Table.symmetric [1/2, 1, 3/2, 2, 3, 4, 6] (minNormal := some 1)
+
+#refines Profile.flushToZero, Profile.ieee754 in e2m1
+```
+
+`#refines` answers for each operation, and Lean's kernel checks the answer:
+
+```
+add: does not refine
+  underflow: flushToZero vs gradual
+  subnormal operands: read as zero vs kept
+  at (0, 1/2) the first allows 0; the second allows only 1/2
+...
+The first does not refine the second (proved by `Profile.not_refines_of_counterexample?`).
+```
+
+So under flush-to-zero `0 + 1/2` is `0`, where IEEE 754 says `1/2`. The same check works in
+binary32 or any other format, proves a small kernel correct at every input (an E2M1 multiplier
+that computes in binary32 is correctly rounded at all 256 pairs of operands), and refutes a
+library from one output we measured. If you have a format or a kernel whose spec you'd like pinned
+down, please send it over :)
+
 ## Limitations
 
 FloatLib implements the operations listed in the IEEE 754 working group's notes for binary and
@@ -269,6 +307,13 @@ lists the corresponding theorems. Full IEEE 754-2019 conformance has not been pr
 - **P3109 extensions.** `Exp10`, `Log10`, `Cbrt`, `Rootn`, `Pown`, `Pow`, `Powr`, `Compound` and
   related P3109 operations are outside the interim report. They follow its conventions: one zero,
   one NaN, and NaN at a pole at zero.
+- **Refinement between arithmetic profiles.** `#refines` proves refinement when the two contracts
+  of each operation have the same policy and input rule and the first allows no more steps, and
+  refutes it with the inputs it tries,
+  so some comparisons stay unsettled. Arithmetic contracts constrain finite operands only. A
+  `Refine.Table` has no rounding under `.flushTinyAfterRounding`, whose tininess test needs a
+  precision, and binary square roots have none under stochastic rounding; contracts there allow
+  every result at a nonzero exact value.
 
 ## Performance and validation
 

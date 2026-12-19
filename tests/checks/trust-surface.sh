@@ -63,9 +63,11 @@ allowed_replacements = {
 # argument is the second occurrence of the word). The site exporter loads a Lean environment with
 # initializers enabled. The test site is a read of the constructor tag written by hand, the
 # input that the registration check must refuse under a definition that is not the constructor
-# index. None is a numerical implementation or a proof.
+# index. `decide_refines` evaluates closed formats and profiles to choose which proof to build,
+# which the kernel then checks. None is a numerical implementation or a proof.
 allowed_unsafe = {
     "FloatLib/Tactic/FloatInfo/Inspection.lean": 1,
+    "FloatLib/Tactic/Refines.lean": 1,
     "FloatLib/Tactic/Roundoff/Check.lean": 2,
     "FloatLib/Tactic/Roundoff/Extension.lean": 1,
     "site/tooling/ExportNodes.lean": 1,

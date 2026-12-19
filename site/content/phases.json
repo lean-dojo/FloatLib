@@ -125,6 +125,30 @@
         {
           "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.ReductionTree.abs_toReal_eval_sub_sum_le",
           "title": "Finite binary sums have a half-ULP error budget"
+        },
+        {
+          "name": "FloatLib.Numerics.Refine.Refines",
+          "title": "Refinement of one spec by another"
+        },
+        {
+          "name": "FloatLib.Numerics.Refine.Contract",
+          "title": "What one operation may return"
+        },
+        {
+          "name": "FloatLib.Numerics.Refine.Profile.Refines",
+          "title": "Refinement of arithmetic profiles"
+        },
+        {
+          "name": "FloatLib.Numerics.Refine.Profile.refines_of_check",
+          "title": "A computation proves refinement"
+        },
+        {
+          "name": "FloatLib.Numerics.Refine.Profile.not_refines_of_counterexample?",
+          "title": "A counterexample refutes it"
+        },
+        {
+          "name": "FloatLib.Numerics.Refine.Table",
+          "title": "A format given by the values of its words"
         }
       ]
     },

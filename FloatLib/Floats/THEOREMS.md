@@ -1254,6 +1254,26 @@ representations, including NaN metadata.
 
 This proof API does not cover universal NaN/infinity word recovery.
 
+### Arithmetic contracts and refinement
+
+Import `FloatLib.Numerics.Refine.Search` and `FloatLib.Tactic.Refines`, and
+`FloatLib.Floats.Formats.BinaryInterchange.Contract` for the binary formats. A `Contract` states
+what one of `add`, `sub`, `mul`, `div`, `fma`, `sqrt` and `cast` may return on finite operands: a
+rounding policy, whether subnormal operands read as zero, and an allowed distance in words. A
+`Profile` gives each operation a contract, the same in every format. A format is an `Arithmetic`:
+`Model.arithmetic fmt` for a binary descriptor, and `Table.arithmetic` for any format given by the
+values of its words. Refinement is `Refines Eq Eq` of `FloatLib.Numerics.Refine` between the specs
+of allowed results.
+
+| Theorem | Informal statement |
+| --- | --- |
+| `Refines.sigma`, `Refines.not_of_counterexample`, `Refines.trans_of` | Refinements of each member of a family refine the family as one spec; an input and a result the spec does not match refute a refinement; refinements compose through any level their two levels compose into. |
+| `Contract.refines_of_check` | When `c₁.check c₂` returns `true` (the same policy and input rule, no more steps), `c₁` refines `c₂` for every operation and every pair of formats. |
+| `Contract.allows_of_allows?`, `Contract.not_allows_of_violates` | When `allows?` returns `true`, an observed output is one the contract allows; when `violates` returns `true`, it is not, which needs a contract that does not round stochastically. |
+| `Contract.reference_entropy`, `Contract.reference_eq_none_iff` | A contract that does not round stochastically has a reference result that does not depend on the entropy, and whether the reference result is defined never does. |
+| `Profile.refines_of_check`, `Profile.not_refines_of_counterexample?` | When `P.check Q` returns `true`, profile `P` refines `Q` in every pair of formats; a counterexample at one input of one operation shows that it does not. |
+| `Profile.Meets.of_refines`, `Profile.meets_referenceRun`, `Profile.not_meets_of_violates`, `Profile.meets_of_meets?` | An implementation of `P` is one of every profile `P` refines; every profile has an implementation; one observed output outside a contract shows that an implementation does not meet the profile; the check `meets?` at every input of a format whose words are all listed proves that it does. |
+
 ### Certified execution backends
 
 Import `FloatLib.Floats.ExecFloat`. Whichever backend the planner selects, the public equations

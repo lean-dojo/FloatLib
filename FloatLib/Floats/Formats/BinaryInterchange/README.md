@@ -29,6 +29,23 @@ Shared algorithms take a `FloatFormat` descriptor. Besides IEEE, the encoding po
 `finiteMaxNaN`, `finiteUnsignedZero`, and `finite`, and `FloatFormat.custom` also lets you set
 the exponent bias yourself.
 
+## Contracts and refinement
+
+`Model.arithmetic fmt` puts a binary format into FloatLib's refinement checks
+(`FloatLib.Numerics.Refine`), so `#refines` can compare IEEE 754 with flush-to-zero arithmetic in
+binary32:
+
+```lean
+#refines Profile.flushToZero, Profile.ieee754 in FloatFormat.binary32
+-- add: does not refine
+--   underflow: flushToZero vs gradual
+--   subnormal operands: read as zero vs kept
+--   at (0, 1e-45) the first allows 0; the second allows only 1e-45
+-- ...
+```
+
+The [README](../../../../README.md#specs-for-whatever-comes-next) explains the check.
+
 ## Operations and proof scope
 
 | Family | Status |

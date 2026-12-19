@@ -117,6 +117,7 @@ public import FloatLibTests.Conformance.Trust.RootImports
 public import FloatLibTests.Tactic.CompilerOptimize
 public import FloatLibTests.Tactic.ExecFloatSpec
 public import FloatLibTests.Tactic.FloatFormat
+public import FloatLibTests.Tactic.Refines
 public import FloatLibTests.Tactic.FloatInfo.BinaryInterchange
 public import FloatLibTests.Tactic.FloatInfo.Block
 public import FloatLibTests.Tactic.FloatInfo.Imports
