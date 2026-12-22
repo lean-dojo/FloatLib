@@ -98,10 +98,12 @@ meta def profile : FormatProfile where
           , ``FloatLib.Floats.Formats.Block.Format.reconstruct_relabel
           , ``FloatLib.Floats.Formats.Block.Tensor.dotExact_finite
           , ``FloatLib.Floats.Formats.Block.Tensor.abs_toReal_Dot_sub_le
+          , ``FloatLib.Floats.Formats.Block.Tensor.isNaN_Dot
+          , ``FloatLib.Floats.Formats.Block.Tensor.isNaN_Dot_binary
           , ``FloatLib.Floats.Formats.Block.Tensor.sum_value_mul_value
           ]
         applicability :=
-          .conditional "the stated premises on the element format, the levels and the result"
+          .conditional "the stated premises on the formats, the levels and the result"
         scope := "every coded format that meets the premises" }
     ]
   nonclaims :=

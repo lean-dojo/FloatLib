@@ -23,7 +23,7 @@ what those fields denote, for every `p` and every `es`.
 * `codeRegime p m` and `fieldTail es m z` are the regime and the tail of the code: the run of
   identical bits, and the exponent field (with its missing low bits read as zeros) plus the
   fraction. `value p es m` is `General.val` of that pair: the value of the code (Posit Standard
-  (2022), §3.2.2, with `2 ^ es` in place of `4`).
+  (2022), §3.3, with `2 ^ es` in place of `4`).
 * `value_eq_fields`: the value is `significand * 2 ^ (exponent - bias)`, the number that the
   kernel operations compute with.
 * `pos_code`: the position of the value of a code is the code. So the codes are the integer
@@ -292,7 +292,7 @@ theorem pos_code {p es m : ℕ} (hp : 0 < p) (hm0 : 0 < m) (hm : m < 2 ^ p) :
       ring
 
 /-- The value of a positive magnitude code is strictly increasing in the code, for every number
-of exponent bits: codes are ordered as their values (Posit Standard (2022), §3.2.2, for
+of exponent bits: codes are ordered as their values (Posit Standard (2022), §5.3, for
 `es = 2`). -/
 theorem value_strictMono {p es m m' : ℕ} (hp : 0 < p) (hm0 : 0 < m) (hmm : m < m')
     (hm' : m' < 2 ^ p) : value p es m < value p es m' := by

@@ -15,12 +15,13 @@ public import FloatLib.Numerics.Exact.Elementary.Proof
 /-!
 # Correct rounding of unary transcendental functions
 
-`UnaryFunction.apply_roundsTo` covers the recommended-function table and the natural
-`exp`, `expm1`, `log` and `logp1`. At a finite operand in the domain, each member supplies
-a rule locating its real target and a sound, signed nearest hint. All members then use the
-same proof for rounding and flags. The directional contract requires a nonzero target;
-`UnaryFunction.isZero_apply` covers exact zero. The nearest-value equation for a finite result
-and the extended-real enclosure require an IEEE descriptor.
+`UnaryFunction.apply_roundsTo` covers the recommended-function table and the natural `exp`, `expm1`,
+`log` and `logp1`. At a finite operand in the domain, each member supplies a rule locating its real
+target and a sound, signed nearest hint. All members then use the same proof for rounding and flags.
+The directional contract requires a nonzero target; `UnaryFunction.isZero_apply` covers exact zero
+in the domain, and `Function.cosPi_apply_of_den_eq_two` the half-integers that the domain of `cosPi`
+leaves out. The nearest-value equation for a finite result and the extended-real enclosure require
+an IEEE descriptor.
 -/
 
 @[expose] public section
@@ -55,12 +56,14 @@ theorem eval_logarithmExpr (base q : ℚ) (env : Nat → ℝ) :
 private theorem contains_of_eval? {expression : Interval.Expr} {target : ℝ}
     (htarget : expression.eval (fun _ => 0) = target) {config : Interval.Backend.Config}
     {bounds : Numerics.Interval ℤ}
-    (hbounds : expression.eval? (Interval.Backend.binaryGrid config) (fun _ => none) =
-      some bounds) :
+    (hbounds : expression.eval? (Interval.Backend.binaryGridWith config
+      (Interval.Backend.gridElementaryBounds? config)) (fun _ => none) = some bounds) :
     (Enclosure.BinaryGrid.toRationalInterval config.precision bounds).Contains target := by
   rw [Enclosure.BinaryGrid.contains_toRationalInterval, ← htarget]
   exact Interval.Expr.containsReal_eval? expression
-    (Interval.Backend.binaryGrid_sound config) (env := fun _ => none) (by simp) hbounds
+    (Interval.Backend.binaryGridWith_sound config _
+      (Interval.Backend.containsReal_gridElementaryBounds? config))
+    (env := fun _ => none) (by simp) hbounds
 
 /--
 An enclosure that settles gives the correctly rounded value: for an expression that denotes
@@ -102,8 +105,11 @@ theorem nearest?_sound {expression : Interval.Expr} {target : ℝ}
     (htarget : expression.eval (fun _ => 0) = target) (slow : Bool) :
     Hint.Sound (fun _ => nearest? fmt expression slow) target := by
   intro found h
-  obtain ⟨config, -, hconfig⟩ := List.exists_of_findSome?_eq_some h
-  exact settle_sound htarget hconfig
+  unfold nearest? at h
+  split at h
+  · obtain ⟨config, -, hconfig⟩ := List.exists_of_findSome?_eq_some h
+    exact settle_sound htarget hconfig
+  · exact absurd h (by simp)
 
 /--
 An enclosure that settles gives a value with the sign of the number that its expression
@@ -130,8 +136,11 @@ theorem nearest?_signed {expression : Interval.Expr} {target : ℝ}
     (htarget : expression.eval (fun _ => 0) = target) (slow : Bool) :
     Hint.Signed (fun _ => nearest? fmt expression slow) target := by
   intro found h
-  obtain ⟨config, -, hconfig⟩ := List.exists_of_findSome?_eq_some h
-  exact settle_signed htarget hconfig
+  unfold nearest? at h
+  split at h
+  · obtain ⟨config, -, hconfig⟩ := List.exists_of_findSome?_eq_some h
+    exact settle_signed htarget hconfig
+  · exact absurd h (by simp)
 
 /-- A correct comparator locates the exponential target; the shifted branch needs only the
 additional fact that this target is one at zero. -/
@@ -459,14 +468,16 @@ theorem eval_expr (function : Function) {q : ℚ} (hdomain : function.Domain q) 
 theorem hint_sound (function : Function) (negative : Bool) {q : ℚ}
     (hdomain : function.Domain q) :
     Hint.Sound (function.hint fmt (.finite negative q)) (function.real q) :=
-  guardedNearest?_sound (fun x => function.enclosable (exponentLimit fmt) x) _ _
+  guardedNearest?_sound
+    (fun x => function.enclosable (exponentLimit fmt) x = true ∧ function.resolves fmt x = true) _ _
     (eval_expr function hdomain _)
 
 /-- The hint of a function in its domain has the sign of the real function. -/
 theorem hint_signed (function : Function) (negative : Bool) {q : ℚ}
     (hdomain : function.Domain q) :
     Hint.Signed (function.hint fmt (.finite negative q)) (function.real q) :=
-  guardedNearest?_signed (fun x => function.enclosable (exponentLimit fmt) x) _ _
+  guardedNearest?_signed
+    (fun x => function.enclosable (exponentLimit fmt) x = true ∧ function.resolves fmt x = true) _ _
     (eval_expr function hdomain _)
 
 end Function

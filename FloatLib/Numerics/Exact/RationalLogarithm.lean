@@ -9,6 +9,9 @@ public import Mathlib.Data.Int.Log
 The shift-based exponent selector works in natural and integer arithmetic. Its specification works
 over any linearly ordered semifield: the returned exponent puts a positive quotient between two
 consecutive powers of two. Both rational quantizers and real-valued error proofs use these bounds.
+For any natural base greater than one, two consecutive powers determine the integer logarithm
+(`log_eq_of_zpow_bounds`), and dividing by a power of the base lowers it by the exponent
+(`log_div_zpow`).
 -/
 
 public section
@@ -111,6 +114,18 @@ theorem log_eq_of_zpow_bounds [FloorSemiring K] {base : ℕ} {value : K} {expone
   have hlo := (Int.zpow_le_iff_le_log hb hpos).mp hl
   have hhi := (Int.lt_zpow_iff_log_lt hb hpos).mp hu
   omega
+
+/-- Dividing a positive value by `base ^ z` lowers its integer logarithm by `z`, for any natural
+base greater than one. -/
+theorem log_div_zpow [FloorSemiring K] {base : ℕ} (hb : 1 < base) {value : K} (hv : 0 < value)
+    (z : ℤ) : Int.log base (value / (base : K) ^ z) = Int.log base value - z := by
+  have hbase : (0 : K) < base := Nat.cast_pos.mpr (Nat.zero_lt_of_lt hb)
+  have hpow : (0 : K) < (base : K) ^ z := zpow_pos hbase z
+  apply log_eq_of_zpow_bounds hb
+  · rw [le_div_iff₀ hpow, ← zpow_add₀ hbase.ne', sub_add_cancel]
+    exact Int.zpow_log_le_self hb hv
+  · rw [div_lt_iff₀ hpow, ← zpow_add₀ hbase.ne', sub_add_eq_add_sub, sub_add_cancel]
+    exact Int.lt_zpow_succ_log_self hb value
 
 /-- The executable integer equals the mathematical floor logarithm of the positive quotient. -/
 theorem floorLog2_eq_int_log [FloorSemiring K] (numerator denominator : ℕ)

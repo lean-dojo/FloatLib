@@ -459,8 +459,7 @@ theorem fmaFiniteWords_refines (h : Eligible fmt) (x y z : Model fmt) (words : U
   split at hresult
   · simp at hresult
   rename_i hcapacity
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, not_lt] at hcapacity
-  obtain ⟨hfracWidth, hexpWidth⟩ := hcapacity
+  obtain ⟨-, hfracWidth, hexpWidth⟩ := not_not.mp hcapacity
   by_cases hexceptional :
       (expField fmt (toWords x).hi == expAllOnes fmt ||
         expField fmt (toWords y).hi == expAllOnes fmt ||

@@ -26,7 +26,8 @@ configured carrier. A finite result of `x + y`, `x - y`, `x * y`, `x / y`, `fma 
 `Model.halfUlpAt format`. They need
 
 * an IEEE descriptor,
-* a finite result, which forces finite operands and a nonzero divisor,
+* a finite result, which forces finite operands other than a divisor, which may be an infinity,
+  and a nonzero divisor,
 * a finite divisor for division, because a finite value over an infinity is a signed zero,
 * a finite operand that is zero or nonnegative for square root, which never overflows,
 * and, like `toModel_hAdd`, the instance argument that the selected capability computes the

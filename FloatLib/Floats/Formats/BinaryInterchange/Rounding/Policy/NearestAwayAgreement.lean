@@ -131,16 +131,8 @@ namespace Policy
 theorem roundQuot_nearestAway_eq_roundQuotient (sign : Bool)
     (entropy numerator denominator : Nat) (hdenominator : denominator ≠ 0) :
     roundQuot .nearestAway sign entropy numerator denominator =
-      roundQuotient .nearestAway numerator denominator := by
-  rw [roundQuotient_nearestAway_eq_div_add numerator denominator hdenominator]
-  have hpos : 0 < denominator := Nat.pos_of_ne_zero hdenominator
-  unfold roundQuot
-  simp only
-  by_cases hremainder : numerator % denominator = 0
-  · simp [hremainder, Nat.not_le.mpr hpos]
-  · by_cases hbelow : 2 * (numerator % denominator) < denominator
-    · simp [hremainder, hbelow, Nat.not_le.mpr hbelow]
-    · simp [hremainder, hbelow, Nat.le_of_not_lt hbelow]
+      roundQuotient .nearestAway numerator denominator :=
+  roundQuot_eq_roundQuotient .nearestAway sign entropy numerator denominator hdenominator
 
 /-- Off an exact tie, policy nearest-away and nearest-even quotient rounding agree. -/
 theorem roundQuot_nearestAway_eq_nearest_of_ne (sign : Bool)
@@ -238,8 +230,8 @@ theorem roundRatGeneralOfDenNeZero_congr_rounding_of_tinyAfterRounding (fmt : Fl
       roundQuot rounding sign entropy scaled.1 scaled.2 =
         roundQuot rounding' sign entropy' scaled.1 scaled.2)
     (htinyAfterRounding : underflow = .flushTinyAfterRounding → ∀ rounded : Model fmt,
-      tinyAfterRounding fmt rounding sign numerator denominator rounded =
-        tinyAfterRounding fmt rounding' sign numerator denominator rounded) :
+      tinyAfterRounding fmt rounding sign entropy numerator denominator rounded =
+        tinyAfterRounding fmt rounding' sign entropy' numerator denominator rounded) :
     roundRatGeneralOfDenNeZero fmt
         { rounding := rounding, overflow := overflow, underflow := underflow }
         entropy sign numerator denominator hdenominator =
@@ -253,8 +245,8 @@ theorem roundRatGeneralOfDenNeZero_congr_rounding_of_tinyAfterRounding (fmt : Fl
   dsimp only
   rw [hresult]
   refine applyUnderflow_congr fmt underflow _ _
-    (tinyAfterRounding fmt rounding sign numerator denominator)
-    (tinyAfterRounding fmt rounding' sign numerator denominator) ?_ htinyAfterRounding
+    (tinyAfterRounding fmt rounding sign entropy numerator denominator)
+    (tinyAfterRounding fmt rounding' sign entropy' numerator denominator) ?_ htinyAfterRounding
   by_cases hnumerator : numerator = 0
   · simp [hnumerator]
   simp only [beq_iff_eq, hnumerator, ite_false]
@@ -634,7 +626,8 @@ theorem isTinyAfterRounding_overflowResult (fmt : FloatFormat) (overflow : Overf
       · exact isTinyAfterRounding_nativeOverflow fmt sign
   | saturate => exact isTinyAfterRounding_maxFinite fmt sign
 
-/-- Packing a significand at or above the normal range never gives a tiny result. -/
+/-- Packing a significand at or above the normal range gives no tiny result, when the overflow
+word it is given is not tiny. -/
 theorem isTinyAfterRounding_packRoundedNormal (fmt : FloatFormat) (sign : Bool)
     (overflow : Model fmt) (totalExponent : Int) (roundedMantissa : Nat)
     (hexponent : fmt.minNormalExponent ≤ totalExponent)
@@ -670,11 +663,12 @@ tiny into a tiny one. `.flushToZero` flushes only subnormals, and the nearest-aw
 `.flushTinyAfterRounding` is false there.
 -/
 private theorem isTinyAfterRounding_applyUnderflow (fmt : FloatFormat) (mode : UnderflowMode)
-    (sign : Bool) (numerator denominator : Nat) (hdenominator : denominator ≠ 0)
+    (sign : Bool) (entropy numerator denominator : Nat) (hdenominator : denominator ≠ 0)
     (hbound : (underflowMidpoint fmt).toReal ≤ (numerator : ℝ) / denominator)
     (x : Model fmt) (hx : isTinyAfterRounding x = false) :
     isTinyAfterRounding (Policy.applyUnderflow fmt mode x
-      (Policy.tinyAfterRounding fmt .nearestAway sign numerator denominator x)) = false := by
+      (Policy.tinyAfterRounding fmt .nearestAway sign entropy numerator denominator x)) =
+        false := by
   cases mode with
   | gradual => exact hx
   | flushToZero =>
@@ -689,7 +683,8 @@ private theorem isTinyAfterRounding_applyUnderflow (fmt : FloatFormat) (mode : U
       simp [Policy.applyUnderflow, hsubnormal, hx]
   | flushTinyAfterRounding =>
       have htiny :
-          Policy.tinyAfterRounding fmt .nearestAway sign numerator denominator x = false := by
+          Policy.tinyAfterRounding fmt .nearestAway sign entropy numerator denominator x =
+            false := by
         -- Nearest-away tininess unfolds to the nearest-even classifier.
         change rationalIsTinyAfterRoundingScaled fmt .nearest sign numerator denominator 0 x =
           false
@@ -769,8 +764,8 @@ theorem isTinyAfterRounding_roundRatGeneralOfDenNeZero_nearestAway_eq_false (fmt
     linarith [hbounds.2]
   unfold roundRatGeneralOfDenNeZero
   dsimp only
-  apply isTinyAfterRounding_applyUnderflow fmt underflow sign numerator denominator hdenominator
-    hbound
+  apply isTinyAfterRounding_applyUnderflow fmt underflow sign entropy numerator denominator
+    hdenominator hbound
   simp only [beq_iff_eq, hnumerator, ite_false]
   by_cases hover :
       Numerics.RationalBinary.floorLog2 numerator denominator > fmt.maxNormalExponent

@@ -9,9 +9,12 @@ module
 public meta import FloatLib.Floats.Formats.FixedPoint.Bounded.Configured.Runtime
 public meta import FloatLib.Floats.Formats.FixedPoint.Configured.Runtime
 public meta import FloatLib.Numerics.Capabilities.Radix
+public meta import FloatLib.Floats.Formats.Block.Configured
+public meta import FloatLib.Floats.Formats.Block.Stored
 public import FloatLib.Kernels.Execution.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured
 public import FloatLib.Floats.Formats.Block.Configured
+public import FloatLib.Floats.Formats.Block.Stored
 public import FloatLib.Floats.Formats.Codebook.Catalog.Proof
 public import FloatLib.Floats.Formats.Codebook.Configured.Catalog
 public import FloatLib.Floats.Formats.Codebook.Configured.Proof
@@ -32,8 +35,9 @@ public import FloatLib.Floats.Formats.OCP.MX.Configured.Proof
 
 Public-API checks for binary and decimal comparisons, extrema with their flags, exact logarithmic
 and fixed-point values, bounded overflow, decimal classification and roots, codebooks,
-shared-scale blocks, and OCP MX. The examples check selected kernels, representation round trips,
-and rewriting public arithmetic to its specification.
+shared-scale blocks, the conversion flags of block formats, and OCP MX. The examples check
+selected kernels, representation round trips, and rewriting public arithmetic to its
+specification.
 -/
 
 @[expose] public section
@@ -83,8 +87,8 @@ example (x y z : Binary32) :
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 -- A storage plan passed explicitly, as `ExecFloat.Binary`'s documentation describes, compiles and
--- computes like the default plan. Compiling `sumAtWidth` is the check: the deleted
--- `StoragePlan.automatic` made the same definition fail the compiler's IR check.
+-- computes like the default plan. Compiling `sumAtWidth` is the check: a plan whose carrier the
+-- compiler cannot reduce to a concrete type makes such a definition fail its IR check.
 abbrev Binary32AtWidth := ExecFloat.Binary (exponentBits := 8) (fractionBits := 23)
   (plan := Formats.BinaryInterchange.Configured.StoragePlan.forKnownWidth _ 32 rfl)
 
@@ -482,6 +486,50 @@ def shared : ExecFloat.Block (Formats.Block.sharedScale (Fin 3)) :=
     SignedRat.ofRat sharedInput[lane]
 
 example : shared.toCode.scales.1 () = -1 := Formats.Block.sharedScale_code (-1) _
+
+/-- Flags of the conversion of a finite vector into a block format under a policy. -/
+meta def blockFlags {n : ℕ} {γ : Type} (F : Formats.Block.CodedFormat (Fin n) γ)
+    (policy : Formats.Block.Policy (Fin n) γ) (x : List ℚ) : ExecFloat.ConversionStatus :=
+  match ExecFloat.Block.Conversion.run F policy (.finite fun i => SignedRat.ofRat (x.getD i.val 0))
+  with
+  | .success _ status => status
+  | .failure _ => { invalid := true }
+
+-- A position stored as an infinity or NaN overflowed: under OVF the E5M2 midpoint 61440 rounds to
+-- `2 ^ 16` and is stored as infinity and E4M3 stores 470 as NaN, the requested E8M0 exponent 192
+-- of the E4M3 block of `2 ^ 200` is above 127, and the NVFP4 outer scale `2 ^ 200 / 2688` is above
+-- binary32's range.
+#guard blockFlags (Formats.OCP.MX.Standard.format (fun _ : Fin 2 => ()) .e5m2 .native)
+  (Formats.OCP.MX.Standard.policy (fun _ => ()) .e5m2) [61440, 0] ==
+    { inexact := true, overflow := true }
+#guard blockFlags (Formats.OCP.MX.Standard.format (fun _ : Fin 2 => ()) .e4m3 .native)
+  (Formats.OCP.MX.Standard.policy (fun _ => ()) .e4m3) [470, 0] ==
+    { inexact := true, overflow := true }
+#guard blockFlags (Formats.OCP.MX.Standard.format (fun _ : Fin 2 => ()) .e4m3)
+  (Formats.OCP.MX.Standard.policy (fun _ => ()) .e4m3) [2 ^ 200, 0] ==
+    { inexact := true, overflow := true }
+#guard blockFlags (Formats.Block.nvfp4Stored (fun _ : Fin 2 => ()) fun _ => ())
+  (Formats.Block.nvfp4Policy (fun _ => ()) fun _ => ()) [2 ^ 200, 0] ==
+    { inexact := true, overflow := true }
+
+-- A nonzero input stored as a finite zero underflowed: at the scale `2 ^ 0`, 1/1024 is the
+-- midpoint of 0 and `2 ^ -9`, and goes to the even 0.
+#guard blockFlags (Formats.OCP.MX.Standard.format (fun _ : Fin 2 => ()) .e4m3)
+  (Formats.OCP.MX.Standard.policy (fun _ => ()) .e4m3) [448, 1 / 1024] ==
+    { inexact := true, underflow := true }
+
+-- A clamped element raises neither `overflow` nor `saturated` here: E2M1 stores 7, the midpoint
+-- of 6 and 8, as its largest value 6. The OCP MX flags report both.
+#guard blockFlags (Formats.OCP.MX.Standard.format (fun _ : Fin 2 => ()) .e2m1)
+  (Formats.OCP.MX.Standard.policy (fun _ => ()) .e2m1) [7, 0] == { inexact := true }
+
+-- MXINT8 has one zero, and storing a negative zero there is exact.
+#guard match ExecFloat.Block.Conversion.run
+    (Formats.OCP.MX.Standard.format (fun _ : Fin 2 => ()) .int8)
+    (Formats.OCP.MX.Standard.policy (fun _ => ()) .int8)
+    (.finite fun i => if i.val = 0 then SignedRat.ofRat 1 else SignedRat.negZero) with
+  | .success _ status => status == {}
+  | .failure _ => false
 
 example :
     (ExecFloat.OCP.MX.E8M0.ofExponent? 0).map

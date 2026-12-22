@@ -17,10 +17,25 @@ FORMATS = ("f16", "f32", "f64", "f128")
 MODES = ("near_even", "minMag", "min", "max", "near_maxMag")
 COMPARISONS = ("eq", "le", "lt", "eq_signaling", "le_quiet", "lt_quiet")
 UPSTREAM = "a9c849f1b0eb0264b626d9686ffae167d996e3be"
+# The number of level-1 vectors that the pinned generator writes for one campaign. It depends on
+# the number of operands and, for one operand, on the source format, never on the rounding mode;
+# `benchmarks/results/suites/testfloat.csv` records these counts for all 210 campaigns.
+LEVEL1_UNARY_CASES = {"bf16": 600, "f16": 408, "f32": 600, "f64": 768, "f128": 936}
+LEVEL1_BINARY_CASES = 46464
+LEVEL1_TERNARY_CASES = 6133248
+
+
+def level1_cases(case):
+    """The number of vectors in the complete level-1 file of a campaign."""
+    if case["operation"] == "mulAdd":
+        return LEVEL1_TERNARY_CASES
+    if case["operation"] in ("sqrt", "roundToInt") or case["operation"].startswith("to_"):
+        return LEVEL1_UNARY_CASES[case["format"]]
+    return LEVEL1_BINARY_CASES
 
 
 def matrix():
-    """The maintained matrix, extended by one mode; exact widenings need only one mode."""
+    """The maintained five-mode matrix; exact widenings need only one mode."""
     rows = []
     def add(fmt, operation, modes=MODES):
         for mode in modes:
@@ -112,8 +127,12 @@ def execute(case, generator, checker, output, *, level, seed, timeout, context):
             status, reason = checking["termination"], "No complete checker summary; no conformance claim"
         elif not statistics:
             status, reason = "runner_error", "Checker produced no complete summary"
+        elif statistics["cases"] != level1_cases(case):
+            status, reason = "generator_error", (
+                f"The checker read {statistics['cases']} vectors; the complete level-1 set has "
+                f"{level1_cases(case)}")
         elif checking["exit_code"] or any(statistics[key] for key in
-                ("value_mismatches", "flag_mismatches", "parse_errors")) or not statistics["cases"]:
+                ("value_mismatches", "flag_mismatches", "parse_errors")):
             status, reason = "mismatch", "See checker.log for first ten counterexamples"
         result = {
             **case, "status": status, "reason": reason, **statistics,
@@ -157,7 +176,7 @@ def run(output):
         raise ValueError("This bounded runner admits the complete level-1 set only")
     seed = int(os.environ.get("FLOATLIB_TESTFLOAT_SEED", "1"))
     done = {}
-    timeout = int(os.environ.get("FLOATLIB_SUITE_TIMEOUT", "360"))
+    timeout = int(os.environ.get("FLOATLIB_SUITE_TIMEOUT", "900"))
     campaigns = in_order(lambda case: execute(case, generator, checker, output, level=level,
                                               seed=seed, timeout=timeout, context=metadata), chosen)
     for case, result in zip(chosen, campaigns):

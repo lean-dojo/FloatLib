@@ -46,7 +46,8 @@ def minorLadder (p q : ℚ) (n : Nat) : RationalInterval :=
 
 /-- Enclosures of `cosh t` from the exponential ladders of `t` and `-t`. -/
 def coshLadder (t : ℚ) (n : Nat) : RationalInterval :=
-  ((TanhComparison.expLadder t n).add (TanhComparison.expLadder (-t) n)).scale (1 / 2)
+  ((ElementaryComparison.expLadder 32 t n).add (ElementaryComparison.expLadder 32 (-t) n)).scale
+    (1 / 2)
 
 /--
 A natural number above the inverse hyperbolic cosine of the half sum of the distances of

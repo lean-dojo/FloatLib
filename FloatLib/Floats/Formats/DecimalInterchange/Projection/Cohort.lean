@@ -6,7 +6,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Cohort.Optimal
-public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Exact
+public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Zero
 
 /-!
 # Preferred cohorts of exact decimal results
@@ -50,5 +50,34 @@ theorem projectMagnitude_quantum_closest (f : Format) (mode : RoundingMode) (s :
     pair, hv, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte] at hout
   exact preferredCohort_quantum_closest_of_eq f s pair.1 pair.2 preferred hminimal d r hout
     e t he hv
+
+/-- Projecting the value of a datum of the format, with its own quantum exponent as the preferred
+one, gives the datum back, in every direction. -/
+theorem projectMagnitude_of_valid (f : Format) (mode : RoundingMode) (s : Bool) (c : Nat)
+    (q : Int) (h : (Datum.finite s c q).Valid f) :
+    (projectMagnitude f mode s ((c : ℚ) * (10 : ℚ) ^ q) q).value = .finite s c q := by
+  have hrange := (Datum.valid_quantum_iff ..).mp h
+  by_cases hc : c = 0
+  · subst hc
+    rw [Nat.cast_zero, zero_mul, projectMagnitude_zero, Datum.finite.injEq]
+    exact ⟨rfl, rfl, by omega⟩
+  · have hq := (roundedPair_quantum_le_of_valid f mode s c q h).trans hrange.2.2
+    have hv := roundedPair_exact_value f mode s c q h
+    obtain ⟨d, r, hout⟩ : ∃ (d : Nat) (r : Int),
+        (projectMagnitude f mode s ((c : ℚ) * (10 : ℚ) ^ q) q).value = .finite s d r := by
+      simp only [projectMagnitude_eq, not_lt.mpr hq, hv, ne_eq, not_true_eq_false, decide_false,
+        Bool.false_eq_true, ↓reduceIte, preferredCohort]
+      exact ⟨_, _, rfl⟩
+    have hclose := projectMagnitude_quantum_closest f mode s c q q d r hout c q h rfl
+    have hr : r = q := by
+      rw [sub_self, abs_zero, abs_nonpos_iff, sub_eq_zero] at hclose
+      exact hclose.symm
+    subst hr
+    have hvalue := projectMagnitude_exact f mode s c r r h
+    rw [hout, Datum.toRat?_eq, Datum.toRat?_eq, Option.some.injEq, mul_assoc, mul_assoc] at hvalue
+    have hsign : (if s then (-1 : ℚ) else 1) ≠ 0 := by cases s <;> norm_num
+    have hpow : (10 : ℚ) ^ r ≠ 0 := zpow_ne_zero _ (by norm_num)
+    have hd : (d : ℚ) = c := mul_right_cancel₀ hpow (mul_left_cancel₀ hsign hvalue)
+    rw [hout, Nat.cast_inj.mp hd]
 
 end FloatLib.Floats.Formats.DecimalInterchange

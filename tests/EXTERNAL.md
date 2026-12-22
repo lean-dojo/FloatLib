@@ -46,7 +46,7 @@ smoke subset and P3109 tables through 8 bits.
 | `00-adapter-unit-tests` | Adapter integrity | Corruption, schema, stream, and build checks for the external adapters |
 | `01-testfloat` | Differential conformance | Complete maintained TestFloat level-1 overlap |
 | `02-format-standards` | Published-table conformance | ONNX low-bit formats and published P3109 descriptors through 16 bits |
-| `03-mpfr-primitives` | Numerical reference validation | Maintained finite primitive corpus and rounding directions |
+| `03-mpfr-primitives` | Numerical reference validation | Maintained finite primitive corpus in all six rounding directions, for the model and for `Binary32` and `Binary64` without status |
 | `04-mpfr-reductions` | Numerical reference validation | Exact finite sums and dot products across maintained formats |
 | `05-arb` | Numerical reference validation | Maintained interval and transcendental corpus |
 | `06-native-fpu` | Boundary validation | Public binary32/64 dispatch and explicit unchecked host-FPU operations |
@@ -143,9 +143,9 @@ arguments near `2^(2^20)`, which FloatLib reduces with the `2^20`- and `2^21`-bi
 
 A run fails on any difference that the [known-failures
 list](oracles/data/transcendental-known-failures.tsv) doesn't name. It also fails when a listed
-case changes its kind, FloatLib encoding or FloatLib ternary, when a listed case now matches, and
-on any value difference in a domain FloatLib declares correctly rounded. Those domains are `pi`, and `pow` with
-an integral exponent, in nearest rounding for formats with the IEEE encoding and the conventional
+case changes its kind, FloatLib encoding or FloatLib ternary, when a listed case matches, and on
+any value difference in a domain that the gate declares correctly rounded. Those domains are `pi`,
+and `pow` with an integral exponent, in nearest rounding for formats with the IEEE encoding and the conventional
 exponent bias. For `pow` that means a finite base whenever FloatLib's result is finite, except
 where both results are zeros, since the theorem fixes the value but not the sign of a zero. The
 bookkeeping can fail a run as well: a missing shard, shards that disagree about the invocation, a
@@ -203,12 +203,29 @@ protocols.
 
 Our maintained overlap with TestFloat covers arithmetic in binary16, binary32, binary64, and
 binary128, plus round-to-integral, quiet and signaling comparisons, cross-format binary conversions,
-and the BF16 conversions exposed by the pinned TestFloat interface. It covers nearest-even, toward
-zero, toward positive infinity, and toward negative infinity, together with the invalid,
-divide-by-zero, overflow, underflow, and inexact flags.
+and the BF16 conversions exposed by the pinned TestFloat interface. It covers nearest-even,
+nearest with ties away from zero (TestFloat's `near_maxMag`), toward zero, toward positive
+infinity, and toward negative infinity, together with the invalid, divide-by-zero, overflow,
+underflow, and inexact flags.
 
-Non-NaN outputs are compared bit for bit. For NaNs we compare the class and test signaling and
-invalid behavior too, but we don't claim strict agreement on payload selection.
+Every vector runs FloatLib's own operation, and the flags we compare are the ones it reports: the
+model operation with `status := true`, and for a comparison `Model.compareQuiet` or
+`Model.compareSignaling`, which give the truth value and the invalid flag. The IBM FPgen streams
+also bring the sign operations `Model.copy`, `Model.neg` and `Model.abs` and the classification
+queries, which report no flag, also for a signaling NaN. The arithmetic vectors (addition,
+subtraction, multiplication, division, square root and FMA) also run on `Binary16`, `Binary32`,
+`Binary64` and `Binary128` as user code calls them without status,
+`ExecFloat.Binary.add x y (mode := m)` and its siblings. In nearest-even, and for square root in
+nearest-away too, that is the kernel the planner selected for the type, the one the operators
+run; in the other directions it is the compiled model path. Their result words are compared like
+the model's, and each campaign reports them as `configured_cases` and `configured_mismatches`.
+A campaign of these operations and formats fails unless every vector also ran on the configured
+type.
+
+Non-NaN outputs are compared bit for bit. For the NaN result of an arithmetic operation, a
+conversion or a rounding to integral we compare the class and test signaling and invalid
+behavior too, but we don't claim strict agreement on payload selection. The sign operations must
+give the expected word exactly, a signaling NaN's sign and payload included.
 
 We kept the level-2 subset small on purpose. Each selected function runs its complete level-2
 generator, but three rows don't make a complete level-2 matrix. Very large level-2 combinations need
@@ -217,8 +234,8 @@ summary.
 
 Some things stay outside this adapter: binary80's explicit-integer-bit encoding, BF16 arithmetic
 that the pinned interface doesn't expose, floating-point/integer conversions without a shared
-invalid-result policy, nearest-away, round-to-odd, tininess-before-rounding, and universal NaN
-payload identity.
+invalid-result policy, round-to-odd, tininess-before-rounding, and universal NaN payload
+identity.
 
 ### ONNX and P3109 details
 
@@ -242,9 +259,10 @@ Lean's kernel evaluates the operations of the interim report on natural-number e
 decodes the operands to exact values, applies the operation of the report on `Fraction` with its
 rules for infinities and NaN, and projects the exact result with the `Fraction` reference of
 `p3109_comparison.py`. A square root is rounded from integer square roots of scaled radicands,
-and an infinite result is saturated by the table of section 4.7.5. Each request is compared in
-51 rounding modes (the six deterministic ones, and stochastic A, B and C with every random word
-of zero to three bits) and the three saturation modes.
+and an infinite result is saturated by the table of section 4.7.5. Each request of an operation
+or a conversion is compared in 51 rounding modes (the six deterministic ones, and stochastic A, B
+and C with every random word of zero to three bits) and the three saturation modes, 153 results;
+a comparison, a query or a neighbour has one result.
 
 ```bash
 source tests/lib/lake.sh
@@ -261,7 +279,7 @@ different.
 | `convert`, `negate`, `abs`, `recip`, `sqrt`, `rsqrt`, the eight classification queries and the two neighbours | every code of the 42 descriptors of three to five bits |
 | `add`, `sub`, `mul`, `div`, `copysign`, `hypot`, the ten extrema and the three comparisons | every pair of codes of the descriptors of three and four bits, and 48 pairs of each descriptor of five bits |
 | `fma`, `faa`, `clamp` | 64 triples of each of these descriptors |
-| all of the above with operands and destination of different descriptors | 300 draws among the 94 descriptors of three to six and of eight bits |
+| all of the above with the descriptor of each operand and of the destination drawn independently | 300 draws, with replacement, among the 94 descriptors of three to six and of eight bits |
 | `convertbinary`, the conversion of a word of a binary interchange format | every word of ten binary formats of four to nine bits, IEEE and the three encodings without an infinity, into six drawn descriptors each; the special values and 600 drawn words of binary16, bfloat16, binary32, binary64 and of three wide formats of the other encodings, into drawn descriptors |
 
 ### Scalar conversions with TensorLib
@@ -318,7 +336,7 @@ python3 tests/oracles/posit_general.py --oracle "$FLOATLIB_BUILD_DIR/bin/oracle"
   --out /path/to/result.json
 ```
 
-The run of 2026-11-19 (softposit 0.3.4.4, seed 20261119): 1,478,927 results, none different.
+The run of 2026-12-20 (softposit 0.3.4.4, seed 20261119): 1,503,567 results, none different.
 
 | Compared | 8 bits, no exponent bit | 16 bits, one exponent bit |
 | --- | ---: | ---: |
@@ -326,13 +344,15 @@ The run of 2026-11-19 (softposit 0.3.4.4, seed 20261119): 1,478,927 results, non
 | `fma` | 63,375 | 63,375 |
 | `sqrt`, `neg`, `abs`, each | 256 (every encoding) | 65,536 (every encoding) |
 | to a signed integer of 32 and of 64 bits, each | 255 | 65,535 |
-| to an unsigned integer of 32 and of 64 bits, each | 128 | 32,768 |
+| to an unsigned integer of 32 and of 64 bits, each | 160 | 45,056 |
 
 Conversions between formats: 8 to 16 bits (256), 16 to 8 bits (65,536), 16 to 32 bits with two
 exponent bits (65,536) and 32 to 16 bits (60,015). SoftPosit follows the 2018 draft for the
-conversions to integers, in which NaR and a negative value converted to an unsigned integer give
-zero. The 2022 standard gives the word with only its most significant bit set, so NaR is left
-out, and the unsigned conversions are compared on the encodings below the sign bit.
+conversions to integers, in which NaR and every negative value converted to an unsigned integer
+give zero. The 2022 standard tests the range after rounding: NaR and a value out of range once
+rounded give the word with only its most significant bit set, and a negative value of magnitude
+at most one half rounds to zero. So NaR is left out, and the unsigned conversions are compared on
+the encodings below the sign bit and on the negative encodings of magnitude at most one half.
 
 ### SMT and transcendentals
 
@@ -419,10 +439,12 @@ encoding of an eight-bit format for the 26 functions of one operand, every pair 
 a six-bit format for `atan2`, `atan2Pi` and `powr`, `compound` on that format with thirteen
 exponents, and pseudo-random operands of binary16, binary32 and binary64 in a pseudo-random
 direction. With 20 operands for each function and format, and with the other small formats of
-the last paragraph, that's 259,720 cases, and none fails. While the reference was written it
-disagreed with FloatLib twice, and FloatLib was right both times: `sin x` is inexact for the
-smallest subnormal `x`, which a fixed precision of 800 bits does not show, and `tanh`, `exp2m1`
-and `exp10m1` of a large operand are inexact although the result is the limit.
+the last paragraph, that's 259,720 cases, and none fails. A fixed working precision is not
+enough for two kinds of case, so the reference sizes it to the operand: `sin x` is inexact for the
+smallest subnormal `x`, which a fixed precision of 800 bits does not show, so the precision is at
+least 300 bits more than three times the largest exponent of an operand; and `tanh`, `expm1`,
+`exp2m1` and `exp10m1` of a large operand are inexact although the result is the limit, so their
+precision grows with the operand and a value that reaches the limit is moved strictly inside it.
 
 The certified decimal functions of clause 9.2 (`Transcendentals.Certified.exp2`, `sin`, `atanh`
 and the others of one argument, `exp` and `log`) are compared with `mpmath` by
@@ -451,8 +473,9 @@ and `compound` included. `reference.py` also writes the decimal scaled products
 (`decimal-scaled`: the exact product in a context of 80,000 digits, scaled by the adjusted
 exponent and rounded once) and the decimal reductions from left to right in an accumulator
 format (`decimal-ordered`: a chain of additions of Python's `decimal` in the accumulator's
-context, whose flags accumulate). The formatOf square root is compared on every encoding of the
-six-bit format in six directions with the rounded exact root, in one format and across three.
+context, whose flags accumulate). The formatOf square root is compared in six directions with
+`sqrt` on every encoding of the six-bit and of the eight-bit format, and across three formats
+with the rounded exact root of every eight-bit operand.
 `p3109_functions.py` covers `Exp10`, `Exp2MinusOne`, `Exp10MinusOne`, `Log10`, `Log2OnePlus`,
 `Log10OnePlus` and `Cbrt` on P3109 formats with directed MPFR enclosures, `Pow` and `Powr` with
 an exponent in Binary8p3se, and `Pown`, `Rootn` and `Compound` with the integers from -3 to 3,
@@ -536,9 +559,13 @@ overflowed reciprocal, which is `0 * inf`, a NaN: they are counted and left out.
 ### The standards' operations and the complex functions
 
 Each standard has compiled producers, Lake executables of the test workspace that print what the
-public operations return, and Python references that read those observations. The references are
-written from the documents and don't call FloatLib. These comparisons are not part of the `quick`
-and `release` profiles.
+public operations return, and Python references that read those observations. The P3109 function
+producers (`p3109Functions`, `p3109BlockFunctions`) print, in all 81 policy columns, the projection
+of the exact function expression that the public operation projects, computed from one cached
+comparator. Each row also calls the public operation itself under one of the 81 policies, the next
+one in column order, and stops if it returns another code, so the rows go through every policy. The
+references are written from the documents and don't call FloatLib. These comparisons are not part
+of the `quick` and `release` profiles.
 
 | Producer | Reference | Compared with |
 | --- | --- | --- |
@@ -557,8 +584,8 @@ unexplained difference:
 
 | Family | Cases |
 | --- | --- |
-| Posit operations | 508 per unary operation and 87,376 per binary operation, fused multiply-add or comparison; for the quire 567 quire-minus-quire, 4,572 quire-minus-posit and 49,104 each for multiply-add and multiply-subtract |
-| P3109 | 9,818,928 projections, 635,040 elementary-function projections and 7,278,336 block cases |
+| Posit operations | 508 per unary operation, 87,376 per arithmetic operation, fused multiply-add or comparison, 5,456 per two-argument function (`hypot`, `pow`, `arcTan2`, `arcTan2Pi`, widths 2 to 6) and 37,440 for `fMM` (widths 2 to 5); for the quire 567 quire-minus-quire, 4,572 quire-minus-posit and 49,104 each for multiply-add and multiply-subtract |
+| P3109 (run of 2026-12-21, Lean v4.37.0, each checker requiring its whole corpus) | 9,818,928 projections, 1,308,960 elementary-function projections with the functions of IEEE 754-2019 9.2 and 6,651,072 more from sources of four and five bits (`--first 4 --last 6`), 7,278,336 block cases, and against gfloat 0.5.2 the value and class of 13,296 codes, the total order of 22,656 pairs and 73,728 block and scaled results on words of three to five bits |
 | OFP8 | every code decoded, 262,144 conversions each from binary16 and bfloat16 and 19,768 from binary32 |
 | OCP MX and NVFP4 | 75,240 and 368,603 |
 | Embedded C fixed point | 1,196,256 interface cases, with 160,196 ordinary and 409,536 policy comparisons |
@@ -566,8 +593,8 @@ unexplained difference:
 | Complex functions at small arguments (run of 2026-11-19, `--styles small,wide --hard`) | 234,744 MPC comparisons of sixteen functions: 117,372 in binary64 in six rounding directions, and 58,686 each in binary32 and binary16 in three |
 | Complex powers (run of 2026-11-19, `--functions pow --modes all --samples 600 --hard`) | 60,204 MPC comparisons in six rounding directions: 20,364 in binary64, 20,364 in binary32 and 19,476 in binary16, with bases next to an axis, perturbed perfect powers, bases whose parts have the least ratio of the format, even powers of a base on a diagonal and exponents up to `2^90`. No difference and no power without a certificate; 12 results are not compared, two exactly real powers in six directions on which MPC at two precisions disagrees |
 
-Two differences from a reference are known, and in both FloatLib has the result of the exact
-specification. One is `nearestInt` of the eight-bit posit word 129: the word denotes the integer
+Apart from the `cmath` special values in the complex row, two differences from a reference are
+known, and in both FloatLib has the result of the exact specification. One is `nearestInt` of the eight-bit posit word 129: the word denotes the integer
 `-2^24`, so the operation returns it unchanged
 (`tests/FloatLibTests/Conformance/Posit/Standard.lean` proves it). The other is an input
 negative zero in the finite saturating conversions to OFP8 and to the MX floating-point
@@ -599,7 +626,7 @@ The suites of the `release` profile have these coverage limits:
 | Area | Coverage limit |
 | --- | --- |
 | Representations | No IEEE decimal32/64/128 or binary80 explicit-integer-bit comparisons |
-| Rounding and conversion | Not every floating-point/integer policy; no nearest-away, round-to-odd, tininess-before-rounding, or universal NaN payload-selection rule |
+| Rounding and conversion | Not every floating-point/integer policy; no round-to-odd, tininess-before-rounding, or universal NaN payload-selection rule |
 | P3109 and OCP MX | Representation tables do not establish complete P3109 arithmetic or exception handling, OCP MX block operations or scaling, saturation, or hardware FP8 interoperability |
 | Certification | Table agreement is not IEEE certification; no official posit certification |
 | Transcendentals | No global correct-rounding or real-error theorems for all transcendentals |
@@ -610,5 +637,6 @@ their decimal cases, the standards' operations, the block-scaled formats) cover 
 areas. Even exhaustive testing at one finite width can't establish a theorem over every descriptor,
 and scalar arithmetic checks don't give you a verified GEMM implementation.
 
-When a comparison finds a bug, we isolate it in scratch space and then fix the general specification
-or implementation. The [testing guide](README.md#checking-a-change) says where those experiments go.
+When a comparison finds a disagreement, we isolate it in scratch space and correct the general
+specification or implementation. The [testing guide](README.md#checking-a-change) says where
+those experiments go.

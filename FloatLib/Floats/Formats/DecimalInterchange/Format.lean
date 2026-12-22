@@ -49,17 +49,21 @@ structure Format where
 
 namespace Format
 
+/-! The three presets and `bitWidth` are reducible, so instance search sees that
+`BitVec decimal32.bitWidth` is `BitVec 32`, and `decide` and `float_decide` accept a statement
+that compares a word with a literal such as `0x22500001#32`. -/
+
 /-- IEEE 754 decimal32 interchange parameters. -/
-def decimal32 : Format := { declets := 2, exponentBits := 6, bias := 101 }
+abbrev decimal32 : Format := { declets := 2, exponentBits := 6, bias := 101 }
 
 /-- IEEE 754 decimal64 basic-format parameters. -/
-def decimal64 : Format := { declets := 5, exponentBits := 8, bias := 398 }
+abbrev decimal64 : Format := { declets := 5, exponentBits := 8, bias := 398 }
 
 /-- IEEE 754 decimal128 basic-format parameters. -/
-def decimal128 : Format := { declets := 11, exponentBits := 12, bias := 6176 }
+abbrev decimal128 : Format := { declets := 11, exponentBits := 12, bias := 6176 }
 
 /-- Total number of stored bits, including the sign and combination fields. -/
-def bitWidth (f : Format) : Nat := 6 + f.exponentBits + 10 * f.declets
+abbrev bitWidth (f : Format) : Nat := 6 + f.exponentBits + 10 * f.declets
 
 /-- Significand precision in decimal digits. -/
 def precision (f : Format) : Nat := 3 * f.declets + 1

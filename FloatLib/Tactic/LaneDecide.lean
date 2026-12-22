@@ -138,18 +138,20 @@ private def binary (env : Lean.Expr) (name : Name) (x y : Result) (a b : Lean.Ex
       #[env, x.program, y.program, a, b, x.denotes, y.denotes]
     bits := min bits 64 }
 
-/-- A choice node: two compared subprograms and two branches, with the terms they denote. -/
-private def choice (env : Lean.Expr) (name lemmaName : Name) (first : Lean.Expr)
+/-- A choice node: two compared subprograms and two branches, with the terms they denote. With
+`exchanged`, the node compares `b` with `a` and has the branches in the other order. -/
+private def choice (env : Lean.Expr) (name lemmaName : Name) (exchanged : Bool)
     (a b whenTrue whenFalse : Result) (terms : Array Lean.Expr) : Result :=
-  { program := mkApp4 (packedExpr name) first b.program whenTrue.program whenFalse.program
+  let (first, second) := if exchanged then (b, a) else (a, b)
+  let (upper, lower) := if exchanged then (whenFalse, whenTrue) else (whenTrue, whenFalse)
+  { program := mkApp4 (packedExpr name) first.program second.program upper.program lower.program
     sound :=
-      andIntro (soundOf first)
-        (mkAnd (soundOf b.program) (mkAnd (soundOf whenTrue.program) (soundOf whenFalse.program)))
-        a.sound
-        (andIntro (soundOf b.program)
-          (mkAnd (soundOf whenTrue.program) (soundOf whenFalse.program)) b.sound
-          (andIntro (soundOf whenTrue.program) (soundOf whenFalse.program) whenTrue.sound
-            whenFalse.sound))
+      andIntro (soundOf first.program)
+        (mkAnd (soundOf second.program) (mkAnd (soundOf upper.program) (soundOf lower.program)))
+        first.sound
+        (andIntro (soundOf second.program)
+          (mkAnd (soundOf upper.program) (soundOf lower.program)) second.sound
+          (andIntro (soundOf upper.program) (soundOf lower.program) upper.sound lower.sound))
     denotes := mkAppN (mkConst (`FloatLib.Numerics.Packed.Expr ++ lemmaName))
       (#[env, a.program, b.program, whenTrue.program, whenFalse.program] ++ terms ++
         #[a.denotes, b.denotes, whenTrue.denotes, whenFalse.denotes])
@@ -311,10 +313,9 @@ partial def read (scope : Scope) (env e : Lean.Expr) : MetaM Result := do
         let b ← read scope env right
         let t ← read scope env whenTrue
         let f ← read scope env whenFalse
-        let first := if comparison == ``Nat.blt then
-          mkApp2 (packedExpr `add) a.program (mkApp (packedExpr `const) (mkNatLit 1))
-          else a.program
-        return choice env node lemmaName first a b t f #[left, right, whenTrue, whenFalse]
+        -- `a < b` is read as `b ≤ a` with the branches exchanged, since `a + 1` may not fit a lane.
+        return choice env node lemmaName (comparison == ``Nat.blt) a b t f
+          #[left, right, whenTrue, whenFalse]
     throwError "lane program: the condition{indentExpr condition}\nis not `Nat.beq`, `Nat.ble` \
       or `Nat.blt` of two numbers"
   if let .const name levels := e.getAppFn then

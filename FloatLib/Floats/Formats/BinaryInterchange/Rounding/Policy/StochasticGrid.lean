@@ -207,7 +207,8 @@ theorem subgaussian_roundRat_stochastic (fmt : FloatFormat) (sign : Bool)
       ((if sign then (-1 : ℝ) else 1) * stochasticSpacing fmt num den) ^ 2 * (1 / 4)
     cases sign <;> norm_num [Real.norm_eq_abs, div_pow, sq_abs] <;> ring
 
-/-- The decoded runtime's second moment is bounded by the squared half spacing. -/
+/-- The second moment of the error of the decoded runtime against the exact value is at most the
+squared half spacing. -/
 theorem second_moment_roundRat_stochastic (fmt : FloatFormat) (sign : Bool)
     (M num den : ℕ) (hM : 0 < M) (hn : num ≠ 0) (hd : den ≠ 0)
     (he : RationalBinary.floorLog2 num den ≤ fmt.maxNormalExponent)

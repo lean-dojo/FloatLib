@@ -169,12 +169,13 @@ private def Deviation.ite (condition decidable : Lean.Expr) (positive negative :
     ← mkAppOptM ``FloatLib.Numerics.Backward.branch #[none, none, none, none,
       some condition, some decidable, none, none, some positive.proof, some negative.proof]⟩
 
-/-- What the perturbations change in a square root: at most the square root of what they change
-in its operand. -/
+/-- What the perturbations change in a square root, from what they change in its operand: at most
+`a / √(max r a)` for an operand within `a` of its exact value `r`, which is first order in `a`
+where `a` is small next to `r` and at most `√a` (`Backward.deviation_sqrt`). -/
 private def Deviation.sqrt (operand : Deviation) : MetaM Deviation := do
   let (x, r, a) := (operand.reference, operand.exact, operand.bound)
-  Deviation.tidy ⟨q(Real.sqrt $x), q(Real.sqrt $r), q(Real.sqrt $a),
-    ← mkAppM ``FloatLib.Numerics.Backward.sqrt #[operand.proof]⟩
+  Deviation.tidy ⟨q(Real.sqrt $x), q(Real.sqrt $r), q($a / Real.sqrt (max $r $a)),
+    ← mkAppM ``FloatLib.Numerics.Backward.deviation_sqrt #[operand.proof]⟩
 
 /-- What the perturbations change in the maximum (`upper`) or the minimum of two operands, from
 what they change in them: at most `max a b` for operands within `a` and `b` of their exact values,
@@ -575,7 +576,7 @@ def Backward.inferDirect (actual : Q(ℝ)) (selected? : Option (Array FVarId)) (
       let mut pending ← analysis.pending.filterM fun goal => return !(← goal.isAssigned)
       -- A closed premise that is false is refused before the finiteness of the result, which
       -- would then never hold, closes it.
-      checkGeneratedConditions pending
+      checkGeneratedConditions pending (some proof)
       -- The finiteness that the rules need follows from the finiteness of the result.
       let mut root? : Option MVarId := none
       if let some value := decodedValue? actual then

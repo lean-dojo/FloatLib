@@ -28,12 +28,13 @@ For a rounding mode with an `IEEERoundingMode` direction,
 `finiteStatus_of_ieeeRoundingMode?_eq_some` gives the conversion status from that direction's
 exact classifiers. For nearest-away rounding, `finiteStatus_of_nearestAway` names them:
 `rationalNearestAwayOverflowsScaled` and `rationalIsTinyAfterRoundingScaled` with the nearest-even
-tininess boundary. Stochastic rounding uses the significand-based calculation
-`roundedSignificandStatus` instead.
+tininess boundary. Stochastic rounding reads overflow from the significand-based calculation
+`roundedSignificandStatus` and tininess from `Model.Policy.tinyAfterRounding`, the IEEE classifier
+of the direction its draw took.
 
-For nearest-away rounding, `roundedSignificandStatus_nearestAway` shows that this calculation
-matches the nearest-away overflow classifier and the comparison with `underflowMidpoint`. The
-tininess classifier also counts a tiny delivered value, so
+For nearest-away rounding, `roundedSignificandStatus_nearestAway` shows that both bits of the
+significand-based calculation match the nearest-away overflow classifier and the comparison with
+`underflowMidpoint`. The tininess classifier also counts a tiny delivered value, so
 `finiteStatus_eq_roundedSignificandStatus_of_nearestAway` adds the engine's result. For the value
 that `Model.Policy.roundRat` delivers, the two calculations give the same status under every
 overflow and underflow policy.

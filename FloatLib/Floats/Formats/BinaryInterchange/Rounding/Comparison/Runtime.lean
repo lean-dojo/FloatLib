@@ -27,8 +27,11 @@ nearest-even faster, from an enclosure for instance, passes that result to `deli
 `Hint`, and `deliver` then uses the comparator only for what the hint leaves open. The theorems
 ask that the hint is the correctly rounded value (`Hint.Sound`).
 
-`Rule` is what an operation delivers at one operand: an exact zero or infinity, a pole (an
-infinity with `divideByZero`), the invalid operation, or one rounding of a located real number.
+`Rule` is what an operation delivers at one operand: an exact zero or infinity, a pole (an exact
+infinite result with `divideByZero`, delivered in every rounding direction as `nativeOverflow` of
+its sign, the word that an overflow to nearest gives: the NaN in E4M3 and the FNUZ formats and the
+largest finite value in MX FP4 and FP6), the invalid operation, or one rounding of a located real
+number.
 `Unary` and `Binary` apply a table of rules to one or two operands after the NaN rule of
 IEEE 754: a NaN operand gives that NaN quieted, a signaling one before a quiet one and the left
 before the right, with `invalid` for a signaling NaN.
@@ -197,7 +200,12 @@ inductive Rule where
   | zero (negative : Bool)
   /-- An exact infinity of the given sign, without a flag. -/
   | infinity (negative : Bool)
-  /-- A pole: the infinity of the given sign with `divideByZero`. -/
+  /--
+  A pole: an exact infinite result of the given sign, with `divideByZero` and no other flag. It is
+  delivered as `nativeOverflow` of that sign: the infinity of an IEEE format, the NaN of a format
+  with a NaN and no infinity (OCP E4M3, the FNUZ formats), and the largest finite value of that sign
+  in a format with neither (the MX formats FP4 and FP6), so that `log (+0)` in E2M1 is `-6`.
+  -/
   | pole (negative : Bool)
   /-- The invalid operation: the default NaN with `invalid`. -/
   | invalid

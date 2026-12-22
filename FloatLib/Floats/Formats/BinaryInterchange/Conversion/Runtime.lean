@@ -23,7 +23,10 @@ The exact domain is `SignedRat`, which lets the sign of a zero input reach the d
 values are rounded once by `Model.Policy.roundRat`, with the sign bit taken from the signed
 rational and the magnitude from its value. Infinity and exceptional observations get their own
 policies, because finite-only formats cannot preserve every IEEE value class. Status flags come
-from exact rational comparisons and never pass through a host floating-point value.
+from exact rational comparisons and never pass through a host floating-point value. The exact
+rational of a source value has about as many bits as the magnitude of its exponent, so a source
+near the ends of the range of a format with a 30-bit exponent field takes about a second, and from
+34 bits it stops Lean. `Model.cast` rounds the same value with its exponent kept apart.
 
 A binary `Model` value can be a conversion source too. `modelDecoder` decodes it into `SignedRat`
 the way the configured and static-byte carriers decode their stored model, so it keeps a negative
@@ -136,7 +139,10 @@ structure Policy where
   overflow : OverflowMode := .native
   /-- Rule used for nonzero results below the normal range. -/
   underflow : UnderflowMode := .gradual
-  /-- Entropy consumed only by stochastic finite rounding. -/
+  /-- Entropy consumed only by stochastic finite rounding. Its draw takes one of the two
+  neighbours, and the result is tiny after rounding, for the underflow flag and for
+  `.flushTinyAfterRounding`, when rounding in that direction, away from zero or toward zero, is
+  tiny (`Model.Policy.tinyAfterRounding`). -/
   entropy : Nat := 0
   /-- Treatment of source infinity. -/
   infinity : InfinityPolicy := .preserve
@@ -180,8 +186,12 @@ The denominator must be nonzero, as it is for every `Rat`. A zero numerator give
 scaled to `fracWidth + 1` significant bits and rounded by `Model.Policy.roundQuot`, with `sign` and
 `entropy` for the directions and stochastic rounding that need them. That significand overflows
 above the largest finite significand of the top binade, and below the normal range it is tiny
-unless rounding carries it up to the smallest normal value. `finiteStatus` uses this calculation
-for rounding modes without an `IEEERoundingMode` direction.
+unless rounding carries it up to the smallest normal value. `finiteStatus` reads its overflow bit
+for rounding modes without an `IEEERoundingMode` direction: in the normal range this significand
+is the quotient that the delivering draw rounds. The tininess bit has no runtime caller. It is
+the independent tininess calculation that `roundedSignificandStatus_nearestAway` and
+`finiteStatus_eq_roundedSignificandStatus_of_nearestAway` compare with the nearest-away
+classifiers, and stochastic tininess is `Model.Policy.tinyAfterRounding`.
 -/
 @[inline] def roundedSignificandStatus (format : FloatFormat) (rounding : RoundingMode)
     (entropy : Nat) (sign : Bool) (numerator denominator : Nat) : Bool × Bool :=
@@ -206,10 +216,14 @@ Status derived from exact rational binary rounding.
 Overflow and tininess use the precision-rounded value with an unbounded exponent range. So an
 exact value above the largest finite value does not signal overflow when rounding brings it back
 into range. Rounding modes with an `IEEERoundingMode` direction use the exact classifiers
-`rationalRoundingOverflows` and `rationalIsTinyAfterRoundingScaled`. Stochastic policies use
-`roundedSignificandStatus` at the same precision boundary, with their own integer rounding rule
-and the supplied entropy. Under either flush-to-zero mode a delivered zero or subnormal also counts
-as tiny, so a flushed inexact result always signals underflow.
+`rationalRoundingOverflows` and `rationalIsTinyAfterRoundingScaled`. Stochastic policies read
+overflow from `roundedSignificandStatus` with the supplied entropy, and tininess from
+`Model.Policy.tinyAfterRounding`: the classifier of the direction that the draw took, the test
+that `.flushTinyAfterRounding` flushes by. Under either flush-to-zero mode a delivered zero or
+subnormal also counts as tiny, so a flushed inexact result always signals underflow. `saturated`
+is raised when the `saturate` overflow policy resolves an overflow. A native overflow raises
+`overflow` and `inexact` but not `saturated`, also when it delivers the largest finite value, as a
+fully finite format and a direction that truncates overflow do.
 
 `rounded` must be the value that `Model.Policy.roundRat` delivers for `exact` under `context`, as in
 `quantizeFiniteWith`. The flags read it, and the direction classifiers count a delivered zero or
@@ -228,8 +242,10 @@ subnormal as tiny, so a status computed for an unrelated pair means nothing.
           Model.rationalIsTinyAfterRoundingScaled format mode sign
             numerator denominator 0 rounded)
     | none =>
-        roundedSignificandStatus format context.quantization.rounding context.entropy sign
-          numerator denominator
+        ((roundedSignificandStatus format context.quantization.rounding context.entropy sign
+            numerator denominator).1,
+          Model.Policy.tinyAfterRounding format context.quantization.rounding sign context.entropy
+            numerator denominator rounded)
   let inexact := Model.toRat? rounded != some exact
   { inexact
     overflow

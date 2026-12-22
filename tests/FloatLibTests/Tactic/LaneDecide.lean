@@ -104,6 +104,18 @@ example : True := by
     have : ∀ a _ : Fin 64, Nat.shiftLeft 1 a.val = Nat.pow 2 a.val := by lane_decide
   trivial
 
+/-- A case distinction on `Nat.blt`. -/
+example : ∀ a b : Fin 16,
+    Bool.rec (motive := fun _ => Nat) b.val a.val (Nat.blt a.val b.val) =
+      Bool.rec (motive := fun _ => Nat) a.val b.val (Nat.ble b.val a.val) := by
+  lane_decide
+
+/-- `Nat.blt` at `2 ^ 63 - 1`, the largest number that a lane holds. -/
+example : ∀ a b : Fin 4,
+    Bool.rec (motive := fun _ => Nat) 0 1
+      (Nat.blt (Nat.lor 9223372036854775804 a.val) b.val) = 0 := by
+  lane_decide
+
 /-! ## Kernel operations of small formats -/
 
 /-- `value`, or zero when both encodings are NaNs of an FP8 format (`0x7F` and `0xFF`). -/

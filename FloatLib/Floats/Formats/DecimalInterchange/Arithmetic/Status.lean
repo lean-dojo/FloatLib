@@ -15,7 +15,9 @@ Here the inexact flag gets its numerical meaning. For finite operands and a fini
 raised if and only if the returned value differs from the exact rational expression, and that
 includes a result that overflows to the greatest finite datum. A finite quotient rules out a zero
 divisor by itself. Zero results take the operation's sign rule and its preferred quantum, clamped
-to the destination range. Landing a zero in a different cohort doesn't raise inexact.
+to the destination range, for zero operands and for an exact cancellation alike
+(`add_of_sum_eq_zero`, `fma_of_eq_zero`). Landing a zero in a different cohort doesn't raise
+inexact.
 -/
 
 @[expose] public section
@@ -94,12 +96,35 @@ theorem fma_inexact_iff (f : Format) (mode : RoundingMode)
   subst c
   exact project_inexact_iff f mode _ value _ _ hv
 
+/-- An exact zero sum of two finite data, zero operands or a cancellation such as `1 - 1.0`, is
+the zero of `zeroSumSign`, with no flag: operands of one sign keep it, and opposite signs give
+`+0`, or `-0` when rounding toward negative infinity. Its quantum is the smaller operand quantum,
+clamped to the format range. -/
+theorem add_of_sum_eq_zero (f : Format) (mode : RoundingMode) (sx sy : Bool) (cx cy : Nat)
+    (qx qy : Int) (h : Datum.finiteValue sx cx qx + Datum.finiteValue sy cy qy = 0) :
+    add f mode (.finite sx cx qx) (.finite sy cy qy) =
+      { value := .finite (zeroSumSign mode sx sy) 0
+          (max f.minQuantum (min (min qx qy) f.maxQuantum)) } := by
+  simp only [add, h, project_zero]
+
 /-- Adding zeros of equal sign keeps that sign, and opposite signs follow the cancellation rule. -/
 theorem add_zeros (f : Format) (mode : RoundingMode) (sx sy : Bool) (qx qy : Int) :
     add f mode (.finite sx 0 qx) (.finite sy 0 qy) =
       { value := .finite (zeroSumSign mode sx sy) 0
-          (max f.minQuantum (min (min qx qy) f.maxQuantum)) } := by
-  simp [add, Datum.finiteValue, project_zero]
+          (max f.minQuantum (min (min qx qy) f.maxQuantum)) } :=
+  add_of_sum_eq_zero f mode sx sy 0 0 qx qy (by simp [Datum.finiteValue])
+
+/-- An exact zero result of a fused multiply-add of three finite data is the zero of
+`zeroSumSign` of the product's sign and the addend's sign, with no flag, at the smaller of the
+product's quantum and the addend's quantum, clamped to the format range. -/
+theorem fma_of_eq_zero (f : Format) (mode : RoundingMode) (sx sy sz : Bool) (cx cy cz : Nat)
+    (qx qy qz : Int)
+    (h : Datum.finiteValue sx cx qx * Datum.finiteValue sy cy qy +
+      Datum.finiteValue sz cz qz = 0) :
+    fma f mode (.finite sx cx qx) (.finite sy cy qy) (.finite sz cz qz) =
+      { value := .finite (zeroSumSign mode (sx ^^ sy) sz) 0
+          (max f.minQuantum (min (min (qx + qy) qz) f.maxQuantum)) } := by
+  simp only [fma, h, project_zero]
 
 /-- A zero product uses the XOR sign and clamps the sum of operand quanta to the format range. -/
 theorem mul_zero_left (f : Format) (mode : RoundingMode)

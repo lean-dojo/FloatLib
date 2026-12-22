@@ -47,9 +47,10 @@ package floatlibTests where
 
 require floatlib from ".."
 
+/-- The second root is a file without a `module` line, which the first, a module, cannot import. -/
 @[default_target]
 lean_lib FloatLibTests where
-  roots := #[`FloatLibTests]
+  roots := #[`FloatLibTests, `FloatLibTests.Plain.Words]
 
 lean_exe check where
   root := `Check

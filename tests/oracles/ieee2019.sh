@@ -38,7 +38,8 @@
 #    notice.
 #
 # The oracle runs in Lean's interpreter, so no executable has to be linked. Every `RESULT` line
-# reports the cases and the failures of one group, and the script fails when a group has one.
+# reports the cases and the failures of one group. The script fails when a group has a failure,
+# when the cases are empty, and when a group of a generator that ran has no case.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,19 +59,23 @@ status=0
 oracle exhaustive || status=1
 oracle formatOf || status=1
 
-for kind in decimal extrema augmented reductions decimal-reductions decimal-scaled \
-    decimal-ordered; do
+# The generators whose cases are checked; `oracle ieee2019 check` fails when one of their groups
+# has no case.
+generators=(decimal extrema augmented reductions decimal-reductions decimal-scaled decimal-ordered)
+for kind in "${generators[@]}"; do
   python3 -I "$here/ieee2019/reference.py" "$kind" "$count" "$seed" >> "$work/cases"
 done
 "${CC:-cc}" -O1 -o "$work/payload" "$here/ieee2019/payload.c" -lm
 "$work/payload" "$count" "$seed" >> "$work/cases"
+generators+=(payload)
 if [[ -n "${IEEE2019_PACKAGES:-}" ]]; then
   python3 -I "$here/ieee2019/functions.py" "$IEEE2019_PACKAGES" "$(( count / 1000 ))" "$seed" \
     >> "$work/cases"
   python3 -I "$here/ieee2019/decimal_functions.py" "$IEEE2019_PACKAGES" "$(( count / 1000 ))" \
     "$seed" >> "$work/cases"
+  generators+=(functions decimal-functions)
 else
   echo "IEEE2019_PACKAGES is not set: the functions of clause 9.2 are not compared with mpmath" >&2
 fi
-oracle check < "$work/cases" || status=1
+oracle check "${generators[@]}" < "$work/cases" || status=1
 exit "$status"

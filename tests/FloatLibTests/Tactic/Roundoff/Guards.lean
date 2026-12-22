@@ -20,7 +20,8 @@ take their format proof, is read as the proposition the premise states. A regist
 like a generated theorem whose finiteness part normalization decides is not indexed by that part,
 and a rule whose input premise bounds every entry of the container a read reads is not applied to
 that read. A guard chosen by other guards is simplified once at each level: the analysis under
-twelve nested guards costs about what it costs under four.
+twelve nested guards costs about what it costs under four. Without the import of the model rules,
+the refusals of a scaling and of a cast into a destination that is not IEEE name that import.
 -/
 
 @[expose] public section
@@ -246,5 +247,53 @@ example (x : Binary32) (hx : ExecFloat.Binary.isFinite x = true)
   (shift_error x ⟨hx, hrange⟩).1
 
 end Literals
+
+/-! ## Rules that come with an import
+
+This module does not import `Analysis.MixedError.Rounding`, which registers the only rules of a
+scaling and of a cast into a destination that is not IEEE. The refusals of both name that import,
+in every mode. A sum of E4M3 values, whose rules need an IEEE format with the import too, is
+refused without the note. -/
+
+namespace ModelRules
+
+/--
+error: roundoff: no numerical rule for x.scale 3; expose its arithmetic or supply an explicit bound
+in the context
+The rules for a scaling come with the import
+`FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Rounding`.
+-/
+#guard_msgs (whitespace := lax) in
+roundoff mixed theorem scaled_mixedError :=
+  fun (x : Model FloatFormat.binary32) => Model.toReal (Model.scale x 3)
+
+/--
+error: roundoff: `(ExecFloat.Binary.toModel x).scale e` has no closed forward bound: no rule of
+`roundoff` bounds it, in the closed forward mode or in the forward analysis. Expose its
+arithmetic, or give `roundoff mixed theorem` its bound as a hypothesis.
+The rules for a scaling come with the import
+`FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Rounding`.
+-/
+#guard_msgs (whitespace := lax) in
+roundoff closed theorem scaled_closed :=
+  fun (x : Binary32) (e : ℤ) => ExecFloat.Binary.toReal (ExecFloat.Binary.scale x e)
+
+/--
+error: roundoff: a required numerical condition is false: FloatFormat.e4m3.isIEEE = true
+The rules for a cast into `FloatFormat.e4m3`, a destination that is not IEEE, come with the import
+`FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Rounding`.
+-/
+#guard_msgs (whitespace := lax) in
+roundoff mixed theorem narrowed_mixedError :=
+  fun (x : Model FloatFormat.binary32) => Model.toReal (Model.cast _ FloatFormat.e4m3 x)
+
+/--
+error: roundoff: a required numerical condition is false: FloatFormat.e4m3.isIEEE = true
+-/
+#guard_msgs (whitespace := lax) in
+roundoff mixed theorem e4m3Sum_mixedError :=
+  fun (x y : Model FloatFormat.e4m3) => Model.toReal (Model.add x y)
+
+end ModelRules
 
 end FloatLibTests.Conformance.BinaryInterchange.RoundoffGuards

@@ -338,4 +338,15 @@ example : Format.decode (USACCUM_MAX Layout.example) = 65535 / 256 := by decide 
 example : int_hr_t Layout.example 0 = .signed 8 := by decide +kernel
 example : uint_uhr_t Layout.example 7 = .unsigned 15 := by decide +kernel
 
+/-- A conversion to nearest has the half-step budget. -/
+roundoff mixed theorem nearest_mixed := fun (x : ℚ) (a : signed.Code)
+    (_ : convert signed NearestRounding.even.toRounding .DEFAULT x = some a) =>
+  (Format.decode a : ℝ)
+
+example (x : ℚ) (a : signed.Code)
+    (ha : convert signed NearestRounding.even.toRounding .DEFAULT x = some a) :
+    MixedError (Format.decode a : ℝ) (x : ℝ) 0
+      ((signed.quantizer.scale * (1 / 2 + signed.clippingError x) : ℚ) : ℝ) :=
+  nearest_mixed x a ha
+
 end FloatLibTests.Conformance.Formats.EmbeddedFixedPoint

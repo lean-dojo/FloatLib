@@ -81,8 +81,9 @@ under the premises `under` and at the level `level` (the same bits, the same val
 within `ε`). Its laws compose refinements one after another, side by side and over families, and
 `Refine.Certificate` turns a checked witness into a refinement. `Refine.Contract` and
 `Refine.Profile` are its instances for arithmetic: what an operation may return, in any format
-given as a `Refine.Arithmetic`, and `Refine.Table` gives one to any format from the values of its
-words. Libraries built on FloatLib state their refinements with the same notion.
+given as a `Refine.Arithmetic`, and `Refine.Table` gives one to a format from the rational values
+of its words, rounding by value. Libraries built on FloatLib state their refinements with the same
+notion.
 
 Use these definitions when you implement a format or prove a result that doesn't depend on its
 encoding. Application examples start with `import FloatLib`, and the concrete families are under

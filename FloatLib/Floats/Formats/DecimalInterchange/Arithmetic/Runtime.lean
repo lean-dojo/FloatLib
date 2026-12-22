@@ -19,6 +19,17 @@ When NaNs come in, the first NaN operand wins. It keeps its sign, and its payloa
 fits the destination. Any signaling operand raises invalid. For `fma(0, infinity, quietNaN)` we
 raise invalid, which is one of the two behaviors §7.2(c) allows. The operations return default
 exception flags, so there is no trapping and no mutable floating-point environment.
+
+The exact value of a nonzero operand is a rational with a power of ten of its quantum exponent, so
+time and memory grow with the magnitude of that exponent, and from a magnitude of `2 ^ 32`, as in
+`1E4294967296`, an operation that forms the value stops Lean. A layout with a conventional bias
+reaches such quanta only with an exponent field about 32 bits wide; a custom bias reaches them with
+a narrow one, as `{ declets := 1, exponentBits := 1, bias := -(2 ^ 32) }`, whose quantum exponents
+are `2 ^ 32` to `2 ^ 32 + 5`. The square root, the comparisons and the neighbors form the same
+value. `scale` and the conversion between decimal formats form their exact result, with its
+exponent clamped near the range of the destination (`projectScaled`), so they stop only in a
+destination whose quantum exponents reach that magnitude. A zero of any quantum exponent forms no
+power.
 -/
 
 @[expose] public section
@@ -27,9 +38,26 @@ namespace FloatLib.Floats.Formats.DecimalInterchange
 
 /-- Exact rational value of a finite representation with sign `negative`, coefficient
 `coefficient` and quantum `quantum`. Both signed zeros have value `0`, so the operations below
-pass the sign of a zero result to `project` on its own. -/
+pass the sign of a zero result to `project` on its own. Compiled code gives a zero its value
+without the power of ten of its quantum (`Datum.finiteValue_eq_internal`). -/
 def Datum.finiteValue (negative : Bool) (coefficient : Nat) (quantum : Int) : ℚ :=
   (if negative then -1 else 1) * (coefficient : ℚ) * (10 : ℚ) ^ quantum
+
+/-- `Datum.finiteValue` with the zero shortcut of `Datum.toRat?`: `0` for a zero coefficient,
+without the power of ten, so a zero of any quantum exponent is as cheap as `+0`. -/
+@[inline] def Datum.Internal.finiteValue (negative : Bool) (coefficient : Nat) (quantum : Int) :
+    ℚ :=
+  if coefficient = 0 then 0
+  else (if negative then -1 else 1) * (coefficient : ℚ) * (10 : ℚ) ^ quantum
+
+/-- The compiler evaluates `Datum.finiteValue` with the zero shortcut in every caller: the two
+definitions are equal. -/
+@[csimp] theorem Datum.finiteValue_eq_internal :
+    @Datum.finiteValue = @Datum.Internal.finiteValue := by
+  funext negative coefficient quantum
+  by_cases hzero : coefficient = 0
+  · simp [Datum.finiteValue, Datum.Internal.finiteValue, hzero]
+  · simp [Datum.finiteValue, Datum.Internal.finiteValue, hzero]
 
 /-- Test the signaling bit only on a NaN. -/
 def Datum.isSignaling : Datum → Bool

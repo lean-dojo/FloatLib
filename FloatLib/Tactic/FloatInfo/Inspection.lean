@@ -140,11 +140,11 @@ meta def conversions (valueType : Expr) : MetaM (List InfoEntry) := do
           s!"`cast` and `ExecFloat.convert` round once into this type from " ++
             s!"{← exactDomainDescription exactType}; {options}"
     | none => pure "none; nothing converts into this type"
-  -- The mixed operations reject what IEEE 754's formatOf operations would turn into an infinity
-  -- or a NaN, so the entry says so wherever they apply.
+  -- The mixed operations reject operands that IEEE 754's formatOf operations accept, so the
+  -- entry says so wherever they apply.
   let failures :=
     "a non-finite operand fails, and so does a division by zero, where IEEE arithmetic would " ++
-      "return an infinity or a NaN"
+      "return an infinity, a NaN or, for a finite number divided by an infinity, a zero"
   let mixed :=
     match sourceExact?, destinationExact? with
     | some _, some _ =>

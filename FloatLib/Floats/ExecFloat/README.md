@@ -77,12 +77,12 @@ and model binary `MathFunctions` instances, you need
 `BinaryInterchange.Transcendentals` for model values). They're deterministic software kernels
 with representation-bridge theorems, and they never go through the host FPU. For an IEEE
 descriptor, `Model.pow` with a finite base and a finite integral exponent is correctly
-rounded whenever its result is finite (`Model.Power.toReal_pow_of_eq_intCast`), and with a
-finite positive base and any other finite exponent it's correctly rounded whenever its certified
-enclosure search settles (`Model.Power.pow_spec_of_certified`). Certified `sqrt` and `abs` stay
-on the default import.
+rounded whenever its result is finite (`Model.Power.toReal_pow_of_eq_intCast`), and so is every
+finite result at a finite positive base and any finite exponent (`Model.Power.toReal_pow_of_pos`):
+where its certified enclosure search does not settle, exact comparisons decide the rounding
+(`Model.Power.scaledPow`). Certified `sqrt` and `abs` stay on the default import.
 
-Plain `exp`, `log`, and `pow` have no general error bound. The certified searches
+Plain `exp` and `log` have no general error bound. The certified searches
 `ExecFloat.Binary.Certified.exp`, `log`, `pow`, `expm1`, and `logp1` return `.ok` only once
 they have certified a finite rounded result. Otherwise you get a `Certified.Failure` that says why
 they couldn't, and a search can fail on a valid input.

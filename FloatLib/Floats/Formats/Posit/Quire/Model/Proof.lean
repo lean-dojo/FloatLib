@@ -187,28 +187,69 @@ theorem ofCoefficient_eq_nar_of_not_ordinary
     ofCoefficient format value = nar format := by
   simp [ofCoefficient, hvalue]
 
-/-- Dyadic-to-quire scaling preserves exact value when the stored exponent is high enough. -/
+/-- At or above the quire scale, the coefficient is the signed significand shifted left. -/
+theorem coefficientOfDyadic_of_scaleExponent_le
+    {value : FloatLib.Numerics.Dyadic} (hscale : scaleExponent format ≤ value.exponent) :
+    coefficientOfDyadic format value =
+      value.signedSignificand * (2 : Int) ^ Int.toNat (value.exponent - scaleExponent format) :=
+  ite_eq_left hscale
+
+/-- A dyadic stored at or above the quire scale is aligned. -/
+theorem aligned_of_scaleExponent_le
+    {value : FloatLib.Numerics.Dyadic} (hscale : scaleExponent format ≤ value.exponent) :
+    Aligned format value := by
+  rw [Aligned, Int.toNat_eq_zero.mpr (by omega), pow_zero]
+  exact one_dvd _
+
+/-- `isAligned` computes `Aligned`. -/
+theorem isAligned_iff (value : FloatLib.Numerics.Dyadic) :
+    isAligned format value = true ↔ Aligned format value := by
+  simp only [isAligned, Aligned, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
+    decide_eq_true_eq]
+  constructor
+  · rintro ((hshift | hzero) | ⟨-, hmod⟩)
+    · rw [hshift, pow_zero]
+      exact one_dvd _
+    · rw [hzero]
+      exact dvd_zero _
+    · exact Nat.dvd_of_mod_eq_zero hmod
+  · intro hdvd
+    by_cases hzero : value.significand = 0
+    · exact Or.inl (Or.inr hzero)
+    · exact Or.inr ⟨(Nat.le_log2 hzero).mpr (Nat.le_of_dvd (Nat.pos_of_ne_zero hzero) hdvd),
+        Nat.mod_eq_zero_of_dvd hdvd⟩
+
+/-- Dyadic-to-quire scaling preserves the exact value of every aligned dyadic. -/
 theorem coefficientOfDyadic_denotes
     (format : Format) (value : FloatLib.Numerics.Dyadic)
-    (hscale : scaleExponent format ≤ value.exponent) :
+    (haligned : Aligned format value) :
     Rat.ofInt (coefficientOfDyadic format value) *
         (2 : Rat) ^ scaleExponent format =
       value.toRat := by
-  have hdifference :
-      value.exponent - scaleExponent format =
-        Int.ofNat (Int.toNat (value.exponent - scaleExponent format)) := by
-    exact (Int.toNat_of_nonneg (sub_nonneg.mpr hscale)).symm
-  have hexponent :
-      value.exponent =
-        scaleExponent format +
-          Int.ofNat (Int.toNat (value.exponent - scaleExponent format)) := by
-    omega
-  rw [FloatLib.Numerics.Dyadic.toRat, hexponent,
-    zpow_add₀ (by norm_num : (2 : Rat) ≠ 0)]
-  simp only [coefficientOfDyadic, Rat.ofInt_eq_cast, Int.cast_mul,
-    Int.cast_pow, Int.cast_ofNat]
-  rw [Int.ofNat_eq_natCast, zpow_natCast]
-  ac_rfl
+  by_cases hscale : scaleExponent format ≤ value.exponent
+  · rw [coefficientOfDyadic_of_scaleExponent_le hscale, FloatLib.Numerics.Dyadic.toRat]
+    obtain ⟨k, hk⟩ : ∃ k : ℕ, Int.toNat (value.exponent - scaleExponent format) = k := ⟨_, rfl⟩
+    have hexponent : value.exponent = scaleExponent format + (k : Int) := by omega
+    rw [hk, hexponent, zpow_add₀ (by norm_num : (2 : Rat) ≠ 0), zpow_natCast]
+    simp only [Rat.ofInt_eq_cast, Int.cast_mul, Int.cast_pow, Int.cast_ofNat]
+    ac_rfl
+  · have hdvd :
+        (2 : Int) ^ Int.toNat (scaleExponent format - value.exponent) ∣
+          value.signedSignificand := by
+      rw [← Int.natAbs_dvd_natAbs, Int.natAbs_pow,
+        FloatLib.Numerics.Dyadic.natAbs_signedSignificand]
+      exact haligned
+    obtain ⟨c, hc⟩ := hdvd
+    have hcoefficient : coefficientOfDyadic format value = c := by
+      rw [coefficientOfDyadic, ite_eq_right hscale, hc]
+      exact Int.mul_ediv_cancel_left _ (pow_ne_zero _ (by norm_num))
+    obtain ⟨k, hk⟩ : ∃ k : ℕ, Int.toNat (scaleExponent format - value.exponent) = k := ⟨_, rfl⟩
+    have hexponent : scaleExponent format = value.exponent + (k : Int) := by omega
+    rw [hk] at hc
+    rw [hcoefficient, FloatLib.Numerics.Dyadic.toRat, hc, hexponent,
+      zpow_add₀ (by norm_num : (2 : Rat) ≠ 0), zpow_natCast]
+    simp only [Rat.ofInt_eq_cast, Int.cast_mul, Int.cast_pow, Int.cast_ofNat]
+    ac_rfl
 
 end Model
 end FloatLib.Floats.Formats.Posit.Quire

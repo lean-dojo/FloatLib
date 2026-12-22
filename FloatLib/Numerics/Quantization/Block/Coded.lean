@@ -56,11 +56,17 @@ def finiteValue : NumericalValue SignedRat → ℚ
   | .infinity _ => 0
   | .exceptional _ => 0
 
+/-- The rational value of an observation is read off its value without the sign of a zero. -/
+theorem finiteValue_eq (v : NumericalValue SignedRat) :
+    finiteValue v = ((v.map SignedRat.value).finite?).getD 0 := by
+  cases v <;> rfl
+
 /--
 An executable scalar format over the rationals: stored codes, the exact value of each code, and
 the code stored for an exact value, which applies the format's rounding and its saturation or
-overflow policy. The stored value may depend on the sign of a zero input only through the sign of
-the stored zero.
+overflow policy. The decoded observation of the stored code may depend on the sign of a zero
+input only through the sign of a stored zero: its class, and its exact value without that sign,
+depend only on the rational value of the input.
 -/
 structure Codec where
   /-- Stored codes. -/
@@ -69,9 +75,11 @@ structure Codec where
   decode : Code → NumericalValue SignedRat
   /-- Code stored for an exact value. -/
   encode : SignedRat → Code
-  /-- The stored value depends on the rational value of the input, not on the sign of a zero. -/
+  /-- The stored observation, without the sign of a zero, depends on the rational value of the
+  input, not on the sign of a zero input. -/
   value_encode : ∀ s : SignedRat,
-    finiteValue (decode (encode s)) = finiteValue (decode (encode (SignedRat.ofRat s.value)))
+    (decode (encode s)).map SignedRat.value =
+      (decode (encode (SignedRat.ofRat s.value))).map SignedRat.value
 
 namespace Codec
 
@@ -85,8 +93,9 @@ def rounding (C : Codec) : Rounding ℚ where
 
 /-- The value of an encoded input is the codec's rounding of its rational value. -/
 theorem value_encode_eq (C : Codec) (s : SignedRat) :
-    C.value (C.encode s) = C.rounding.round s.value :=
-  C.value_encode s
+    C.value (C.encode s) = C.rounding.round s.value := by
+  change finiteValue _ = finiteValue _
+  rw [finiteValue_eq, finiteValue_eq, C.value_encode s]
 
 /-- A code with a finite exact value has that value. -/
 theorem value_of_decode (C : Codec) {c : C.Code} {v : SignedRat} (h : C.decode c = .finite v) :
@@ -329,7 +338,9 @@ namespace CodedFormat
 
 /--
 Quantize with a scale-selection policy: select and encode the scales, then encode each element at
-its exact scaled input. A zero input keeps its sign.
+its exact scaled input `x i * (1 / scale)`. A zero input stays a zero there, with the sign of the
+product: its own sign under a positive scale, the other sign under a negative one. An element
+codec that encodes a zero with its sign (E2M1, but not MXINT8) stores that sign.
 -/
 def quantize (F : CodedFormat ι γ) (policy : Policy ι γ) (x : ι → SignedRat) : Tensor F where
   scales := encodeScales F.levels policy fun i => (x i).value

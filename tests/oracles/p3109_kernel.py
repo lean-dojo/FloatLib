@@ -7,17 +7,19 @@ operation of the report on `Fraction` with its rules for infinities and NaN, and
 exact result with the `Fraction` reference of `p3109_comparison.py` (the logarithmic quantum and
 the scaled-fraction formulas of §§4.7.4 to 4.7.6). A square root is rounded from integer square
 roots of scaled radicands, with no floating-point arithmetic. An infinite result is saturated by
-the table of §4.7.5. The encodings are then compared, in every rounding mode of the comparison
-(the six deterministic modes, and the three stochastic modes with every random word of zero to
-three bits) and every saturation mode.
+the table of §4.7.5. The encodings are then compared. An operation or a conversion is compared in
+every rounding mode of the comparison (the six deterministic modes, and the three stochastic modes
+with every random word of zero to three bits) and every saturation mode, 153 results; a
+comparison, a query or a neighbour has one result.
 
 Compared: `convert`, `negate`, `abs`, `add`, `sub`, `mul`, `div`, `recip`, `copysign`, `sqrt`,
-`rsqrt`, `hypot`, the ten extrema, the five comparisons, the classification queries and the two
+`rsqrt`, `hypot`, the ten extrema, the comparisons `less`, `equal` and `lessequal` (the kernel
+computes the other two by exchanging the operands), the classification queries and the two
 neighbours on every code of every descriptor of three to five bits, the operations of two
 operands on every pair of codes of the descriptors of three and four bits and on a seeded sample
-of pairs at five bits, all of them again on seeded samples of codes with operands and
-destination of different descriptors of three to eight bits, and `fma`, `faa` and `clamp` on
-seeded samples of triples.
+of pairs at five bits, all of them again on seeded samples of codes where the descriptor of each
+operand and of the destination is drawn independently, with replacement, among those of three to
+six and of eight bits, and `fma`, `faa` and `clamp` on seeded samples of triples.
 
 `convertbinary` is the conversion of a word of a binary interchange format into a P3109 format:
 the word is decoded here from its fields, for IEEE formats and for the three encodings without an

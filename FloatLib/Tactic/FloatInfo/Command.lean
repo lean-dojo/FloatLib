@@ -141,14 +141,19 @@ theorem groups, and documented proof limits for an executable numerical type.
 -/
 syntax (name := floatInfoCmd) "#float_info " term : command
 
-/-- Focus the report on checked range, roundoff, and exactness contracts. -/
-syntax (name := floatInfoErrorsCmd) "#float_info" "[" "errors" "]" term : command
+/--
+Focus the report on checked range, roundoff, and exactness contracts. `[errors]` is the option also
+where a name `errors` is in scope: the priority puts it before the one-element list.
+-/
+syntax (name := floatInfoErrorsCmd) (priority := high)
+  "#float_info" "[" &"errors" "]" term : command
 
 /-- Print the full report: theorems, backend planning, and the trust boundary. -/
 syntax (name := floatInfoDetailedCmd) "#float_info! " term : command
 
 /-- Show the detailed theorem inventory for numerical-analysis contracts only. -/
-syntax (name := floatInfoErrorsDetailedCmd) "#float_info!" "[" "errors" "]" term : command
+syntax (name := floatInfoErrorsDetailedCmd) (priority := high)
+  "#float_info!" "[" &"errors" "]" term : command
 
 macro_rules
   | `(#float_info [errors] $type:term) =>

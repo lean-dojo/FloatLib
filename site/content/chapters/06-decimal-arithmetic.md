@@ -18,7 +18,7 @@ A finite binary fraction has a power of two in its denominator, so we must round
 
 The representations $120\cdot10^{-2}$ and $12\cdot10^{-1}$ have the same rational value. Their coefficients are $120$ and $12$, and their exponents are $-2$ and $-1$. The exponent, called the *quantum exponent*, determines the *quantum*, the value of one unit in the last stored decimal place: $0.01$ in the first representation and $0.1$ in the second. IEEE decimal formats retain this distinction, so equality of numerical values does not imply equality of representations.
 
-FloatLib calls a stored representation a *datum* (plural *data*). A finite datum contains a sign, coefficient and quantum exponent; other data represent infinities and NaNs. Data with the same numerical value form a *cohort*, so the representations of $1.20$ and $1.2$ belong to the same cohort. Removing the trailing zero changes the datum while preserving its rational value.
+FloatLib calls a stored representation a *datum* (plural *data*). A finite datum contains a sign, coefficient and quantum exponent; other data represent infinities and NaNs. Data with the same numerical value and the same sign form a *cohort*, so the representations of $1.20$ and $1.2$ belong to the same cohort, while $+0$ and $-0$ are in two. Removing the trailing zero changes the datum while preserving its rational value.
 
 ## Decimal interchange formats
 
@@ -34,7 +34,7 @@ $$
 
 A rule called the *preferred exponent* makes the choice. For addition it's the smaller input exponent, here $-2$, so we get $1.50$ back with no flags. Multiplication adds the input exponents, so $1.2\cdot3.0$ comes back as $3.60$, as we would obtain by multiplying the decimals by hand. `preferredCohort` moves a result toward the preferred exponent within the destination's limits, and only by removing trailing zeros, so the value never changes.
 
-Let's try both in Lean. A `Datum` literal keeps the digits we wrote, so `1.20` is $120\cdot10^{-2}$, `1.2e4` is $12\cdot10^{3}$ and `-0.0` is a negative zero. An operation takes a format, a rounding mode (`.nearest` is nearest, ties to even) and its operands. It reads a literal exactly, even one longer than the format, and rounds only its result. That result comes back in an `Outcome` with five exception flags, and `.value` picks it out. The comments show what we get:
+Let's try both in Lean. A `Datum` literal keeps the digits we wrote, so `1.20` is $120\cdot10^{-2}$, `1.2e4` is $12\cdot10^{3}$ and `-0.0` is a negative zero. An operation takes a format, a rounding mode (`.nearest` is nearest, ties to even) and its operands. The arithmetic operations read a literal exactly, even one longer than the format, and round only their result; `nextUp`, `remainder`, the integral roundings and the minimum and maximum operations take data of the format. That result comes back in an `Outcome` with five exception flags, and `.value` picks it out. The comments show what we get:
 
 ```lean standalone
 import FloatLib
@@ -108,9 +108,13 @@ open FloatLib.Floats.Formats.DecimalInterchange
 -- 1.414213
 #eval (Transcendentals.CorrectlyRounded.exp2 Format.decimal32 .nearest 0.5).status.inexact
 -- true
+#eval (Transcendentals.CorrectlyRounded.exp Format.decimal32 .nearest 0).value
+-- 1
+#eval (Transcendentals.CorrectlyRounded.pow Format.decimal32 .nearest 1.5 2).value
+-- 2.25
 ```
 
-Seven digits of $1.41421356\ldots$ come back. To nearest the last digit goes up, toward negative infinity the tail is cut off, and `inexact` is raised either way. This `exp2` uses the same rounding proof as the natural exponential. For each of the 30 unary functions, [[FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.applyUnary_roundsTo]] covers a finite operand in the domain when the exact result is nonzero, including all five flags. A function that preserves signed zero keeps the operand's sign and clamps its quantum to the format's range. The functions of two operands have theorems of their own, such as [[FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.atan2_roundsTo]]. The results at infinities, at NaNs and outside the domain follow the tables of the standard, and those are definitions. `Transcendentals.Certified.exp2` and its siblings are a second form: they return the nearest-even result when an enclosure settles the rounding, and `none` when it doesn't.
+Seven digits of $1.41421356\ldots$ come back. To nearest the last digit goes up, toward negative infinity the tail is cut off, and `inexact` is raised either way. This `exp2` uses the same rounding proof as the natural exponential. An exact result comes back at the exponent that C23 prefers (ISO/IEC 9899:2024, Table 5.2), or as close to it as the format allows: $0$ for `exp`, `sin` and the other transcendental functions, $\lfloor y\,Q(x)\rfloor$ for `pow` and `powr`, where $Q(x)$ is the exponent of $x$, and $n\min(0,Q(x))$ for `compound`. So $e^0$ is $1$ and $1.5^2$ is $2.25$ above. For each of the 30 unary functions, [[FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.applyUnary_roundsTo]] covers a finite operand in the domain when the exact result is nonzero, including all five flags and that exponent. A function that preserves signed zero returns the zero of the operand's sign, at exponent $0$ brought into the format's range. The functions of two operands have theorems of their own, such as [[FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.CorrectlyRounded.atan2_roundsTo]]. The results at infinities, at NaNs and outside the domain follow the tables of the standard, and those are definitions. `Transcendentals.Certified.exp2` and its siblings are a second form: they return the nearest-even result when an enclosure settles the rounding, and `none` when it doesn't. A result that an enclosure settles comes back as the same datum the total function gives: when its cohort could move, the exact comparator of the function decides whether it's exact, so `Certified.sinPi 0.5` is `1E0` and an inexact result keeps the smallest exponent. `cosPi` at a half-integer and `sinPi` and `tanPi` at an integer are exact zeros and come back at exponent $0$ without an enclosure.
 
 ## Exception flags and environments
 
@@ -144,7 +148,7 @@ The spacing between adjacent decimal values can change at a power of ten. In dec
 
 `scale` multiplies by $10^n$ by shifting the quantum, rounding once if the result no longer fits. `logB` reports the exponent of the leading digit. `remainder` uses the nearest-even integer quotient. Seven halves is a tie between three and four, nearest-even picks four, and so the remainder of $7/2$ is $7-4\cdot2=-1$. The remainder is negative because the selected integer quotient is four. FloatLib proves it's exactly representable and at most half the divisor in magnitude, and that ties take the even quotient.
 
-A long product can leave the exponent range halfway and come back. `Arithmetic.scaledProd` avoids that by returning the product in two parts, a datum `product` between one and ten in magnitude and an integer `scaleFactor`, so that the product of the operands is `product` times ten to the `scaleFactor`, up to one rounding:
+A long product can leave the exponent range halfway and come back. `Arithmetic.scaledProd` avoids that by returning the product in two parts, a datum `product` and an integer `scaleFactor`, so that the product of the operands is `product` times ten to the `scaleFactor`, up to one rounding. The scale factor brings the exact product between one and ten, and `product` is that rounded once, so in decimal32, decimal64 and decimal128 it lies between one and ten inclusive (ten when the rounding carries):
 
 ```lean standalone
 import FloatLib
@@ -166,7 +170,7 @@ The bits themselves may not come back, because some patterns are redundant, othe
 
 ## Decimal text and the quantum
 
-Printing $1.20$ as `1.2` preserves the rational value but loses the original quantum. `Formatting.formatExact` keeps the entire datum, zero signs and NaN metadata included, and reading that text back in any rounding mode provably gives the same datum and its canonical BID and DPD words.
+Printing $1.20$ as `1.2` preserves the rational value but loses the original quantum. `Formatting.formatExact` keeps the entire datum, zero signs and NaN metadata included. `Formatting.read` provably gives the same datum back from that text, and for a datum of the format, reading it into the format in any rounding mode gives the same datum and its canonical BID and DPD words.
 
 Ask for two significant digits and $1.25$ rounds to $1.2$ under nearest-even and to $1.3$ under nearest-away. The formatter takes any positive digit count, and the text exponent is unbounded. We prove the requested precision, the rounding direction, the midpoint behaviour and numerical inexactness. We also prove that if we print at least the source precision, the value survives the round trip in any pair of rounding modes, one to print and one to read.
 
@@ -180,7 +184,7 @@ Conversion to an integer rounds first and checks the range after, so a small neg
 
 ## Kernel-checked decimal computations
 
-We can prove an equality between concrete decimal values by evaluating it with `float_decide`. The reference definitions round exact rational numbers, which the kernel reduces in milliseconds. Before the kernel runs, `float_decide` rewrites `add`, `sub`, `mul`, `div`, `remainder`, `sqrt`, `rSqrt`, `hypot`, `pown`, `rootn`, `fma`, the reductions `sum`, `sumAbs`, `sumSquare` and `dot`, `scale`, `logB`, `nextUp`, `nextDown`, `quantize`, the integral roundings, the conversions between formats, to and from integers and to and from character sequences, the four encoding operations, the 22 comparisons, the total order, the classification and the minimum and maximum operations to forms that compute on the sign, the coefficient and the exponent as natural numbers. Each rewrite is a theorem that the form equals the operation for every format, rounding direction and datum, so the statement we prove is about the operation itself.
+We can prove an equality between concrete decimal values by evaluating it with `float_decide`. The reference definitions round exact rational numbers, and the ordinary reference operations we measured took the kernel milliseconds each. Before the kernel runs, `float_decide` rewrites `add`, `sub`, `mul`, `div`, `remainder`, `sqrt`, `rSqrt`, `hypot`, `pown`, `rootn`, `fma`, the reductions `sum`, `sumAbs`, `sumSquare` and `dot`, `scale`, `logB`, `nextUp`, `nextDown`, `quantize`, the integral roundings, the conversions between formats, to and from integers and to and from character sequences, the four encoding operations, the 22 comparisons, the total order, the classification and the minimum and maximum operations to forms that compute on the sign, the coefficient and the exponent as natural numbers. Each rewrite is a theorem that the form equals the operation for every format, rounding direction and datum, so the statement we prove is about the operation itself.
 
 ```lean standalone
 import FloatLib

@@ -7,9 +7,10 @@ Authors: FloatLib Team
 module
 
 -- architecture: allow-proof-imports
--- `IntegerRoot.newton` has a body for Lean's kernel, and compiled code replaces it by the seeded
--- loop through the `@[csimp]` lemma `IntegerRoot.newton_eq_compiled`, which is proved in
--- `IntegerRoot.Proof`. Without that import `perfectRoot?` would compile the kernel body.
+-- `IntegerRoot.newton` has a body for Lean's kernel, and compiled code replaces it by
+-- `IntegerRoot.Leading.newton` through the `@[csimp]` lemma `IntegerRoot.newton_eq_compiled`,
+-- which is proved in `IntegerRoot.Proof`. Without that import `perfectRoot?` would compile the
+-- kernel body.
 public import FloatLib.Numerics.Exact.Dyadic.Basic
 public import FloatLib.Numerics.Exact.IntegerRoot.Proof
 
@@ -30,9 +31,17 @@ even when its magnitude is moderate. Take the binary64 values `x = (1 + 2^-26)^2
 root's numerator and denominator, which stops as soon as a partial power exceeds the corresponding
 part of the boundary.
 
-We build an exact value only when it can be a cell boundary of a binary format. Its denominator must
-be a power of two and its odd significand must stay below `2 ^ (precision + 3)`, and the same
-bit-length bounds decide this before the odd significand is formed. Proofs of all this are in
+`scaledPowEq` decides `base ^ exponent * 2 ^ shift = target` from the odd parts of the base and
+the target and the powers of two they carry: two rationals with odd numerators and denominators
+differ by no power of two other than one, so the equation splits into an exact equation of
+exponents and `powEq` on the odd parts.
+
+We build an exact value only when it passes two tests that every cell boundary of a binary format
+with `precision` significand bits passes: its denominator is a power of two and its odd significand
+is below `2 ^ (precision + 3)`. The tests are necessary and leave slack, so a value such as
+`2 ^ 26 + 1` at precision 24 is built although it is no boundary. Bit-length bounds reject most
+large significands before they are formed, and a significand that passes them, such as `3 ^ 18` at
+precision 24, is formed and then compared. Proofs of all this are in
 `RationalPower.Exact.Proof`.
 -/
 
@@ -162,6 +171,18 @@ def toDyadic? (exact : ExactRoot) (precision : Nat) : Option Dyadic :=
 end ExactRoot
 
 /--
+The odd part of a rational and the power of two it was divided by: for a nonzero `q`, `q` is the
+first component times `2` to the second, and the first has an odd numerator and an odd
+denominator. The trailing zeros of the numerator and of the denominator give the power, so nothing
+larger than the numerator and the denominator of `q` is formed.
+-/
+def oddScale (q : ℚ) : ℚ × ℤ :=
+  let numerator := q.num.trailingZeros
+  let denominator := (q.den : ℤ).trailingZeros
+  (((q.num >>> numerator : ℤ) : ℚ) / (((q.den : ℤ) >>> denominator : ℤ) : ℚ),
+    (numerator : ℤ) - denominator)
+
+/--
 Decide `base ^ exponent = target` for a positive base.
 
 An irrational power equals no rational target. Otherwise the exact-root descriptor compares the
@@ -173,5 +194,18 @@ def powEq (base exponent target : ℚ) : Bool :=
   match exactRoot? base exponent with
   | some exact => exact.powEq target
   | none => false
+
+/--
+Decide `base ^ exponent * 2 ^ shift = target` for a positive base and target.
+
+Write `base = b * 2 ^ m` and `target = t * 2 ^ n` with `b` and `t` of odd numerator and denominator
+(`oddScale`). The equation holds exactly when `exponent * m + shift = n` and `b ^ exponent = t`,
+since a power of `b` times a power of two other than one is never such a `t`. `powEq` decides the
+second equation, so neither `2 ^ shift` nor the power is formed.
+-/
+def scaledPowEq (base exponent shift target : ℚ) : Bool :=
+  let b := oddScale base
+  let t := oddScale target
+  decide (exponent * b.2 + shift = t.2) && powEq b.1 exponent t.1
 
 end FloatLib.Numerics.RationalPower

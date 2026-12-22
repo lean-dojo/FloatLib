@@ -10,6 +10,7 @@ public meta import FloatLib.Tactic.PositForm -- shake: keep (public reexport)
 
 public import FloatLib.Floats.Formats.Posit.Configured.Plan.Dispatch -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.Posit.Configured.Instances
+public import FloatLib.Floats.Formats.Posit.Formatting.Proof
 public import FloatLib.Floats.Formats.Posit.KernelPath.Model
 public import FloatLib.Floats.ExecFloat.Backends.Kernel.Form
 public import FloatLib.Tactic.PositForm
@@ -45,8 +46,9 @@ A literal rounds an exact rational with `Model.roundRat`, a search over codes wi
 comparisons. `ofRat_eq_kernel`, `ofScientific_eq_kernel` and `ofNat_eq_kernel` rewrite
 `ExecFloat.Posit.ofRat` and the decimal and natural literals to the flat rounding of a ratio of
 natural numbers on encodings (`KernelPath.Flat.ofRatio`): the numerator and denominator of the
-rational, the mantissa and the power of ten of a decimal literal as they are written, and the
-natural number over one.
+rational, the mantissa and a power of ten for a decimal literal, and the natural number over one.
+A decimal exponent beyond the point where the posit saturates is first lowered to that point, so a
+literal such as `1e20000000` gives the kernel no huge power of ten.
 
 Reference: Standard for Posit Arithmetic (2022), §§3.3, 4.1, 5.2–5.7 and 6.1.
 -/
@@ -107,8 +109,50 @@ denominator, for every posit format and carrier. -/
         abs_of_nonneg (not_lt.mp h)]
   rw [hnum, Rat.num_div_den]
 
-/-- A decimal literal of a posit type is the flat rounding of its mantissa over or times the
-power of ten, with no normalization of the ratio. -/
+/-- The decimal exponent at which every nonzero significand saturates is at most four times the
+payload width: maxPos is `2 ^ (4 * (payloadBits - 1))`. -/
+private theorem decimalSaturationExponent_le (format : Format) :
+    Model.decimalSaturationExponent format ≤ 4 * format.payloadBits := by
+  unfold Model.decimalSaturationExponent
+  rw [Model.GuardStickyRounding.nonnegativeRatAt_maxPositive]
+  have hP := format.payloadBits_pos
+  have hk : ((Int.ofNat format.payloadBits - 1) * 4 : Int) =
+      (((format.payloadBits - 1) * 4 : Nat) : Int) := by
+    simp only [Int.ofNat_eq_natCast]
+    omega
+  rw [hk, zpow_natCast, show (2 : Rat) ^ ((format.payloadBits - 1) * 4) =
+    ((2 ^ ((format.payloadBits - 1) * 4) : Nat) : Rat) by push_cast; rfl, Rat.num_natCast,
+    Int.natAbs_natCast, Nat.log2_two_pow]
+  omega
+
+/-- The decimal exponent below which a significand rounds to minPos is at least minus the
+significand's bit length and four times the payload width: minPos is
+`2 ^ (-4 * (payloadBits - 1))`. -/
+private theorem le_decimalVanishingExponent (format : Format) (significand : Nat) :
+    -((FloatLib.Numerics.Kernel.size significand + 4 * format.payloadBits : Nat) : Int) ≤
+      Model.decimalVanishingExponent format significand := by
+  unfold Model.decimalVanishingExponent
+  rw [Model.DyadicRounding.minPositiveRat_eq_zpow]
+  have hk : (-(4 * Int.ofNat (format.payloadBits - 1)) : Int) =
+      -(((4 * (format.payloadBits - 1)) : Nat) : Int) := by
+    simp only [Int.ofNat_eq_natCast]
+    omega
+  rw [hk, zpow_neg, zpow_natCast, show (2 : Rat) ^ (4 * (format.payloadBits - 1)) =
+    ((2 ^ (4 * (format.payloadBits - 1)) : Nat) : Rat) by push_cast; rfl, Rat.inv_natCast_den,
+    ite_eq_right (Nat.pos_iff_ne_zero.mp (Nat.two_pow_pos _)), Nat.log2_two_pow,
+    FloatLib.Numerics.Kernel.size_eq_log2]
+  have hP := format.payloadBits_pos
+  rcases Nat.eq_zero_or_pos significand with rfl | hs
+  · simp only [ite_true, Nat.log2_zero]
+    omega
+  · rw [ite_eq_right (Nat.pos_iff_ne_zero.mp hs)]
+    omega
+
+/-- A decimal literal of a posit type is the flat rounding of its mantissa over or times a power of
+ten, with no normalization of the ratio, for every posit format and carrier. The exponent is first
+lowered to `4 * payloadBits` for a power above one and to `size mantissa + 4 * payloadBits` for one
+below, past which the posit saturates (`Model.roundRat_decimal_min`, `Model.roundRat_decimal_max`),
+so the kernel never forms a power of ten beyond those bounds. -/
 @[kernel_optimize] theorem ofScientific_eq_kernel (mantissa : Nat) (exponentSign : Bool)
     (exponent : Nat) :
     (OfScientific.ofScientific mantissa exponentSign exponent :
@@ -116,32 +160,53 @@ power of ten, with no normalization of the ratio. -/
       ExecFloat.Posit.ofModel (Model.ofNatBits
         (Bool.casesOn (motive := fun _ => Nat) exponentSign
           (KernelPath.Flat.ofRatio format.payloadBits 2 0
-            (Nat.mul mantissa (Nat.pow 10 exponent)) 1)
-          (KernelPath.Flat.ofRatio format.payloadBits 2 0 mantissa (Nat.pow 10 exponent)))) := by
-  change ExecFloat.Posit.ofRat (OfScientific.ofScientific mantissa exponentSign exponent : Rat) = _
-  unfold ExecFloat.Posit.ofRat
+            (Nat.mul mantissa (Nat.pow 10 (Nat.min exponent (Nat.mul 4 format.payloadBits)))) 1)
+          (KernelPath.Flat.ofRatio format.payloadBits 2 0 mantissa
+            (Nat.pow 10 (Nat.min exponent
+              (Nat.add (FloatLib.Numerics.Kernel.size mantissa)
+                (Nat.mul 4 format.payloadBits))))))) := by
+  change ExecFloat.Posit.ofModel (Model.roundRat format (Model.clampDecimal format _).toRat) = _
+  rw [Model.roundRat_clampDecimal]
   cases exponentSign
-  · have h := KernelPath.roundRat_ratio_kernel format false (mantissa * 10 ^ exponent) 1
-      Nat.one_ne_zero
+  · have h := KernelPath.roundRat_ratio_kernel format false
+      (mantissa * 10 ^ min exponent (4 * format.payloadBits)) 1 Nat.one_ne_zero
     simp only [Bool.false_eq_true, ite_false] at h
-    change ExecFloat.Posit.ofModel _ = ExecFloat.Posit.ofModel (Model.ofNatBits
-      (KernelPath.Flat.ofRatio _ _ 0 (mantissa * 10 ^ exponent) 1))
-    rw [← h]
+    change _ = ExecFloat.Posit.ofModel (Model.ofNatBits
+      (KernelPath.Flat.ofRatio _ _ 0 (mantissa * 10 ^ min exponent (4 * format.payloadBits)) 1))
+    rw [← h, ← Model.roundRat_decimal_min _ _ (decimalSaturationExponent_le format)]
     congr 2
-    rw [show (OfScientific.ofScientific mantissa false exponent : Rat) =
-      ((mantissa * 10 ^ exponent : Nat) : Rat) from Rat.ofScientific_false_def]
-    simp
-  · have h := KernelPath.roundRat_ratio_kernel format false mantissa (10 ^ exponent)
+    have hexp : min (exponent : Int) (4 * (format.payloadBits : Int)) =
+        ((min exponent (4 * format.payloadBits) : Nat) : Int) := by
+      rw [Nat.cast_min]
+      push_cast
+      rfl
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [hexp]
+    simp only [FloatLib.Numerics.DecimalText.Decimal.toRat, Bool.false_eq_true, ↓reduceIte,
+      zpow_natCast]
+    push_cast
+    ring
+  · have h := KernelPath.roundRat_ratio_kernel format false mantissa
+      (10 ^ min exponent (FloatLib.Numerics.Kernel.size mantissa + 4 * format.payloadBits))
       (Nat.ne_of_gt (Nat.pow_pos (by decide)))
     simp only [Bool.false_eq_true, ite_false] at h
-    change ExecFloat.Posit.ofModel _ = ExecFloat.Posit.ofModel (Model.ofNatBits
-      (KernelPath.Flat.ofRatio _ _ 0 mantissa (10 ^ exponent)))
-    rw [← h]
+    change _ = ExecFloat.Posit.ofModel (Model.ofNatBits
+      (KernelPath.Flat.ofRatio _ _ 0 mantissa
+        (10 ^ min exponent (FloatLib.Numerics.Kernel.size mantissa + 4 * format.payloadBits))))
+    rw [← h, ← Model.roundRat_decimal_max _ _ (le_decimalVanishingExponent format mantissa)]
     congr 2
-    rw [show (OfScientific.ofScientific mantissa true exponent : Rat) =
-      mkRat mantissa (10 ^ exponent) from Rat.ofScientific_true_def, Rat.mkRat_eq_div]
+    have hexp : max (-(exponent : Int))
+          (-((FloatLib.Numerics.Kernel.size mantissa + 4 * format.payloadBits : Nat) : Int)) =
+        -((min exponent (FloatLib.Numerics.Kernel.size mantissa + 4 * format.payloadBits) :
+          Nat) : Int) := by
+      rw [Nat.cast_min]
+      omega
+    simp only [↓reduceIte]
+    rw [hexp]
+    simp only [FloatLib.Numerics.DecimalText.Decimal.toRat, Bool.false_eq_true, ↓reduceIte,
+      zpow_neg, zpow_natCast]
     push_cast
-    rfl
+    ring
 
 /-- A natural-number literal of a posit type is the flat rounding of its value. -/
 @[kernel_optimize] theorem ofNat_eq_kernel (value : Nat) :

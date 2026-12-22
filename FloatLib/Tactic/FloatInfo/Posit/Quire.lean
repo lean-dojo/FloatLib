@@ -39,7 +39,7 @@ meta def executionDeclarations : List Lean.Name :=
   , ``Model.toRat?_qAddQ_of_ordinary
   , ``Model.toRat?_qSubQ_of_ordinary
   , ``Model.toRat?_addDyadic_of_ordinary
-  , ``Model.addDyadic_eq_nar_of_exponent_lt
+  , ``Model.addDyadic_eq_nar_of_not_aligned
   , ``Model.addDyadic_eq_nar_of_not_ordinary
   , ``Model.toRat?_qAddP_of_ordinary
   , ``Model.qAddP_eq_nar_of_not_ordinary
@@ -94,7 +94,9 @@ meta def profile (bits : Nat) : FormatProfile where
         s!"folding qAddP over fewer than 2^(23 + 4×{bits}) ordinary posits, or qMulAdd over fewer \
           than 2^31 exact posit products, from the zero quire is exact and never reaches NaR"⟩
     , ⟨"quire to posit",
-        "one final current-standard posit rounding, nearest with ties to even"⟩
+        "one final current-standard posit rounding: the appended-bit threshold with ties to even \
+          of the Posit Standard, which is not nearest-value rounding where the exponent field is \
+          cut short"⟩
     ]
   execution :=
     [ ⟨"carrier", s!"one persistent {16 * bits}-bit fixed integer word"⟩
@@ -111,7 +113,7 @@ meta def profile (bits : Nat) : FormatProfile where
     ]
   specializedOperations :=
     [ ⟨"pToQ / qToP",
-        "exact posit entry and one nearest-even posit rounding on exit"⟩
+        "exact posit entry and one current-standard posit rounding on exit"⟩
     , ⟨"qNegate / qAbs",
         "sign operations on the quire coefficient with explicit NaR behavior"⟩
     , ⟨"qAddP / qSubP / qAddQ / qSubQ",

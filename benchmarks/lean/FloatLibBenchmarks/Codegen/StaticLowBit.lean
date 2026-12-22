@@ -146,32 +146,32 @@ one-time construction and must compile to the direct lookup.
 end ThroughputPlan
 
 /-- Retained public OCP E4M3 addition boundary. -/
-@[noinline] def e4m3fnAdd
+@[noinline] def e4m3Add
     (left right : E4M3) : E4M3 :=
   ExecFloat.add left right
 
 /-- Retained public OCP E4M3 subtraction boundary. -/
-@[noinline] def e4m3fnSub
+@[noinline] def e4m3Sub
     (left right : E4M3) : E4M3 :=
   ExecFloat.sub left right
 
 /-- Retained public OCP E4M3 multiplication boundary. -/
-@[noinline] def e4m3fnMul
+@[noinline] def e4m3Mul
     (left right : E4M3) : E4M3 :=
   ExecFloat.mul left right
 
 /-- Retained public OCP E4M3 division boundary. -/
-@[noinline] def e4m3fnDiv
+@[noinline] def e4m3Div
     (left right : E4M3) : E4M3 :=
   ExecFloat.div left right
 
 /-- Retained public OCP E4M3 square-root boundary. -/
-@[noinline] def e4m3fnSqrt
+@[noinline] def e4m3Sqrt
     (value : E4M3) : E4M3 :=
   ExecFloat.sqrt value
 
 /-- Retained public OCP E4M3 fused multiply-add boundary. -/
-@[noinline] def e4m3fnFma
+@[noinline] def e4m3Fma
     (left right addend : E4M3) : E4M3 :=
   ExecFloat.fma left right addend
 

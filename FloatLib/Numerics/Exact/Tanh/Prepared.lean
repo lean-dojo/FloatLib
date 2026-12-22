@@ -20,8 +20,12 @@ For a rational `a ≠ 0` and `b`, `compareRe` and `compareIm` order the real and
 
 against any rational, for a positive `a` (`compareRe_eq_real`, `compareIm_eq_real`). They decide
 the sign of the numerators of `Tanh.Sequences`, which involve `exp (-2a)` and `exp (-4a)` only,
-so a huge `a` costs no more than a moderate one. The comparison of the real part with one, whose
-numerator degenerates, is the sign of `exp (-2a) + cos 2b`.
+so a huge `a` costs no more than a moderate one. For the imaginary part, which is at most about
+`2 exp (-2a)` at a large `a`, the exponentials start at the bits of the boundary (`decayLevel`, a
+capped heuristic) and the sine and cosine at 64 bits: the enclosures of an angle of thousands of
+bits cost far more than those of the exponentials, and a comparison at a large `a` needs so many
+bits of the exponentials alone. The comparison of
+the real part with one, whose numerator degenerates, is the sign of `exp (-2a) + cos 2b`.
 -/
 
 @[expose] public section
@@ -29,6 +33,7 @@ numerator degenerates, is the sign of `exp (-2a) + cos 2b`.
 namespace FloatLib.Numerics.TanhComparison
 
 open RationalInterval ProductComparison Enclosure.Comparison
+open ElementaryComparison (expLadder)
 
 /-- The real part of `tanh (a + i b)`. -/
 noncomputable def re (a b : ℝ) : ℝ :=
@@ -43,8 +48,8 @@ Compare the real part of `tanh (a + i b)` with a rational boundary, for a positi
 first `levels` enclosures of each exponential and of the cosine are shared across boundaries.
 -/
 def compareRe (a b : ℚ) (levels : Nat) (ha : a ≠ 0) : ℚ → Ordering :=
-  let u := cacheIntervals (expLadder (-(2 * a))) levels
-  let v := cacheIntervals (expLadder (-(4 * a))) levels
+  let u := cacheIntervals (expLadder 32 (-(2 * a))) levels
+  let v := cacheIntervals (expLadder 32 (-(4 * a))) levels
   let cosine := cacheIntervals (Trig.cos.intervals (2 * b)) levels
   fun boundary =>
     if hpositive : boundary ≤ 0 then .gt
@@ -62,11 +67,12 @@ def compareRe (a b : ℚ) (levels : Nat) (ha : a ≠ 0) : ℚ → Ordering :=
 
 /--
 Compare the imaginary part of `tanh (a + i b)` with a rational boundary, for a positive `a`. The
-comparison with zero is the sign of `sin 2b`.
+comparison with zero is the sign of `sin 2b`. The enclosures of the exponentials are taken
+`decayLevel boundary` levels ahead of those of the sine and cosine, and as many more are shared.
 -/
 def compareIm (a b : ℚ) (levels : Nat) (ha : a ≠ 0) : ℚ → Ordering :=
-  let u := cacheIntervals (expLadder (-(2 * a))) levels
-  let v := cacheIntervals (expLadder (-(4 * a))) levels
+  let u := cacheIntervals (expLadder 32 (-(2 * a))) (levels + ElementaryComparison.fastLevels)
+  let v := cacheIntervals (expLadder 32 (-(4 * a))) (levels + ElementaryComparison.fastLevels)
   let sine := cacheIntervals (Trig.sin.intervals (2 * b)) levels
   let cosine := cacheIntervals (Trig.cos.intervals (2 * b)) levels
   fun boundary =>
@@ -79,10 +85,11 @@ def compareIm (a b : ℚ) (levels : Nat) (ha : a ≠ 0) : ℚ → Ordering :=
               (by simpa [Trig.eval] using
                 (Enclosure.irrational_sin_ratCast (2 * b) (mul_ne_zero two_ne_zero hb)).ne_zero))
     else
-      compare (fun n => imInterval (u.get n) (v.get n) (sine.get n) (cosine.get n) boundary) 0
-        (by
+      let start := decayLevel boundary
+      compare (fun n => imInterval (u.get (n + start)) (v.get (n + start)) (sine.get n)
+          (cosine.get n) boundary) 0 (by
           simpa only [u, v, sine, cosine, cacheIntervals_apply] using
-            (converges_imInterval a b boundary).exists_separates
+            (converges_imInterval a b boundary start).exists_separates
               (by simpa using imNumerator_ne_zero (b := b) ha hzero))
 
 /-- A quotient by a positive denominator is ordered as a positive multiple of the difference. -/
@@ -219,7 +226,8 @@ theorem compareIm_eq_real (a b : ℚ) (levels : Nat) (ha : 0 < a) (boundary : �
       simp only [Trig.eval, cmp, cmpUsing, hlt, hgt]
       rfl
   · rw [Converges.compare_eq (by
-      simpa only [cacheIntervals_apply] using converges_imInterval a b boundary)]
+      simpa only [cacheIntervals_apply] using
+        converges_imInterval a b boundary (decayLevel boundary))]
     have hnum : imNumerator a b boundary = 2 * Real.exp (-(2 * (a : ℝ))) *
         (Real.sin (2 * (b : ℝ)) -
           boundary * (Real.cosh (2 * (a : ℝ)) + Real.cos (2 * (b : ℝ)))) := by

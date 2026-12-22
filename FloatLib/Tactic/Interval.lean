@@ -26,7 +26,9 @@ public import FloatLib.Tactic.KernelCheck
 `interval` proves real inequalities by evaluating certified interval expressions. It reads rational
 bounds from the local context and first tries algebraic expressions with exact rational endpoints. A
 binary-grid backend then handles the goals that remain, and it subdivides the widest input interval
-when its first enclosure is inconclusive.
+when its first enclosure is inconclusive. Rational constants are read exactly, powers of numerals
+up to the exponent `2 ^ 20` included, above Lean's default `exponentiation.threshold`
+(`withExponentLimit`).
 
 Finite sums, dot products, matrix products, and supported norms expand through Mathlib equalities,
 and pointwise hypotheses supply the bounds of their entries. Real and nonnegative-real inequalities
@@ -290,16 +292,30 @@ def close (precision degree depth : Nat)
     pure q(sub_nonpos.mp $h)
   closeMainGoal `interval proof
 
-/-- `∀ x, x ∈ Set.Icc lo hi → P x` with the two binders introduced, for the boxes. -/
+/-- Run `x` with `exponentiation.threshold` at least `2 ^ 20`, the exponent up to which
+`interval` evaluates the powers of numerals in its constants. The constants of a goal and of its
+hypotheses are data, which the tactic reads exactly, as the kernel reads lists of coefficients;
+Lean's default threshold of 256 would leave a bound such as `1 - 2 ^ (-1020 : ℤ)` unread. -/
+def withExponentLimit {α : Type} (x : TacticM α) : TacticM α := do
+  let threshold := exponentiation.threshold.get (← getOptions)
+  withOptions (exponentiation.threshold.set · (max threshold (2 ^ 20))) x
+
+/-- The goal with the binders of its target introduced, so that a bound under binders of any form
+is read, and reported, as the comparison that it states. -/
+private partial def introBinders (goal : MVarId) : MetaM MVarId := do
+  if (← goal.withContext do whnfR (← goal.getType)).isForall then
+    introBinders (← goal.intro1P).2
+  else return goal
+
+/-- `∀ x, x ∈ Set.Icc lo hi → P x` with its two binders and those of `P x` introduced, for the
+boxes. -/
 private def introInterval? (goal : MVarId) : MetaM (Option MVarId) := do
   let .forallE _ dom body _ ← whnfR (← goal.getType) | return none
   unless ← isDefEq dom q(ℝ) do return none
   let .forallE _ mem _ _ := body | return none
   let_expr Membership.mem _ _ _ s _ := mem | return none
   unless s.isAppOf ``Set.Icc do return none
-  let (_, goal) ← goal.intro1P
-  let (_, goal) ← goal.intro1P
-  return some goal
+  return some (← introBinders goal)
 
 /-- Run `interval` on the main goal: the coefficient route for a bound over a whole domain, then
 the boxes, and for a trigonometric polynomial in a free variable the coefficient route again once
@@ -346,7 +362,9 @@ def run (precision degree depth maxHeartbeats : Nat) (certs : Coeff.Certs) : Tac
     | .ok .notMine => throwError "interval: `lower` and `upper` are certificates for a bound on \
         a polynomial or series over its whole domain, and this goal is not one"
     | .error error => throw error
-  try close precision degree depth maxHeartbeats
+  try
+    liftMetaTactic1 fun goal => return some (← introBinders goal)
+    close precision degree depth maxHeartbeats
   catch boxError =>
     if boxError.isInterrupt then throw boxError
     match ← attempt (Coeff.runFree goal certs verify) with
@@ -369,11 +387,13 @@ and the failure diagnostics get `maxHeartbeats := 20000` apiece, in thousands of
 when the surrounding declaration disables heartbeat limits.
 
 Algebraic goals first use exact rational endpoints without subdivision, which keeps equality at
-non-dyadic hypothesis bounds. For arithmetic without registered calls, an advisory executable check
-rejects failing binary-grid leaves before kernel reduction. Registered calls go straight to bounded
-kernel reduction, and every successful proof requires kernel verification. Concrete finite sums and
-matrix expressions are expanded automatically, pointwise bounds such as `∀ i, x i ∈ Set.Icc 0 1`
-included, and norms use the instances selected in the goal.
+non-dyadic hypothesis bounds. Rational constants are read exactly, with powers of numerals up to
+the exponent `2 ^ 20` evaluated, above Lean's default `exponentiation.threshold`. For arithmetic
+without registered calls, an advisory executable check rejects failing binary-grid leaves before
+kernel reduction. Registered calls go straight to bounded kernel reduction, and every successful
+proof requires kernel verification. Concrete finite sums and matrix expressions are expanded
+automatically, pointwise bounds such as `∀ i, x i ∈ Set.Icc 0 1` included, and norms use the
+instances selected in the goal.
 
 Each enclosure has an accepted domain, which is a condition on the computed enclosure and not on the
 real function:
@@ -470,4 +490,5 @@ def FloatLib.Numerics.Interval.Tactic.evalInequality (option : Array Ident) (val
 
 elab_rules : tactic
   | `(tactic| interval $[($option:ident := $value:term)]*) =>
-    FloatLib.Numerics.Interval.Tactic.evalInequality option value
+    FloatLib.Numerics.Interval.Tactic.withExponentLimit <|
+      FloatLib.Numerics.Interval.Tactic.evalInequality option value

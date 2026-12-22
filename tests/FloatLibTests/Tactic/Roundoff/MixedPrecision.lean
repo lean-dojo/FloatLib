@@ -18,7 +18,10 @@ The statement checks distinguish exact widening and wide products from narrowing
 single-format multiplication. The product family has arbitrary source and destination descriptors.
 Concrete descriptor checks cover bfloat16, binary16, both FP8 encodings and the MX element formats.
 The smallest bfloat16 subnormal supplies a counterexample to precision-only product exactness.
-FMA rounds once, while loss scaling keeps the explicit lower-range and finite-result premises.
+FMA rounds once, while loss scaling keeps the explicit lower-range and finite-result premises,
+also for a configured `ExecFloat.Binary.scale`, which is read as the model scaling it computes.
+In the closed and backward modes the power of two of a shift that is an input or a literal is
+exact data, and a shift computed from a value is refused.
 -/
 
 @[expose] public section
@@ -269,6 +272,56 @@ roundoff mixed theorem loss_scale :=
 example (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) (x : Model fmt) (e : ℤ) :=
   show _ → MixedError _ (x.toReal * (2 : ℝ) ^ (e : ℝ)) 0 0 from loss_scale fmt hfmt x e
 
+/-- Configured scaling is read as the model scaling it computes, and has its rules. -/
+roundoff mixed theorem configured_scale :=
+  fun (x : Binary32) (e : ℤ) => ExecFloat.Binary.toReal (ExecFloat.Binary.scale x e)
+
+example (x : Binary32) (e : ℤ) :=
+  show _ → _ ∧ MixedError _ (ExecFloat.Binary.toReal x * (2 : ℝ) ^ (e : ℝ)) 0 0 from
+    configured_scale x e
+
+/-- In the closed and backward modes the power of two of a shift that is an input or a literal is
+exact data, and the scaling keeps its rule. -/
+roundoff closed theorem configured_scale_closed :=
+  fun (x : Binary32) (e : ℤ) => ExecFloat.Binary.toReal (ExecFloat.Binary.scale x e)
+
+example (x : Binary32) (e : ℤ) :=
+  show _ → |ExecFloat.Binary.toReal (ExecFloat.Binary.scale x e) -
+      ExecFloat.Binary.toReal x * Formats.Flocq.bpow binaryRadix e| ≤ 0
+    from configured_scale_closed x e
+
+roundoff (backward := true) theorem loss_scale_backward :=
+  fun (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) (x : Model fmt) (e : ℤ) =>
+    Model.toReal (Model.scale x e)
+
+example (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) (x : Model fmt) (e : ℤ) :=
+  show _ → Model.toReal (Model.scale x e) = x.toReal * Formats.Flocq.bpow binaryRadix e
+    from loss_scale_backward fmt hfmt x e
+
+/-- A rounded sum scaled by a literal shift: the sum's roundings move onto its inputs. -/
+roundoff (backward := true) theorem scaled_sum_backward :=
+  fun (x y : Binary32) => ExecFloat.Binary.toReal (ExecFloat.Binary.scale (x + y) 3)
+
+example (x y : Binary32) :=
+  show _ → ∃ δx δy, |δx| ≤ Model.unitRoundoffAt FloatFormat.binary32 ∧
+      |δy| ≤ Model.unitRoundoffAt FloatFormat.binary32 ∧
+      ExecFloat.Binary.toReal (ExecFloat.Binary.scale (x + y) 3) =
+        (ExecFloat.Binary.toReal x * (1 + δx) + ExecFloat.Binary.toReal y * (1 + δy)) *
+          Formats.Flocq.bpow binaryRadix 3
+    from scaled_sum_backward x y
+
+-- A shift computed from a value is not data: the closed mode refuses it, and so does the forward
+-- analysis.
+/--
+error: roundoff: `Formats.Flocq.bpow binaryRadix
+  ⌊(ExecFloat.Binary.toModel
+        x).toReal⌋` has no closed forward bound: the closed forward mode has no rule for `FloatLib.Floats.Formats.Flocq.bpow` of a computed value. The forward analysis has no rule for it either.
+-/
+#guard_msgs (whitespace := lax) in
+roundoff closed theorem computed_shift_closed :=
+  fun (x : Binary32) => ExecFloat.Binary.toReal
+    (ExecFloat.Binary.scale x ⌊ExecFloat.Binary.toReal x⌋)
+
 roundoff mixed theorem loss_scale_mul :=
   fun (x y : Model FloatFormat.binary32) (e : ℤ)
     (hy : y.toReal = FloatLib.Floats.Formats.Flocq.bpow binaryRadix e) =>
@@ -314,6 +367,18 @@ example (x y : BFloat16) :=
   show _ → _ ∧ MixedError _ (ExecFloat.Binary.toReal x * ExecFloat.Binary.toReal y) 0 0 from
     configured_product x y
 
+/-- A cast of a loop over model words into a format that is not IEEE has the rule of a cast of a
+sum: the finiteness of the loop is that of its analysis. -/
+roundoff mixed theorem dot_to_fp8 :=
+  fun {n : Nat} (x y : Fin n → Model FloatFormat.binary32) =>
+    Model.toReal (Model.cast _ FloatFormat.e4m3
+      (Fin.foldl n (fun acc j => Model.add acc (Model.mul (x j) (y j))) (Model.zero _ false)))
+
+roundoff mixed theorem sum_to_mx :=
+  fun (xs : List (Model FloatFormat.binary32)) =>
+    Model.toReal (Model.cast _ FloatFormat.e2m1
+      (xs.foldl (fun acc value => Model.add acc value) (Model.zero _ false)))
+
 -- Check the transitive trust of both the analytic family and generated schedules.
 run_cmd do
   for name in [``Model.genericFormat_mul_of_precision, ``Model.toReal_mul_cast_exact,
@@ -323,7 +388,9 @@ run_cmd do
       ``narrowing, ``narrowing_policy, ``saturating_cast, ``widening_policy, ``mx_to_fp8,
       ``fp8_cast, ``product, ``symbolic_add, ``wide_fma, ``directed_affine_closed,
       ``directed_affine_backward, ``directed_fma,
-      ``loss_scale, ``loss_scale_mul, ``wide_dot, ``configured_product] do
+      ``loss_scale, ``configured_scale, ``configured_scale_closed, ``loss_scale_backward,
+      ``scaled_sum_backward, ``loss_scale_mul, ``wide_dot, ``configured_product,
+      ``dot_to_fp8, ``sum_to_mx] do
     FloatLibTests.Support.checkAxioms name
 
 end FloatLibTests.Conformance.BinaryInterchange.RoundoffMixedPrecision

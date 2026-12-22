@@ -430,4 +430,9 @@ theorem contains_log (x : ℚ) (degree precision : Nat) (hx : 0 < x) :
     simpa only [Rat.cast_inv, Real.log_inv, neg_neg] using h
   · exact containsReal_logLarge x degree precision hx
 
+/-- `logRelative` encloses the exact logarithm at every number of bits. -/
+theorem contains_logRelative (x : ℚ) (bits : Nat) (hx : 0 < x) :
+    (logRelative x bits).Contains (Real.log (x : ℝ)) :=
+  contains_log x _ _ hx
+
 end FloatLib.Numerics.Enclosure.BinaryGrid

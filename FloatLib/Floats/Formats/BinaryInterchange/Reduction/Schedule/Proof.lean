@@ -35,8 +35,10 @@ reduction.
   inputs, for a list of any length and all source, accumulator and destination descriptors
   such that the grid of the accumulator contains the grid of the source (the standard's "wider
   format"), which makes the conversion of every input exact. The premises are the ones
-  `roundoff` states: IEEE accumulator and destination, finite inputs, and no overflow at the
-  states that the loop visits.
+  `roundoff` states: IEEE accumulator and destination, finite inputs, a finite result in the
+  destination, and at every state that the loop visits a range condition: the magnitude of the
+  next exact partial sum plus the error budget reached so far is at most the largest finite
+  value of the accumulator.
 -/
 
 @[expose] public section

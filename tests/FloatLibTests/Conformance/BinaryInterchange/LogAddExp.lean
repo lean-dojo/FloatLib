@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public meta import FloatLibTests.Support.Axioms
+public meta import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.LogAddExp
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.LogAddExpThrough
 public import FloatLib.Tactic.Roundoff
 
@@ -22,8 +23,9 @@ programs that call the function.
 * The theorems in binary32 and binary64.
 * Values in binary32 with their certificates: equal arguments, arguments far apart, a result
   next to zero, results below the least positive number, and the largest finite number.
-* The directions, values in binary64, the special values, the running reduction of a list, the
-  bounds that `roundoff` derives, and the function of E4M3 through binary32 on sixteen pairs.
+* The directions, values in binary64, the time of binary64 calls at arguments 746 apart, the
+  special values, the running reduction of a list, the bounds that `roundoff` derives, and the
+  function of E4M3 through binary32 on sixteen pairs.
 
 The kernel evaluates the function at the listed words. A listed certificate makes the word the
 real result rounded once, by `logAddExp_eq_roundReal`.
@@ -162,6 +164,19 @@ example :
       logAddExpChecked (double 0xBFE62E42FEFA39EF) (double 0xBFE62E42FEFA39EF) =
         (double 0x3C7ABC9E3B39803F, true) := by
   decide +kernel
+
+set_option compiler.extract_closed false in
+-- binary64 arguments 746 apart, `(0, -746)` and `(1, -745)`, in the six directions within one
+-- second: the logarithm of `1 + exp (-746)` starts at the degree that an argument next to one asks
+-- for (`Enclosure.logStartDegree`).
+#eval show IO Unit from do
+  let start ← IO.monoMsNow
+  let words ← IO.lazyPure fun _ => IEEERoundingMode.all.flatMap fun mode =>
+    [(logAddExpChecked (double 0) (double 0xC087500000000000) mode).1.toNatBits,
+      (logAddExpChecked (double 0x3FF0000000000000) (double 0xC087480000000000) mode).1.toNatBits]
+  let stop ← IO.monoMsNow
+  unless stop - start ≤ 1000 do
+    throw <| IO.userError s!"logAddExp of far-apart arguments took {stop - start} ms ({words})"
 
 /-- Special values: `+∞` where an operand is `+∞`, the other operand where one is `-∞`, with a
 positive zero for a zero, `-∞` at two of them, and a NaN gives that NaN quieted. -/

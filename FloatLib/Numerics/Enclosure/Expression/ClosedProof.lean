@@ -36,7 +36,8 @@ theorem Expr.contains_gridEnclosureWith? {e : Expr} {inputs : List RationalInter
   obtain ⟨grid, hgrid, rfl⟩ := Option.map_eq_some_iff.mp h
   rw [Enclosure.BinaryGrid.contains_toRationalInterval]
   refine Expr.containsReal_eval? e
-    (Backend.binaryGrid_sound { precision := precision, degree := degree })
+    (Backend.binaryGridWith_sound { precision := precision, degree := degree } _
+      (Backend.containsReal_gridElementaryBounds? _))
     (fun i J hJ => ?_) hgrid
   obtain ⟨I, hI, rfl⟩ := Option.map_eq_some_iff.mp hJ
   obtain ⟨hlo, hhi⟩ := hinputs i I hI

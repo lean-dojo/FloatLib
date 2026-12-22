@@ -29,6 +29,10 @@ Taylor coefficients follow the NIST *Digital Library of Mathematical Functions*:
 [§4.19.E1](https://dlmf.nist.gov/4.19.E1) for sine, [§4.19.E2](https://dlmf.nist.gov/4.19.E2) for
 cosine, and [§4.24.E3](https://dlmf.nist.gov/4.24.E3) for arctangent.
 
+Compiled code reads Machin's enclosures of degree below `piQuarterCacheSize` from
+`piQuarterCache`, which computes each once per program, so repeated reductions at one degree share
+it; the kernel and proofs use `piQuarter` itself.
+
 Lean's kernel evaluates these definitions when a proof checks an enclosure by `decide`, so the
 ones on its path are written with the functions of `FloatLib.Numerics.Kernel.Q` and `Z`, which
 compute the same rationals and integers in fewer kernel steps. Each has a theorem named `…_def`
@@ -90,6 +94,28 @@ theorem piQuarter_def (degree : Nat) :
     simp
   unfold piQuarter
   rw [hfive, hlarge]
+
+/-- The number of Machin degrees whose enclosures compiled code keeps once computed. -/
+def piQuarterCacheSize : Nat := 1024
+
+/-- Machin's enclosures of the degrees below `piQuarterCacheSize`, each computed when first used. -/
+def piQuarterCache : Array (Thunk RationalInterval) :=
+  Array.ofFn (n := piQuarterCacheSize) fun degree => Thunk.mk fun _ => piQuarter degree
+
+/-- `piQuarter`, read from `piQuarterCache` below its size, so that compiled code computes each of
+those enclosures once per program. -/
+def piQuarter.cached (degree : Nat) : RationalInterval :=
+  if h : degree < piQuarterCache.size then piQuarterCache[degree].get else piQuarter degree
+
+/-- The cached and direct enclosures agree. The `csimp` attribute selects the cached form for
+compilation. -/
+@[csimp] theorem piQuarter_eq_cached : @piQuarter = @piQuarter.cached := by
+  funext degree
+  unfold piQuarter.cached
+  split
+  · simp only [piQuarterCache, Array.getElem_ofFn]
+    rfl
+  · rfl
 
 /-- Enclose `atan x` for `x` in `[0, 1]`, with a series argument of magnitude at most one half. -/
 def atanUnit (x : ℚ) (degree : Nat) : RationalInterval :=

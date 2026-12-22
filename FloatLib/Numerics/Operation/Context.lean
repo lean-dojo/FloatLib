@@ -28,8 +28,11 @@ result by the zero of its sign. They differ in the test.
 * `UnderflowMode.flushTinyAfterRounding` flushes exactly the results that are *tiny after
   rounding* in the sense of IEEE 754-2019 §7.5: rounded to the destination precision with an
   unbounded exponent range, the exact value has magnitude below the smallest normal number. This
-  is the flush-to-zero of several GPU instruction sets (for example PTX `.ftz`) and the test that
-  raises the IEEE underflow flag.
+  is the result rule of hardware flush-to-zero, such as x86 MXCSR.FTZ and PTX `.ftz`. It uses the
+  tininess test of the IEEE underflow exception alone, so an exact tiny result is flushed too,
+  while the default IEEE handling raises the underflow flag only for a tiny result that is also
+  inexact. The flushing of subnormal operands that `.ftz` also does is a separate input policy of
+  the formats.
 
 Every subnormal result is tiny after rounding, so the second mode flushes everything the first
 does. It also flushes the values that gradual rounding carries up to the smallest normal number
@@ -85,7 +88,8 @@ inductive UnderflowMode where
   -/
   | flushToZero
   /--
-  Replace a result that is tiny after rounding (IEEE 754-2019 §7.5) with the zero of its sign.
+  Replace a result that is tiny after rounding (IEEE 754-2019 §7.5) with the zero of its sign,
+  whether or not it is exact.
 
   A result is tiny after rounding when the exact value, rounded to the destination precision with
   an unbounded exponent range, lies below the smallest normal magnitude. This flushes every

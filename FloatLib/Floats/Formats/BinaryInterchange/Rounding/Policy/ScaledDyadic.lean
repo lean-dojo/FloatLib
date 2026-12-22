@@ -45,14 +45,8 @@ namespace Policy
 theorem roundQuot_nearest_eq_roundQuotientEven
     (sign : Bool) (entropy numerator denominator : Nat) (hdenominator : denominator ≠ 0) :
     roundQuot .nearest sign entropy numerator denominator =
-      roundQuotientEven numerator denominator := by
-  unfold roundQuot roundQuotientEven
-  simp only
-  by_cases hremainder : numerator % denominator = 0
-  · have hdenominatorPos : 0 < denominator :=
-      Nat.pos_of_ne_zero hdenominator
-    simp [hremainder, hdenominatorPos]
-  · simp [hremainder]
+      roundQuotientEven numerator denominator :=
+  roundQuot_eq_roundQuotient .nearest sign entropy numerator denominator hdenominator
 
 /-- Policy truncation is the lower directed quotient primitive. -/
 theorem roundQuot_towardZero_eq_roundQuotDirected
@@ -66,23 +60,21 @@ theorem roundQuot_up_eq_roundQuotDirected
     (sign : Bool) (entropy numerator denominator : Nat) (hdenominator : denominator ≠ 0) :
     roundQuot .up sign entropy numerator denominator =
       roundQuotDirected (!sign) numerator denominator := by
-  cases sign <;>
-    simp [roundQuot, roundQuotDirected, Numerics.roundQuotient_up_eq, hdenominator]
+  cases sign <;> exact roundQuot_eq_roundQuotient .up _ entropy numerator denominator hdenominator
 
 /-- Negative-direction policy rounding selects floor or ceiling from the encoded sign. -/
 theorem roundQuot_down_eq_roundQuotDirected
     (sign : Bool) (entropy numerator denominator : Nat) (hdenominator : denominator ≠ 0) :
     roundQuot .down sign entropy numerator denominator =
       roundQuotDirected sign numerator denominator := by
-  cases sign <;>
-    simp [roundQuot, roundQuotDirected, Numerics.roundQuotient_up_eq, hdenominator]
+  cases sign <;> exact roundQuot_eq_roundQuotient .down _ entropy numerator denominator hdenominator
 
 /-- Away-from-zero policy rounding is the upper directed quotient primitive. -/
 theorem roundQuot_away_eq_roundQuotDirected
     (sign : Bool) (entropy numerator denominator : Nat) (hdenominator : denominator ≠ 0) :
     roundQuot .away sign entropy numerator denominator =
-      roundQuotDirected true numerator denominator := by
-  simp [roundQuot, roundQuotDirected, Numerics.roundQuotient_up_eq, hdenominator]
+      roundQuotDirected true numerator denominator :=
+  roundQuot_eq_roundQuotient .away sign entropy numerator denominator hdenominator
 
 end Policy
 

@@ -30,6 +30,9 @@ far, and loops. This module has that tree and what moves a rounding onto it.
   onto its other factor (`settle`).
 * `Tree.coefficient` is the slope of a loop step in its accumulator, and `Tree.magnitude` bounds
   a computation, such as that slope, under the bounds of its perturbations.
+* `readsFloat` says whether a real term may read a floating-point value, through a variable, a
+  constant or a definition of the program, so that it is not exact data, and `radixPower` reads
+  a power `Flocq.bpow β e` of a radix at an exponent of index data as exact data.
 * `statedLeaf` restates a bound `∏ (1 + r) ^ e - 1` with one exponent for each relative error
   `r`, as the statement shows it.
 -/
@@ -508,6 +511,89 @@ structure State where
 
 /-- The backward analysis: the caller's choices, its tables, and the forward analysis below. -/
 abbrev BackM := ReaderT Config (StateRefT State AnalyzeM)
+
+/-- The decoded floating-point values in the real term `term`, outermost first. -/
+partial def decodedValues (term : Lean.Expr) (found : Array Lean.Expr := #[]) : Array Lean.Expr :=
+  if term.isAppOf ``ExecFloat.Binary.toReal || term.isAppOf ``Model.toReal then found.push term
+  else match term with
+    | .app function argument => decodedValues argument (decodedValues function found)
+    | .lam _ type body _ | .forallE _ type body _ => decodedValues body (decodedValues type found)
+    | .letE _ type value body _ =>
+        decodedValues body (decodedValues value (decodedValues type found))
+    | .mdata _ inner | .proj _ _ inner => decodedValues inner found
+    | _ => found
+
+/-- The libraries whose functions on index data, reals and rationals are exact mathematics. A
+function of FloatLib may round, and a definition from anywhere else is part of the program. -/
+def mathematicsRoots : Array Name :=
+  #[`Init, `Std, `Lean, `Batteries, `Mathlib, `Aesop, `Qq, `Plausible]
+
+/-- The root of the module that declares the constant `name`; anonymous for this file. -/
+def moduleRoot (name : Name) : CoreM Name := do
+  let environment ← getEnv
+  return match environment.getModuleIdxFor? name with
+    | some index => environment.header.moduleNames[index.toNat]!.getRoot
+    | none => .anonymous
+
+/-- Whether the constant `name` comes from one of the `mathematicsRoots`. -/
+def isMathematics (name : Name) : CoreM Bool :=
+  return mathematicsRoots.contains (← moduleRoot name)
+
+/-- Whether a value of a type built with the constant `name` can hold a floating-point value:
+`name` is a numerical carrier other than the reals and the rationals, a definition whose value
+uses such a constant, as `Binary32` does, or an inductive type with a field of such a type that
+is not a proof. `seen` has the constants of this search so far. -/
+partial def holdsFloat (seen : IO.Ref NameSet) (name : Name) : MetaM Bool := do
+  if name == ``Real || name == ``Rat then return false
+  if carrierTypes.contains name then return true
+  if (← seen.get).contains name then return false
+  seen.modify (·.insert name)
+  match (← getEnv).find? name with
+  | some (.defnInfo definition) => definition.value.getUsedConstants.anyM (holdsFloat seen)
+  | some (.inductInfo type) =>
+    type.ctors.anyM fun ctor => do
+      let some (.ctorInfo ctor) := (← getEnv).find? ctor | return false
+      forallTelescope ctor.type fun arguments _ =>
+        (arguments.extract ctor.numParams arguments.size).anyM fun field => do
+          let fieldType ← inferType field
+          if ← isProp fieldType then return false
+          fieldType.getUsedConstants.anyM (holdsFloat seen)
+  | some (.opaqueInfo _) | some (.axiomInfo _) => return !(← isMathematics name)
+  | _ => return false
+
+/-- Whether the real term `term` may read a floating-point value: through a local variable
+whose type can hold one or mentions a type parameter, which a statement can specialize to a
+floating-point type, through a constant that is such a type or has one in its type, or through a
+definition of the program, whose value is not inspected here. The reals and the rationals count
+as none. A term that may read one is not exact data, whatever it computes. -/
+def readsFloat (term : Lean.Expr) : BackM Bool := do
+  let cache := (← readThe Session).carriers
+  let floating (type : Lean.Expr) : MetaM Bool := do
+    type.getUsedConstants.anyM (holdsFloat (← IO.mkRef {}))
+  for id in (collectFVars {} term).fvarIds do
+    let type ← instantiateMVars (← id.getType)
+    if (← mentionsTypeParameter type cache) || (← floating type) then
+      trace[roundoff] "{term} may read a floating-point value through {mkFVar id}"
+      return true
+  for name in term.getUsedConstants do
+    let some info := (← getEnv).find? name | continue
+    let former ← forallTelescopeReducing info.type fun _ body => pure body.isSort
+    let reads ← if former then holdsFloat (← IO.mkRef {}) name
+      else if ← floating info.type then pure true
+      else pure !((← isMathematics name) || info matches .thmInfo _)
+    if reads then
+      trace[roundoff] "{term} may read a floating-point value through {.ofConstName name}"
+      return true
+  return false
+
+/-- Whether `actual` is a power `Flocq.bpow β e` of a radix `β` at an exponent `e`, both index
+data (`indexClosed`), as the factor `2 ^ e` of a scaling by an input or a literal shift is: exact
+data, which reads no floating-point value. -/
+def radixPower (actual : Lean.Expr) : BackM Bool := do
+  unless actual.isAppOfArity ``FloatLib.Floats.Formats.Flocq.bpow 2 do return false
+  let cache? := (← readThe Session).carriers
+  return (← indexClosed (actual.getArg! 0) (cache? := cache?)) &&
+    (← indexClosed (actual.getArg! 1) (cache? := cache?))
 
 /-- The result for one analyzed value `actual`: a proof of `|actual - reference| ≤ budget`, where
 `reference` is `tree` as the tables render it now. -/

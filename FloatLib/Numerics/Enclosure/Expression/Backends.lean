@@ -19,9 +19,12 @@ public import FloatLib.Numerics.Enclosure.Interval.Powers
 endpoint carrier. One rounds the algebraic operations, one rounds reciprocals and quotients, and
 one rounds the elementary functions, whose enclosures come from a table that you pass in.
 `Backend.ofRounding` uses one rounder for all three and the table `elementaryBounds?`, and
-`Backend.rational` is that backend with exact rational endpoints. `Backend.binaryGrid` uses
-integer arithmetic for algebraic operations and rounds the bounds of `elementaryBounds?` back onto
-its grid. `BackendsProof` proves the common `Backend.Sound` contract for each.
+`Backend.rational` is that backend with exact rational endpoints. `Backend.binaryGridWith` uses
+integer arithmetic for algebraic operations and rounds the bounds of a table that you pass in back
+onto its grid; `Backend.binaryGrid`, the backend of the `interval` tactic, takes the table
+`elementaryBounds?`, and `gridElementaryBounds?` is the table with the binary-grid exponential,
+logarithm and hyperbolic functions. `BackendsProof` proves the common `Backend.Sound` contract for
+each.
 -/
 
 @[expose] public section
@@ -29,6 +32,17 @@ its grid. `BackendsProof` proves the common `Backend.Sound` contract for each.
 namespace FloatLib.Numerics.Interval.Backend
 
 variable {α : Type*}
+
+/-- The settings of `elementaryBounds? config`: every degree `config.degree`, square roots at
+`config.precision` fractional bits, and the three switches off. -/
+def elementarySettings (config : Config) : ElementarySettings :=
+  { expDegree := config.degree
+    logDegree := config.degree
+    trigDegree := config.degree
+    atanDegree := config.degree
+    inverseTrigDegree := config.degree
+    hyperbolicDegree := config.degree
+    precision := config.precision }
 
 /--
 Rational enclosures for elementary expression operations: the table `elementaryWith` with every
@@ -40,14 +54,17 @@ Logarithm needs a positive lower endpoint and square root a nonnegative one. Inv
 need inputs in `[-1, 1]`, and tangent needs a cosine enclosure that excludes zero.
 -/
 def elementaryBounds? (config : Config) : UnaryOp → Interval ℚ → Option (Interval ℚ) :=
-  elementaryWith
-    { expDegree := config.degree
-      logDegree := config.degree
-      trigDegree := config.degree
-      atanDegree := config.degree
-      inverseTrigDegree := config.degree
-      hyperbolicDegree := config.degree
-      precision := config.precision }
+  elementaryWith (elementarySettings config)
+
+/--
+The table `elementaryBounds? config` with `gridExpLog := some config.precision`: the exponential,
+the logarithm and the hyperbolic sine, cosine and tangent on the binary-grid kernels with
+`config.precision` fractional bits. Their cost follows those bits and the size of the result,
+where the rational Taylor exponential of a large argument squares exact rationals whose length
+doubles with each squaring.
+-/
+def gridElementaryBounds? (config : Config) : UnaryOp → Interval ℚ → Option (Interval ℚ) :=
+  elementaryWith { elementarySettings config with gridExpLog := some config.precision }
 
 /--
 Build an expression backend from three partial rational outward rounders on one endpoint carrier
@@ -112,14 +129,16 @@ def rational (config : Config := {}) : Backend ℚ :=
   rw [Internal.rationalOutwardRounding_eq_exact, OutwardRounding.decode_exact]
 
 /--
-Integer endpoints representing multiples of `2^(-config.precision)`.
+Integer endpoints representing multiples of `2^(-config.precision)`, with the elementary
+enclosures of `table`.
 
 Arithmetic, absolute value, powers, and endpoint comparisons stay in integer arithmetic.
-Elementary functions decode their input once and round the rational result bounds onto the
+Elementary functions decode their input once and round the rational bounds of `table` onto the
 same grid. The scale is supplied by this backend, so intervals from different grids must be
 converted before they are combined.
 -/
-def binaryGrid (config : Config := {}) : Backend Int where
+def binaryGridWith (config : Config) (table : UnaryOp → Interval ℚ → Option (Interval ℚ)) :
+    Backend Int where
   decode := BinaryGrid.decode config.precision
   const? q := some (BinaryGrid.enclose config.precision q)
   unary? op I :=
@@ -131,7 +150,7 @@ def binaryGrid (config : Config := {}) : Backend Int where
       some (if n = 2 then BinaryGrid.square config.precision I
         else BinaryGrid.pow config.precision I n)
     | _ =>
-      match elementaryBounds? config op (I.map (BinaryGrid.toRat config.precision)) with
+      match table op (I.map (BinaryGrid.toRat config.precision)) with
       | none => none
       | some b => some (gridOfRational config.precision b)
   binary? op I J :=
@@ -145,6 +164,14 @@ def binaryGrid (config : Config := {}) : Backend Int where
   ternary? op I J K :=
     match op with
     | .fma => some (BinaryGrid.fma config.precision I J K)
+
+/--
+Integer endpoints representing multiples of `2^(-config.precision)`, with the elementary
+enclosures of `elementaryBounds? config`: `binaryGridWith` at that table, the backend of the
+`interval` tactic.
+-/
+def binaryGrid (config : Config := {}) : Backend Int :=
+  binaryGridWith config (elementaryBounds? config)
 
 /-- Adapt an existing unary elementary enclosure to the extension interface. -/
 def elementaryExtension (op : UnaryOp) : Extension :=

@@ -43,6 +43,27 @@ def Arithmetic.invalidResult : Outcome :=
 def Format.minNormal (f : Format) : ℚ :=
   (10 : ℚ) ^ (f.precision - 1) * (10 : ℚ) ^ f.minQuantum
 
+/-- Whether a rational lies below the least normal value, from its decimal exponent
+(`Format.isTiny_eq`), so that the power of ten of the least quantum is not formed. -/
+def Format.isTiny (f : Format) (magnitude : ℚ) : Bool :=
+  !decide (0 < magnitude) ||
+    decide (Int.log 10 magnitude < (f.precision : Int) - 1 + f.minQuantum)
+
+/-- `Format.isTiny` decides whether a rational lies below the least normal value. -/
+theorem Format.isTiny_eq (f : Format) (x : ℚ) : f.isTiny x = decide (x < f.minNormal) := by
+  have hnormal : f.minNormal = (10 : ℚ) ^ ((f.precision : Int) - 1 + f.minQuantum) := by
+    rw [Format.minNormal, ← zpow_natCast, ← zpow_add₀ (by norm_num),
+      Nat.cast_sub f.precision_pos, Nat.cast_one]
+  rw [Format.isTiny, hnormal]
+  by_cases hx : 0 < x
+  · have h := Int.lt_zpow_iff_log_lt (b := 10) (R := ℚ) (by norm_num)
+      (x := (f.precision : Int) - 1 + f.minQuantum) hx
+    rw [Nat.cast_ofNat] at h
+    simp only [hx, decide_true, Bool.not_true, Bool.false_or, h]
+  · have hlt : x < (10 : ℚ) ^ ((f.precision : Int) - 1 + f.minQuantum) :=
+      (not_lt.mp hx).trans_lt (zpow_pos (by norm_num) _)
+    simp [hx, hlt]
+
 /-- Greatest finite magnitude with sign `negative`, in its largest-quantum representation. -/
 def Format.maxFinite (f : Format) (negative : Bool) : Datum :=
   .finite negative (f.coefficientBound - 1) f.maxQuantum
@@ -72,7 +93,8 @@ def RoundingMode.overflowToInfinity (mode : RoundingMode) (negative : Bool) : Bo
   | .down => overflowFor% .down negative
 
 /-- Project a nonnegative rational magnitude, retaining the supplied sign even at zero.
-Exact zero selects its cohort without forming the powers used for rounding or tininess. -/
+Exact zero selects its cohort without forming the powers used for rounding or tininess. Compiled
+code tests tininess with `Format.isTiny` (`projectMagnitude_eq_internal`). -/
 def projectMagnitude (f : Format) (mode : RoundingMode) (negative : Bool)
     (magnitude : ℚ) (preferred : Int) : Outcome :=
   if magnitude = 0 then
@@ -90,6 +112,30 @@ def projectMagnitude (f : Format) (mode : RoundingMode) (negative : Bool)
         status :=
           { inexact := inexact
             underflow := decide (magnitude < f.minNormal) && inexact } }
+
+/-- `projectMagnitude` with the tininess test `Format.isTiny`, which forms no power of ten. -/
+def Internal.projectMagnitude (f : Format) (mode : RoundingMode) (negative : Bool)
+    (magnitude : ℚ) (preferred : Int) : Outcome :=
+  if magnitude = 0 then
+    { value := preferredCohort f negative 0 f.minQuantum preferred }
+  else
+    let result := roundedPair f mode negative magnitude
+    if f.maxQuantum < result.2 then
+      { value := if mode.overflowToInfinity negative then .infinity negative
+          else f.maxFinite negative
+        status := { overflow := true, inexact := true } }
+    else
+      let inexact := decide ((result.1 : ℚ) * (10 : ℚ) ^ result.2 ≠ magnitude)
+      { value := if inexact then .finite negative result.1 result.2
+          else preferredCohort f negative result.1 result.2 preferred
+        status := { inexact := inexact, underflow := f.isTiny magnitude && inexact } }
+
+/-- The compiler evaluates `projectMagnitude` with the tininess test `Format.isTiny`: the two
+definitions are equal. -/
+@[csimp] theorem projectMagnitude_eq_internal :
+    @projectMagnitude = @Internal.projectMagnitude := by
+  funext f mode negative x preferred
+  simp only [projectMagnitude, Internal.projectMagnitude, Format.isTiny_eq]
 
 /--
 Clamp the exponent of `coefficient * 10^exponent` to a range where projection stays cheap.

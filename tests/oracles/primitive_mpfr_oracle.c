@@ -15,6 +15,7 @@
 
 #include <mpfr.h>
 
+#include "coverage.h"
 #include "ieee_flags.h"
 
 enum operation {
@@ -25,6 +26,10 @@ enum operation {
   OP_SQRT,
   OP_FMA,
 };
+
+/* Vectors of each operation in binary32 and binary64 and each direction. */
+enum { OPERATIONS = 6, FORMATS = 2 };
+static size_t vectors[OPERATIONS * FORMATS * COVERAGE_DIRECTIONS];
 
 struct format {
   unsigned exponent_bits;
@@ -474,8 +479,9 @@ static void check_flag(size_t line_number, const char *case_name,
 
 static void check_result(size_t line_number, const char *case_name,
                          const char *operation, const char *rounding,
-                         uint64_t lean_bits, const struct format *format,
-                         mpfr_srcptr result, mpfr_srcptr lean_result) {
+                         const char *path, uint64_t lean_bits,
+                         const struct format *format, mpfr_srcptr result,
+                         mpfr_srcptr lean_result) {
   int matches = 0;
   if (mpfr_nan_p(result)) {
     const uint64_t quiet_bit =
@@ -495,8 +501,8 @@ static void check_result(size_t line_number, const char *case_name,
   if (!matches) {
     fprintf(stderr,
             "primitive MPFR value mismatch at line %zu (%s, %s, %s): "
-            "Lean bits=0x%016" PRIx64 " MPFR=",
-            line_number, case_name, operation, rounding, lean_bits);
+            "%s bits=0x%016" PRIx64 " MPFR=",
+            line_number, case_name, operation, rounding, path, lean_bits);
     mpfr_out_str(stderr, 16, 0, result, MPFR_RNDN);
     fputc('\n', stderr);
     exit(EXIT_FAILURE);
@@ -528,10 +534,16 @@ static void check_line(size_t line_number, char *line) {
          format.bias == 1023))) {
     fail_line(line_number, "oracle accepts only IEEE binary32 or binary64");
   }
+  ++vectors[coverage_cell(operation, FORMATS, format.exponent_bits == 11,
+                          rounding_text)];
 
   const uint64_t lean_bits = parse_u64(
       line_number, "Lean result bits",
       next_token(line_number, &cursor, "Lean result bits"));
+  /* The word of the configured type without status: the selected kernel or the compiled model. */
+  const uint64_t configured_bits = parse_u64(
+      line_number, "configured result bits",
+      next_token(line_number, &cursor, "configured result bits"));
   const int lean_invalid = parse_flag(
       line_number, "invalid",
       next_token(line_number, &cursor, "invalid"));
@@ -570,11 +582,13 @@ static void check_line(size_t line_number, char *line) {
   mpfr_t operands[3];
   mpfr_t result;
   mpfr_t lean_result;
+  mpfr_t configured_result;
   for (size_t index = 0; index < 3; ++index) {
     mpfr_init2(operands[index], precision);
   }
   mpfr_init2(result, precision);
   mpfr_init2(lean_result, precision);
+  mpfr_init2(configured_result, precision);
   int any_nan = 0;
   int any_signaling_nan = 0;
   for (size_t index = 0; index < arity; ++index) {
@@ -639,8 +653,12 @@ static void check_line(size_t line_number, char *line) {
   const int oracle_inexact = flags.inexact;
 
   decode(lean_result, lean_bits, &format);
-  check_result(line_number, case_name, operation_text, rounding_text,
+  check_result(line_number, case_name, operation_text, rounding_text, "Lean",
                lean_bits, &format, result, lean_result);
+  decode(configured_result, configured_bits, &format);
+  check_result(line_number, case_name, operation_text, rounding_text,
+               "configured", configured_bits, &format, result,
+               configured_result);
   check_flag(line_number, case_name, operation_text, rounding_text,
              "invalid", lean_invalid, oracle_invalid);
   check_flag(line_number, case_name, operation_text, rounding_text,
@@ -657,6 +675,7 @@ static void check_line(size_t line_number, char *line) {
   }
   mpfr_clear(result);
   mpfr_clear(lean_result);
+  mpfr_clear(configured_result);
 }
 
 int main(void) {
@@ -681,6 +700,9 @@ int main(void) {
   (void)mpfr_set_emax(original_emax);
   if (ferror(stdin)) {
     perror("reading primitive MPFR vectors");
+    return EXIT_FAILURE;
+  }
+  if (!coverage_complete(vectors, OPERATIONS, FORMATS)) {
     return EXIT_FAILURE;
   }
   fprintf(stderr, "primitive MPFR validation passed: %zu cases\n", checked);

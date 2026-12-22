@@ -13,10 +13,12 @@ public import FloatLib.Numerics.Exact.Trigonometric.Atan2.Proof
 # The recommended functions are correctly rounded
 
 `Function.real` is the real function that each member of `Function` computes, and
-`Function.Domain` the finite arguments at which it is a real number (the domain of the function
-without its poles). The theorems are for a finite operand whose exact value `q` is in the
-domain, and each of them is one statement for the 26 functions of one argument. Each named
-function (`exp2`, `sin`, `atanh`, ...) is `Function.apply` at its member by definition, so the
+`Function.Domain` the domain of its enclosure: the finite arguments at which its rule rounds a
+real number with a comparator (the domain of the function without its poles, and for `cosPi`
+without the half-integers, where the rule gives the exact `+0`). The theorems are for a finite
+operand whose exact value `q` is in that domain, and each of them is one statement for the 26
+functions of one argument. Each named function (`exp2`, `sin`, `atanh`, ...) is
+`Function.apply` at its member by definition, so the
 theorems apply to it as they stand. `Function.apply_roundsTo` and its siblings for the
 functions of two arguments hold for every format descriptor: a conventional IEEE one, a format
 without an infinity such as OCP E4M3, a format with one zero such as ONNX E4M3FNUZ, or a format
@@ -29,7 +31,9 @@ for a conventional IEEE descriptor.
   Otherwise the result is the overflow value for `mode`. With signed zeros, the result keeps
   the sign of `r`, even if it rounds to zero (`RoundsTo`). The directions are the five IEEE
   754-2019 rounding-direction attributes and rounding away from zero. When `r` is zero,
-  `Function.isZero_apply` states that the result is a zero.
+  `Function.isZero_apply` states that the result is a zero, and `Function.cosPi_apply_of_den_eq_two`
+  that `cosPi` at a half-integer, a zero of the function outside the domain of the enclosure
+  (`Function.Domain`), is the positive zero with no flag.
 * `Function.toReal_apply`: to nearest-even a finite result is `roundAt fmt` of the real
   function, without a premise on the range.
 * `Function.inexact_apply_iff`: `inexact` is raised exactly when the finite result is not the
@@ -184,6 +188,18 @@ theorem isZero_apply (function : Function) {x : Model fmt} {q : ℚ}
     (mode : IEEERoundingMode) : isZero (function.apply x mode).value = true :=
   UnaryFunction.isZero_apply (.recommended function) hq hdomain hzero mode
 
+/--
+At a half-integer, the zeros of `cos (π x)` that `Function.Domain` leaves out, `cosPi` is the
+positive zero with no flag, for every format descriptor and in every rounding direction.
+-/
+theorem cosPi_apply_of_den_eq_two {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
+    (hden : q.den = 2) (mode : IEEERoundingMode) :
+    (Function.apply .cosPi x mode).value = Model.zero fmt false ∧
+      (Function.apply .cosPi x mode).status = .clear := by
+  unfold Function.apply UnaryFunction.apply
+  rw [unary_of_toRat? _ hq]
+  simp [UnaryFunction.rule, Function.rule, hden, Rule.deliver]
+
 end Function
 
 /-- The rule of `powr` at a positive base and a finite exponent locates `p ^ q`. -/
@@ -255,6 +271,14 @@ theorem compound_eq_unary {x : Model fmt} {q : ℚ} (hx : toRat? x = some q) (n 
   have hnan : isNaN x = false :=
     isNaN_eq_false_of_isFinite_eq_true x (Algebraic.isFinite_of_toRat?_eq_some hx)
   simp [compound, hnan]
+
+/-- At a finite exponent, `powr` is the function of its rule, with its hint. -/
+theorem powr_eq_binary {x y : Model fmt} {q : ℚ} (hy : toRat? y = some q)
+    (mode : IEEERoundingMode) :
+    powr x y mode = binary powrRule x y mode (powrHint fmt) := by
+  have hnan : isNaN y = false :=
+    isNaN_eq_false_of_isFinite_eq_true y (Algebraic.isFinite_of_toRat?_eq_some hy)
+  simp [powr, hnan]
 
 /-- The rule of `atan2` at a nonzero `y` locates the angle of `x + i y`. -/
 theorem locates_atan2 (levels : Nat) (negative negative' : Bool) {qy qx : ℚ} (hne : qy ≠ 0) :
@@ -359,8 +383,9 @@ and a finite exponent, a finite result denotes `roundAt fmt (p ^ q)`.
 theorem toReal_powr (hfmt : fmt.isIEEE = true) {x y : Model fmt} {p q : ℚ}
     (hx : toRat? x = some p) (hy : toRat? y = some q) (hp : 0 < p)
     (hfinite : isFinite (powr x y).value = true) :
-    toReal (powr x y).value = roundAt fmt ((p : ℝ) ^ (q : ℝ)) :=
-  toReal_binary hfmt powrRule hx hy (locates_powr _ _ hp) (powrHint_sound _ _ hp) hfinite
+    toReal (powr x y).value = roundAt fmt ((p : ℝ) ^ (q : ℝ)) := by
+  rw [powr_eq_binary hy] at hfinite ⊢
+  exact toReal_binary hfmt powrRule hx hy (locates_powr _ _ hp) (powrHint_sound _ _ hp) hfinite
 
 /--
 **The directed results of `powr` enclose the power.** For a conventional IEEE descriptor, a
@@ -370,8 +395,9 @@ finite positive base and a finite exponent, the result toward negative infinity 
 theorem powr_encloses (hfmt : fmt.isIEEE = true) {x y : Model fmt} {p q : ℚ}
     (hx : toRat? x = some p) (hy : toRat? y = some q) (hp : 0 < p) :
     toEReal (powr x y .down).value ≤ (((p : ℝ) ^ (q : ℝ) : ℝ) : EReal) ∧
-      (((p : ℝ) ^ (q : ℝ) : ℝ) : EReal) ≤ toEReal (powr x y .up).value :=
-  binary_encloses hfmt powrRule hx hy (locates_powr _ _ hp) _
+      (((p : ℝ) ^ (q : ℝ) : ℝ) : EReal) ≤ toEReal (powr x y .up).value := by
+  simp only [powr_eq_binary hy]
+  exact binary_encloses hfmt powrRule hx hy (locates_powr _ _ hp) _
 
 /--
 **`compound` is correctly rounded.** For a conventional IEEE descriptor, a finite operand
@@ -453,6 +479,7 @@ sign bit is clear.
 theorem powr_roundsTo {mode : IEEERoundingMode} {x y : Model fmt}
     {p q : ℚ} (hx : toRat? x = some p) (hy : toRat? y = some q) (hp : 0 < p) :
     RoundsTo fmt mode ((p : ℝ) ^ (q : ℝ)) false (powr x y mode).value := by
+  rw [powr_eq_binary hy]
   have hpos : (0 : ℝ) < (p : ℝ) ^ (q : ℝ) := Real.rpow_pos_of_pos (by exact_mod_cast hp) _
   have h := binary_roundsTo (mode := mode) powrRule hx hy (locates_powr _ _ hp) hpos.ne'
     (powrHint_sound _ _ hp) (powrHint_signed _ _ hp)
@@ -482,8 +509,9 @@ theorem compound_roundsTo {mode : IEEERoundingMode} {x : Model fmt}
 theorem powr_overflow_iff {x y : Model fmt} {p q : ℚ} (hx : toRat? x = some p)
     (hy : toRat? y = some q) (hp : 0 < p) (mode : IEEERoundingMode) :
     (powr x y mode).status.overflow = true ↔
-      toReal (posMaxFinite fmt) < |roundAt fmt ((p : ℝ) ^ (q : ℝ)) mode| :=
-  binary_overflow_iff powrRule hx hy (locates_powr _ _ hp)
+      toReal (posMaxFinite fmt) < |roundAt fmt ((p : ℝ) ^ (q : ℝ)) mode| := by
+  rw [powr_eq_binary hy]
+  exact binary_overflow_iff powrRule hx hy (locates_powr _ _ hp)
     (Real.rpow_pos_of_pos (by exact_mod_cast hp) _).ne' mode (powrHint_sound _ _ hp)
     (powrHint_signed _ _ hp)
 
@@ -495,8 +523,9 @@ theorem powr_underflow_iff {x y : Model fmt} {p q : ℚ} (hx : toRat? x = some p
     (powr x y mode).status.underflow = true ↔
       (powr x y mode).status.inexact = true ∧
         AlgebraicRounding.TinyAfterRounding fmt
-          (mode.magnitudeRounding (decide ((p : ℝ) ^ (q : ℝ) < 0))) |(p : ℝ) ^ (q : ℝ)| :=
-  binary_underflow_iff powrRule hx hy (locates_powr _ _ hp)
+          (mode.magnitudeRounding (decide ((p : ℝ) ^ (q : ℝ) < 0))) |(p : ℝ) ^ (q : ℝ)| := by
+  rw [powr_eq_binary hy]
+  exact binary_underflow_iff powrRule hx hy (locates_powr _ _ hp)
     (Real.rpow_pos_of_pos (by exact_mod_cast hp) _).ne' mode (powrHint_sound _ _ hp)
     (powrHint_signed _ _ hp)
 
@@ -538,16 +567,16 @@ theorem powr_inexact_iff {x y : Model fmt} {p q : ℚ} (hx : toRat? x = some p)
     (hfinite : isFinite (powr x y mode).value = true) :
     (powr x y mode).status.inexact = true ↔
       toReal (powr x y mode).value ≠ (p : ℝ) ^ (q : ℝ) := by
-  unfold powr at hfinite ⊢
-  rw [binary_of_toRat? _ hx hy] at hfinite ⊢
+  rw [powr_eq_binary hy, binary_of_toRat? _ hx hy] at hfinite ⊢
   exact Rule.deliver_inexact_iff (locates_powr _ _ hp) mode (powrHint_sound _ _ hp) hfinite
 
 /-- `powr` at a finite positive base raises neither `invalid` nor `divideByZero`, in every
 rounding direction and for every format descriptor. -/
 theorem powr_invalid_divideByZero {x y : Model fmt} {p q : ℚ} (hx : toRat? x = some p)
     (hy : toRat? y = some q) (hp : 0 < p) (mode : IEEERoundingMode) :
-    (powr x y mode).status.invalid = false ∧ (powr x y mode).status.divideByZero = false :=
-  binary_invalid_divideByZero powrRule hx hy (locates_powr _ _ hp) mode _
+    (powr x y mode).status.invalid = false ∧ (powr x y mode).status.divideByZero = false := by
+  rw [powr_eq_binary hy]
+  exact binary_invalid_divideByZero powrRule hx hy (locates_powr _ _ hp) mode _
 
 /-- `compound` at a finite operand above -1 raises `inexact` exactly when its finite result is
 not `(1 + q) ^ n`, in every rounding direction and for every format descriptor. -/

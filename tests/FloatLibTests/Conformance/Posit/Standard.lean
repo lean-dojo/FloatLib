@@ -159,6 +159,75 @@ example :
       (ExecFloat.Posit.pₘToₙ (ExecFloat.Posit.nar : Posit8) : Posit16) = 32768 := by
   float_decide
 
+/-!
+## Integer arguments and decimal exponents far beyond the range
+
+§5.8 `rootN` and `compound` and the `powInt` extension place a power too long to form against
+the posit boundaries without forming it, and a decimal literal clamps its exponent before it
+builds the rational, so each check below runs at once. The expected words are the §4.1 roundings
+of the exact values: `2 ^ (2 ^ -40)` rounds to one, `2 ^ -(2 ^ 40)` and `10 ^ -5000000000`
+saturate at `minPos`, `2 ^ (2 ^ 40)` and `10 ^ 5000000000` at `maxPos`, and
+`(-1) ^ (2 ^ 40 + 1)` is `-1`. The two posit32 words were checked against 1400-bit `mpmath`
+interval enclosures of `(2 ^ 116) ^ (10 ^ -6)` and `(1 + 2 ^ -27) ^ (10 ^ 7)`.
+-/
+
+#guard ExecFloat.Posit.toNatBits (ExecFloat.Posit.rootN (2 : Posit8) (2 ^ 40)) == 0x40
+#guard ExecFloat.Posit.toNatBits (ExecFloat.Posit.compound (1 : Posit8) (2 ^ 40)) == 0x7f
+#guard ExecFloat.Posit.toNatBits (ExecFloat.Posit.powInt (2 : Posit8) (-(2 ^ 40))) == 0x01
+#guard ExecFloat.Posit.toNatBits (ExecFloat.Posit.compound (-2 : Posit8) (2 ^ 40 + 1)) == 0xc0
+#guard ExecFloat.Posit.toNatBits (1e5000000000 : Posit8) == 0x7f
+#guard ExecFloat.Posit.toNatBits (1e-5000000000 : Posit8) == 0x01
+#guard ExecFloat.Posit.toNatBits
+  (ExecFloat.Posit.rootN (ExecFloat.Posit.ofNatBits 0x7ffffffe : Posit32) (10 ^ 6)) == 1073752616
+#guard ExecFloat.Posit.toNatBits
+  (ExecFloat.Posit.powInt (ExecFloat.Posit.ofNatBits 0x40000001 : Posit32) (10 ^ 7)) ==
+    1084123780
+
+/-!
+The clamped exponent leaves the meaning of a literal alone: it is its exact value rounded once
+(`ExecFloat.Posit.ofScientific_eq_ofRat`). `float_decide` lowers the exponent of a literal before
+the kernel forms its power of ten (`Configured.ofScientific_eq_kernel`), so Lean's kernel proves
+the same words.
+-/
+
+example : (1e5000000000 : Posit8) =
+    ExecFloat.Posit.ofRat (OfScientific.ofScientific 1 false 5000000000 : Rat) :=
+  ExecFloat.Posit.ofScientific_eq_ofRat 1 false 5000000000
+
+example : ExecFloat.Posit.toNatBits (1e20000000 : Posit8) = 0x7f := by float_decide
+example : ExecFloat.Posit.toNatBits (1e-20000000 : Posit8) = 0x01 := by float_decide
+
+/-!
+## Wide roots and powers that are cheap to form
+
+A power is formed while `Numerics.RationalPower.short` allows it: an exponent of at most 256, or
+at most `Numerics.RationalPower.exactBits` bits by `Numerics.RationalPower.powerBits`. Every power
+in the checks below is formed, at 256 and 1,024 bits, and each check takes milliseconds. The
+references form the power outright: comparisons of three with `q ^ degree` for a root, and `ofRat`
+of the exact power for `powInt` and `compound`.
+-/
+
+/-- The posit word of the `degree`-th root of three at `bits` bits, from comparisons of three with
+the power of every candidate, formed at full length. -/
+def rootOfThree (bits : Nat) (h : 2 ≤ bits) (degree : Nat) : Nat :=
+  (Model.ComparisonRounding.round (ExecFloat.Posit.descriptor bits h)
+    fun q => cmp 3 (q ^ degree)).toNatBits
+
+#guard ExecFloat.Posit.toNatBits (ExecFloat.Posit.rootN (3 : ExecFloat.Posit 256) 200) ==
+  rootOfThree 256 (by decide) 200
+#guard ExecFloat.Posit.toNatBits (ExecFloat.Posit.rootN (3 : ExecFloat.Posit 1024) 40) ==
+  rootOfThree 1024 (by decide) 40
+#guard
+  let third : ExecFloat.Posit 256 := ExecFloat.Posit.ofRat (1 / 3)
+  let next : ExecFloat.Posit 256 := ExecFloat.Posit.next 1
+  match ExecFloat.Posit.toRat? third, ExecFloat.Posit.toRat? next with
+  | some q, some r =>
+    ExecFloat.Posit.toNatBits (ExecFloat.Posit.compound third 257) ==
+        ExecFloat.Posit.toNatBits (ExecFloat.Posit.ofRat ((1 + q) ^ 257) : ExecFloat.Posit 256) &&
+      ExecFloat.Posit.toNatBits (ExecFloat.Posit.powInt next 257) ==
+        ExecFloat.Posit.toNatBits (ExecFloat.Posit.ofRat (r ^ 257) : ExecFloat.Posit 256)
+  | _, _ => false
+
 end FloatLibTests.Conformance.Posit.Standard
 
 namespace FloatLibTests.Conformance.Posit.Interchange

@@ -16,8 +16,9 @@ point and always prints an exponent, even for a signed zero.
 
 `formatDyadicCompact` is the exception, and it gives the text of a `Dyadic`. It first removes
 fractional trailing zeros and then prints fixed notation such as `1.5` or `6`, falling back to the
-shorter `e` exponent form when fixed notation would need more characters. `ofRat?` gives the exact
-decimal record of a rational with a terminating expansion.
+`e` exponent form of the trimmed record when fixed notation would need more characters, as for
+`9765625e-10`. An integer keeps all its digits, so `10000` is not written `1e4`. `ofRat?` gives
+the exact decimal record of a rational with a terminating expansion.
 -/
 
 @[expose] public section
@@ -105,8 +106,9 @@ significand has no trailing zeros. The value and sign are unchanged. -/
 def Decimal.compact (value : Decimal) : Decimal :=
   compactLoop value.significand.log2 value
 
-/-- Exact decimal text of a dyadic without redundant fractional zeros.
-Fixed notation such as `1.5` is used unless the `e` exponent form is shorter. -/
+/-- Exact decimal text of a dyadic without redundant fractional zeros. Fixed notation such as `1.5`
+is used unless the trimmed record written as `significand e exponent` is shorter, as `9765625e-10`
+is for `2 ^ -10`. An integer keeps all its digits, trailing zeros included: `10000`, not `1e4`. -/
 def formatDyadicCompact (value : Dyadic) : String :=
   let trimmed := (ofDyadic value).trimTrailingZeros
   let fixed := trimmed.formatFixed

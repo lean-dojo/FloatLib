@@ -13,16 +13,19 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Semantics
 # Error bounds for whole complex operations
 
 `Complex.Semantics` says which roundings each operation of `ExecComplex` performs. This module
-bounds the error of the whole operation against the exact operation in `ℂ`, for every descriptor
-and nearest-even rounding, with `u = unitRoundoffAt fmt` and `η = underflowErrorAt fmt`. A bound
-is stated twice: for the rounded expression at any complex arguments (`roundedMul` and its
-peers, every `FloatFormat`), and for the executable operation on an IEEE descriptor under the
-finiteness premise of its semantic theorem.
+bounds the error of the whole operation against the exact operation in `ℂ`, for nearest-even
+rounding, with `u = unitRoundoffAt fmt` and `η = underflowErrorAt fmt`. The bounds of the
+products, the division and the magnitude are stated twice: for the rounded expression
+(`roundedMul` and its peers, every `FloatFormat`) at the complex arguments that meet the
+premises of its bullet below, the division only at operands on the grid of the format, and for
+the executable operation on an IEEE descriptor under the finiteness premise of its semantic
+theorem and the same premises. Addition and subtraction are stated for the executable operation
+only.
 
-* Addition and subtraction are componentwise relatively accurate: each component has error at
-  most `u` times its exact value, with no underflow term, so the normwise relative error is at
-  most `u` (`abs_toComplex_add_sub_le`, `norm_toComplex_add_sub_le` and the two for
-  subtraction).
+* Addition and subtraction are componentwise relatively accurate: for an IEEE descriptor and a
+  finite result, each component has error at most `u` times its exact value, with no underflow
+  term, so the normwise relative error is at most `u` (`abs_toComplex_add_sub_le`,
+  `norm_toComplex_add_sub_le` and the two for subtraction).
 * The conventional product `x * y` (four products, one difference and one sum):
   * componentwise, the error of the real part is at most
     `(2u + u²)(|a c| + |b d|) + (2 + 2u) η`, and that of the imaginary part the same with
@@ -39,16 +42,18 @@ finiteness premise of its semantic theorem.
   precisions with `β ^ (p - 1) ≥ 24` when no underflow occurs; the statement here has no
   precision premise and has the underflow term.
 
-* Division by the ratio formula (Smith's formula, the one `ExecComplex.div` runs):
-  `‖fl(x / y) - x / y‖ ≤ √2 ((1 + u)⁴ / (1 - u)³ - 1) ‖x / y‖` when no product or quotient
-  underflows (`norm_roundedDiv_sub_le`, `norm_toComplex_div_sub_le`, premise `DivNormal`). The
-  constant is at most `√2 γ₇` with `γ₇ = 7u / (1 - 7u)`, in the notation of Higham's book
-  (`pow_four_div_pow_three_sub_one_le`). We know of no published proof of a normwise bound for
-  this formula, so the constant is what this proof gives: four roundings in each numerator
-  and three in the denominator. Here underflow is a premise and not an absolute term: an
-  underflow error `η`
-  of the product in the denominator is a relative error `η / |c|` of the denominator, so no
-  bound of the form `C u ‖x / y‖ + C' η` holds for divisors near the subnormal range.
+* Division by the ratio formula (Smith's formula, the one `ExecComplex.div` runs on operands
+  where it does not overflow):
+  `‖fl(x / y) - x / y‖ ≤ √2 ((1 + u)⁴ / (1 - u)³ - 1) ‖x / y‖` for grid-point operands and a
+  nonzero divisor, when no product or quotient of the selected branch underflows
+  (`norm_roundedDiv_sub_le`, `norm_toComplex_div_sub_le`, premise `DivNormal`). When `7u < 1`
+  (at least two fraction bits) the constant is at most `√2 γ₇` with `γ₇ = 7u / (1 - 7u)`, in
+  the notation of Higham's book (`pow_four_div_pow_three_sub_one_le`). We know of no published
+  proof of a normwise bound for this formula, so the constant is what this proof gives: four
+  roundings in each numerator and three in the denominator. Here underflow is a premise and not
+  an absolute term: an underflow error `η` of the product in the denominator is a relative error
+  `η / |c|` of the denominator, so no bound of the form `C u ‖x / y‖ + C' η` holds for divisors
+  near the subnormal range.
 * Magnitude by scaling: `|fl(|z|) - |z|| ≤ ((1 + u)⁴ - 1) |z| + η` when the inner roundings do
   not underflow (`abs_roundedMagnitude_sub_le`, `abs_toReal_magnitude_sub_le`, premise
   `MagnitudeNormal`). We found no published bound for this seven-rounding algorithm; the
@@ -491,7 +496,8 @@ private theorem abs_div_sub_one_le {u N D : ℝ} (hu : 0 ≤ u) (hu1 : u < 1)
   rw [neg_sub, sub_le_sub_iff]
   simpa only [one_add_one_eq_two] using hsum.trans (add_le_add hlower le_rfl)
 
-/-- The relative constant of the ratio division is at most `γ₇ = 7u / (1 - 7u)`. -/
+/-- For `0 ≤ u` with `7u < 1`, the relative constant of the ratio division is at most
+`γ₇ = 7u / (1 - 7u)`. A format with one fraction bit has `u = 1/4`, where `γ₇` is negative. -/
 theorem pow_four_div_pow_three_sub_one_le {u : ℝ} (hu : 0 ≤ u) (hu7 : 7 * u < 1) :
     (1 + u) ^ 4 / (1 - u) ^ 3 - 1 ≤ 7 * u / (1 - 7 * u) := by
   have hlo : 0 < 1 - u := by linarith
@@ -654,9 +660,10 @@ divisor as pivot: for grid points `a, b, c` with `c ≠ 0`, when no product or q
 
 `‖roundedDivRealDominant fmt x y - x / y‖ ≤ √2 * ((1 + u)⁴ / (1 - u)³ - 1) * ‖x / y‖`.
 
-The constant is at most `√2 * 7u / (1 - 7u)` (`pow_four_div_pow_three_sub_one_le`). Each
-component is within `(1 + u)⁴ / (1 - u)³ - 1` times `(|a c| + |b d|) / (c² + d²)`,
-respectively `(|b c| + |a d|) / (c² + d²)`, of the exact one. The bound does not use
+When `7u < 1`, that is with at least two fraction bits, the constant is at most
+`√2 * 7u / (1 - 7u)` (`pow_four_div_pow_three_sub_one_le`). Each component is within
+`(1 + u)⁴ / (1 - u)³ - 1` times `(|a c| + |b d|) / (c² + d²)`, respectively
+`(|b c| + |a d|) / (c² + d²)`, of the exact one. The bound does not use
 `|d| ≤ |c|`: choosing the larger component as pivot keeps the intermediate values in range and
 does not change the relative accuracy.
 

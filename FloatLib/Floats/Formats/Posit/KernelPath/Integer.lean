@@ -20,6 +20,9 @@ comparisons check the range. This module proves them equal to the conversions as
 defined, for every standard posit format, every positive integer width and every word:
 
 * `nearestNat_eq`: `nearestNat M E B` is the nearest-even rounding of `M * 2 ^ (E - B)`;
+* `toSigned_eq_nearest`, `toUnsigned_eq_nearest`: for every `es` and width, the early return of
+  each conversion, taken when the exponent alone puts the value at or above `2 ^ (w + 1)`, agrees
+  with the range check;
 * `roundRatEven_fields`: the rounded value of a word that is neither zero nor NaR is that
   natural number with the sign of the word;
 * `toFixedInt_toNatBits`: the word of `Model.toFixedInt` is `toSigned` on the encoding;
@@ -41,19 +44,36 @@ variable {format : Format}
 theorem nearestNat_eq (M E B : Nat) :
     roundRatEven ((M : ℚ) * (2 : ℚ) ^ ((E : Int) - (B : Int))) = (nearestNat M E B : Int) := by
   unfold nearestNat
+  have hden : (2 : Nat) ^ (B - E) ≠ 0 := (Nat.two_pow_pos _).ne'
+  have hquotient (hlt : E < B) : (M : ℚ) * (2 : ℚ) ^ ((E : Int) - (B : Int)) =
+      (M : ℚ) / ((2 ^ (B - E) : Nat) : ℚ) := by
+    have hexp : (E : Int) - (B : Int) = -((B - E : Nat) : Int) := by omega
+    rw [hexp, zpow_neg, zpow_natCast, div_eq_mul_inv]
+    push_cast
+    rfl
+  cases hsmall : Nat.ble (Nat.succ (Nat.add E (Kernel.size M))) B
+  case true =>
+    -- far below one half: the nearest integer is zero
+    have hB : E + Kernel.size M + 1 ≤ B := Nat.le_of_ble_eq_true hsmall
+    have hM : M < 2 ^ Kernel.size M := by
+      rw [Kernel.size_eq]
+      exact Nat.lt_size_self M
+    have htwice : 2 * M < 2 ^ (B - E) :=
+      calc 2 * M < 2 * 2 ^ Kernel.size M := by omega
+        _ = 2 ^ (Kernel.size M + 1) := (Nat.pow_succ' ..).symm
+        _ ≤ 2 ^ (B - E) := Nat.pow_le_pow_right (by norm_num) (by omega)
+    rw [hquotient (by omega), roundRatEven_natCast_div M hden]
+    change ((roundQuotientEven M (2 ^ (B - E)) : Nat) : Int) = ((0 : Nat) : Int)
+    congr 1
+    unfold roundQuotientEven
+    simp [Nat.mod_eq_of_lt (by omega : M < 2 ^ (B - E)),
+      Nat.div_eq_of_lt (by omega : M < 2 ^ (B - E)), htwice]
   cases hble : Nat.ble B E
   · -- below the bias: a quotient by a power of two
-    have hden : (2 : Nat) ^ (B - E) ≠ 0 := (Nat.two_pow_pos _).ne'
     have hlt : E < B := Nat.lt_of_not_le fun h => by
       rw [Nat.ble_eq_true_of_le h] at hble
       cases hble
-    have hvalue : (M : ℚ) * (2 : ℚ) ^ ((E : Int) - (B : Int)) =
-        (M : ℚ) / ((2 ^ (B - E) : Nat) : ℚ) := by
-      have hexp : (E : Int) - (B : Int) = -((B - E : Nat) : Int) := by omega
-      rw [hexp, zpow_neg, zpow_natCast, div_eq_mul_inv]
-      push_cast
-      rfl
-    rw [hvalue, roundRatEven_natCast_div M hden]
+    rw [hquotient hlt, roundRatEven_natCast_div M hden]
     change ((roundQuotientEven M (2 ^ (B - E)) : Nat) : Int) =
       ((M / (1 <<< (B - E)) +
         Bool.casesOn (motive := fun _ => Nat)
@@ -156,6 +176,115 @@ theorem toNatBits_ofInt {width : Nat} (i : Int) :
 theorem roundRatEven_zero : roundRatEven (0 : ℚ) = 0 :=
   Numerics.roundRatEven_zero
 
+/-- A nonzero significand at least `k` binades above the bias has a nearest integer of at least
+`2 ^ k`. -/
+theorem le_nearestNat {M E B k : Nat} (hM : M ≠ 0) (h : B + k ≤ E) :
+    2 ^ k ≤ nearestNat M E B := by
+  unfold nearestNat
+  kernel_notation
+  rw [ite_eq_right (by omega : ¬E + Kernel.size M + 1 ≤ B), ite_eq_left (by omega : B ≤ E)]
+  calc 2 ^ k ≤ 2 ^ (E - B) := Nat.pow_le_pow_right (by norm_num) (by omega)
+    _ ≤ M * 2 ^ (E - B) := Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hM)
+
+/-- The word `2 ^ (w - 1)` is below every nearest integer of at least `2 ^ (w + 1)`. -/
+private theorem half_lt (w : Nat) : Nat.shiftLeft 1 (Nat.sub w 1) < 2 ^ (w + 1) := by
+  simp only [Nat.shiftLeft_eq', Nat.sub_eq, Nat.shiftLeft_eq, Nat.one_mul]
+  exact Nat.pow_lt_pow_right (by norm_num) (by omega)
+
+/-- When the exponent alone puts the value at or above `2 ^ (w + 1)`, so is its nearest integer,
+which fails the range checks of both conversions. -/
+private theorem nearestNat_exponent_ge {p es w a : Nat}
+    (hg : Nat.ble (Nat.add (bias p es) (Nat.succ w))
+      (exponent p es (magnitude p a) (tailLength p (magnitude p a))) = true) :
+    2 ^ (w + 1) ≤ nearestNat (significand es (magnitude p a) (tailLength p (magnitude p a)))
+      (exponent p es (magnitude p a) (tailLength p (magnitude p a))) (bias p es) := by
+  refine le_nearestNat (significand_ne_zero _ _ _) ?_
+  have := Nat.le_of_ble_eq_true hg
+  simp only [Nat.add_eq, Nat.succ_eq_add_one] at this
+  omega
+
+/--
+`toSigned` is the nearest integer of the value followed by the range check, on every encoding
+and at every width: the early return, taken when the exponent alone puts the value at or above
+`2 ^ (w + 1)`, gives the word that the range check gives.
+-/
+theorem toSigned_eq_nearest (p es w a : Nat) :
+    toSigned p es w a =
+      (fun half =>
+        Bool.casesOn (motive := fun _ => Nat) (Nat.beq a (nar p))
+          (Bool.casesOn (motive := fun _ => Nat) (Nat.beq a 0)
+            ((fun m =>
+              (fun z =>
+                (fun n =>
+                  Bool.casesOn (motive := fun _ => Nat) (Nat.ble (nar p) a)
+                    (Bool.casesOn (motive := fun _ => Nat) (Nat.ble (Nat.succ n) half) half n)
+                    (Bool.casesOn (motive := fun _ => Nat) (Nat.ble n half) half
+                      (Nat.mod (Nat.sub (Nat.shiftLeft 1 w) n) (Nat.shiftLeft 1 w))))
+                  (nearestNat (significand es m z) (exponent p es m z) (bias p es)))
+                (tailLength p m))
+              (magnitude p a))
+            0)
+          half)
+        (Nat.shiftLeft 1 (Nat.sub w 1)) := by
+  unfold toSigned
+  dsimp only
+  cases Nat.beq a (nar p) <;> cases Nat.beq a 0 <;> try rfl
+  cases hg : Nat.ble (Nat.add (bias p es) (Nat.succ w))
+      (exponent p es (magnitude p a) (tailLength p (magnitude p a)))
+  · rfl
+  · have hge := nearestNat_exponent_ge hg
+    generalize nearestNat _ _ _ = n at hge
+    have hhalf := half_lt w
+    change Nat.shiftLeft 1 (Nat.sub w 1) = _
+    cases Nat.ble (nar p) a
+    · rw [Mathlib.Meta.NormNum.ble_eq_false.mpr
+        (show Nat.shiftLeft 1 (Nat.sub w 1) < Nat.succ n by omega)]
+    · rw [Mathlib.Meta.NormNum.ble_eq_false.mpr
+        (show Nat.shiftLeft 1 (Nat.sub w 1) < n by omega)]
+
+/--
+`toUnsigned` is the nearest integer of the value followed by the range check, on every encoding
+and at every width: the early return, taken when the exponent alone puts the magnitude at or
+above `2 ^ (w + 1)`, gives the word that the range check gives.
+-/
+theorem toUnsigned_eq_nearest (p es w a : Nat) :
+    toUnsigned p es w a =
+      (fun half =>
+        Bool.casesOn (motive := fun _ => Nat) (Nat.beq a (nar p))
+          (Bool.casesOn (motive := fun _ => Nat) (Nat.beq a 0)
+            ((fun m =>
+              (fun z =>
+                (fun n =>
+                  Bool.casesOn (motive := fun _ => Nat) (Nat.ble (nar p) a)
+                    (Bool.casesOn (motive := fun _ => Nat)
+                      (Nat.ble (Nat.succ n) (Nat.shiftLeft 1 w)) half n)
+                    (Bool.casesOn (motive := fun _ => Nat) (Nat.beq n 0) half 0))
+                  (nearestNat (significand es m z) (exponent p es m z) (bias p es)))
+                (tailLength p m))
+              (magnitude p a))
+            0)
+          half)
+        (Nat.shiftLeft 1 (Nat.sub w 1)) := by
+  unfold toUnsigned
+  dsimp only
+  cases Nat.beq a (nar p) <;> cases Nat.beq a 0 <;> try rfl
+  cases hg : Nat.ble (Nat.add (bias p es) (Nat.succ w))
+      (exponent p es (magnitude p a) (tailLength p (magnitude p a)))
+  · rfl
+  · have hge := nearestNat_exponent_ge hg
+    generalize nearestNat _ _ _ = n at hge
+    have hfull : Nat.shiftLeft 1 w < 2 ^ (w + 1) := by
+      simp only [Nat.shiftLeft_eq', Nat.shiftLeft_eq, Nat.one_mul]
+      exact Nat.pow_lt_pow_right (by norm_num) (by omega)
+    change Nat.shiftLeft 1 (Nat.sub w 1) = _
+    cases Nat.ble (nar p) a
+    · rw [Mathlib.Meta.NormNum.ble_eq_false.mpr (show Nat.shiftLeft 1 w < Nat.succ n by omega)]
+    · have hn : Nat.beq n 0 = false := by
+        cases hb : Nat.beq n 0
+        · rfl
+        · exact absurd (Nat.eq_of_beq_eq_true hb) (by have := Nat.two_pow_pos (w + 1); omega)
+      rw [hn]
+
 /--
 Posit Standard (2022), §6.4: the word of the conversion to a signed integer is `toSigned` on
 the encoding, for every posit format, every positive integer width and every word.
@@ -178,7 +307,8 @@ theorem toFixedInt_toNatBits (width : Nat) (x : Model format) (hwidth : 0 < widt
     rw [FixedInt.maxValue_eq]
     push_cast
     rfl
-  unfold toSigned
+  rw [toSigned_eq_nearest]
+  beta_reduce
   rw [hhalf, hfull]
   generalize hh : 2 ^ (width - 1) = half at hpow hpos hmin hmax
   generalize hm : 2 ^ width = modulus at hpow
@@ -297,7 +427,8 @@ theorem toUnsigned_toNat (width : Nat) (x : Model format) (hwidth : 0 < width) :
     change (0 ≤ r ∧ r ≤ (2 : Int) ^ width - 1) ↔ _
     push_cast
     exact Iff.rfl
-  unfold KernelPath.toUnsigned
+  rw [toUnsigned_eq_nearest]
+  beta_reduce
   rw [hhalf, hfull]
   generalize hm : 2 ^ width = modulus at hrange
   cases hb : Nat.beq x.toNatBits (nar format.payloadBits)

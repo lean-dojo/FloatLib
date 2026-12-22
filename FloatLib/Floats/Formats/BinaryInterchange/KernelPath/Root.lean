@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.ModelSqrt.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.HypotProof
+public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Rounding.SqrtProof
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Exact
 public import FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Literal
@@ -25,10 +26,10 @@ public import FloatLib.Tactic.IeeeExtrema
 
 IEEE 754-2019 §9.2 `rootn` takes the root of integer degree of a value and `rSqrt` the reciprocal
 of its square root, each with one rounding to nearest even. The references `Model.rootn` and
-`Model.rSqrt` form the exact rational radicand and round its root with
-`AlgebraicRounding.rootRat`: the binade of the root from the binary logarithm of the radicand,
-the integer root of the radicand scaled to two bits below the rounding position, the place of
-the root between that integer and the next, and one rounding of this certificate.
+`Model.rSqrt` form the exact rational radicand and round its root as `AlgebraicRounding.rootRat`
+does (`rootWithSqrt_eq_root`, `rootRat_eq_root`): the binade of the root from the binary logarithm
+of the radicand, the integer root of the radicand scaled to two bits below the rounding position,
+the place of the root between that integer and the next, and one rounding of this certificate.
 
 `rootRatio fmt sign num den degree reference` computes the encoding of that rounding from the
 reduced fraction `num / den` with natural-number operations that Lean's kernel accelerates. The
@@ -47,6 +48,12 @@ reduce the fraction of its magnitude or of the reciprocal by one greatest common
 does not exist go to the reference. `rootn_eq_spec` and `rSqrt_eq_spec` prove them equal to
 the encodings of `Model.rootn` and `Model.rSqrt`, for every format descriptor, every value and
 every integer degree.
+
+The integer whose root is taken has about `degree * (fmt.fracWidth + 3)` bits, so the time and the
+memory of `rootn` grow with the degree. Lean's kernel shifts by less than `2 ^ 32`, so it refuses to
+evaluate a root whose radicand is scaled by more, such as the binary64 `rootn 2 (2 ^ 40)`, and
+`float_decide` reports that refusal. The reference compares the root with rational boundaries there
+(`AlgebraicRounding.shortRoot`), which compiled code runs and the kernel does not evaluate.
 
 `hypot` of §9.2 is the square root of the exact sum of two squares, rounded once. The reference
 `Model.hypot` forms the sum as a dyadic and takes its square root with
@@ -530,7 +537,7 @@ theorem rootn_eq_spec {fmt : FloatFormat} (degree : Int) (x : Model fmt) :
       Model.isInfinite_eq_false_of_isFinite_eq_true x hfinite, emod_two_ne_zero,
       emod_two_eq_zero, heven]
     simp only [Bool.false_eq_true, ↓reduceIte, hdegree, Model.toRat?, hdecode, Option.map_some,
-      rootWithSqrt, hreciprocal]
+      rootWithSqrt_eq_root, rootRat_eq_root, hreciprocal]
   rw [hspec]
   exact rootOf_eq fmt _ _ hsignificand _ _ hk' _ rfl
 

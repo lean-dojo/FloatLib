@@ -21,8 +21,9 @@ tie rules:
 * `towardZero` truncates, so the result has the smaller magnitude and lies within one quantum
 * `up` and `down` bracket the input from the requested side
 * `nearestAway` stays within half a quantum and on a tie selects the larger magnitude
-* `nearest` stays within half a quantum and on a tie selects the candidate whose P3109 code is
-  even
+* `nearest` stays within half a quantum and on a tie keeps the lower candidate exactly when the
+  report's `CodeIsEven` holds for it: the parity of its significand, or at `P = 1` a zero
+  candidate or an even `Q + B`
 * `toOdd` stays within one quantum, and for `P > 1` it returns an odd significand whenever
   nonzero bits were discarded
 
@@ -165,11 +166,13 @@ theorem roundFiniteToPrecision_nearest_abs_sub_le
   exact RationalRounding.roundAt_nearest_error _ _ _
 
 /--
-On a tie, `nearest` selects the candidate whose P3109 code is even.
+On a tie, `nearest` keeps the lower candidate exactly when the report's `CodeIsEven` holds for it.
 
 The input is halfway between `lower * 2^Q` and `(lower + 1) * 2^Q` in magnitude, and the result
-has magnitude `lower * 2^Q` if and only if the lower code is even under the report's
-`CodeIsEven` rule (including its `P = 1` special case).
+has magnitude `lower * 2^Q` if and only if `lowerCodeIsEven Q lower`, the report's `CodeIsEven`
+rule (including its `P = 1` special case). The rule tests the lower candidate, so the selected one
+need not have a code: the tie 248 of `binary8p4se` rounds to 256, above the largest finite value,
+and saturation decides what is stored.
 
 Reference: P3109 Interim Report v4.1 (unapproved draft), §4.7.4.
 -/

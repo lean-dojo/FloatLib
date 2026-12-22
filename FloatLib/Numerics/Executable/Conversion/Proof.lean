@@ -325,33 +325,33 @@ namespace Conversion
       .error (.exceptional position value) :=
   rfl
 
-/-- Finite exact division rejects any denominator satisfying the domain's zero predicate. -/
-@[simp, grind =] theorem prepareDiv_finite_of_is_zero {Exact : Type u}
-    [Zero Exact] [self : ExactZero Exact] [Div Exact]
-    (left right : Exact) (hright : self.IsZero right) :
+/-- Finite exact division rejects every denominator that the domain's `ExactDivisor` rejects. -/
+@[simp, grind =] theorem prepareDiv_finite_of_rejects {Exact : Type u}
+    [Zero Exact] [self : ExactDivisor Exact] [Div Exact]
+    (left right : Exact) (hright : self.Rejects right) :
     prepareDiv (.finite left) (.finite right) =
       (.error .divisionByZero : Except ConversionFailure (NumericalValue Exact)) := by
-  have htest : ExactZero.test right = true :=
-    (ExactZero.test_eq_true_iff right).2 hright
+  have htest : ExactDivisor.test right = true :=
+    (ExactDivisor.test_eq_true_iff right).2 hright
   change
-    (if ExactZero.test right then
+    (if ExactDivisor.test right then
         .error .divisionByZero
       else
         .ok (.finite (left / right))) =
       (.error .divisionByZero : Except ConversionFailure (NumericalValue Exact))
   simp [htest]
 
-/-- Finite exact division applies the domain's `/` when the denominator is not zero. -/
-@[simp, grind =] theorem prepareDiv_finite_of_not_is_zero {Exact : Type u}
-    [Zero Exact] [self : ExactZero Exact] [Div Exact]
-    (left right : Exact) (hright : ¬self.IsZero right) :
+/-- Finite exact division applies the domain's `/` when the denominator is not rejected. -/
+@[simp, grind =] theorem prepareDiv_finite_of_not_rejects {Exact : Type u}
+    [Zero Exact] [self : ExactDivisor Exact] [Div Exact]
+    (left right : Exact) (hright : ¬self.Rejects right) :
     prepareDiv (.finite left) (.finite right) =
       (.ok (.finite (left / right)) :
         Except ConversionFailure (NumericalValue Exact)) := by
-  have htest : ExactZero.test right = false :=
-    (ExactZero.test_eq_false_iff right).2 hright
+  have htest : ExactDivisor.test right = false :=
+    (ExactDivisor.test_eq_false_iff right).2 hright
   change
-    (if ExactZero.test right then
+    (if ExactDivisor.test right then
         .error .divisionByZero
       else
         .ok (.finite (left / right))) =
@@ -359,20 +359,20 @@ namespace Conversion
         Except ConversionFailure (NumericalValue Exact))
   simp [htest]
 
-/-- Finite exact division reports division by zero exactly for declared-zero denominators. -/
+/-- Finite exact division reports division by zero exactly for rejected denominators. -/
 @[simp, grind =] theorem prepareDiv_finite_eq_error_iff {Exact : Type u}
-    [Zero Exact] [self : ExactZero Exact] [Div Exact]
+    [Zero Exact] [self : ExactDivisor Exact] [Div Exact]
     (left right : Exact) :
     prepareDiv (.finite left) (.finite right) =
         (.error .divisionByZero : Except ConversionFailure (NumericalValue Exact)) ↔
-      self.IsZero right := by
+      self.Rejects right := by
   change
-    (if ExactZero.test right then
+    (if ExactDivisor.test right then
         .error .divisionByZero
       else
         .ok (.finite (left / right))) =
         (.error .divisionByZero : Except ConversionFailure (NumericalValue Exact)) ↔
-      self.IsZero right
+      self.Rejects right
   simp
 
 section Quantization
@@ -463,46 +463,46 @@ theorem operand_eq_error_of_decodeTo_eq_exceptional
     toPrepared (.error reason : ExactExpression Exact) = .error reason :=
   rfl
 
-/-- Checked exact division rejects any denominator satisfying the domain's zero predicate. -/
-@[simp, grind =] theorem div_of_is_zero {Exact : Type u}
-    [Zero Exact] [self : ExactZero Exact] [Div Exact]
-    (numerator denominator : Exact) (hdenominator : self.IsZero denominator) :
+/-- Checked exact division rejects every denominator that the domain's `ExactDivisor` rejects. -/
+@[simp, grind =] theorem div_of_rejects {Exact : Type u}
+    [Zero Exact] [self : ExactDivisor Exact] [Div Exact]
+    (numerator denominator : Exact) (hdenominator : self.Rejects denominator) :
     div numerator denominator =
       (.error .divisionByZero : ExactExpression Exact) := by
-  have htest : ExactZero.test denominator = true :=
-    (ExactZero.test_eq_true_iff denominator).2 hdenominator
+  have htest : ExactDivisor.test denominator = true :=
+    (ExactDivisor.test_eq_true_iff denominator).2 hdenominator
   simp [div, htest]
 
 /-- Checked exact division reports division by canonical zero. -/
 @[simp, grind =] theorem div_zero {Exact : Type u}
-    [Zero Exact] [self : ExactZero Exact] [Div Exact] (numerator : Exact) :
+    [Zero Exact] [self : ExactDivisor Exact] [Div Exact] (numerator : Exact) :
     div numerator 0 = (.error .divisionByZero : ExactExpression Exact) :=
-  div_of_is_zero numerator 0 self.zero_is_zero
+  div_of_rejects numerator 0 self.rejects_zero
 
 /--
-Checked exact division applies the exact domain's `/` when the denominator is nonzero.
+Checked exact division applies the exact domain's `/` when the denominator is not rejected.
 
-The premise uses the exact domain's declared zero proposition. A domain such as `SignedRat` can
-therefore recognize several zero representations and prove a bridge from that proposition to its
-numerical meaning.
+The premise uses the exact domain's declared proposition. On a scalar domain it is that of
+`ExactZero`, so `SignedRat` recognizes both of its zeros and proves a bridge from that proposition
+to its numerical meaning, and a block is rejected with one zero element.
 -/
-@[simp, grind =] theorem div_of_not_is_zero {Exact : Type u}
-    [Zero Exact] [self : ExactZero Exact] [Div Exact]
-    (numerator denominator : Exact) (hdenominator : ¬self.IsZero denominator) :
+@[simp, grind =] theorem div_of_not_rejects {Exact : Type u}
+    [Zero Exact] [self : ExactDivisor Exact] [Div Exact]
+    (numerator denominator : Exact) (hdenominator : ¬self.Rejects denominator) :
     div numerator denominator =
       (.ok (numerator / denominator) : ExactExpression Exact) := by
-  have htest : ExactZero.test denominator = false :=
-    (ExactZero.test_eq_false_iff denominator).2 hdenominator
+  have htest : ExactDivisor.test denominator = false :=
+    (ExactDivisor.test_eq_false_iff denominator).2 hdenominator
   simp [div, htest]
 
-/-- Checked exact division reports division by zero exactly for declared-zero denominators. -/
+/-- Checked exact division reports division by zero exactly for rejected denominators. -/
 @[simp, grind =] theorem div_eq_error_iff {Exact : Type u}
-    [Zero Exact] [self : ExactZero Exact] [Div Exact]
+    [Zero Exact] [self : ExactDivisor Exact] [Div Exact]
     (numerator denominator : Exact) :
     div numerator denominator =
         (.error .divisionByZero : ExactExpression Exact) ↔
-      self.IsZero denominator := by
-  simp [div, ExactZero.test_eq_true_iff]
+      self.Rejects denominator := by
+  simp [div, ExactDivisor.test_eq_true_iff]
 
 end ExactExpression
 
@@ -588,7 +588,7 @@ theorem preparedSpec_mul
 
 /-- Exact division followed by one quantization satisfies the composed relational contract. -/
 theorem preparedSpec_div
-    [Zero Exact] [ExactZero Exact] [Div Exact]
+    [Zero Exact] [ExactDivisor Exact] [Div Exact]
     [Quantizer target Exact] [modes : RoundingModes target Exact Mode]
     (left : Left) (right : Right) (mode : Mode) (context : modes.Policy) :
     Conversion.PreparedSpec (modes.withMode mode context)

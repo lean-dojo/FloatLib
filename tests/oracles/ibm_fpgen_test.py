@@ -212,15 +212,18 @@ class SuiteTests(unittest.TestCase):
             (suite / "overlap.fptest").write_text(
                 "b32?- =0 Q -> 0x1\n"
                 "b32+ =0 Q S -> Q\n"
+                "b32cp =0 S -> S i\n"
+                "b32~ =0 S -> S\n"
                 "b32* =0 +1.000000P-126 +0.7FFFFFP-126 -> +0.7FFFFFP-126 xu\n"
                 "b32+ =0 +1.000000P0 +1.000000P0 -> +1.000000P1\n",
                 encoding="utf-8",
             )
 
             counters, cases = ibm_fpgen.classify_suite(suite)
-            self.assertEqual(counters["unsupported"], 3)
-            self.assertEqual(counters["unsupported_nan_sign"], 1)
+            self.assertEqual(counters["unsupported"], 5)
+            self.assertEqual(counters["unsupported_nan_sign"], 2)
             self.assertEqual(counters["unsupported_nan_precedence"], 1)
+            self.assertEqual(counters["unsupported_sign_operation_invalid"], 1)
             self.assertEqual(counters["unsupported_underflow_convention"], 1)
             self.assertEqual(counters["emitted"], 1)
             self.assertEqual(len(cases), 1)

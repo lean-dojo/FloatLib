@@ -173,6 +173,39 @@ theorem roundRat_clampDecimal (d : DecimalText.Decimal) :
         (lt_minPositive_of_le_vanishingExponent _ _ hlo.le)]
   rw [max_eq_right (not_lt.mp hlo)]
 
+/-- Lowering a decimal exponent to any bound at or above `decimalSaturationExponent` leaves the
+rounded posit unchanged, for every decimal and every format. -/
+theorem roundRat_decimal_min (d : DecimalText.Decimal) (bound : Int)
+    (hbound : decimalSaturationExponent format ≤ bound) :
+    roundRat format { d with exponent := min d.exponent bound }.toRat =
+      roundRat format d.toRat := by
+  rw [← roundRat_clampDecimal, ← roundRat_clampDecimal (d := d)]
+  obtain ⟨negative, significand, exponent⟩ := d
+  by_cases hs : significand = 0
+  · simp [clampDecimal, hs]
+  · simp only [clampDecimal, hs, ite_false]
+    congr 3
+    omega
+
+/-- Raising a decimal exponent to any bound at or below the `decimalVanishingExponent` of its
+significand leaves the rounded posit unchanged, for every decimal and every format. -/
+theorem roundRat_decimal_max (d : DecimalText.Decimal) (bound : Int)
+    (hbound : bound ≤ decimalVanishingExponent format d.significand) :
+    roundRat format { d with exponent := max d.exponent bound }.toRat =
+      roundRat format d.toRat := by
+  rw [← roundRat_clampDecimal, ← roundRat_clampDecimal (d := d)]
+  obtain ⟨negative, significand, exponent⟩ := d
+  dsimp only at hbound
+  by_cases hs : significand = 0
+  · simp [clampDecimal, hs]
+  · have horder : decimalVanishingExponent format significand <
+        decimalSaturationExponent format := by
+      simp only [decimalVanishingExponent, decimalSaturationExponent]
+      omega
+    simp only [clampDecimal, hs, ite_false]
+    congr 3
+    omega
+
 /-- Decimal parsing uses the standard exact-rational rounder once. -/
 theorem parse_eq_roundRat (input : String) (value : Rat)
     (hinput : DecimalText.parse input = some value) :

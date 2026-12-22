@@ -134,7 +134,7 @@ open FloatLib.Floats.Formats.Posit in
 
 ### Decimal text
 
-A finite posit's denominator is a power of two, so its decimal expansion terminates: $3\cdot2^{-3}=375\cdot10^{-3}$ prints as `0.375`. `Model.display` and the configured `ToString` print that exact decimal, and parsing reads a decimal exactly and rounds once. We prove every word at every valid width comes back from its text, NaR included, and on the configured type for any lawful codec, any way of packing words into storage that obeys the codec laws. The text is exact, not shortest, so it can retain a redundant trailing zero.
+A finite posit's denominator is a power of two, so its decimal expansion terminates: $3\cdot2^{-3}=375\cdot10^{-3}$ prints as `0.375`. `Model.display` and the configured `ToString` print that exact decimal, and parsing reads a decimal exactly and rounds once. We prove every word at every valid width comes back from its text, NaR included, and on the configured type for any lawful codec, any way of packing words into storage that obeys the codec laws. The text is the exact value, not the shortest string that reads back to the same word, so it can be long: minPos of an 8-bit posit, $2^{-24}$, prints as `59604644775390625e-24`. Fractional trailing zeros are dropped, and a tiny magnitude switches to a decimal exponent when that is shorter.
 
 ### Exact widening
 
@@ -371,7 +371,7 @@ Beyond the basic operations the rule is the same: keep the intermediate exact an
 
 Roots first, since they're the easy part. `rootN` takes positive and negative integer degrees, with the same boundary and tie rules as everything else. Degree zero gives NaR, and a negative input has a real root only for an odd degree.
 
-Powers are trickier. `powInt` computes an integer power exactly, and `compound` forms $(1+x)^n$ without rounding $1+x$ first. Integer exponent zero is the constant-one operation on every finite input, so `compound (-1) 0` and `powInt 0 0` return one, as our [integer-power theorems](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/Posit/Algebraic/Power/Proof.lean) state, and NaR propagates even then. Two-posit `pow` also takes nonintegral exponents, but a negative base needs an integral exponent, and zero with a nonpositive exponent gives NaR. Our proofs connect `pow`'s in-domain results to `Model.RealRounding.round`, the standard's rounding rule with nonzero saturation.
+Powers are trickier. `powInt` rounds the exact integer power once, and `compound` rounds $(1+x)^n$ without rounding $1+x$ first. A power too long to write out, such as $2^{(2^{40})}$, is placed against the posit boundaries without being formed, and so is a root of large degree. Integer exponent zero is the constant-one operation on every finite input, so `compound (-1) 0` and `powInt 0 0` return one, as our [integer-power theorems](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/Posit/Algebraic/Power/Proof.lean) state, and NaR propagates even then. Two-posit `pow` also takes nonintegral exponents, but a negative base needs an integral exponent, and zero with a nonpositive exponent gives NaR. Our proofs connect `pow`'s in-domain results to `Model.RealRounding.round`, the standard's rounding rule with nonzero saturation.
 
 **Note:** `pow 0 0` is NaR while `powInt 0 0` is one, so swapping one API for the other can change a program's result.
 
@@ -385,7 +385,7 @@ $$
 \operatorname{RealRounding.round}\bigl(\log(1+q)\bigr).
 $$
 
-Why not just take the logarithm of `1 + x`? At 32 bits $x=2^{-30}$ is representable, but `1 + x` rounds to one, whose logarithm is zero. `logPlus1 x` rounds the logarithm of the exact $1+2^{-30}$, and nonzero saturation keeps it nonzero. `expMinus1` likewise subtracts before rounding.
+Why not just take the logarithm of `1 + x`? At 32 bits $x=2^{-30}$ is representable, but `1 + x` rounds to one, whose logarithm is zero. `logPlus1 x` rounds the logarithm of the exact $1+2^{-30}$, which is just below $2^{-30}$ and rounds to $2^{-30}$: the addition is fused, so nothing rounds to one first. `expMinus1` likewise subtracts before rounding.
 
 How far do the real-rounding proofs reach? Every finite input in the domain, extreme magnitudes and saturation included. `log` requires a positive input, `logPlus1` an input greater than $-1$, and invalid inputs or NaR give NaR.
 
@@ -424,7 +424,7 @@ Inverse sine and cosine accept $[-1,1]$ and return NaR outside it, and before ro
 
 Never meeting a pole has a flip side. Hand ordinary `tan` a posit near $\pi/2$ and it can't know we meant the pole. The [pi-scaled API](https://github.com/lean-dojo/FloatLib/tree/main/FloatLib/Floats/Formats/Posit/Trigonometric/Pi) measures angles in half-turns instead: `sinPi`, `cosPi`, `tanPi`, `arcSinPi`, `arcCosPi` and `arcTanPi`, with model and configured real-rounding proofs. Direct functions multiply the exact input by $\pi$ before rounding, and inverses divide the exact principal angle by $\pi$.
 
-At $x=1/2$, `sinPi x` is one, `cosPi x` zero, and `tanPi x` NaR, because $x\pi=\pi/2$ is a pole. Inverse sine and cosine require inputs in $[-1,1]$, `tanPi` rejects every half-integer input, and like the radian versions, all six propagate NaR. The inverse tangent has a two-argument version too. `arcTan2 x y` gives the angle of $x+iy$ in $(-\pi,\pi]$, real coordinate first as in the Posit Standard, and NaR at the origin. `arcTan2Pi` divides the exact angle by pi, so `arcTan2Pi 1 1` is exactly one quarter. Both have real-rounding proofs for every finite pair except the origin.
+At $x=1/2$, `sinPi x` is one, `cosPi x` zero, and `tanPi x` NaR, because $x\pi=\pi/2$ is a pole. Inverse sine and cosine require inputs in $[-1,1]$, `tanPi` rejects every half-integer input, and like the radian versions, all six propagate NaR. The inverse tangent has a two-argument version too. `arcTan2 x y` rounds the angle of $x+iy$, which lies in $(-\pi,\pi]$, real coordinate first as in the Posit Standard, and gives NaR at the origin. The rounded angle can land just outside that interval: `arcTan2 (-1) 0` is $\pi$ rounded, $13/4$ at 8 bits and $3.1416015625$ at 16. `arcTan2Pi` divides the exact angle by pi before rounding, so `arcTan2Pi 1 1` rounds exactly one quarter, which is a posit from 4 bits on. Both have real-rounding proofs for every finite pair except the origin.
 
 ## Hyperbolic functions
 

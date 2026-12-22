@@ -40,7 +40,11 @@ definite on the whole space.
 * `FormData`, `FormData.ofPoly`: a form as coordinates and polynomial entries.
 * `FormData.screen`: an untrusted test of definiteness from enclosures of the generators.
 * `formPiece`: the form atom of a combination of comparisons, with its proof.
-* `simplest`: the rational of least denominator in an interval, the center of a stuck box.
+* `simplest`: the rational of least denominator in an interval.
+* `centersOf`, `widenings`: the centers of the forms at a box, and the boxes between a box where
+  the search stopped and the box where it started.
+* `formsAt`: the forms of the comparisons undecided where the search stopped: the boxes from the
+  box where it started down to the stopped box, each with the form around its own simplest point.
 -/
 
 public meta section
@@ -400,6 +404,33 @@ partial def simplest (lo hi : ℚ) : ℚ :=
       let floor : ℚ := (Rat.floor lo : ℤ)
       floor + (simplest (hi - floor)⁻¹ (lo - floor)⁻¹)⁻¹
 
+/-- The widths of the intervals of a box, with `0` for one that is negligible next to the
+widest: less than `2 ^ (-30)` of it, as the interval of a constant such as `π` is. -/
+def significantWidths (box : Box) : Array ℚ :=
+  let scale := box.foldl (fun m I => max m (I.hi - I.lo)) 0
+  box.toArray.map fun I => if (I.hi - I.lo) * 2 ^ 30 < scale then 0 else I.hi - I.lo
+
+/-- The coordinates of the forms at a box: the atoms of significant width, each with the
+simplest rational point of its interval as its center. The other atoms, constants and atoms
+that the bounds pin to a point, stay in the matrices of the forms. -/
+def centersOf (box : Box) (widths : Array ℚ) : Array (Nat × ℚ) :=
+  (box.zipIdx.filterMap fun (I, i) =>
+    if widths.getD i 1 == 0 then none else some (i, simplest I.lo I.hi)).toArray
+
+/-- The boxes between a box and a box `root` that contains it: the box widened about its middle
+by the factors `2, 4, 8, …` and cut to `root`, until every interval of positive width covers its
+interval of `root`. An interval of width zero stays a point. Where a comparison holds with
+equality at a rational point near the box, the first of these boxes that contains the point has
+it as its simplest point, unless that box also holds a rational of a smaller denominator. -/
+def widenings (box root : Box) : List Box :=
+  let pairs := box.zip root
+  let steps := pairs.foldl (init := 0) fun steps (I, J) =>
+    if I.lo < I.hi then max steps (Nat.log2 (Rat.ceil ((J.hi - J.lo) / (I.hi - I.lo))).toNat + 2)
+    else steps
+  (List.range steps).map fun k => pairs.map fun (I, J) =>
+    let radius := (I.hi - I.lo) * 2 ^ k
+    ⟨max J.lo ((I.lo + I.hi) / 2 - radius), min J.hi ((I.lo + I.hi) / 2 + radius)⟩
+
 /--
 A multiplier `μ > 0` at which a margin is positive, if the search finds one in the given range:
 the best of the powers `2 ^ (k / 4)` between `2 ^ (-12)` and `2 ^ 12` that the range holds (or
@@ -726,5 +757,59 @@ def formPiece (atoms : Array Q(ℝ)) (expansion : Expansion) (multiplier : ℚ) 
     StateRefT ReifyState MetaM (Option FormPiece) := do
   let some identity ← formIdentity atoms expansion multiplier | return none
   return some (identity.piece expansion.first (expansion.second.getD .trivial))
+
+/--
+The forms of the comparisons that are undecided at a box where the search stopped. The boxes are
+the box where the search started, the boxes between it and the stopped box (`widenings`) and the
+stopped box, from the largest to the smallest, and each box is tried with the form around its own
+simplest rational point. Several boxes in a row can share that point; its form is built once and
+tried on each of them, from the largest to the smallest, since a matrix that is not definite on
+a box can be definite on a smaller one. For each comparison the first box on which the matrix of
+its form is positive definite, or semidefinite for a strict comparison, wins. Where the
+comparison holds with equality at a rational point near the stopped box, that point is the
+simplest point of the first box that contains it, unless that box holds a rational of a smaller
+denominator too. Failing all of these, the form around the simplest point of the box where the
+search started is tried on the stopped box, where a form that vanishes on a whole line or plane
+has no linear part. A form is built only when the screening test with exact arithmetic on the
+enclosures of `oracle` accepts its matrix on a box: a matrix that it rejects is rejected by the
+oracle's test as well.
+-/
+def formsAt (atoms : Array Q(ℝ)) (literals : Array Literal) (stuck : Stuck) (root : Box)
+    (widths : Array ℚ) (oracle : Box → Option Oracle) :
+    StateRefT ReifyState MetaM (Array FormPiece) := do
+  let undecided := stuck.work.undecided.map (·.1.source)
+  -- each box with its center, the largest boxes first, and the root's center on the stopped box
+  let boxes := root :: (widenings stuck.box root).reverse ++ [stuck.box]
+  let pairs := (boxes.map fun box => (centersOf box widths, box)) ++
+    [(centersOf root widths, stuck.box)] |>.eraseDups
+  let centers := (pairs.map (·.1)).eraseDups.toArray
+  let candidates := pairs.map fun (center, box) => (centers.idxOf center, box)
+  let mut found := #[]
+  for literal in literals do
+    have a : Q(ℝ) := literal.lhs
+    have b : Q(ℝ) := literal.rhs
+    let source : Q(Prop) := if literal.strict then q($a < $b) else q($a ≤ $b)
+    unless undecided.contains source do continue
+    -- the expansion and the form around each center, built the first time a box needs them
+    let mut expansions : Array (Option Expansion) := .replicate centers.size none
+    let mut pieces : Array (Option (Option FormPiece)) := .replicate centers.size none
+    for (k, box) in candidates do
+      let some onBox := oracle box | continue
+      let expansion ← match expansions[k]?.join with
+        | some expansion => pure expansion
+        | none => Expansion.of atoms literal none centers[k]!
+      expansions := expansions.set! k (some expansion)
+      if expansion.isBound then break
+      -- the screening test first: the identity of a form that fails it need not be proved
+      unless (expansion.data 0).screen (← expansion.ranges onBox) (!literal.strict) do continue
+      let piece? ← match pieces[k]?.join with
+        | some piece? => pure piece?
+        | none => formPiece atoms expansion 0
+      pieces := pieces.set! k (some piece?)
+      let some piece := piece? | continue
+      if onBox.definite (!literal.strict) piece.form then
+        found := found.push piece
+        break
+  return found
 
 end FloatLib.Numerics.Interval.Tactic.Constraints

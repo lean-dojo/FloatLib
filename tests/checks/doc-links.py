@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Check the links of the repository's Markdown files.
 
-For every tracked ``.md`` file outside ``benchmarks/``, ``third_party/`` and the result bundles this
-checks
+For every tracked ``.md`` file this checks
 
 * guide links ``#/chapter/<slug>`` and ``#/chapter/<slug>/<anchor>``: the chapter exists, and the
   anchor is a heading, an explicit ``<a id>`` or a figure of that chapter;
@@ -20,7 +19,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 files = subprocess.run(['git', '-C', str(root), 'ls-files', '*.md'], capture_output=True, text=True).stdout.split('\n')
-files = [f for f in files if f and not f.startswith(('benchmarks/', 'third_party/', 'tests/results/'))]
+files = [f for f in files if f]
 chapters_dir = root / 'site/content/chapters'
 
 def strip_code(text):

@@ -298,10 +298,14 @@ def status_bits(raised: frozenset[str], result_bits: int, fmt: BinaryFormat) -> 
 
 
 def has_unspecified_nan_sign(parsed: ParsedCase) -> bool:
-    """Whether the suite discarded information needed by the requested operation."""
+    """Whether the suite discarded information needed by the requested operation.
+
+    The suite's NaNs `Q` and `S` carry no sign, while `signBit` reads it and negation flips it, so
+    the result word of either is unknown. The checker compares the sign operations word for word.
+    """
 
     return (
-        parsed.operation.checker_name == "signBit"
+        parsed.operation.checker_name in {"signBit", "neg"}
         and any(operand in {"Q", "S"} for operand in parsed.operands)
     )
 
@@ -324,6 +328,20 @@ def uses_legacy_nan_precedence(parsed: ParsedCase) -> bool:
         kind == "Q"
         and "S" in parsed.operands[index + 1 :]
         and "i" not in parsed.raised
+    )
+
+
+def raises_invalid_in_sign_operation(parsed: ParsedCase) -> bool:
+    """Whether the row raises invalid for copy, negate or abs of a signaling NaN.
+
+    IEEE 754-2019 clause 5.5.1 makes these operations quiet: they signal no exception, also for
+    a signaling NaN, and FloatLib's `Model.copy`, `Model.neg` and `Model.abs` report no flag.
+    """
+
+    return (
+        parsed.operation.checker_name in {"copy", "neg", "abs"}
+        and parsed.operands == ("S",)
+        and parsed.raised == frozenset("i")
     )
 
 
@@ -429,6 +447,10 @@ def classify_suite(suite: Path) -> tuple[Counter[str], list[EmittedCase]]:
             counters["unsupported"] += 1
             counters["unsupported_nan_precedence"] += 1
             continue
+        if raises_invalid_in_sign_operation(parsed):
+            counters["unsupported"] += 1
+            counters["unsupported_sign_operation_invalid"] += 1
+            continue
         if uses_non_after_rounding_underflow(parsed):
             counters["unsupported"] += 1
             counters["unsupported_underflow_convention"] += 1
@@ -454,6 +476,7 @@ def classify_suite(suite: Path) -> tuple[Counter[str], list[EmittedCase]]:
             "unsupported_rounding_mode",
             "unsupported_nan_sign",
             "unsupported_nan_precedence",
+            "unsupported_sign_operation_invalid",
             "unsupported_underflow_convention",
         )
     )
@@ -479,6 +502,7 @@ def summary_dict(counters: Counter[str], groups: Counter[Group]) -> dict[str, ob
         "unsupported_rounding_mode",
         "unsupported_nan_sign",
         "unsupported_nan_precedence",
+        "unsupported_sign_operation_invalid",
         "unsupported_underflow_convention",
         "no_result",
         "trap_produced",
@@ -490,6 +514,10 @@ def summary_dict(counters: Counter[str], groups: Counter[Group]) -> dict[str, ob
             "nan_sign": "Q and S rows are omitted when the operation observes an unspecified sign",
             "nan_precedence": (
                 "rows using IBM's quiet-NaN-first exception precedence are omitted"
+            ),
+            "sign_operation_invalid": (
+                "copy, negate and abs rows that raise invalid for a signaling NaN are omitted; "
+                "IEEE 754-2019 clause 5.5.1 makes these operations quiet"
             ),
             "underflow": (
                 "only v (tininess after rounding) is comparable; u and w rows are omitted"

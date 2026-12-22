@@ -7,6 +7,7 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Root.Runtime
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.ScaleProof
+public import FloatLib.Numerics.Exact.RationalLogarithm
 
 /-!
 # Decimal coefficient range for arbitrary integer-degree roots
@@ -20,6 +21,62 @@ range, and is the smallest grid that works. The argument uses exact powers and h
 @[expose] public section
 
 namespace FloatLib.Floats.Formats.DecimalInterchange
+
+/-- `rootLeading` is the decimal exponent of the leading digit of the radicand on the scale of
+the least quantum, `Nat.log 10 ⌊x / 10 ^ (degree × minQuantum)⌋₊`. -/
+theorem rootLeading_eq (f : Format) (degree : Nat) (x : ℚ) :
+    rootLeading f degree x = Nat.log 10 ⌊x / (10 : ℚ) ^ ((degree : Int) * f.minQuantum)⌋₊ := by
+  have hpow : (0 : ℚ) < (10 : ℚ) ^ ((degree : Int) * f.minQuantum) := zpow_pos (by norm_num) _
+  unfold rootLeading
+  split_ifs with hx
+  · have hy : 0 < x / (10 : ℚ) ^ ((degree : Int) * f.minQuantum) := div_pos hx hpow
+    have hlog := Numerics.RationalBinary.log_div_zpow (K := ℚ) (by norm_num : 1 < 10) hx
+      ((degree : Int) * f.minQuantum)
+    rw [Nat.cast_ofNat] at hlog
+    rw [← hlog]
+    rcases le_or_gt 1 (x / (10 : ℚ) ^ ((degree : Int) * f.minQuantum)) with h1 | h1
+    · rw [Int.log_of_one_le_right 10 h1]
+      simp
+    · rw [Nat.floor_eq_zero.mpr h1, Nat.log_zero_right]
+      have hneg := (Int.lt_zpow_iff_log_lt (b := 10) (x := 0) (by norm_num) hy).mp
+        (by simpa using h1)
+      omega
+  · have hle : x / (10 : ℚ) ^ ((degree : Int) * f.minQuantum) ≤ 0 :=
+      div_nonpos_of_nonpos_of_nonneg (not_lt.mp hx) hpow.le
+    rw [Nat.floor_eq_zero.mpr (hle.trans_lt one_pos), Nat.log_zero_right]
+
+/-- The root grid is the least quantum plus the grid shift of the radicand on the scale of the
+least quantum. -/
+theorem rootQuantum_eq (f : Format) (degree : Nat) (x : ℚ) :
+    rootQuantum f degree x = f.minQuantum +
+      (rootScaleShift f.precision degree (x / (10 : ℚ) ^ ((degree : Int) * f.minQuantum)) :
+        Int) := by
+  rw [rootQuantum, rootLeading_eq, rootScaleShift]
+
+/-- `rootTiny` decides whether the radicand lies below the `degree`-th power of the least normal
+magnitude. -/
+theorem rootTiny_eq (f : Format) (degree : Nat) (x : ℚ) :
+    rootTiny f degree x = decide (x < f.minNormal ^ degree) := by
+  obtain ⟨k, hk⟩ : ∃ k, f.precision = k + 1 :=
+    ⟨f.precision - 1, by have := f.precision_pos; omega⟩
+  have hnormal : f.minNormal ^ degree =
+      (10 : ℚ) ^ ((degree : Int) * ((f.precision : Int) - 1 + f.minQuantum)) := by
+    rw [Format.minNormal, hk, Nat.add_sub_cancel, mul_pow, ← pow_mul,
+      ← zpow_natCast (10 : ℚ) (k * degree), ← zpow_natCast ((10 : ℚ) ^ f.minQuantum) degree,
+      ← zpow_mul, ← zpow_add₀ (by norm_num : (10 : ℚ) ≠ 0)]
+    congr 1
+    push_cast
+    ring
+  unfold rootTiny
+  rw [hnormal]
+  by_cases hx : 0 < x
+  · have h := Int.lt_zpow_iff_log_lt (b := 10) (R := ℚ) (by norm_num)
+      (x := (degree : Int) * ((f.precision : Int) - 1 + f.minQuantum)) hx
+    rw [Nat.cast_ofNat] at h
+    simp only [hx, decide_true, Bool.not_true, Bool.false_or, h]
+  · have hlt : x < (10 : ℚ) ^ ((degree : Int) * ((f.precision : Int) - 1 + f.minQuantum)) :=
+      (not_lt.mp hx).trans_lt (zpow_pos (by norm_num) _)
+    simp [hx, hlt]
 
 /-- The root grid shift is large enough: a scaled radicand is below `10 ^ (degree * (p + shift))`,
 so its root has at most `p` digits after the shift. -/
@@ -79,7 +136,7 @@ private theorem div_rootQuantum_eq (f : Format) (degree : Nat) (x : ℚ) :
       x / (10 : ℚ) ^ ((degree : Int) * f.minQuantum) /
         (10 : ℚ) ^ (degree * rootScaleShift f.precision degree
           (x / (10 : ℚ) ^ ((degree : Int) * f.minQuantum))) := by
-  rw [rootQuantum, mul_add, ← Nat.cast_mul, zpow_add₀ (by norm_num), zpow_natCast, div_div]
+  rw [rootQuantum_eq, mul_add, ← Nat.cast_mul, zpow_add₀ (by norm_num), zpow_natCast, div_div]
 
 /-- The scaled radicand is strictly below the power of the coefficient bound. -/
 theorem div_rootQuantum_lt (f : Format) {degree : Nat} (hn : 0 < degree) (x : ℚ) :
@@ -106,7 +163,7 @@ theorem rootQuantum_le (f : Format) {degree : Nat} (hn : 0 < degree) {x : ℚ} (
     rw [div_lt_iff₀ hu, Nat.mul_add, pow_add, Nat.mul_comm degree f.precision]
     linarith
   have h := rootScaleShift_le_of_lt f.precision_pos hn (div_nonneg hx hu.le) hscaled
-  unfold rootQuantum
+  rw [rootQuantum_eq]
   omega
 
 /-- The grid for an exact positive-degree root is no coarser than any valid representation
@@ -129,7 +186,7 @@ theorem payloadBound_pow_le_div_rootQuantum (f : Format) {degree : Nat} {x : ℚ
       x / (10 : ℚ) ^ ((degree : Int) * rootQuantum f degree x) := by
   let k := rootScaleShift f.precision degree
     (x / (10 : ℚ) ^ ((degree : Int) * f.minQuantum))
-  have hk : 0 < k := by unfold rootQuantum at hq; omega
+  have hk : 0 < k := by rw [rootQuantum_eq] at hq; omega
   have hp := f.precision_pos
   have he : degree * (f.precision + k - 1) = (f.precision - 1) * degree + degree * k := by
     rw [show f.precision + k - 1 = (f.precision - 1) + k by omega, Nat.mul_add,

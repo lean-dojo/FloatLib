@@ -42,7 +42,9 @@ local notation "Value" =>
 @[inline] def pown (value : Value) (exponent : Int) : Value :=
   ModelCodec.liftUnary (Model := Model format) (plan := plan) (Model.pown · exponent) value
 
-/-- Signed integer root, including reciprocal roots for negative degrees. -/
+/-- Signed integer root, including reciprocal roots for negative degrees: `Model.rootn` through
+the storage codec. Degree zero is invalid for every input (ISO/IEC 9899:2024 F.10.4.8), a NaN
+included, which gives that NaN quieted. -/
 @[inline] def rootn (value : Value) (degree : Int) : Value :=
   ModelCodec.liftUnary (Model := Model format) (plan := plan) (Model.rootn · degree) value
 

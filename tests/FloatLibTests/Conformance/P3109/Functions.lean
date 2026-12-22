@@ -148,4 +148,62 @@ example :
       (ofRat (1 / 4) : ExecFloat.P3109 F).toNatBits := by
   float_decide
 
+/-! ## Softplus far from zero
+
+Projection compares Softplus with every rounding threshold it probes, so a destination with a wide
+range probes boundaries up to `2^62` (Binary8p1sf), and a wide source gives arguments like `2^55`
+or `-4096`. The comparator decides these through logarithms of rationals and exponentiates
+neither. A destination with many significant bits probes boundaries just below the value, for
+which the comparator takes the logarithm of a rational with a long odd denominator; the last
+check also fails when Softplus takes more than four times as long as Exp of the same value, plus
+250 ms. The expected codes come from MPFR enclosures of `log1p(exp x)` and `exp x` projected by
+the report's formula. -/
+
+-- Softplus(2) = 2.13 into Binary8p1sf: 2 (code 65), and 4 toward positive infinity.
+#guard [RoundingMode.nearest, .up].map (fun mode => (Softplus
+    (ofNatBits 72 : ExecFloat.P3109 F) (.signed 8 1 .finite) mode).toNatBits) == [65, 66]
+
+-- Softplus(2^55) in Binary7p1ue: 2^55 (code 119), and 2^56 toward positive infinity.
+#guard [RoundingMode.nearest, .up].map (fun mode => (Softplus
+    (ofNatBits 119 : ExecFloat.P3109 (.unsigned 7 1 .extended)) (.unsigned 7 1 .extended)
+    mode).toNatBits) == [119, 120]
+
+-- Softplus(-2^16) into Binary8p3se: zero, and the least subnormal toward positive infinity.
+#guard [RoundingMode.nearest, .up].map (fun mode => (Softplus
+    (ofNatBits 208 : ExecFloat.P3109 (.signed 8 1 .extended)) .binary8p3se mode).toNatBits) ==
+    [0, 1]
+
+-- Softplus(-4096) = 2^-5909.27 in (16, 1, signed, extended): 2^-5909, and 2^-5910 toward
+-- negative infinity.
+#guard [RoundingMode.nearest, .down].map (fun mode => (Softplus
+    (ofNatBits 49164 : ExecFloat.P3109 (.signed 16 1 .extended)) (.signed 16 1 .extended)
+    mode).toNatBits) == [10475, 10474]
+
+/--
+Throws unless `softplus` and `exp` both return `expected`, and when `softplus` takes more than four
+times as long as `exp` plus 250 ms.
+-/
+def nearExp (expected : List Nat) (softplus exp : Unit → List Nat) : IO Unit := do
+  let start ← IO.monoMsNow
+  let expCodes ← IO.lazyPure exp
+  let middle ← IO.monoMsNow
+  let codes ← IO.lazyPure softplus
+  let stop ← IO.monoMsNow
+  unless codes == expected && expCodes == expected do
+    throw <| IO.userError s!"Softplus gave {codes} and Exp {expCodes}, not {expected}"
+  unless stop - middle ≤ 4 * (middle - start) + 250 do
+    throw <| IO.userError s!"Softplus took {stop - middle} ms and Exp {middle - start} ms"
+
+-- Softplus(-20623) = 2^-29752.7 from (32, 16, signed, extended) into (64, 48, signed, extended),
+-- to nearest and toward positive infinity: the codes of Exp of the same value, in about the same
+-- time.
+set_option compiler.extract_closed false in
+#eval nearExp [424356078703586178, 424356078703586179]
+  (fun _ => [RoundingMode.nearest, .up].map fun mode => (Softplus
+    (ofRat (-20623) : ExecFloat.P3109 (.signed 32 16 .extended)) (.signed 64 48 .extended)
+    mode).toNatBits)
+  (fun _ => [RoundingMode.nearest, .up].map fun mode => (Exp
+    (ofRat (-20623) : ExecFloat.P3109 (.signed 32 16 .extended)) (.signed 64 48 .extended)
+    mode).toNatBits)
+
 end FloatLibTests.Conformance.P3109.Functions

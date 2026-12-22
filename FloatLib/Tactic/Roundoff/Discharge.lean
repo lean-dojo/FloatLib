@@ -274,11 +274,69 @@ def refutesClosed (condition : Lean.Expr) : TacticM Bool := withoutModifyingStat
   let negation ← mkFreshExprMVar (mkNot condition)
   closeByArithmetic negation.mvarId!
 
+/-- The module whose import registers the model rules of `roundoff`: the relative rules of model
+operations, and the only rules of a scaling and of a cast into a destination that is not IEEE. -/
+def modelRulesModule : Name :=
+  `FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Rounding
+
+/-- The note of a refusal of `what`, whose only rules come with `modelRulesModule`: it names that
+import where the environment does not have it, and is empty where it does. -/
+def modelRulesNote (what : MessageData) : CoreM MessageData := do
+  if ((← getEnv).getModuleIdx? modelRulesModule).isSome then return m!""
+  return m!"\nThe rules for {what} come with the import `{modelRulesModule}`."
+
+/-- Whether `source` takes a rounding attribute other than the default: an argument of type
+`Model.IEEERoundingMode` that is not `nearest`. -/
+def otherAttribute (source : Lean.Expr) : MetaM Bool :=
+  source.getAppArgs.anyM fun argument => do
+    unless (← whnfR (← inferType argument)).isConstOf ``Model.IEEERoundingMode do return false
+    return !argument.isConstOf ``Model.IEEERoundingMode.nearest
+
+/-- The destination of `source` when it is a cast `Model.cast src dst x` in the default attribute
+into a format `dst` that is not IEEE, whose `isIEEE` computes to `false`. -/
+def castBeyondIEEE? (source : Lean.Expr) : MetaM (Option Lean.Expr) := do
+  unless source.isAppOf ``Model.cast && source.getAppNumArgs ≥ 3 do return none
+  if ← otherAttribute source then return none
+  let destination := source.getArg! 1
+  if destination.hasFVar || destination.hasMVar then return none
+  let isIEEE ← tryCatchRuntimeEx
+    (withTheReader Core.Context ({ · with maxHeartbeats := 500 * 1000 }) <| withCurrHeartbeats <|
+      withDefault (whnf (mkApp (mkConst ``FloatFormat.isIEEE) destination)))
+    fun _ => pure (mkConst ``Bool.true)
+  return if isIEEE.isConstOf ``Bool.false then some destination else none
+
+/-- The note of a refusal of `source` that the rules of `modelRulesModule` would lift, a scaling
+in the default attribute or a cast into a destination that is not IEEE (`modelRulesNote`); empty
+for any other source. -/
+def modelRulesNote? (source : Lean.Expr) : MetaM MessageData := do
+  if source.isAppOf ``Model.scale && !(← otherAttribute source) then
+    return ← modelRulesNote m!"a scaling"
+  if let some destination ← castBeyondIEEE? source then
+    return ← modelRulesNote m!"a cast into `{destination}`, a destination that is not IEEE,"
+  return m!""
+
+/-- The note of the false condition `condition`, the open premise `goal` of the generated proof
+`proof`, when it asks for an IEEE destination of a cast rule (`modelRulesNote`); empty for any
+other condition. -/
+private def castPremiseNote (proof : Lean.Expr) (goal : MVarId) (condition : Lean.Expr) :
+    MetaM MessageData := do
+  let some (_, test, _) := condition.eq? | return m!""
+  unless test.isAppOfArity ``FloatFormat.isIEEE 1 do return m!""
+  let proof ← instantiateMVars proof
+  let some rule := proof.find? fun term =>
+      term.getAppFn.isConst && term.getAppArgs.contains (.mvar goal) | return m!""
+  let some info := (← getEnv).find? rule.getAppFn.constName! | return m!""
+  unless (info.type.find? (·.isConstOf ``Model.cast)).isSome do return m!""
+  modelRulesNote m!"a cast into `{test.appArg!}`, a destination that is not IEEE,"
+
 /-- Refuse a generated conditional theorem when a closed obligation is false: when it computes to
 false, or when arithmetic refutes it (`refutesClosed`), such as the range of the literal `1e40` in
 binary32 or the condition `0 < 0` of a division by the literal `0`. The check is bounded, and it
-cannot decide whether arbitrary premises are consistent. -/
-def checkGeneratedConditions (pending : Array MVarId) : TacticM Unit := do
+cannot decide whether arbitrary premises are consistent. With the generated proof `proof?`, an
+IEEE destination that a cast rule asks for names the import of the rules for other destinations
+(`castPremiseNote`). -/
+def checkGeneratedConditions (pending : Array MVarId) (proof? : Option Lean.Expr := none) :
+    TacticM Unit := do
   for goal in pending do
     if ← goal.isAssigned then continue
     let condition ← instantiateMVars (← goal.getType)
@@ -287,7 +345,10 @@ def checkGeneratedConditions (pending : Array MVarId) : TacticM Unit := do
       let decision ← withDefault (whnf (← mkDecide condition))
       return if decision.isConstOf ``Bool.false then some () else none
     if refuted?.isSome || (← refutesClosed condition) then
-      throwError "roundoff: a required numerical condition is false: {condition}"
+      let note ← match proof? with
+        | some proof => castPremiseNote proof goal condition
+        | none => pure m!""
+      throwError "roundoff: a required numerical condition is false: {condition}{note}"
 
 /-- The head of `value` once the definitions that the analysis unfolds in the program are
 unfolded (`programCanUnfold`), as far as it tells two values apart: a variable, a constant

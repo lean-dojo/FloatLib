@@ -60,7 +60,9 @@ noncomputable def clamp (W : FloatFormat) (low high x : Nat) : Nat :=
 noncomputable def blockMax (W : FloatFormat) (block : List Nat) : Nat :=
   List.foldl
     (fun best x =>
-      (fun a => Bool.casesOn (motive := fun _ => Nat) (Nat.beq (compareWords W best a) 0) best a)
+      (fun a => Bool.casesOn (motive := fun _ => Nat)
+          (Nat.beq (BinaryInterchange.KernelPath.nanCode W x) 1)
+          (Bool.casesOn (motive := fun _ => Nat) (Nat.beq (compareWords W best a) 0) best a) a)
         (BinaryInterchange.KernelPath.abs W x))
     0 block
 
@@ -116,10 +118,13 @@ theorem blockMax_eq (block : List (Model W)) :
           (fun best x =>
             (fun a =>
               Bool.casesOn (motive := fun _ => Nat)
-                (Nat.beq (compareWords W best a) 0) best a)
+                (Nat.beq (BinaryInterchange.KernelPath.nanCode W x) 1)
+                (Bool.casesOn (motive := fun _ => Nat)
+                  (Nat.beq (compareWords W best a) 0) best a) a)
               (BinaryInterchange.KernelPath.abs W x))
           init.toNatBits (block.map toNatBits) =
-        (block.foldl (fun best x => if compare best (abs x) = some .lt then abs x else best)
+        (block.foldl
+          (fun best x => if isNaN x = true ∨ compare best (abs x) = some .lt then abs x else best)
           init).toNatBits := by
     intro block
     induction block with
@@ -129,8 +134,9 @@ theorem blockMax_eq (block : List (Model W)) :
       rw [List.map_cons, List.foldl_cons, List.foldl_cons, ← ih]
       congr 1
       dsimp only
-      rw [BinaryInterchange.KernelPath.abs_eq_spec, compare_eq_zero_iff]
-      by_cases h : compare init (abs x) = some .lt <;> simp [h]
+      rw [BinaryInterchange.KernelPath.abs_eq_spec, compare_eq_zero_iff,
+        BinaryInterchange.KernelPath.nanCode_eq]
+      cases hx : isNaN x <;> by_cases h : compare init (abs x) = some .lt <;> simp [h]
   have hzero : (zero W false).toNatBits = 0 := by
     rw [show zero W false = posZero W by simp [zero]]
     exact BinaryInterchange.KernelPath.toNatBits_posZero W

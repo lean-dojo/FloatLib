@@ -28,7 +28,7 @@ exponent field plus the fraction.
 * `taper a = 2 ^ ⌊a⌋ * (1 + fract a)` is the value of a tail: the piecewise linear interpolation
   of `2 ^ a` between the integers. `taper_strictMono`: it is strictly increasing.
 * `val es k a = 2 ^ (k * 2 ^ es) * taper a` is the value with regime `k` and tail `a`
-  (Posit Standard (2022), §3.2.2 with `2 ^ es` in place of `4`).
+  (Posit Standard (2022), §3.3 with `2 ^ es` in place of `4`).
 * `pos p es k a` is the position of that value on the scale of the codes with `p` payload bits:
   the number whose binary expansion is the regime run, its terminator, the exponent field and
   the fraction, with the binary point after `p` bits. A value that a code represents has that

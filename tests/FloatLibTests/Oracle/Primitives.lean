@@ -8,15 +8,23 @@ module
 
 import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
 import FloatLibTests.Fixtures.NativeIEEE
+import FloatLibTests.Oracle.Arithmetic
 
 /-!
 # Primitive IEEE vectors for an external MPFR oracle
 
 `oracle primitives` emits results from logical `Model` operations with `status := true` for
-binary32 and binary64. A compact named suite covers NaNs, infinities, invalid operations,
-division by zero, and exact subnormal results, which must not report underflow. A fixed-seed
-generator makes more operands at runtime, and generated corpora are deliberately not checked in.
-Every diagnostic identifier contains the seed and sample index needed to reproduce a failure.
+binary32 and binary64, in all six rounding directions. A compact named suite covers NaNs,
+infinities, invalid operations, division by zero, and exact subnormal results, which must not
+report underflow. A fixed-seed generator makes more operands at runtime, and generated corpora are
+deliberately not checked in. Every diagnostic identifier contains the seed and sample index needed
+to reproduce a failure.
+
+Each line also carries the result word of `Binary32` or `Binary64` without status,
+`ExecFloat.Binary.add x y (mode := m)` and its siblings (`Arithmetic.configured?`): the kernel the
+planner selected in nearest-even (and for square root in nearest-away), and the compiled model
+path in the other directions, away from zero included. The checker compares it with MPFR like the
+model's word.
 
 The external checker treats MPFR as the finite arithmetic oracle. IEEE signaling-NaN detection,
 NaN payload policy, and invalid-operation precedence cannot be delegated to MPFR, whose number
@@ -29,26 +37,9 @@ open FloatLibTests.Fixtures.NativeIEEE
 
 namespace FloatLibTests.Oracle.Primitives
 
-inductive Operation where
-  | add
-  | sub
-  | mul
-  | div
-  | sqrt
-  | fma
-  deriving BEq
-
-def Operation.label : Operation → String
-  | .add => "add"
-  | .sub => "sub"
-  | .mul => "mul"
-  | .div => "div"
-  | .sqrt => "sqrt"
-  | .fma => "fma"
-
 structure RawCase where
   name : String
-  operation : Operation
+  operation : Arithmetic
   operands : Array Nat
 
 def exceptionalCases {Word : Type}
@@ -129,7 +120,7 @@ def exactSubnormalCases (format : FloatFormat) : Array RawCase :=
 def nextState (state : UInt64) : UInt64 :=
   state * 6364136223846793005 + 1442695040888963407
 
-def operationAt (index : Nat) : Operation :=
+def operationAt (index : Nat) : Arithmetic :=
   match index % 6 with
   | 0 => .add
   | 1 => .sub
@@ -144,9 +135,8 @@ def randomCases (seed : UInt64) (width count : Nat) : Array RawCase := Id.run do
   let mut result := #[]
   for index in [0:count] do
     let operation := operationAt index
-    let arity := if operation == .sqrt then 1 else if operation == .fma then 3 else 2
     let mut operands := #[]
-    for _ in [0:arity] do
+    for _ in [0:operation.arity] do
       state := nextState state
       operands := operands.push (state.toNat % modulus)
     result := result.push {
@@ -157,7 +147,7 @@ def randomCases (seed : UInt64) (width count : Nat) : Array RawCase := Id.run do
   return result
 
 def applyOperation {format : FloatFormat}
-    (operation : Operation) (operands : Array (Model format))
+    (operation : Arithmetic) (operands : Array (Model format))
     (mode : Model.IEEERoundingMode) : IO (Model.IEEEOutcome format) :=
   match operation, operands.toList with
   | .add, [left, right] => pure <| Model.add left right (mode := mode) (status := true)
@@ -169,11 +159,13 @@ def applyOperation {format : FloatFormat}
       Model.fma left right addend (mode := mode) (status := true)
   | _, _ => throw <| IO.userError s!"invalid arity for {operation.label}"
 
-def emitCase (format : FloatFormat) (test : RawCase)
+def emitCase (format : FloatFormat) (configured : Arithmetic.Run) (test : RawCase)
     (mode : Model.IEEERoundingMode) (modeLabel : String) : IO Unit := do
   let operands := test.operands.map (Model.ofNatBits (fmt := format))
   let outcome ← applyOperation test.operation operands mode
   let status := outcome.status
+  let some configuredBits := configured test.operation mode test.operands.toList
+    | throw <| IO.userError s!"invalid arity for {test.operation.label}"
   let fields := #[
     test.name,
     test.operation.label,
@@ -182,6 +174,7 @@ def emitCase (format : FloatFormat) (test : RawCase)
     toString format.fracWidth,
     toString format.exponentBias,
     toString outcome.value.toNatBits,
+    toString configuredBits,
     toString status.invalid.toNat,
     toString status.divideByZero.toNat,
     toString status.overflow.toNat,
@@ -192,14 +185,16 @@ def emitCase (format : FloatFormat) (test : RawCase)
   IO.println <| String.intercalate "\t" fields.toList
 
 def emitFormat (format : FloatFormat) (tests : Array RawCase) : IO Unit := do
+  let some configured := Arithmetic.configured? format
+    | throw <| IO.userError "no configured type has this layout"
   for test in tests do
     for mode in Model.IEEERoundingMode.all do
-      emitCase format test mode mode.name
+      emitCase format configured test mode mode.name
 
 /-- Emit primitive binary32 and binary64 vectors. -/
 public def run : IO Unit := do
   IO.println <|
-    "# name\top\tmode\texpWidth\tfracWidth\tbias\tbits\tinvalid\tdivideByZero" ++
+    "# name\top\tmode\texpWidth\tfracWidth\tbias\tbits\tconfigured\tinvalid\tdivideByZero" ++
       "\toverflow\tunderflow\tinexact\tcount\toperands..."
   emitFormat FloatFormat.binary32 <|
     exceptionalCases binary32Cases UInt32.toNat ++

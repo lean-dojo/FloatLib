@@ -23,7 +23,10 @@ The standard lets an implementation associate in any order and evaluate in any w
 operand is decoded without error, the magnitudes or the squares are added in the exact dyadic
 domain, and the result is rounded once into `destination`, in any rounding direction. Source and
 destination formats may differ. The reductions that round at every step, in a chosen order and
-accumulator format, are `Numerics.ReductionTree` and `Model.mulAcc`.
+accumulator format, are `Numerics.ReductionTree` and `Model.mulAcc`. The exact accumulator is the
+one of `sum` and `dot`, an integer about as wide as the exponent gap of the terms plus their
+significands and carries (`Reduction.Runtime`), and a square doubles the exponent and the width
+of the significand of its operand.
 
 Their special cases differ from those of `sum` and `dot` in one point (N1797 F.10.10a.2 and
 F.10.10a.3): the result is `+∞` if any operand is an infinity, and only otherwise a NaN if an

@@ -8,6 +8,7 @@ module
 
 public import FloatLib.Numerics.Exact.RationalPower.Exact.Runtime
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.NumberTheory.Padics.PadicVal.Basic
 public import Mathlib.NumberTheory.Real.Irrational
 
 /-!
@@ -23,6 +24,11 @@ criterion here.
 
 Capped exponentiation is proved against the closed form `if base ^ exponent ≤ cap then ...`. We
 reason about that power symbolically and never evaluate it.
+
+The scaled equality test is exact too. The odd parts that `oddScale` splits off have 2-adic
+valuation zero, so if a power of one of them times `2 ^ r` is the other, raising both sides to the
+product of the denominators and comparing Mathlib's `padicValRat 2` gives `r = 0`
+(`scaledPowEq_iff`).
 
 The dyadic builder is exact in both directions. A value it builds is the described power. When it
 builds none, either the root's denominator has an odd prime factor, which divides the denominator of
@@ -260,6 +266,25 @@ theorem exactRoot?_spec (base exponent : ℚ) (hbase : 0 < base) :
     simp at h
 
 /--
+Removing the trailing zeros of a positive integer leaves a positive odd factor, and the integer is
+that factor times the removed power of two.
+-/
+private theorem oddFactor_spec {m : ℤ} (hm : 0 < m) :
+    0 < m >>> m.trailingZeros ∧ (m >>> m.trailingZeros) % 2 = 1 ∧
+      m = (m >>> m.trailingZeros) * 2 ^ m.trailingZeros := by
+  have hdiv : m >>> m.trailingZeros = m / 2 ^ m.trailingZeros := Int.shiftRight_eq_div_pow _ _
+  have hodd := Int.shiftRight_trailingZeros_mod_two hm.ne'
+  have hnonneg : 0 ≤ m >>> m.trailingZeros := by
+    rw [hdiv]
+    exact Int.ediv_nonneg hm.le (by positivity)
+  refine ⟨?_, hodd, ?_⟩
+  · rcases hnonneg.lt_or_eq with hpos | hzero
+    · exact hpos
+    · rw [← hzero] at hodd
+      simp at hodd
+  · rw [hdiv, Int.ediv_mul_cancel (Int.two_pow_trailingZeros_dvd hm.ne')]
+
+/--
 Removing the trailing zeros of a positive numerator leaves a positive odd factor, and the numerator
 is that factor times the removed power of two.
 -/
@@ -267,23 +292,91 @@ private theorem oddPart_spec {base : ℚ} (hbase : 0 < base) :
     0 < base.num >>> base.num.trailingZeros ∧
       (base.num >>> base.num.trailingZeros).natAbs % 2 = 1 ∧
       base.num = (base.num >>> base.num.trailingZeros) * 2 ^ base.num.trailingZeros := by
-  have hnum : base.num ≠ 0 := (Rat.num_pos.mpr hbase).ne'
-  have hdiv : base.num >>> base.num.trailingZeros = base.num / 2 ^ base.num.trailingZeros :=
-    Int.shiftRight_eq_div_pow _ _
-  have hodd := Int.shiftRight_trailingZeros_mod_two hnum
-  have hnonneg : 0 ≤ base.num >>> base.num.trailingZeros := by
-    rw [hdiv]
-    exact Int.ediv_nonneg (Rat.num_nonneg.mpr hbase.le) (by positivity)
-  have hpositive : 0 < base.num >>> base.num.trailingZeros := by
-    rcases hnonneg.lt_or_eq with hpos | hzero
-    · exact hpos
-    · rw [← hzero] at hodd
-      simp at hodd
-  refine ⟨hpositive, ?_, ?_⟩
-  · have hcast : ((base.num >>> base.num.trailingZeros).natAbs : ℤ) =
-        base.num >>> base.num.trailingZeros := Int.natAbs_of_nonneg hnonneg
-    omega
-  · rw [hdiv, Int.ediv_mul_cancel (Int.two_pow_trailingZeros_dvd hnum)]
+  obtain ⟨hpositive, hodd, hsplit⟩ := oddFactor_spec (Rat.num_pos.mpr hbase)
+  refine ⟨hpositive, ?_, hsplit⟩
+  have hcast : ((base.num >>> base.num.trailingZeros).natAbs : ℤ) =
+      base.num >>> base.num.trailingZeros := Int.natAbs_of_nonneg hpositive.le
+  omega
+
+/-- An odd integer has 2-adic valuation zero. -/
+private theorem padicValRat_two_of_odd {m : ℤ} (hodd : m % 2 = 1) :
+    padicValRat 2 (m : ℚ) = 0 := by
+  rw [padicValRat.of_int, padicValInt.eq_zero_of_not_dvd (by push_cast; omega)]
+  rfl
+
+/--
+The odd part of a positive rational is positive, has 2-adic valuation zero, and times the power of
+two that `oddScale` reports it is the rational.
+-/
+theorem oddScale_spec {q : ℚ} (hq : 0 < q) :
+    0 < (oddScale q).1 ∧ padicValRat 2 (oddScale q).1 = 0 ∧
+      q = (oddScale q).1 * 2 ^ (oddScale q).2 := by
+  obtain ⟨hn, hnOdd, hnSplit⟩ := oddFactor_spec (Rat.num_pos.mpr hq)
+  obtain ⟨hd, hdOdd, hdSplit⟩ :=
+    oddFactor_spec (show (0 : ℤ) < (q.den : ℤ) by exact_mod_cast q.den_pos)
+  have hnQ : (0 : ℚ) < ((q.num >>> q.num.trailingZeros : ℤ) : ℚ) := by exact_mod_cast hn
+  have hdQ : (0 : ℚ) < (((q.den : ℤ) >>> (q.den : ℤ).trailingZeros : ℤ) : ℚ) := by
+    exact_mod_cast hd
+  unfold oddScale
+  dsimp only
+  refine ⟨div_pos hnQ hdQ, ?_, ?_⟩
+  · rw [padicValRat.div hnQ.ne' hdQ.ne', padicValRat_two_of_odd hnOdd,
+      padicValRat_two_of_odd hdOdd, sub_zero]
+  · have hnum : (q.num : ℚ) =
+        ((q.num >>> q.num.trailingZeros : ℤ) : ℚ) * 2 ^ q.num.trailingZeros := by
+      exact_mod_cast hnSplit
+    have hden : ((q.den : ℤ) : ℚ) =
+        (((q.den : ℤ) >>> (q.den : ℤ).trailingZeros : ℤ) : ℚ) *
+          2 ^ (q.den : ℤ).trailingZeros := by
+      exact_mod_cast hdSplit
+    rw [zpow_sub₀ two_ne_zero, zpow_natCast, zpow_natCast]
+    calc q = (q.num : ℚ) / ((q.den : ℤ) : ℚ) := by
+          rw [Int.cast_natCast]
+          exact (Rat.num_div_den q).symm
+      _ = _ := by
+          rw [hnum, hden]
+          field_simp
+
+/--
+A real power of a positive rational of 2-adic valuation zero, times `2 ^ r`, is a positive
+rational of 2-adic valuation zero only for `r = 0`.
+-/
+private theorem eq_zero_of_rpow_mul_eq {odd target : ℚ} (hodd : 0 < odd)
+    (hoddValue : padicValRat 2 odd = 0) (htargetValue : padicValRat 2 target = 0)
+    (exponent r : ℚ) (h : (odd : ℝ) ^ (exponent : ℝ) * 2 ^ (r : ℝ) = (target : ℝ)) : r = 0 := by
+  have hoddReal : 0 < (odd : ℝ) := by exact_mod_cast hodd
+  have hden (q : ℚ) : (q : ℝ) * q.den = q.num := by
+    rw [Rat.cast_def]
+    field_simp
+  have hpower := congrArg (fun x : ℝ => x ^ (exponent.den * r.den)) h
+  simp only [mul_pow] at hpower
+  have hleft : ((odd : ℝ) ^ (exponent : ℝ)) ^ (exponent.den * r.den) =
+      (odd : ℝ) ^ (exponent.num * r.den) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_mul hoddReal.le, ← Real.rpow_intCast]
+    congr 1
+    push_cast
+    rw [← mul_assoc, hden]
+  have hright : ((2 : ℝ) ^ (r : ℝ)) ^ (exponent.den * r.den) =
+      (2 : ℝ) ^ (r.num * exponent.den) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), ← Real.rpow_intCast]
+    congr 1
+    push_cast
+    rw [mul_comm (exponent.den : ℝ), ← mul_assoc, hden]
+  rw [hleft, hright] at hpower
+  have hrational : odd ^ (exponent.num * r.den) * (2 : ℚ) ^ (r.num * exponent.den) =
+      target ^ (exponent.den * r.den) := by
+    apply Rat.cast_injective (α := ℝ)
+    push_cast
+    exact hpower
+  have hvaluation := congrArg (padicValRat 2) hrational
+  have htwo : padicValRat 2 (2 : ℚ) = 1 := by
+    simpa using padicValRat.self (p := 2) (by norm_num)
+  rw [padicValRat.mul (zpow_ne_zero _ hodd.ne') (zpow_ne_zero _ two_ne_zero), padicValRat.zpow,
+    padicValRat.zpow, padicValRat.pow, hoddValue, htargetValue, htwo] at hvaluation
+  have hzero : r.num * (exponent.den : ℤ) = 0 := by simpa using hvaluation
+  rcases mul_eq_zero.mp hzero with hnum | hden
+  · exact Rat.num_eq_zero.mp hnum
+  · exact absurd hden (by exact_mod_cast exponent.den_nz)
 
 /-- A natural number times a power of two is not a larger odd number times a power of two. -/
 private theorem natCast_mul_zpow_ne_odd {significand odd : Nat} (hodd : odd % 2 = 1)
@@ -513,5 +606,56 @@ theorem powEq_iff (base exponent target : ℚ) (hbase : 0 < base) :
     change false = true ↔ _
     simp only [Bool.false_eq_true, false_iff]
     exact hspec.ne_rat target
+
+/--
+For a positive base and target, the scaled equality test decides
+`base ^ exponent * 2 ^ shift = target`.
+-/
+theorem scaledPowEq_iff (base exponent shift target : ℚ) (hbase : 0 < base)
+    (htarget : 0 < target) :
+    scaledPowEq base exponent shift target = true ↔
+      (base : ℝ) ^ (exponent : ℝ) * 2 ^ (shift : ℝ) = (target : ℝ) := by
+  obtain ⟨hb, hbValue, hbSplit⟩ := oddScale_spec hbase
+  obtain ⟨-, htValue, htSplit⟩ := oddScale_spec htarget
+  have hbReal : 0 < ((oddScale base).1 : ℝ) := by exact_mod_cast hb
+  have hzpow (k : ℤ) : (2 : ℝ) ^ k = (2 : ℝ) ^ ((k : ℚ) : ℝ) := by
+    rw [Rat.cast_intCast, Real.rpow_intCast]
+  have hbaseReal :
+      (base : ℝ) = ((oddScale base).1 : ℝ) * 2 ^ (((oddScale base).2 : ℚ) : ℝ) := by
+    rw [← hzpow]
+    have hcast := congrArg (fun q : ℚ => (q : ℝ)) hbSplit
+    push_cast at hcast
+    exact hcast
+  have htargetReal :
+      (target : ℝ) = ((oddScale target).1 : ℝ) * 2 ^ (((oddScale target).2 : ℚ) : ℝ) := by
+    rw [← hzpow]
+    have hcast := congrArg (fun q : ℚ => (q : ℝ)) htSplit
+    push_cast at hcast
+    exact hcast
+  have hpower : (base : ℝ) ^ (exponent : ℝ) * 2 ^ (shift : ℝ) =
+      ((oddScale base).1 : ℝ) ^ (exponent : ℝ) *
+        2 ^ (((exponent * (oddScale base).2 + shift - (oddScale target).2 : ℚ)) : ℝ) *
+        2 ^ (((oddScale target).2 : ℚ) : ℝ) := by
+    rw [hbaseReal, Real.mul_rpow hbReal.le (Real.rpow_nonneg (by norm_num) _),
+      ← Real.rpow_mul (by norm_num), mul_assoc, mul_assoc, ← Real.rpow_add two_pos,
+      ← Real.rpow_add two_pos]
+    congr 2
+    push_cast
+    ring
+  have htwo : (0 : ℝ) < 2 ^ (((oddScale target).2 : ℚ) : ℝ) := Real.rpow_pos_of_pos two_pos _
+  unfold scaledPowEq
+  dsimp only
+  rw [Bool.and_eq_true, decide_eq_true_iff, powEq_iff _ _ _ hb, hpower, htargetReal]
+  constructor
+  · rintro ⟨hexponent, hodd⟩
+    rw [show exponent * (oddScale base).2 + shift - (oddScale target).2 = 0 by
+        rw [hexponent]; ring,
+      Rat.cast_zero, Real.rpow_zero, mul_one, hodd]
+  · intro h
+    have h' := mul_right_cancel₀ htwo.ne' h
+    have hr := eq_zero_of_rpow_mul_eq hb hbValue htValue exponent _ h'
+    refine ⟨by linarith [hr], ?_⟩
+    rw [hr, Rat.cast_zero, Real.rpow_zero, mul_one] at h'
+    exact h'
 
 end FloatLib.Numerics.RationalPower

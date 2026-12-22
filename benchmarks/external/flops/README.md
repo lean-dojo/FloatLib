@@ -65,5 +65,5 @@ compiled libraries and their adapters, and it can't separate the cost of an algo
 compiler.
 
 Both the [results](../../results/p3109-flops/results.json) and the
-[guide table](../../../site/content/chapters/12-performance.md#how-does-floatlib-compare-with-flops)
+[guide table](../../../site/content/chapters/12-performance.md#comparison-with-flops)
 report this workload on its own, apart from the IEEE and posit benchmark workloads.

@@ -74,6 +74,26 @@ theorem toInt_toModel_eq {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model
 
+namespace FloatLib.Numerics.Representations.FixedInt
+
+private theorem ofIntSaturating_eq_ite {width : Nat} (n : Int) :
+    ofIntSaturating (width := width) n =
+      if minValue width ≤ n then
+        if n ≤ maxValue width then ofInt n else maxCode width
+      else minCode width := by
+  have hbounds := minValue_le_maxValue (width := width)
+  split <;> rename_i hlower
+  · split <;> rename_i hupper
+    · simp [ofIntSaturating, clamp_eq_self (show InRange width n from ⟨hlower, hupper⟩)]
+    · rw [ofIntSaturating, clamp, Quantization.Saturating.clamp,
+        min_eq_left (by omega), max_eq_right hbounds]
+      exact ofInt_toInt (maxCode width)
+  · rw [ofIntSaturating, clamp, Quantization.Saturating.clamp,
+      min_eq_right (by omega), max_eq_left (by omega)]
+    exact ofInt_toInt (minCode width)
+
+end FloatLib.Numerics.Representations.FixedInt
+
 namespace FloatLib.Floats.Formats.BinaryInterchange.ExecDType
 
 open FloatLib.Numerics
@@ -83,14 +103,44 @@ open FloatLib.Numerics.Representations
 Toward-zero signed conversion with Lean's native exceptional-value policy.
 
 It uses the checked conversion's exact decoder and integral rounder, then saturates finite
-overflow. Infinities select their signed endpoint and NaN selects zero.
+overflow. A nonzero finite source whose exponent exceeds `width` gives the endpoint of its sign
+before its integer is formed, which is the saturation of that integer
+(`convertToIntegerExactSaturating_of_exactValue_eq_finite`). Infinities select their signed
+endpoint and NaN selects zero.
 -/
 def convertToIntegerExactSaturating {fmt : FloatFormat} (width : Nat) (x : Model fmt)
     : FixedInt width :=
   match Model.exactValue x with
-  | .finite d => FixedInt.ofIntSaturating (Model.roundDyadicToInt .towardZero d)
+  | .finite d =>
+      if d.significand ≠ 0 ∧ (width : Int) < d.exponent then
+        if d.negative then FixedInt.minCode width else FixedInt.maxCode width
+      else FixedInt.ofIntSaturating (Model.roundDyadicToInt .towardZero d)
   | .infinity negative => if negative then FixedInt.minCode width else FixedInt.maxCode width
   | .nan _ _ _ => FixedInt.ofInt 0
+
+/--
+A finite source converts to the saturating encoding of its integer truncated toward zero, for
+every width and format descriptor. A nonzero source whose exponent exceeds `width` lies beyond the
+signed range on the side of its sign (`roundDyadicToInt_beyond_of_lt_exponent`), so that encoding
+is the endpoint of its sign.
+-/
+theorem convertToIntegerExactSaturating_of_exactValue_eq_finite {fmt : FloatFormat}
+    {width : Nat} (x : Model fmt) (d : Numerics.Dyadic) (hvalue : Model.exactValue x = .finite d) :
+    convertToIntegerExactSaturating width x =
+      FixedInt.ofIntSaturating (Model.roundDyadicToInt .towardZero d) := by
+  simp only [convertToIntegerExactSaturating, hvalue]
+  split
+  · rename_i hlarge
+    have hbeyond := roundDyadicToInt_beyond_of_lt_exponent (width := width) .towardZero
+      hlarge.1 hlarge.2
+    have hbounds := FixedInt.minValue_le_maxValue (width := width)
+    rw [FixedInt.ofIntSaturating_eq_ite]
+    cases hnegative : d.negative <;> rw [hnegative] at hbeyond
+    · rw [ite_eq_right Bool.false_ne_true] at hbeyond ⊢
+      rw [ite_eq_left (by omega), ite_eq_right (by omega)]
+    · rw [ite_eq_left rfl] at hbeyond ⊢
+      rw [ite_eq_right (by omega)]
+  · rfl
 
 /--
 The native policy is the saturating integer encoder applied to Lean's model result. At width zero
@@ -118,7 +168,7 @@ theorem convertToIntegerExactSaturating_eq_ofIntSaturating_toModel
     have hp : (0 : Int) < 2 ^ (width - 1) := Int.pow_pos (by decide)
     omega
   cases hv : Model.exactValue x with
-  | finite d => simp [convertToIntegerExactSaturating, hv]
+  | finite d => rw [convertToIntegerExactSaturating_of_exactValue_eq_finite x d hv]
   | infinity negative =>
       cases negative <;>
         simp only [convertToIntegerExactSaturating, hv, Bool.false_eq_true, ↓reduceIte,
@@ -147,9 +197,9 @@ theorem convertToIntegerExactSaturating_of_exactValue_eq_finite_of_inRange
     convertToIntegerExact (width := width) x .towardZero =
       .success (convertToIntegerExactSaturating width x)
         { inexact := !Model.dyadicIsIntegral d } := by
-  rw [convertToIntegerExact_of_exactValue_eq_finite_of_inRange x .towardZero d hvalue hrange]
-  simp [convertToIntegerExactSaturating, hvalue, FixedInt.ofIntSaturating,
-    FixedInt.clamp_eq_self hrange]
+  rw [convertToIntegerExact_of_exactValue_eq_finite_of_inRange x .towardZero d hvalue hrange,
+    convertToIntegerExactSaturating_of_exactValue_eq_finite x d hvalue]
+  simp [FixedInt.ofIntSaturating, FixedInt.clamp_eq_self hrange]
 
 /-- On an in-range truncated integer, native saturation and the checked API return the same code. -/
 theorem convertToIntegerExactSaturating_of_exactValue_eq_finite_of_real_inRange
@@ -162,8 +212,8 @@ theorem convertToIntegerExactSaturating_of_exactValue_eq_finite_of_real_inRange
         { inexact := !Model.dyadicIsIntegral d } := by
   rw [convertToIntegerExact_towardZero_of_exactValue_eq_finite_of_inRange x d hvalue hrange]
   rw [← Model.roundDyadicToInt_towardZero] at hrange ⊢
-  simp [convertToIntegerExactSaturating, hvalue, FixedInt.ofIntSaturating,
-    FixedInt.clamp_eq_self hrange]
+  rw [convertToIntegerExactSaturating_of_exactValue_eq_finite x d hvalue]
+  simp [FixedInt.ofIntSaturating, FixedInt.clamp_eq_self hrange]
 
 /-- Out-of-range finite values saturate natively but are rejected by the checked conversion. -/
 theorem convertToIntegerExactSaturating_of_exactValue_eq_finite_of_not_inRange
@@ -173,7 +223,7 @@ theorem convertToIntegerExactSaturating_of_exactValue_eq_finite_of_not_inRange
     convertToIntegerExactSaturating width x =
         FixedInt.ofIntSaturating (Model.roundDyadicToInt .towardZero d) ∧
       convertToIntegerExact (width := width) x .towardZero = .failure .outOfRange := by
-  exact ⟨by simp [convertToIntegerExactSaturating, hvalue],
+  exact ⟨convertToIntegerExactSaturating_of_exactValue_eq_finite x d hvalue,
     convertToIntegerExact_of_exactValue_eq_finite_of_not_inRange x .towardZero d hvalue hrange⟩
 
 /-- Infinity saturates to its signed endpoint while the checked API reports signed infinity. -/
@@ -205,22 +255,6 @@ theorem convertToIntegerExactSaturating_of_exactValue_eq_nan
 end FloatLib.Floats.Formats.BinaryInterchange.ExecDType
 
 namespace FloatLib.Numerics.Representations.FixedInt
-
-private theorem ofIntSaturating_eq_ite {width : Nat} (n : Int) :
-    ofIntSaturating (width := width) n =
-      if minValue width ≤ n then
-        if n ≤ maxValue width then ofInt n else maxCode width
-      else minCode width := by
-  have hbounds := minValue_le_maxValue (width := width)
-  split <;> rename_i hlower
-  · split <;> rename_i hupper
-    · simp [ofIntSaturating, clamp_eq_self (show InRange width n from ⟨hlower, hupper⟩)]
-    · rw [ofIntSaturating, clamp, Quantization.Saturating.clamp,
-        min_eq_left (by omega), max_eq_right hbounds]
-      exact ofInt_toInt (maxCode width)
-  · rw [ofIntSaturating, clamp, Quantization.Saturating.clamp,
-      min_eq_right (by omega), max_eq_left (by omega)]
-    exact ofInt_toInt (minCode width)
 
 private theorem encode_clamp_eq {α : Type*} {width : Nat} (encode : α → FixedInt width)
     (low high middle : α) (n : Int) (hlow : encode low = minCode width)

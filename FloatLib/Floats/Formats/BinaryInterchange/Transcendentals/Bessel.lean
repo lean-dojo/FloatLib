@@ -53,8 +53,14 @@ computed argument, which the function amplifies by at most two. At a zero it is 
 at an infinity it is a zero with the sign of `x ^ n`.
 
 The series of `J_n` alternates with terms as large as `exp |x|`, and the series of `I_n` has
-about `|x|` terms before it decays, so the evaluation is meant for arguments of moderate size,
-and the theorems hold at every finite argument.
+about `|x|` terms before it decays, and both enclosures scale the series by the exact rational
+`(x / 2) ^ n / n!` (`Enclosure.besselFactor`). Its numerator has up to `n` times the bits of the
+numerator of `x`, and its denominator up to `n` times the bits of twice the denominator of `x`
+plus the bits of `n!`, about `n log₂ n`: at `x = 2` the factor is `1 / n!`. So the evaluation on
+the series is meant for arguments and orders of moderate size: at a finite nonzero argument,
+however small, an order in the billions builds a rational too large for memory and stops Lean.
+A zero, an infinity and a NaN give the special values above, with neither factor nor series. The
+theorems hold at every finite argument and every natural order.
 -/
 
 @[expose] public section

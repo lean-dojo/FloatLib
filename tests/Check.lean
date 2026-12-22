@@ -32,6 +32,7 @@ import FloatLibTests.Regression.BinaryInterchange.WideLimb
 import FloatLibTests.Regression.Display
 import FloatLibTests.Regression.Interval.ArbTranscendentals
 import FloatLibTests.Regression.Interval.ElementaryArb
+import FloatLibTests.Regression.Numerics
 import FloatLibTests.Regression.RationalPower
 meta import FloatLib.Examples
 meta import FloatLibTests
@@ -40,9 +41,10 @@ meta import FloatLibTests
 # Native regression checks
 
 `lake -d tests test` builds the conformance proofs and runs the model, kernel, transcendental,
-rational-power, host-FPU, complex-function, and tutorial checks. Select a suite with
+rational-power, numerics, host-FPU, complex-function, and tutorial checks. Select a suite with
 `lake -d tests exe check SUITE`. The `complex` suite checks the special values of C23 Annex G.
-The `powers` suite prints the time of each group. The `reduction` suite, which `all` leaves out,
+The `powers` suite prints the time of each group. The `numerics` suite also fails a group that
+takes more than its time budget. The `reduction` suite, which `all` leaves out,
 reduces sine and cosine arguments that need the `2^20`- and `2^21`-bit levels of `2 / pi` and
 prints its time. The `arb` suite also requires python-flint.
 -/
@@ -184,6 +186,7 @@ def transcendentals : IO UInt32 := do
   let failureDisplayFailures ←
     runCheck "certifiedFailureDisplays" failCertifiedFailureDisplays
   let powFailures ← runCheck "certifiedPow" failCertifiedPow
+  let roundedPowFailures ← runCheck "powCorrectlyRounded" failPowCorrectlyRounded
   let configuredFailures ← runCheck "configuredCertified" failConfiguredCertified
   let agreementFailures ← runCheck "correctlyRoundedAgreement" failCorrectlyRoundedAgreement
   let roundedSpecialFailures ← runCheck "correctlyRoundedSpecial" failCorrectlyRoundedSpecial
@@ -191,8 +194,8 @@ def transcendentals : IO UInt32 := do
   let total := fixtureFailures + specialFailures + nanFailures + constantFailures + piFailures +
     generatedScaleFailures + explicitConfigurationFailures + progressFailures + largeFailures +
     attemptFailures + tinyFailures + certifiedFailures + rejectionFailures +
-    failureDisplayFailures + powFailures + configuredFailures + agreementFailures +
-    roundedSpecialFailures + weightedFailures
+    failureDisplayFailures + powFailures + roundedPowFailures + configuredFailures +
+    agreementFailures + roundedSpecialFailures + weightedFailures
   IO.println s!"TOTAL: {total}"
   pure <| exitCode total
 
@@ -212,6 +215,18 @@ def powers : IO UInt32 := do
     let stop ← IO.monoMsNow
     IO.println s!"{name} time: {stop - start} ms"
     total := total + failures
+  IO.println s!"TOTAL: {total}"
+  pure <| exitCode total
+
+def numerics : IO UInt32 := do
+  let mut total := 0
+  for (name, compute) in FloatLibTests.Regression.Numerics.checks do
+    let start ← IO.monoMsNow
+    let failures ← runCheck name compute
+    let stop ← IO.monoMsNow
+    let slow := stop - start > FloatLibTests.Regression.Numerics.budget
+    IO.println s!"{name} time: {stop - start} ms{if slow then " (over budget)" else ""}"
+    total := total + failures + (if slow then 1 else 0)
   IO.println s!"TOTAL: {total}"
   pure <| exitCode total
 
@@ -257,13 +272,14 @@ def exampleCheck : IO UInt32 := do
 
 def allChecks : IO UInt32 := do
   let mut status := 0
-  for run in [core, transcendentals, powers, kernels, native, complex, exampleCheck] do
+  for run in [core, transcendentals, powers, numerics, kernels, native, complex, exampleCheck] do
     if (← run) != 0 then
       status := 1
   return status
 
 def usage : String :=
-  "usage: check [all|core|kernels|transcendentals|reduction|powers|native|complex|example|arb]\n" ++
+  "usage: check [all|core|kernels|transcendentals|reduction|powers|numerics|native|complex|" ++
+    "example|arb]\n" ++
     "       check fma-exhaustive SHARD_INDEX SHARD_COUNT"
 
 end FloatLibTests.Check
@@ -278,6 +294,7 @@ public def main (args : List String) : IO UInt32 := do
   | ["transcendentals"] => transcendentals
   | ["reduction"] => reduction
   | ["powers"] => powers
+  | ["numerics"] => numerics
   | ["native"] => native
   | ["complex"] => complex
   | ["example"] => exampleCheck

@@ -23,8 +23,9 @@ coordinates of the argument (`asinhValue`, `acoshValue`). They are the principal
 `sinh_asinhValue` and `cosh_acoshValue` prove that `Complex.sinh` and `Complex.cosh` invert them
 in the closed right half-plane and in the closed upper half-plane, and their parts lie in the
 principal ranges (`asinhValue_re_nonneg`, `abs_asinhValue_im_le`, `acoshValue_re_nonneg`,
-`acoshValue_im_mem`). `ValueProof` identifies them there with the principal expressions in
-Mathlib's `Complex.log` and square root (`asinhValue_eq_log`, `acoshValue_eq_log`).
+`acoshValue_im_mem`). `ValueProof` identifies them with the principal expressions in Mathlib's
+`Complex.log` and square root: `asinhValue` in the closed right half-plane off the cut below `-i`
+(`asinhValue_eq_log`), `acoshValue` in the closed upper half-plane (`acoshValue_eq_log`).
 -/
 
 @[expose] public section
@@ -393,10 +394,18 @@ theorem asinhCore_denotes {z : ExecComplex fmt} (hz : isFinite z = true) :
   simp only [asinhCore, hx, hy, hw, asinhValue]
   exact ⟨arcoshPart_denotes x y, arcsinPart_denotes x y⟩
 
+/-- In an IEEE format the parts of `casinh` are the odd extension of `asinhCore` by conjugation
+and parity: the sign of a zero real part selects the side of a cut. -/
+theorem asinhParts_eq_ofQuadrant (hfmt : fmt.isIEEE = true) :
+    asinhParts (fmt := fmt) = Parts.ofQuadrant true asinhCore :=
+  Parts.imagCuts_of_supportsSignedZero
+    (FloatFormat.supportsSignedZero_eq_true_of_isIEEE fmt hfmt) _
+
 /-- In an IEEE format the unrounded parts of `casinh` denote `asinhExact` at every finite input. -/
 theorem asinhParts_denotes (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt}
-    (hz : isFinite z = true) : (asinhParts z).Denotes (asinhExact z) :=
-  Parts.ofQuadrant_denotes hfmt true (fun _ => True) (fun _ _ _ => trivial)
+    (hz : isFinite z = true) : (asinhParts z).Denotes (asinhExact z) := by
+  rw [asinhParts_eq_ofQuadrant hfmt]
+  exact Parts.ofQuadrant_denotes hfmt true (fun _ => True) (fun _ _ _ => trivial)
     (fun _ _ _ => trivial) (fun _ hζ _ _ _ => asinhCore_denotes hζ) hz trivial
 
 /--
@@ -477,14 +486,22 @@ conjugation. A zero imaginary part is negative there.
 noncomputable def acosExact : ExecComplex fmt → Exact :=
   Exact.ofUpperHalf fun z => (⟨acoshValue (toComplex z), false, false⟩ : Exact).mulNegI
 
+/-- In an IEEE format the parts of `cacos` are the extension of `-i cacosh` by conjugation: the
+sign of a zero imaginary part selects the side of a cut. -/
+theorem acosParts_eq_ofUpperHalf (hfmt : fmt.isIEEE = true) :
+    acosParts (fmt := fmt) = Parts.ofUpperHalf fun z => (acoshCore z).mulNegI :=
+  Parts.realCuts_of_supportsSignedZero
+    (FloatFormat.supportsSignedZero_eq_true_of_isIEEE fmt hfmt) _
+
 /--
 For an IEEE descriptor, `acos` of a finite argument is the principal inverse cosine with each
 part rounded once in the direction `mode`.
 -/
 theorem acos_eq (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFinite z = true)
     (mode : Model.IEEERoundingMode := .nearest) :
-    acos z mode = (acosExact z).round fmt mode :=
-  (Parts.ofUpperHalf_denotes hfmt (fun _ => True) (fun _ _ _ => trivial)
+    acos z mode = (acosExact z).round fmt mode := by
+  rw [acos, acosParts_eq_ofUpperHalf hfmt]
+  exact (Parts.ofUpperHalf_denotes hfmt (fun _ => True) (fun _ _ _ => trivial)
     (fun _ hζ _ _ => (acoshCore_denotes hζ).mulNegI) hz trivial).round mode
 
 /-! ## Conjugation and parity at every argument -/
@@ -495,8 +512,9 @@ including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem asinh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    asinh (ExecComplex.conj z) mode = ExecComplex.conj (asinh z mode) :=
-  Parts.round_ofUpperHalf_conj hfmt _ z hmode
+    asinh (ExecComplex.conj z) mode = ExecComplex.conj (asinh z mode) := by
+  simp only [asinh, asinhParts_eq_ofQuadrant hfmt]
+  exact Parts.round_ofUpperHalf_conj hfmt _ z hmode
 
 /--
 For an IEEE descriptor, `casinh` is odd (C23 G.6.3.2): `casinh (-z) = -casinh z` at every argument,
@@ -504,8 +522,9 @@ including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem asinh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    asinh (ExecComplex.neg z) mode = ExecComplex.neg (asinh z mode) :=
-  Parts.round_ofQuadrant_neg hfmt asinhCore z hmode
+    asinh (ExecComplex.neg z) mode = ExecComplex.neg (asinh z mode) := by
+  simp only [asinh, asinhParts_eq_ofQuadrant hfmt]
+  exact Parts.round_ofQuadrant_neg hfmt asinhCore z hmode
 
 /--
 For an IEEE descriptor, `casin (conj z) = conj (casin z)` (C23 G.6.1, paragraph 8, from `casinh`)
@@ -513,8 +532,9 @@ at every argument, including NaNs and infinities, in a rounding direction that n
 -/
 theorem asin_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    asin (ExecComplex.conj z) mode = ExecComplex.conj (asin z mode) :=
-  Parts.round_mulNegI_conj hfmt asinhCore z hmode
+    asin (ExecComplex.conj z) mode = ExecComplex.conj (asin z mode) := by
+  simp only [asin, asinParts, asinhParts_eq_ofQuadrant hfmt]
+  exact Parts.round_mulNegI_conj hfmt asinhCore z hmode
 
 /--
 For an IEEE descriptor, `casin` is odd (C23 G.6.1, paragraph 8, from `casinh`):
@@ -523,8 +543,9 @@ that negation fixes.
 -/
 theorem asin_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    asin (ExecComplex.neg z) mode = ExecComplex.neg (asin z mode) :=
-  Parts.round_mulNegI_neg hfmt asinhCore z hmode
+    asin (ExecComplex.neg z) mode = ExecComplex.neg (asin z mode) := by
+  simp only [asin, asinParts, asinhParts_eq_ofQuadrant hfmt]
+  exact Parts.round_mulNegI_neg hfmt asinhCore z hmode
 
 /--
 For an IEEE descriptor, `cacosh (conj z) = conj (cacosh z)` (C23 G.6.3.1) at every argument,
@@ -541,8 +562,9 @@ including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem acos_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    acos (ExecComplex.conj z) mode = ExecComplex.conj (acos z mode) :=
-  Parts.round_ofUpperHalf_conj hfmt _ z hmode
+    acos (ExecComplex.conj z) mode = ExecComplex.conj (acos z mode) := by
+  simp only [acos, acosParts_eq_ofUpperHalf hfmt]
+  exact Parts.round_ofUpperHalf_conj hfmt _ z hmode
 
 end ExecComplex
 end FloatLib.Floats.Formats.BinaryInterchange

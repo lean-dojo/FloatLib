@@ -144,7 +144,7 @@ theorem roundSqrtRatToPrecision_eq (format : Format) (mode : RoundingMode) (n d 
   have hmin : format.minimumNormalExponent = 1 - (format.exponentBias : Int) := rfl
   unfold Arithmetic.roundSqrtRatToPrecision Arithmetic.sqrtQuantum Arithmetic.sqrtFloor
   simp only [beq_iff_eq, ha, ite_false, hfl, hmin, Int.ofNat_eq_natCast, ← hQ,
-    KernelPath.scaleByPowerOfTwo_eq_shifts]
+    RationalBinary.scaleByPowerOfTwo_eq_shifts]
   generalize sqrtQuantumOf format.exponentBias n d = Qb
   generalize hbeta : d.log2 + 1 + (format.exponentBias + format.precision) = beta
   have hs1 : (-2 * ((Qb : Int) - (beta : Int))).toNat = 2 * (beta - Qb) := by omega

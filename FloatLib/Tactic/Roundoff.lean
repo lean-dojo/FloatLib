@@ -115,7 +115,12 @@ follows from the backward analysis: what the perturbations change, plus the abso
 a dot product it is `∑ j, ((1 + u) ^ (n - 1 - j + 2) - 1) * |x j * y j|` plus the underflow
 term, under the premise that the result is finite. Each read is bounded by itself there, so the
 command also covers literals, repeated reads, products of entries, quotients by computed
-divisors and the correctly rounded exponential and logarithm.
+divisors and the correctly rounded exponential and logarithm. As in the backward theorem, a
+literal is in the reference as the format stores it (`Model.roundAt format c`), so the bound is
+against the computation on the stored literals; a mixed theorem bounds the error against the
+literal as written. A square root of an operand that the perturbations change by at most `a`
+from its exact value `r` changes by at most `a / √(max r a)`. For `a ≤ r` that is `a / √r`, first
+order in `a` at a fixed `r > 0`; at `r = 0` it is `√a`, of square-root order.
 
 `#roundoff_shape name` reports whether the mixed bound of a generated theorem is relative.
 
@@ -206,7 +211,12 @@ data.
 
 Inputs are decoded as stored. Floating-point literals and casts inside the computation carry
 conversion error relative to their exact real values, except a literal that the format represents,
-such as `127` in binary32, which converts without error. A closed condition on a literal, such as
+such as `127` in binary32, which converts without error. So the reference of a forward theorem,
+absolute or mixed, has the literal as written, `0.1` say, and its budget the conversion error. The
+backward and closed forward theorems instead read a literal as an input: a literal that the
+format does not represent stays in their reference as the number the format stores,
+`Model.roundAt format 0.1`, and its conversion error is not part of their bound, which is the
+distance to the computation on the stored literals. A closed condition on a literal, such as
 its range, is checked by arithmetic with the largest finite value of the format in closed form. One
 the check proves is discharged, and one it refutes, such as the range of `1e40` in binary32 or the
 nonzero divisor of a division by the literal `0`, stops the analysis with an error. A condition the
@@ -293,9 +303,12 @@ as `Float32.exp`, is refused with the statement of trust of `TRUST.md`.
 ## Is a bound useful?
 
 `#roundoff_check theorem inputs` (`Roundoff.Check`) runs the program at given or sampled inputs,
-evaluates the reference and the bound of a generated theorem there, exactly or with enclosures,
-and warns when the bound is at least the magnitude of the reference, where the theorem does not
-fix the sign of the result. It reports. It proves nothing and nothing depends on it.
+evaluates the reference and the bound of a generated theorem there, exactly or with enclosures
+whose precision is relative to the magnitude of each value, and warns when the bound is at least
+the magnitude of the reference and not zero, where the theorem does not fix the sign of the
+result, and when its enclosures do not settle that. Each bound of a conclusion that is a
+conjunction of bounds has its own report. It reports. It proves nothing and nothing
+depends on it.
 
 ## Tightness
 
@@ -1043,7 +1056,7 @@ elab "roundoff_proof% " mixed:(&"mixed")? computation:term equation:(roundoffEqu
     let proof ← mkFreshExprMVar expected
     let remaining ← Tactic.run proof.mvarId! do
       let (numerical, pending) ← inferBound actual mixed.isSome
-      checkGeneratedConditions pending
+      checkGeneratedConditions pending (some numerical)
       let value ← if pending.isEmpty then pure numerical else
         withConditions pending (← IO.mkRef {}) fun _ evidence => do
           mkLambdaFVars #[evidence] (← instantiateMVars numerical)
@@ -1141,7 +1154,7 @@ elab "roundoff_backward% " mode:(roundoffMode)? perturb:(roundoffPerturb)?
             | _, _ => pure (conditions ++ pending)
           pure (← mkAppM ``And.intro #[forward, value], mkAnd stated statement, pending)
       let pending ← pending.filterM fun goal => return !(← goal.isAssigned)
-      checkGeneratedConditions pending
+      checkGeneratedConditions pending (some value)
       let (value, statement) ← if pending.isEmpty then pure (value, statement) else
         withConditions pending (← IO.mkRef {}) fun condition evidence => do
           pure (← mkLambdaFVars #[evidence] (← instantiateMVars value),
@@ -1161,10 +1174,11 @@ elab "roundoff_backward% " mode:(roundoffMode)? perturb:(roundoffPerturb)?
 /-- `roundoff (backward := true) theorem name := fun inputs => observation` writes and proves a
 backward-error theorem for the computation: the computed value is the exact computation on
 inputs `x * (1 + δ)` with a bound on each `|δ|`, up to an absolute error only where an operation
-has one, as a product that may underflow. Its premise is that the computed value is finite, with
-the conditions of the rules that do not follow from that. `(perturb := [x, …])` names the inputs
-that may carry a perturbation, all of them by default, and `(factor := right)` gives the rounding
-of a product to its right factor.
+has one, as a product that may underflow. A literal is an input there: one that the format does
+not represent is the number the format stores, `Model.roundAt format c`. Its premise is that the
+computed value is finite, with the conditions of the rules that do not follow from that.
+`(perturb := [x, …])` names the inputs that may carry a perturbation, all of them by default,
+and `(factor := right)` gives the rounding of a product to its right factor.
 
 `roundoff (backward := true) mixed theorem` states the forward mixed bound of
 `roundoff mixed theorem` and the backward statement together, under the range conditions of the
@@ -1191,14 +1205,17 @@ elab (name := roundoffBackwardTheorem) doc:(docComment)? "roundoff" atomic(" (" 
     $[$perturb:roundoffPerturb]? $[$factor:roundoffFactor]? $computation:term))
 
 /-- `roundoff closed theorem name := fun inputs => observation` writes and proves a forward bound
-in closed form: the distance between the computed value and the exact computation on the inputs
-is at most what the perturbations of the backward-error statement change, plus its absolute
-error. A perturbed read `x * (1 + δ)` with `|δ| ≤ b` changes at most `b * |x|`, and a loop
-accumulates the changes of its steps: a sum of them when the step adds to its accumulator. For a
-dot product this is `∑ j, ((1 + u) ^ (n - 1 - j + 2) - 1) * |x j * y j|` plus the underflow
-term. The premise is that of the backward-error theorem, a finite result. Each read is bounded
-by itself here: the reads of one input may take different perturbations, and a literal or an
-input that every step of a loop reads may take a rounding. The exponential of an input is read
+in closed form: the distance between the computed value and the exact computation on the inputs,
+with each literal the format does not represent as the number it stores
+(`Model.roundAt format c`), is at most what the perturbations of the backward-error statement
+change, plus its absolute error. A perturbed read `x * (1 + δ)` with `|δ| ≤ b` changes at most
+`b * |x|`, a square root of an operand that changes by at most `a` from its exact value `r` at
+most `a / √(max r a)`, and a loop accumulates the changes of its steps: a sum of them when the
+step adds to its accumulator. For a dot product this is
+`∑ j, ((1 + u) ^ (n - 1 - j + 2) - 1) * |x j * y j|` plus the underflow term. The premise is
+that of the backward-error theorem, a finite result. Each read is bounded by itself here: the
+reads of one input may take different perturbations, and a literal or an input that every step
+of a loop reads may take a rounding. The exponential of an input is read
 as an input, and the rounding of an exponential or a logarithm of a computed value stays on its
 result, so a softmax weight and a log-sum-exp have closed bounds. A quotient by a perturbed
 divisor and a logarithm of a perturbed argument add the premise that the change is below the
@@ -1227,6 +1244,12 @@ inductive Shape where
   /-- The absolute part is zero once every underflow allowance is: the bound is
   `relative * |reference|` plus what underflow adds, so it shrinks with the exact result. -/
   | relative
+  /-- The absolute part keeps `kept` without the underflow allowances, which scales with the
+  reference: `|reference|` or its half ulp `Model.halfUlpAt fmt reference`, times or divided by
+  factors that read no value of the statement's inputs, only format parameters and numerals, and
+  sums of such terms (`boundShape`). The bound still shrinks with the exact result. `kept` is a
+  function of the statement's arguments and premises. -/
+  | scaled (kept : Lean.Expr)
   /-- The absolute part keeps `kept` without the underflow allowances, which does not scale with
   the exact result: the computed value can lose every digit where the exact one is small. `kept`
   is a function of the statement's arguments and premises. -/
@@ -1244,11 +1267,18 @@ def withMixedConclusion {α : Type} (statement : Lean.Expr)
     action binders (bound.getArg! 0) (bound.getArg! 1) (bound.getArg! 2) (bound.getArg! 3)
 
 /-- The shape of the mixed bound of a generated statement: its absolute part with every underflow
-allowance `Model.underflowErrorAt` read as zero, simplified by the identities of zero. A loop's
-accumulated absolute error is zero when its step keeps a zero absolute error zero from a zero
-start. The answer is a reading of the statement, not a theorem about it. -/
+allowance read as zero, `Model.underflowErrorAt fmt` and the allowance
+`Model.underflowErrorIn fmt mode` of a rounding attribute alike, simplified by the identities of
+zero. A loop's accumulated absolute error is zero when its step keeps a zero absolute error zero
+from a zero start. What remains is zero, or scales with the reference: `|reference|`, the half
+ulp `Model.halfUlpAt fmt reference`, which is at most `u * |reference|` plus the allowance, a
+product of a term that scales with a factor that reads no value of the statement's inputs, a
+quotient of such a term by such a factor, and a sum of terms that scale. A factor reads no input
+value when its only variables are format parameters: types, instances, formats and rounding
+attributes, as in `Model.unitRoundoffIn fmt mode` or `1 + u`. So `|x| * (1 / |x|)`, whose factor
+reads `x`, does not scale. The answer is a reading of the statement, not a theorem about it. -/
 partial def boundShape (statement : Lean.Expr) : MetaM Shape :=
-  withMixedConclusion statement fun binders _ _ _ absolute => do
+  withMixedConclusion statement fun binders _ reference _ absolute => do
     let mut theorems : SimpTheorems := {}
     for name in #[``zero_add, ``add_zero, ``zero_mul, ``mul_zero, ``zero_div, ``abs_zero,
         ``neg_zero, ``sub_zero, ``max_self, ``min_self, ``Real.sqrt_zero] do
@@ -1258,7 +1288,9 @@ partial def boundShape (statement : Lean.Expr) : MetaM Shape :=
       return (← simp term context).1.expr
     let withoutUnderflow (term : Lean.Expr) : Lean.Expr :=
       term.replace fun child =>
-        if child.isAppOfArity ``Model.underflowErrorAt 1 then some q((0 : ℝ)) else none
+        if child.isAppOfArity ``Model.underflowErrorAt 1 ||
+            child.isAppOfArity ``Model.underflowErrorIn 2 then some q((0 : ℝ))
+        else none
     let folds := (← extension).loops.map (·.foldAbsolute)
     -- The accumulated absolute error of a loop, innermost loops first.
     let rec reduce (term : Lean.Expr) (fuel : Nat) : MetaM Lean.Expr := do
@@ -1278,14 +1310,42 @@ partial def boundShape (statement : Lean.Expr) : MetaM Shape :=
         return term
       reduce (term.replace fun child => if child == loop then some q((0 : ℝ)) else none) (fuel - 1)
     let kept ← reduce (← instantiateMVars absolute) 16
+    let reference ← instantiateMVars reference
+    let isReference (term : Lean.Expr) : MetaM Bool := do
+      let term := term.consumeMData
+      return term == reference || (← withReducible (isDefEq term reference))
+    -- Whether `term` reads no value of the inputs: its only variables are format parameters.
+    let constant (term : Lean.Expr) : MetaM Bool :=
+      (collectFVars {} term).fvarIds.allM fun id => do
+        let type ← whnfR (← instantiateMVars (← id.getType))
+        return type.isSort || type.isConstOf ``FloatFormat ||
+          type.isConstOf ``Model.IEEERoundingMode || (← isClass? type).isSome
+    -- Whether `term` scales with the reference: zero, its magnitude or its half ulp, times or
+    -- divided by a factor that reads no input value, or a sum of such terms.
+    let rec scales (term : Lean.Expr) : MetaM Bool := do
+      let term := term.consumeMData
+      if term.nat? == some 0 then return true
+      if term.isAppOfArity ``abs 4 then return ← isReference term.appArg!
+      if term.isAppOfArity ``Model.halfUlpAt 2 then return ← isReference term.appArg!
+      if term.isAppOfArity ``HAdd.hAdd 6 then
+        return (← scales (term.getArg! 4)) && (← scales (term.getArg! 5))
+      if term.isAppOfArity ``HMul.hMul 6 then
+        let (left, right) := (term.getArg! 4, term.getArg! 5)
+        return ((← scales left) && (← constant right)) || ((← constant left) && (← scales right))
+      if term.isAppOfArity ``HDiv.hDiv 6 then
+        return (← scales (term.getArg! 4)) && (← constant (term.getArg! 5))
+      return false
     if kept.nat? == some 0 then return .relative
+    if ← scales kept then return .scaled (← mkLambdaFVars binders kept)
     return .absolute (← mkLambdaFVars binders kept)
 
 /-- `#roundoff_shape name` reports whether the mixed bound of the generated theorem `name` is
-relative: whether its absolute part is zero once the underflow allowance is, so that the bound
-scales with the exact result. A bound that is not relative shows what its absolute part keeps;
-there the computed value can lose every digit where the exact value is small, as the target
-gradient `1 / (1 + s) - 1` of cross-entropy does. -/
+relative: whether its absolute part, once the underflow allowance is zero, in the default
+rounding attribute or another one, is zero or scales with the exact result: the magnitude of the
+reference or its half ulp, times or divided by factors that read no input value, only format
+parameters and numerals (`boundShape`). A bound that is not relative shows what its absolute part
+keeps; there the computed value can lose every digit where the exact value is small, as the
+target gradient `1 / (1 + s) - 1` of cross-entropy does. -/
 elab "#roundoff_shape " name:ident : command => do
   let declaration ← Command.liftCoreM <| realizeGlobalConstNoOverloadWithInfo name
   let info ← getConstInfo declaration
@@ -1294,6 +1354,12 @@ elab "#roundoff_shape " name:ident : command => do
   | .relative =>
       logInfo m!"`{.ofConstName declaration}`: relative. Without the underflow allowance its \
         absolute part is zero, so the bound scales with the exact result."
+  | .scaled kept =>
+      let kept ← Command.liftTermElabM <| lambdaTelescope kept fun _ body =>
+        addMessageContext m!"{body}"
+      logInfo m!"`{.ofConstName declaration}`: relative. Without the underflow allowance its \
+        absolute part is a multiple of the magnitude of the reference or of its half ulp, so the \
+        bound scales with the exact result:{indentD kept}"
   | .absolute kept =>
       let kept ← Command.liftTermElabM <| lambdaTelescope kept fun _ body =>
         addMessageContext m!"{body}"

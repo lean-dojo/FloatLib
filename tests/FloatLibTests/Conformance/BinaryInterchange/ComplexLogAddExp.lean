@@ -13,14 +13,19 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Roundoff
 public import FloatLib.Tactic.Roundoff
 
 /-!
-# The shifted logarithm of a sum of exponentials of complex numbers, at binary32
+# The shifted logarithm of a sum of exponentials of complex numbers, at binary32 and binary16
 
 `ExecComplex.logAddExp` and `ExecComplex.cumLogSumExp` on concrete values, the exact value
 `ExecComplex.shiftedLogAddExp` that they approximate, and the bound that `roundoff` derives for a
 part of `logAddExp`.
 
-* `logAddExp (1 + i) (2 - i)` in either order, `logAddExp 0 0 = log 2`, and an argument that the
-  other absorbs.
+* `logAddExp (1 + i) (2 - i)` in either order, `logAddExp 0 0 = log 2`, an argument that the
+  other absorbs, and two real parts that are the same infinity.
+* In binary16, two imaginary parts further apart than the range of the format: a scan of two
+  entries with real part `-∞`, which repeats its first entry, and two finite real parts, which
+  give two NaNs.
+* The arguments at which PyTorch's complex `logaddexp` gives another result: two real parts `-∞`,
+  a NaN imaginary part beside a real part `-∞`, and two real parts `+∞`.
 * Where the formula is not the principal logarithm: imaginary parts above `π` and below `-π`
   (`4 i` and `-4 i`), the cut (`1 ± 3 i` in both orders, and `∓3 i`), and the neighbourhood of a
   zero sum (`i π` rounded and `0`). Each has the exact statement beside the words.
@@ -44,6 +49,10 @@ open FloatLib.Numerics ExecComplex
 def single (re im : Nat) : ExecComplex FloatFormat.binary32 :=
   ⟨Model.ofNatBits re, Model.ofNatBits im⟩
 
+/-- A binary16 complex number from the words of its parts. -/
+def half (re im : Nat) : ExecComplex FloatFormat.binary16 :=
+  ⟨Model.ofNatBits re, Model.ofNatBits im⟩
+
 /-! ## Values -/
 
 /-- `logAddExp (1 + i) (2 - i) = 1.9063238 - 0.6238286 i`, in either order of the arguments:
@@ -61,6 +70,39 @@ example :
     logAddExp (single 0 0) (single 0 0) = single 0x3F317218 0 ∧
       logAddExp (single 0xC2C80000 0x3F800000) (single 0x40400000 0x40000000) =
         single 0x40400000 0x40000000 := by
+  decide +kernel
+
+/-- Two real parts that are the same infinity: `logAddExp (-∞) (-∞) = -∞`, the first argument,
+and `logAddExp ∞ ∞ = ∞`, where the parts differ by zero, as for the real `Model.logAddExp`. The
+running reduction of `-∞`, `-∞` and `1` is `-∞`, `-∞`, `1`. -/
+example :
+    logAddExp (single 0xFF800000 0) (single 0xFF800000 0) = single 0xFF800000 0 ∧
+      logAddExp (single 0x7F800000 0) (single 0x7F800000 0) = single 0x7F800000 0 ∧
+      cumLogSumExp [single 0xFF800000 0, single 0xFF800000 0, single 0x3F800000 0] =
+        [single 0xFF800000 0, single 0xFF800000 0, single 0x3F800000 0] := by
+  decide +kernel
+
+/-- Two imaginary parts further apart than the range of binary16, `65504` and `-65504`. The scan
+of `-∞ + 65504 i` and `-∞ - 65504 i` repeats its first entry, since both exponentials are zero.
+At the finite real parts of `65504 i` and `1 - 65504 i` the imaginary difference rounds to an
+infinity, and the result is two NaNs. -/
+example :
+    cumLogSumExp [half 0xFC00 0x7BFF, half 0xFC00 0xFBFF] =
+        [half 0xFC00 0x7BFF, half 0xFC00 0x7BFF] ∧
+      logAddExp (half 0 0x7BFF) (half 0x3C00 0xFBFF) = half 0x7E00 0x7E00 := by
+  decide +kernel
+
+/-- The arguments at which PyTorch's complex `logaddexp` differs. At two real parts `-∞` the
+result is the first argument, in either order. A NaN imaginary part beside a real part `-∞` is
+absorbed by an argument with a finite real part, in either order, and gives two NaNs beside a
+second real part `-∞`. At `∞ + i` twice the result is `∞ + i`. -/
+example :
+    logAddExp (half 0xFC00 0x3C00) (half 0xFC00 0x4000) = half 0xFC00 0x3C00 ∧
+      logAddExp (half 0xFC00 0x4000) (half 0xFC00 0x3C00) = half 0xFC00 0x4000 ∧
+      logAddExp (half 0xFC00 0x7E00) (half 0x4200 0x3C00) = half 0x4200 0x3C00 ∧
+      logAddExp (half 0x4200 0x3C00) (half 0xFC00 0x7E00) = half 0x4200 0x3C00 ∧
+      logAddExp (half 0xFC00 0x3C00) (half 0xFC00 0x7E00) = half 0x7E00 0x7E00 ∧
+      logAddExp (half 0x7C00 0x3C00) (half 0x7C00 0x3C00) = half 0x7C00 0x3C00 := by
   decide +kernel
 
 /-! ## Where the formula is not the principal logarithm -/
@@ -204,6 +246,12 @@ example (z : ExecComplex FloatFormat.binary32) (rest : List (ExecComplex FloatFo
       (cumLogSumExp (z :: rest)).getLast? = some (rest.foldl logAddExp z) :=
   ⟨by rw [length_cumLogSumExp, List.length_cons], getLast?_cumLogSumExp z rest⟩
 
+/-- A scan of entries with real part `-∞` and imaginary parts that are not NaN (`expVanishes`)
+repeats its first entry, in every format. -/
+example (fmt : FloatFormat) (z w : ExecComplex fmt) (hz : expVanishes z = true)
+    (hw : expVanishes w = true) : cumLogSumExp [z, w, z] = [z, z, z] :=
+  cumLogSumExp_of_expVanishes z [w, z] hz (by simp [hz, hw])
+
 /-! ## The exact value -/
 
 /-- In exact arithmetic `m + log (1 + exp (n - m))` is a logarithm of `exp m + exp n` where
@@ -229,7 +277,9 @@ real part of `z` is below that of `w`, `logAddExp z w` adds to `w`. -/
 example (z w : ExecComplex FloatFormat.binary32) (hz : Model.isFinite z.re = true)
     (hw : Model.isFinite w.re = true) (hlt : (toComplex z).re < (toComplex w).re) :
     logAddExp z w = w + log1p (exp (z - w)) := by
-  rw [logAddExp, realBelow_eq_decide hz hw, decide_eq_true hlt]
+  have hvanish : expVanishes z = false := by
+    simp [expVanishes, Model.isInfinite_eq_false_of_isFinite_eq_true _ hz]
+  rw [logAddExp, hvanish, Bool.false_and, realBelow_eq_decide hz hw, decide_eq_true hlt]
   rfl
 
 /-- The left reduction of three values in exact arithmetic is a logarithm of the sum of their
@@ -266,7 +316,9 @@ roundoff theorem logAddExp_im :=
 
 -- The rules and the generated bounds rest on the three standard axioms only.
 run_cmd do
-  for name in [``toReal_logAddExp_re, ``toReal_logAddExp_im, ``exp_add_log_one_add_exp,
+  for name in [``toReal_logAddExp_re, ``toReal_logAddExp_im, ``toReal_shiftedDifference_re,
+      ``toReal_shiftedDifference_im, ``logAddExp_of_expVanishes, ``cumLogSumExp_of_expVanishes,
+      ``exp_add_log_one_add_exp,
       ``exp_shiftedLogAddExp, ``exists_shiftedLogAddExp_eq_log_add, ``shiftedLogAddExp_eq_log_iff,
       ``shiftedLogAddExp_eq_log_of_abs_im_sub_le, ``shiftedLogAddExp_ofReal,
       ``exp_add_exp_ne_zero_of_im_sub_eq_ratCast, ``exp_shiftedLogAddExp_toComplex,

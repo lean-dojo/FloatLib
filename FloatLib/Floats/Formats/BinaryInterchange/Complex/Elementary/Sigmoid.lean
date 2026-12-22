@@ -37,10 +37,11 @@ relative accuracy down to the underflow threshold.
 Special values follow those of `ctanh` and `cexp` (C23 G.6.3.6 and G.6.4.1):
 `sigmoid (+∞ + i y) = 1 + i 0 sin y`, `sigmoid (-∞ + i y) = 0 cos y + i 0 sin y`, the limit of
 `exp z`, for a finite `y`, `sigmoid (+∞ + i ∞) = 1 + 0 i`, `sigmoid (-∞ + i ∞) = 0 + 0 i`,
-`sigmoid (0 + i ∞) = 1 / 2 + NaN i`, `sigmoid (NaN + 0 i) = NaN + 0 i`, and a NaN in both
-parts elsewhere. For an IEEE descriptor the function commutes with conjugation at every argument,
-a NaN or an infinity included, in a rounding direction that `mode.negate` fixes
-(`sigmoid_conj`).
+`sigmoid (0 + i ∞) = 1 / 2 + NaN i`, `sigmoid (NaN + 0 i) = NaN + 0 i`, and, as `ctanh` and `cexp`
+give them, `sigmoid (+∞ + i NaN) = 1 ± 0 i` and `sigmoid (-∞ + i NaN) = 0 ± 0 i` with the sign of
+the NaN, `sigmoid (±0 + i NaN) = 1 / 2 + NaN i`, and a NaN in both parts elsewhere. For an IEEE
+descriptor the function commutes with conjugation at every argument, a NaN or an infinity
+included, in a rounding direction that `mode.negate` fixes (`sigmoid_conj`).
 -/
 
 @[expose] public section

@@ -91,7 +91,10 @@ attribute [roundoff_rule]
   Model.abs_roundAt_sub_le
   Model.abs_roundAt_sub_le_mode
   ExecFloat.Binary.toReal_add_nearest ExecFloat.Binary.toReal_sub_nearest
-  ExecFloat.Binary.toReal_mul_nearest
+  ExecFloat.Binary.toReal_mul_nearest ExecFloat.Binary.toReal_div_nearest
+  ExecFloat.Binary.toReal_execFloat_add ExecFloat.Binary.toReal_execFloat_sub
+  ExecFloat.Binary.toReal_execFloat_mul ExecFloat.Binary.toReal_execFloat_div
+  ExecFloat.Binary.toReal_execFloat_fma
   ExecFloat.Binary.abs_toReal_add_sub_le_mode ExecFloat.Binary.abs_toReal_sub_sub_le_mode
   ExecFloat.Binary.abs_toReal_mul_sub_le_mode ExecFloat.Binary.abs_toReal_fma_sub_le_mode
   Model.abs_toReal_add_sub_le_mode Model.abs_toReal_sub_sub_le_mode

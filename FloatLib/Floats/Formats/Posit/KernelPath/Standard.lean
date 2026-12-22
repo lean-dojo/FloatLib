@@ -153,7 +153,9 @@ theorem decode_eq (format : Format) (negative : Bool) (code m : Nat)
   have hz := tailLength_le hlt
   have htop := testBit_top hp hlt
   rw [htop] at hrun
-  unfold decodeFiniteDyadicCode
+  unfold decodeFiniteDyadicCode decodeMagnitude DecodedFields.toDyadic
+  simp only [Nat.one_shiftLeft]
+  simp only [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
   simp only [hm, hrun, htop, Format.exponentBits, Format.regimeExponentStep]
   generalize tailLength format.payloadBits m = z at hz ⊢
   generalize format.payloadBits = p at hp hz ⊢

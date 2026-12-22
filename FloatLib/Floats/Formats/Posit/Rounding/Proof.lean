@@ -131,7 +131,7 @@ Below `maxPos`, positive rounding is the appended-bit threshold decision at the 
 
 This is the interior counterpart of `roundPositiveCode_eq_maxPositive_of_lowerCode`: a kernel that
 has identified the lower code and shown that its successor is still positive gets the
-nearest-even choice between the two, with ties going to the even code.
+threshold choice between the two, with ties going to the even code.
 -/
 theorem roundPositiveCode_eq_midpointDecision_of_lowerCode
     (format : Format) (target : Rat) (lower : Nat)

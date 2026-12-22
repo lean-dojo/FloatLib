@@ -794,6 +794,30 @@
           "title": "Power is correctly rounded when its search settles"
         },
         {
+          "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.Power.toReal_pow_of_pos",
+          "title": "Finite powers of a positive base are correctly rounded on IEEE formats"
+        },
+        {
+          "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.Power.pow_roundsTo_of_not_isIEEE",
+          "title": "Non-integral powers of a positive base are correctly rounded on the other descriptors"
+        },
+        {
+          "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.Power.scaledPow",
+          "title": "Power by exact comparisons with the powers of two kept apart"
+        },
+        {
+          "name": "FloatLib.Floats.Formats.BinaryInterchange.Model.Power.toReal_scaledPow",
+          "title": "The power by exact comparisons is correctly rounded"
+        },
+        {
+          "name": "FloatLib.Numerics.RationalPower.compareScaled",
+          "title": "A rational power times a power of two against a rational"
+        },
+        {
+          "name": "FloatLib.Numerics.RationalPower.compareScaled_eq_real",
+          "title": "The scaled power comparison orders the real numbers"
+        },
+        {
           "name": "FloatLib.Numerics.Enclosure.Constants.piLevel",
           "title": "pi/2 and 2/pi at a given precision"
         },
@@ -896,7 +920,9 @@
         "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.Function.apply_roundsTo",
         "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.pow_roundsTo_of_pos",
         "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.UnaryFunction.apply_roundsTo",
-        "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.UnaryFunction.isZero_apply"
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.UnaryFunction.isZero_apply",
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.CorrectlyRounded.Function.cosPi_apply_of_den_eq_two",
+        "FloatLib.Floats.Formats.BinaryInterchange.Model.Algebraic.Directed.rootn_degree_zero"
       ]
     },
     {

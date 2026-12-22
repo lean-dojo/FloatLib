@@ -115,7 +115,10 @@ theorem encode_minFinite (format : Format) :
     simp [hsig, hneg, hmax]
   · simp
 
-/-- The reference code of an infinity is the descriptor's code of that infinity. -/
+/-- The reference encoder writes an infinity as the word `negativeInfinityBits` or
+`positiveInfinityBits` of the descriptor. Where the descriptor has no such infinity that word is
+the code of a finite value or of NaN, but projection never writes it for an infinity: saturation
+leaves only the infinities the descriptor has. -/
 theorem encode_infinity (format : Format) (negative : Bool) :
     Format.Internal.encodeDatumNat format (.infinity negative) =
       if negative then format.negativeInfinityBits else format.positiveInfinityBits := by

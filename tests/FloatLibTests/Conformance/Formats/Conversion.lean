@@ -889,4 +889,44 @@ example :
       [ true, true ] := by
   decide +kernel
 
+/-- A block of four fixed-point coefficients with a shared exponent. -/
+abbrev Shared := ExecFloat.Block (Formats.Block.sharedScale (Fin 4))
+
+/-- The block with the given elements at the exponent zero. -/
+def sharedBlock (values : Fin 4 → SignedRat) : Shared :=
+  ExecFloat.Block.quantize _ (Formats.Block.sharedExponent (Fin 4) 0) values
+
+/-- Whether a mixed division of blocks succeeds. -/
+def dividesBlock (values : Fin 4 → SignedRat) : Bool :=
+  match ExecFloat.Mixed.div (target := Shared) (sharedBlock fun _ => .ofRat 3)
+      (sharedBlock values) (context := Formats.Block.sharedExponent (Fin 4) 0) with
+  | .success .. => true
+  | .failure _ => false
+
+/-- A block division is rejected when one element of the divisor is a zero of either sign. -/
+example :
+    [ dividesBlock fun _ => .ofRat 2, dividesBlock fun i => .ofRat (if i = 3 then 0 else 2)
+    , dividesBlock fun _ => .ofRat 0
+    , ExactDivisor.test (fun i : Fin 2 => if i = 0 then SignedRat.negZero else .ofRat 1) ] =
+      [ true, false, false, true ] := by
+  decide +kernel
+
+/-- A function with one zero value is no zero of its domain, though it is no divisor either. -/
+example :
+    let mixed : Fin 2 → ℚ := fun i => if i = 0 then 0 else 1
+    ExactZero.test mixed = false ∧ ExactZero.test (0 : Fin 2 → ℚ) = true ∧
+      ExactDivisor.test mixed = true := by
+  decide +kernel
+/-- The compiled digit writer gives the digits of every number in every radix. -/
+example (value radix : Nat) :
+    RadixText.naturalDigits value radix = RadixText.Compiled.naturalDigits value radix := by
+  rw [RadixText.naturalDigits_eq_compiled]
+
+#guard RadixText.naturalDigits 0 10 = ['0']
+#guard RadixText.naturalDigits 1048574 16 = ['f', 'f', 'f', 'f', 'e']
+#guard RadixText.naturalDigits 255 2 = List.replicate 8 '1'
+#guard RadixText.naturalDigits (10 ^ 40 + 7) 10 = '1' :: List.replicate 39 '0' ++ ['7']
+-- More than a million digits, which one division for each digit does not reach in a minute.
+#guard (RadixText.naturalDigits (5 ^ 1600000) 10).length = 1118353
+
 end FloatLibTests.Conformance.Formats.Conversion

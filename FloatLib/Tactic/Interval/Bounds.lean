@@ -143,10 +143,14 @@ private def dischargeBoundGuard (argument : Lean.Expr) : MetaM Bool := do
     return true
   return false
 
-/-- Instantiate a pointwise hypothesis only at an entry occurring in the reified expression. -/
+/-- Instantiate a pointwise hypothesis only at an entry occurring in the reified expression. Its
+binders are those behind the definitions at its head and behind reducible definitions after
+them: a comparison of reals is not unfolded, which would reach the Cauchy sequences of its sides
+and multiply out a high power one factor at a time. -/
 private def boundsAtAtom (atom : Q(ℝ)) (type proof : Lean.Expr) : MetaM (Array Bound) :=
   withNewMCtxDepth do
-    let (arguments, _, body) ← forallMetaTelescopeReducing type
+    let (arguments, _, body) ←
+      withReducible (forallMetaTelescopeReducing (← exposeComparison type))
     if arguments.isEmpty then return #[]
     for term in ← boundTerms body do
       let saved ← saveState

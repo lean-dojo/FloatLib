@@ -3,4 +3,6 @@
 4.3.0 DUPDEF=29 DUPTHM=0 equivalences=20 unused=1081
 # 4.5.0 row: the counts at the 4.5.0 release.
 4.5.0 DUPDEF=0 DUPTHM=0 equivalences=0 unused=1063
-limit DUPDEF=0 DUPTHM=0 equivalences=0 unused=1063
+# 4.6.0 row: the counts at the 4.6.0 release.
+4.6.0 DUPDEF=0 DUPTHM=0 equivalences=0 unused=1054
+limit DUPDEF=0 DUPTHM=0 equivalences=0 unused=1054

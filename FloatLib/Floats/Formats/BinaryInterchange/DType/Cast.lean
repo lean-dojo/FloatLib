@@ -8,7 +8,7 @@ module
 
 public import FloatLib.Numerics.Executable.Conversion.Core
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
-public import FloatLib.Numerics.Representations.FixedInt.Core
+public import FloatLib.Numerics.Representations.FixedInt.Semantics.Basic
 public meta import FloatLib.Tactic.IEEENames
 
 /-!
@@ -16,8 +16,10 @@ public meta import FloatLib.Tactic.IEEENames
 
 Integer-to-float conversion rounds once in a given IEEE direction and reports the resulting IEEE
 status. Float-to-integer conversion first rounds to an unbounded mathematical integer, then checks
-that integer against the signed destination range. NaN, infinity, and an out-of-range integer are
-failures, so no branch silently substitutes zero or wraps modulo the width.
+that integer against the signed destination range. A value whose exponent alone puts it out of
+range is rejected before that integer is formed, so the cost does not grow with the exponent.
+NaN, infinity, and an out-of-range integer are failures, so no branch silently substitutes zero or
+wraps modulo the width.
 
 `DType.Semantics` relates this executable policy to integer and real arithmetic.
 -/
@@ -66,23 +68,81 @@ every source width and every binary-interchange destination format.
   | false => (Internal.Status.convertFromInt fmt x mode).value
 
 /--
+A nonzero dyadic whose exponent exceeds `width` rounds, in every direction, to an integer of
+magnitude at least `2 ^ (width + 1)` with the sign of the dyadic: below the signed range of
+`width` bits when the dyadic is negative, and above it otherwise.
+-/
+theorem roundDyadicToInt_beyond_of_lt_exponent {width : Nat} (mode : IEEERoundingMode)
+    {exact : Numerics.Dyadic} (hsignificand : exact.significand ≠ 0)
+    (hexponent : (width : Int) < exact.exponent) :
+    if exact.negative then Model.roundDyadicToInt mode exact < FixedInt.minValue width
+    else FixedInt.maxValue width < Model.roundDyadicToInt mode exact := by
+  obtain ⟨negative, significand, exponent⟩ := exact
+  dsimp only at hsignificand hexponent ⊢
+  obtain ⟨shift, rfl⟩ : ∃ shift : Nat, exponent = shift := ⟨exponent.toNat, by omega⟩
+  have hshift : width < shift := by exact_mod_cast hexponent
+  have hlarge : (2 : Int) ^ (width + 1) ≤ ((significand <<< shift : Nat) : Int) := by
+    rw [Nat.shiftLeft_eq]
+    push_cast
+    calc (2 : Int) ^ (width + 1) ≤ 2 ^ shift := pow_le_pow_right₀ (by norm_num) hshift
+      _ ≤ significand * 2 ^ shift := by
+        have : (1 : Int) ≤ significand := by exact_mod_cast Nat.pos_of_ne_zero hsignificand
+        nlinarith [pow_pos (show (0 : Int) < 2 by norm_num) shift]
+  have hpow : (2 : Int) ^ (width - 1) < 2 ^ (width + 1) :=
+    pow_lt_pow_right₀ (by norm_num) (by omega)
+  unfold Model.roundDyadicToInt
+  simp only [beq_iff_eq, hsignificand, ite_false]
+  cases negative
+  · simp only [Bool.false_eq_true, ite_false]
+    rw [FixedInt.maxValue_eq]
+    change _ < ((significand <<< shift : Nat) : Int)
+    omega
+  · simp only [ite_true]
+    change -((significand <<< shift : Nat) : Int) < FixedInt.minValue width
+    rcases Nat.eq_zero_or_pos width with rfl | hwidth
+    · have hmin : FixedInt.minValue 0 = 0 := rfl
+      rw [hmin]
+      have : (0 : Int) < 2 ^ (0 + 1) := by norm_num
+      omega
+    · rw [FixedInt.minValue_eq hwidth]
+      omega
+
+/--
+A nonzero dyadic whose exponent exceeds `width` rounds, in every direction, outside the signed
+range of `width` bits (`roundDyadicToInt_beyond_of_lt_exponent`).
+-/
+theorem not_inRange_roundDyadicToInt_of_lt_exponent {width : Nat} (mode : IEEERoundingMode)
+    {exact : Numerics.Dyadic} (hsignificand : exact.significand ≠ 0)
+    (hexponent : (width : Int) < exact.exponent) :
+    ¬FixedInt.InRange width (Model.roundDyadicToInt mode exact) := by
+  have hbeyond := roundDyadicToInt_beyond_of_lt_exponent (width := width) mode hsignificand
+    hexponent
+  intro ⟨hlow, hhigh⟩
+  split at hbeyond <;> omega
+
+/--
 Convert a binary-interchange value to a checked signed integer, rounding in direction `mode`.
 
 A finite source is first rounded to an unbounded `Int`. The conversion succeeds only when that
-integer fits in `width` signed bits. The status reports whether rounding discarded a fractional
-part. Infinity and NaN fail with their source classification. NaN failures preserve the sign,
-signaling class, and diagnostic payload without the quiet bit.
+integer fits in `width` signed bits. A nonzero source whose exponent exceeds `width` is out of
+range in every direction (`not_inRange_roundDyadicToInt_of_lt_exponent`), and fails before its
+integer is formed. The status reports whether rounding discarded a fractional part. Infinity and
+NaN fail with their source classification. NaN failures preserve the sign, signaling class, and
+diagnostic payload without the quiet bit.
 -/
 @[inline] def convertToIntegerExact {width : Nat} {fmt : FloatFormat} (x : Model fmt)
     (mode : IEEERoundingMode) :
     FloatLib.Floats.ExecFloat.ConversionOutcome (FixedInt width) :=
   match exactValue x with
   | .finite exact =>
-      let coefficient := Model.roundDyadicToInt mode exact
-      if FixedInt.InRange width coefficient then
-        .success (ofInt coefficient) { inexact := !Model.dyadicIsIntegral exact }
-      else
+      if exact.significand ≠ 0 ∧ (width : Int) < exact.exponent then
         .failure .outOfRange
+      else
+        let coefficient := Model.roundDyadicToInt mode exact
+        if FixedInt.InRange width coefficient then
+          .success (ofInt coefficient) { inexact := !Model.dyadicIsIntegral exact }
+        else
+          .failure .outOfRange
   | .infinity negative =>
       .failure (.infinity .source negative)
   | .nan negative signaling payload =>

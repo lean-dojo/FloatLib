@@ -38,7 +38,7 @@ skip rounding, because they preserve every finite source value.
 | The destination represents the source value | Exact conversion, including binary16 to binary32 |
 | The source lies between destination values | One rounding step in the selected mode |
 | The magnitude exceeds the destination range | The destination encoding's overflow behavior |
-| The magnitude is below the smallest normal | A subnormal or zero, according to rounding |
+| The magnitude is below the smallest normal | A subnormal, a zero or the smallest normal |
 
 The general finite path is:
 
@@ -59,11 +59,14 @@ descriptors the cast uses `propagatedNaN`, as IEEE 754-2019 §6.2.3 recommends. 
 destination keeps the source sign and the IEEE payload (the fraction without its quiet bit, read
 as a natural number) when that payload fits, and otherwise uses the zero payload. A maximum-NaN
 destination keeps the sign, an FNUZ destination has its single NaN, and a fully finite destination
-gets positive zero. `ExecFloat` conversion applies the same rule.
+gets positive zero, with `invalid` when `status := true`. `ExecFloat` conversion under its default
+NaN policy gives the same NaN in a destination that has one, and fails with the source NaN in a
+fully finite destination (`runWith_default_nan_of_encoding_finite`).
 
-Infinity follows the destination's overflow policy. That means same-sign infinity for IEEE
-encodings, canonical NaN for finite-with-NaN encodings, and the same-sign maximum finite value for
-a fully finite encoding.
+An infinity becomes the native overflow result of the destination for its sign (`nativeOverflow`,
+`cast_of_isInfinite`): the infinity of that sign for an IEEE encoding, the NaN of that sign for a
+maximum-NaN encoding (`0x7F` for `+∞` and `0xFF` for `-∞` in E4M3), the one NaN of an FNUZ
+encoding, and the largest finite value of that sign for a fully finite encoding.
 
 Once NaN and infinity have been excluded, finiteness is proved and `finiteDyadic` is total. With
 `status := true`, a cast also reports invalid input, overflow, underflow, inexactness and the
@@ -127,9 +130,9 @@ Cast `x` from format `src` into format `dst` with nearest-even rounding, the ker
   `dst` with round-to-nearest, ties-to-even. Out-of-range magnitudes follow the destination
   encoding's overflow and underflow rules, and a coarser precision can introduce rounding error.
 * An infinity gets the destination's native overflow result, as an overflowing finite input does:
-  same-sign infinity for IEEE encodings, NaN for finite-with-NaN encodings, and the same-sign
-  maximum finite value for fully finite encodings. Saturating conversion is a policy of
-  `ExecFloat.Binary.Conversion.Context`.
+  same-sign infinity for IEEE encodings, the same-sign NaN of a maximum-NaN encoding or the one NaN
+  of an FNUZ encoding, and the same-sign maximum finite value for fully finite encodings.
+  Saturating conversion is a policy of `ExecFloat.Binary.Conversion.Context`.
 * A NaN with `src = dst` is quieted and keeps its sign and payload. Otherwise the result is
   `propagatedNaN dst` with the source sign and IEEE payload. The payload survives when it fits the
   destination, and a finite-only destination receives positive zero.

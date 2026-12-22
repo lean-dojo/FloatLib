@@ -45,6 +45,7 @@ Transactions on Computers 70(7), 2021, Section I), where `RN₀` is `roundTiesTo
   significant bits as the format, so it is rounded only below the least subnormal.
 
 All three run one kernel, `Internal.Status.augmented`, on the exact dyadic sum or product. The
+exact sum of two operands far apart in exponent is an integer as wide as their exponent gap. The
 definitions cover every `FloatFormat`; a descriptor without infinities delivers its own overflow
 value as head and tail.
 -/

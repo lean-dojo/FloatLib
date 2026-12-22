@@ -20,10 +20,10 @@ formula once for any scalar type that supplies those functions.
 These functions are deterministic approximations that keep extra working bits until a final
 rounding. They aren't proved correctly rounded, and the API promises neither a general ULP bound nor
 a proved real-error bound for compositions, where each function boundary rounds again. A few things
-are proved correctly rounded: `pi` for IEEE formats, `pow` of a positive base whenever its enclosure
-search settles, and `ExecFloat.Binary.Certified.exp` and `log` when their rational enclosure
-refinement succeeds. Arithmetic operations have complete refinement proofs, and the last section
-switches the generic formula over to correctly rounded `exp` and `log`.
+are proved correctly rounded: `pi` for IEEE formats, `pow` for IEEE formats at every finite result
+of a finite positive base or an integral exponent, and `ExecFloat.Binary.Certified.exp` and `log`
+when their rational enclosure refinement succeeds. Arithmetic operations have complete refinement
+proofs, and the last section switches the generic formula over to correctly rounded `exp` and `log`.
 -/
 
 @[expose] public section

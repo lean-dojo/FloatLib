@@ -10,7 +10,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Certified.Runtime
-public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.ExpLog
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Runtime
 
 /-!
 # Executable floating-point powers
@@ -32,10 +32,19 @@ floating-point exponent field controls. Formats with wide exponent fields need t
 A finite positive base with any other finite exponent goes to `Transcendentals.Certified.pow`. It
 refines proved enclosures of `exp (y * log x)` until both endpoints round to the same finite
 value, so an accepted result is the nearest-even rounding of the real power. A certified range
-failure delivers positive overflow right away. Any other failure (an exact result on a rounding
-boundary, an exhausted budget, or a descriptor other than IEEE) falls back to the approximate
-composition of the generic `exp`, `mul` and `log` kernels. `Operations.PowerProof` proves both
-correctly rounded finite cases under the IEEE and finiteness hypotheses above.
+failure, from a power at or above the overflow threshold, delivers positive overflow right away.
+On a descriptor other than IEEE the search does not run, and
+`Transcendentals.CorrectlyRounded.pow`, the `pow` of IEEE 754-2019 §9.2, decides the result: it
+orders the real power against rationals by exact comparisons and rounds it once, on every
+descriptor. On an IEEE descriptor an inconclusive search (an exact result on a rounding boundary,
+or an exhausted budget) goes to `Power.scaledPow`, which decides the rounding by the same kind of
+exact comparisons with the powers of two kept apart: the base is `scaled * 2 ^ logB`, the power is
+rounded divided by a power of two `2 ^ scale` near it in the format whose bias is moved by `scale`,
+and `RationalPower.compareScaled` compares `scaled ^ y * 2 ^ (y * logB - scale)` with each
+candidate. So in a format with a wide exponent field neither the base nor the result is built as
+a rational. `Operations.PowerProof` proves that for an IEEE descriptor every finite result at a
+finite positive base and a finite exponent is the nearest-even rounding of the real power, and that
+on every other descriptor a non-integral exponent gives the nearest rounding of the real power.
 -/
 
 @[expose] public section
@@ -322,6 +331,71 @@ fallback.
 -/
 def certifiedBudget : Certified.Budget := { maxAttempts := 8 }
 
+/-! ## Rounding by exact comparisons with the power of two kept apart -/
+
+/--
+`fmt` with its exponent bias moved to `bias`, clamped to the biases that its encoding allows (from
+one to the largest finite exponent field). The layout and the encoding are those of `fmt`, and the
+rounding grid is that of `fmt` divided by `2 ^ rebiasScale fmt bias` (`roundAt_mul_two_zpow_neg`).
+-/
+def rebias (fmt : FloatFormat) (bias : ℤ) : FloatFormat :=
+  FloatFormat.custom fmt.expWidth fmt.fracWidth
+    (max 1 (min bias.toNat (fmt.encoding.maxFiniteExponent fmt.expWidth))) fmt.encoding
+    fmt.expWidth_ge_two fmt.fracWidth_pos (lt_of_lt_of_le Nat.one_pos (le_max_left _ _))
+    (max_le (fmt.exponentBias_pos.trans_le fmt.exponentBias_le_maxFinite) (min_le_right _ _))
+
+/-- The move of the bias in `rebias fmt bias`: its exponent bias minus that of `fmt`. -/
+def rebiasScale (fmt : FloatFormat) (bias : ℤ) : ℤ :=
+  ((rebias fmt bias).exponentBias : ℤ) - fmt.exponentBias
+
+/--
+Round into `fmt` the real number `r` whose quotient by `2 ^ rebiasScale fmt bias` the comparator
+`compare` locates: `ComparisonRounding.round` rounds that quotient to nearest even in
+`rebias fmt bias`, and the value it delivers times `2 ^ rebiasScale fmt bias` is rounded in `fmt`
+(`Enclosure.roundEndpoint`), which is exact or the overflow. The rationals that the comparisons and
+the two roundings form are those of the quotient, so a result near the ends of a wide exponent range
+costs no more than one near one when `bias` puts the quotient near one. For an IEEE descriptor and a
+positive `r`, a finite result is the nearest-even rounding of `r` (`toReal_roundRebiased`).
+-/
+def roundRebiased (fmt : FloatFormat) (bias : ℤ) (compare : ℚ → Ordering) : Model fmt :=
+  match toRat? (ComparisonRounding.round (rebias fmt bias) compare .nearest) with
+  | some value => Transcendentals.Enclosure.roundEndpoint fmt value (rebiasScale fmt bias)
+  | none => nativeOverflow fmt false
+
+/--
+An integer near the binary logarithm of `(scaled * 2 ^ logB) ^ exponent` for a positive `scaled`:
+`exponent * logB` plus `exponent` times the quotient of the lower ends of the enclosures of
+`log scaled` and of `log 2` on a grid of eight bits beyond the bit length of `exponent`. With every
+integer `scaledPow` is correctly rounded (`toReal_roundRebiased` holds for every bias); this one
+keeps the rounded quotient near one, so that the rationals of the comparisons stay short.
+-/
+def powerScale (scaled : ℚ) (logB : ℤ) (exponent : ℚ) : ℤ :=
+  let grid := Transcendentals.Certified.magnitudeBits exponent + 8
+  ⌊exponent * logB + exponent * ((Transcendentals.Certified.logReduced scaled grid).lo : ℚ) /
+    ((Numerics.Enclosure.Constants.ln2Grid grid).lo : ℚ)⌋
+
+/--
+The nearest-even rounding of `base ^ exponent` for an IEEE descriptor, a finite positive base and a
+finite exponent, by exact comparisons that form neither the rational of the base nor that of the
+result. With `base = scaled * 2 ^ logB` (`Certified.splitTwoPow`) and the bias moved by about the
+binary logarithm of the power (`powerScale`), `roundRebiased` rounds the power, located through its
+quotient by `2 ^ scale` with `scale` the move of the bias, by the comparator
+`RationalPower.compareScaled` of `scaled ^ exponent * 2 ^ (exponent * logB - scale)`. Its domain
+is a finite positive base and a finite exponent, the only operands `pow` passes, and
+`toReal_scaledPow` assumes it. Outside it the result is not the power: a finite base is read
+without its sign, so `scaledPow (-1) 1` is `+1`, and a NaN or an infinite operand gives positive
+overflow.
+-/
+def scaledPow {fmt : FloatFormat} (base exponent : Model fmt) : Model fmt :=
+  match toDyadic? base, toRat? exponent with
+  | some a, some y =>
+      let split := Transcendentals.Certified.splitTwoPow (a.significand : ℚ)
+      let logB := split.2 + a.exponent
+      let bias := fmt.exponentBias + powerScale split.1 logB y
+      roundRebiased fmt bias
+        (Numerics.RationalPower.compareScaled split.1 y (y * logB - rebiasScale fmt bias))
+  | _, _ => nativeOverflow fmt false
+
 end Power
 
 /--
@@ -338,8 +412,12 @@ The special cases, in branch order:
 * A finite nonzero base with a finite integral exponent uses `Power.integerPower?`. For an IEEE
   descriptor, a finite result is correctly rounded.
 * Otherwise a finite negative base is invalid, and a positive one uses the certified enclosure
-  search `Transcendentals.Certified.pow`. Its accepted results are correctly rounded, a certified
-  range failure gives positive overflow, and other failures fall back to `exp (y * log x)`.
+  search `Transcendentals.Certified.pow`. Its accepted results are correctly rounded and a
+  certified range failure gives positive overflow. On a descriptor other than IEEE, where the
+  search does not run, the result is the value of `Transcendentals.CorrectlyRounded.pow` to
+  nearest even, which is correctly rounded on every descriptor. On an IEEE descriptor an
+  inconclusive search takes `Power.scaledPow`, which decides the rounding by exact comparisons
+  with the power of two of the base and of the result kept apart.
 -/
 def pow {fmt : FloatFormat} (base exponent : Model fmt) : Model fmt :=
   if isZero exponent && !isSignaling base then
@@ -391,7 +469,9 @@ def pow {fmt : FloatFormat} (base exponent : Model fmt) : Model fmt :=
                       match Transcendentals.Certified.pow base exponent Power.certifiedBudget with
                       | .ok result => result
                       | .error .range => nativeOverflow fmt false
-                      | .error _ => exp (mul exponent (log base))
+                      | .error .unsupportedFormat =>
+                          (Transcendentals.CorrectlyRounded.pow base exponent).value
+                      | .error _ => Power.scaledPow base exponent
 
 end Model
 end FloatLib.Floats.Formats.BinaryInterchange

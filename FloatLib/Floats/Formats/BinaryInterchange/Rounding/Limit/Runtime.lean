@@ -22,7 +22,10 @@ that, for every binary `FloatFormat` and every `IEEERoundingMode`.
 result, an exactly known rational, or a convergent sequence of enclosures of a real. `unary`
 applies a table of rules to an operand after the NaN rule of IEEE 754: a NaN gives that NaN
 quieted. `binary` and `ternary` do the same for two and three operands. A function is its table
-of rules and nothing else.
+of rules and nothing else. The enclosures of a value on a rounding boundary can straddle it at
+every precision, and a rule `rational` is rounded once: `betainc` gives one at `x = 1 / 2` and
+equal parameters, where its value is `1 / 2`, and at whole-number parameters while
+`x ^ (a + b - 1)` has at most `betaincExactBits` bits, where its value is a polynomial in `x`.
 
 The result comes with a flag. For an IEEE descriptor and a rule that denotes the real `v`, a
 true flag makes the result `v` rounded once, the contract of FloatLib's correctly rounded

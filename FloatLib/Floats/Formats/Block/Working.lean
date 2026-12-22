@@ -32,8 +32,15 @@ module turns that into errors, for every working format, scale format and elemen
 
 `nvfp4Working` is the instance binary32, E4M3, E2M1 with the target `6`, the floor `2 ^ -6` and
 the ceiling `448`, and `nvfp4Working_abs_element_sub_le` is its error. The theorems about
-`nvfp4 outer block` below are the earlier real-valued forms, whose scale is selected in exact
-arithmetic and whose reciprocal error is a premise.
+`nvfp4 outer block` below are for the real-valued format, whose scale is selected in exact
+arithmetic:
+
+* `nvfp4_abs_reconstructWith_sub_le`: the error of an element quantized in binary32 by a
+  reciprocal of its total scale, with the error of that reciprocal as a premise.
+* `nvfp4_quantizeWith_eq_quantize`: a quantizer that computes the scaled input in any way stores
+  the value of the exact quantizer at an element whose computed and exact scaled inputs lie
+  between the same two adjacent E2M1 values, where the computed one is closer to the exact one
+  than the exact one is to their midpoint.
 -/
 
 @[expose] public section

@@ -443,15 +443,15 @@ printf '%s\n' "format,trial,nanos" >"$output/raw/compile-nanos.csv"
 for format in "${formats[@]}"; do
   case "$format" in
     binary32)
-      probe_type='FloatLibBenchmarks.Public.Sweep.P24'
+      probe_type='FloatLib.Floats.Binary32'
       result_bits='FloatLibBenchmarks.Public.Sweep.resultBits'
       ;;
     binary64)
-      probe_type='FloatLibBenchmarks.Public.Sweep.P53'
+      probe_type='FloatLib.Floats.Binary64'
       result_bits='FloatLibBenchmarks.Public.Sweep.resultBits'
       ;;
     binary128)
-      probe_type='FloatLibBenchmarks.Public.Sweep.P113'
+      probe_type='FloatLib.Floats.Binary128'
       result_bits='FloatLibBenchmarks.Public.Sweep.resultBits'
       ;;
     posit32)
@@ -459,7 +459,7 @@ for format in "${formats[@]}"; do
       result_bits='FloatLibBenchmarks.Support.Posit.resultBits'
       ;;
     binary256)
-      probe_type='FloatLibBenchmarks.Public.Sweep.P237'
+      probe_type='FloatLib.Floats.Binary256'
       result_bits='FloatLibBenchmarks.Public.Sweep.resultBits'
       ;;
   esac

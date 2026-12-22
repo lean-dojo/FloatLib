@@ -15,7 +15,8 @@ public import FloatLib.Tactic.FloatInfo.BinaryInterchange.Profile
 # Inspection applicability regressions
 
 A validated theorem name does not establish that its descriptor premises hold. These checks
-exercise the profiles for a named IEEE format, a narrow IEEE-style format, and finite-only E2M3.
+exercise the profiles for a named IEEE format, a narrow IEEE-style format, finite-only E2M3 and
+E4M3, whose report offers the theorems that need no IEEE descriptor of its own.
 They also check that a standard is named only for a matching layout, encoding, and bias, and that
 a carrier's report lists the theorems about its own values apart from the proof model's.
 -/
@@ -50,6 +51,32 @@ run_cmd liftTermElabM do
   let narrow ← Term.elabTerm (← `(FloatFormat.ieee 2 3)) none
   Term.synthesizeSyntheticMVarsNoPostponing
   checkIntegralProfile (← instantiateMVars narrow) true false
+
+/-- The applicability of the one theorem group of the proof model's report of `format` that
+lists `name`. -/
+private def applicabilityOf (format : Expr) (name : Name) : TermElabM TheoremApplicability := do
+  let profile := FloatInfo.profile (← FloatInfo.inspectSummary format) "" ""
+  let [surface] := profile.theoremSurfaces.filter (·.declarations.contains name)
+    | throwError "expected exactly one inspection surface for {name}"
+  return surface.applicability
+
+-- Each group's applicability follows the premises of its theorems. The mixed-precision reduction
+-- bounds take any storage descriptor, E4M3 included, with IEEE product, accumulator and output
+-- descriptors; the mixed error of the rounding grid has no premise; a cast needs only an IEEE
+-- destination; and the mixed error of the arithmetic needs an IEEE descriptor.
+run_cmd liftTermElabM do
+  let e4m3 := mkConst ``FloatFormat.e4m3
+  for name in [``Model.dotSequential_abs_error_le_budget, ``Model.matmul_entry_abs_error_le_budget,
+      ``Model.mixedError_toReal_cast] do
+    unless (← applicabilityOf e4m3 name) matches .conditional _ do
+      throwError "the E4M3 report does not offer {name} under its condition"
+  unless (← applicabilityOf e4m3 ``Model.mixedError_roundAt) matches .verifiedForType do
+    throwError "the E4M3 report withholds the mixed error of its rounding grid"
+  unless (← applicabilityOf e4m3 ``Model.mixedError_toReal_add) matches .unavailable _ do
+    throwError "the E4M3 report offers the IEEE mixed error of a sum"
+  unless (← applicabilityOf (mkConst ``FloatFormat.binary32)
+      ``Model.dotSequential_abs_error_le_budget) matches .conditional _ do
+    throwError "the binary32 report does not state the condition of the reduction bounds"
 
 /-- `#float_info` gives each constant as an exact power-of-two expression and six digits. -/
 private def checkConstants (format : Expr) (expected : List (String × String)) :
@@ -122,6 +149,13 @@ run_cmd liftTermElabM do
       model.type == ``Model && model.embedding == ``FloatLib.Floats.ExecFloat.Binary.toModel &&
       lists model.surfaces ``Model.toReal_add_eq_roundAt do
     throwError "the configured report does not separate Binary32 theorems from Model theorems"
+  -- A finite quotient may have an infinite divisor, so its scope does not say that a finite
+  -- result forces finite operands without exception.
+  let [rounding] := configured.theoremSurfaces.filter
+      (·.declarations.contains ``FloatLib.Floats.ExecFloat.Binary.toReal_div_eq_roundAt)
+    | throwError "the configured report has no single group for the rounding of a quotient"
+  unless (rounding.scope.splitOn "finite operands other than a divisor").length == 2 do
+    throwError "the configured report says that a finite quotient forces a finite divisor"
   -- The rounding entry names `ExecFloat.sqrt`, so the decoding group lists its bridge.
   unless lists configured.theoremSurfaces
       ``FloatLib.Floats.ExecFloat.Binary.toModel_execFloat_sqrt do

@@ -17,9 +17,9 @@ public import FloatLib.Tactic.FloatInfo.BinaryInterchange.Profile
 # Binary-interchange inspection command
 
 This module resolves configured, descriptor, static-byte, and proof-model carriers for
-`#float_info`. Their reports share the descriptor profile in `Info.Profile`, which chooses rounding
-entries and theorem groups by carrier. Storage, the planning policy, and the installed operations
-come from the elaborated type and its instances.
+`#float_info`. Their reports share the descriptor profile in `BinaryInterchange.Profile`, which
+chooses rounding entries and theorem groups by carrier. Storage, the planning policy, and the
+installed operations come from the elaborated type and its instances.
 -/
 
 @[expose] public section

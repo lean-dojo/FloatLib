@@ -611,7 +611,7 @@ ieee_tag_members [kernel_optimize unfold] FloatLib.Floats.ExecFloat.Binary.compa
   by predicate
 
 ieee_tag_members [kernel_optimize unfold] FloatLib.Floats.ExecFloat.Binary.compareSignaling
-  by predicate without unordered ordered
+  by predicate hiding unordered ordered
 
 ieee_tag_members [kernel_optimize unfold] FloatLib.Floats.ExecFloat.Binary.roundToIntegral
   by direction

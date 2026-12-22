@@ -75,7 +75,9 @@ theorem convertToIntegerExact_of_exactValue_eq_finite_of_inRange
       .success
         (FixedInt.ofInt (Model.roundDyadicToInt mode exact))
         { inexact := !Model.dyadicIsIntegral exact } := by
-  simp [convertToIntegerExact, hvalue, hrange]
+  have hsmall : ¬(exact.significand ≠ 0 ∧ (width : Int) < exact.exponent) := fun h =>
+    not_inRange_roundDyadicToInt_of_lt_exponent mode h.1 h.2 hrange
+  simp only [convertToIntegerExact, hvalue, hsmall, hrange, ite_false, ite_true]
 
 /-- A finite rounded integer outside the signed destination range is rejected. -/
 theorem convertToIntegerExact_of_exactValue_eq_finite_of_not_inRange

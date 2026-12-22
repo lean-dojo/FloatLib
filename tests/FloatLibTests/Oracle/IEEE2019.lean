@@ -40,9 +40,11 @@ operation. Nothing of the implementation is used except decoding an encoding to 
 `oracle ieee2019 formatOf` runs the formatOf operations of §5.4.1. With the three formats
 equal, every pair of encodings of the six-bit format in each of the six rounding directions
 must give the value, the flags and the ternary value of `add`, `sub`, `mul` and `div`, and
-`fma` the same with eight addends. With an operand of six bits, an operand of eight bits and
+`fma` the same with nine addends. With an operand of six bits, an operand of eight bits and
 destinations of five, eight and twelve bits, the expected outcome is computed here from the
-rules of the standard for special operands and by rounding the exact rational result with
+rules of the standard for special operands, down to the word of a NaN result (the sign and payload
+of the NaN operand it propagates, or the default NaN) and its ternary value, and by rounding the
+exact rational result with
 `Model.ofRat`, which rounds a quotient of integers and shares no code with the dyadic rounding
 of the formatOf sum, product and fused multiply-add.
 
@@ -54,7 +56,8 @@ arithmetic in Python for the augmented operations and the reductions on binary64
 library for the payload operations, and `mpmath` at high precision for the recommended
 functions of §9.2 on five binary formats in five rounding directions, with their flags.
 `tests/oracles/ieee2019/reference.py`, `functions.py` and `payload.c` write the cases and document
-the line formats.
+the line formats. The command names the generators that wrote its input (`generatorGroups`) and
+fails on an empty input and when a group of one of them has no case.
 -/
 
 open FloatLib.Floats.Formats
@@ -340,9 +343,37 @@ def sameOutcome {format : FloatFormat} (left right : Model.IEEEOutcome format) :
   left.value.toNatBits == right.value.toNatBits && mask left.status == mask right.status &&
     left.ternary == right.ternary
 
+/-- A NaN operand: whether it is signaling, its sign, and its payload, the fraction field
+without its quiet bit. -/
+def nanOperand? {format : FloatFormat} (x : Model format) : Option (Bool × Bool × Nat) :=
+  if Model.isNaN x then
+    some (Model.isSignaling x, Model.signBit x, x.toNatBits % 2 ^ (format.fracWidth - 1))
+  else none
+
+/-- The sign and payload of the NaN that NaN operands propagate: the first signaling NaN, and the
+first quiet one when none is signaling. -/
+def propagated (operands : List (Option (Bool × Bool × Nat))) : Option (Bool × Nat) :=
+  let nans := operands.filterMap id
+  ((nans.find? (·.1)).orElse fun _ => nans.head?).map (·.2)
+
+/--
+The word of a quiet NaN of an IEEE destination: the default NaN, positive with payload zero, for
+`none`, and otherwise the given sign with the given payload, or with payload zero when that
+payload does not fit beside the quiet bit (IEEE 754-2019 §6.2.3).
+-/
+def nanWord (destination : FloatFormat) (source : Option (Bool × Nat)) : Nat :=
+  let quiet := (2 ^ destination.expWidth - 1) * 2 ^ destination.fracWidth +
+    2 ^ (destination.fracWidth - 1)
+  match source with
+  | none => quiet
+  | some (negative, payload) =>
+      (if negative then 2 ^ (destination.expWidth + destination.fracWidth) else 0) + quiet +
+        (if payload < 2 ^ (destination.fracWidth - 1) then payload else 0)
+
 /-- What a formatOf operation must deliver, from the rules of the standard. -/
 inductive Delivery where
-  | nan (invalid : Bool)
+  /-- A quiet NaN with the sign and payload of `source`, the default NaN for `none`. -/
+  | nan (source : Option (Bool × Nat)) (invalid : Bool)
   | infinity (negative divideByZero : Bool)
   | zero (negative : Bool)
   | rounded (exact : Rat)
@@ -350,9 +381,9 @@ inductive Delivery where
 def Delivery.matches {destination : FloatFormat} (expected : Delivery)
     (mode : Model.IEEERoundingMode) (actual : Model.IEEEOutcome destination) : Bool :=
   match expected with
-  | .nan invalid =>
-      Model.isNaN actual.value && !Model.isSignaling actual.value &&
-        mask actual.status == (if invalid then 1 else 0)
+  | .nan source invalid =>
+      actual.value.toNatBits == nanWord destination source &&
+        mask actual.status == (if invalid then 1 else 0) && actual.ternary == .eq
   | .infinity negative divideByZero =>
       Model.isInfinite actual.value && Model.signBit actual.value == negative &&
         mask actual.status == (if divideByZero then 2 else 0) && actual.ternary == .eq
@@ -372,7 +403,7 @@ def sumDelivery (mode : Model.IEEERoundingMode) (left right : Option Rat)
   match left, right with
   | some p, some q =>
       if p + q == 0 then .zero (zeroSumSign mode leftSign rightSign) else .rounded (p + q)
-  | none, none => if leftSign == rightSign then .infinity leftSign false else .nan true
+  | none, none => if leftSign == rightSign then .infinity leftSign false else .nan none true
   | none, some _ => .infinity leftSign false
   | some _, none => .infinity rightSign false
 
@@ -385,21 +416,23 @@ def formatOfReference {left right addend : FloatFormat} (operation : Nat)
     (operation == 3 && Model.isSignaling z)
   let zeroTimesInfinity :=
     (Model.isZero x && Model.isInfinite y) || (Model.isInfinite x && Model.isZero y)
-  if Model.isNaN x || Model.isNaN y then .nan signaling
-  else if operation == 3 && Model.isNaN z then .nan (signaling || zeroTimesInfinity)
+  let source := propagated
+    ([nanOperand? x, nanOperand? y] ++ if operation == 3 then [nanOperand? z] else [])
+  if Model.isNaN x || Model.isNaN y then .nan source signaling
+  else if operation == 3 && Model.isNaN z then .nan source (signaling || zeroTimesInfinity)
   else
     match operation with
     | 0 => sumDelivery mode (Model.toRat? x) (Model.toRat? y) (Model.signBit x) (Model.signBit y)
     | 2 =>
         match Model.toRat? x, Model.toRat? y with
         | some p, some q =>
-            if q == 0 then (if p == 0 then .nan true else .infinity sign true)
+            if q == 0 then (if p == 0 then .nan none true else .infinity sign true)
             else if p == 0 then .zero sign else .rounded (p / q)
-        | none, none => .nan true
+        | none, none => .nan none true
         | none, some _ => .infinity sign false
         | some _, none => .zero sign
     | _ =>
-        if zeroTimesInfinity then .nan true
+        if zeroTimesInfinity then .nan none true
         else
           let product : Option Rat := do
             let p ← Model.toRat? x
@@ -412,9 +445,13 @@ def formatOfReference {left right addend : FloatFormat} (operation : Nat)
           else sumDelivery mode product (Model.toRat? z) sign (Model.signBit z)
 
 /--
-A rational that rounds like the square root of the positive rational `q` in every direction,
-into a format of far fewer than `bits` bits: the root truncated to `bits` bits after the binary
-point by an integer square root, with half a unit more when the truncation is not exact.
+A rational that rounds like the square root of the positive rational `q` in every direction into
+a destination whose values and midpoints near that root are multiples of `2 ^ -bits`: the root
+truncated to `bits` bits after the binary point by an integer square root, with half a unit more
+when the truncation is not exact. The grid is fixed, not scaled with the exponent of `q`. For the
+operands of `Byte` and the destinations `Narrow`, `Small` and `Wide` it is used with, the roots are
+at least `2 ^ -5` and the values and midpoints there are multiples of `2 ^ -12`; a much smaller
+`q` in a wider format needs a larger `bits`.
 -/
 def sqrtRepresentative (q : Rat) (bits : Nat := 96) : Rat :=
   let scaled := q * 4 ^ bits
@@ -424,9 +461,9 @@ def sqrtRepresentative (q : Rat) (bits : Nat := 96) : Rat :=
 
 /-- What the formatOf square root must deliver, from the rules of the standard. -/
 def squareRootReference {source : FloatFormat} (x : Model source) : Delivery :=
-  if Model.isNaN x then .nan (Model.isSignaling x)
+  if Model.isNaN x then .nan (propagated [nanOperand? x]) (Model.isSignaling x)
   else if Model.isZero x then .zero (Model.signBit x)
-  else if Model.signBit x then .nan true
+  else if Model.signBit x then .nan none true
   else
     match Model.toRat? x with
     | some q => .rounded (sqrtRepresentative q)
@@ -827,6 +864,38 @@ partial def checkStream (stream : IO.FS.Stream) (tallies : Std.HashMap String Ta
   | _ => checkStream stream (tallies.insert "unparsed" ((tallies.getD "unparsed" {}).record false
       fun _ => line))
 
+/--
+The groups that each generator of `tests/oracles/ieee2019` writes, by the name that
+`ieee2019.sh` gives it: the kinds of `reference.py`, `payload` for `payload.c`, and, when the
+package `mpmath` is there, `functions` for `functions.py` and `decimal-functions` for
+`decimal_functions.py`. A group names the first words of its lines; `fun` stands for the groups
+`fun NAME` of all functions. With the default count every generator writes every group.
+-/
+def generatorGroups : List (String × List String) :=
+  [("decimal", ["dec add", "dec sub", "dec mul"]),
+    ("extrema", ["ext max", "ext min", "ext maxmag", "ext minmag"]),
+    ("augmented", ["aug add", "aug sub", "aug mul"]),
+    ("reductions", ["red sumabs", "red sumsq", "red scaledprod"]),
+    ("decimal-reductions", ["dred sum", "dred sumabs", "dred sumsq", "dred dot"]),
+    ("decimal-scaled", ["dsp scaledprod", "dsp scaledprodsum", "dsp scaledproddiff"]),
+    ("decimal-ordered", ["dord sum", "dord sumabs", "dord sumsq", "dord dot"]),
+    ("payload", ["pay get", "pay set", "pay setsig"]),
+    ("functions", ["fun"]),
+    ("decimal-functions", ["dtot", "dfun"])]
+
+/-- The groups of `generators` that no case on standard input reached, with their generator, or
+an error for a name that is no generator. -/
+def missingGroups (generators : List String) (tallies : Std.HashMap String Tally) :
+    Except String (List (String × String)) :=
+  generators.flatMapM fun generator => do
+    let some groups := generatorGroups.lookup generator
+      | throw s!"unknown generator: {generator}"
+    pure <| (groups.filter fun group => !tallies.toList.any fun (key, tally) =>
+      tally.cases != 0 && (key == group || key.startsWith (group ++ " "))).map (generator, ·)
+
+#guard missingGroups ["payload"] (({} : Std.HashMap String Tally).insert "pay get" ⟨1, 0, #[]⟩) ==
+  .ok [("payload", "pay set"), ("payload", "pay setsig")]
+
 def report (groups : Array (String × Tally)) : IO UInt32 := do
   let mut failed := false
   for (name, tally) in groups do
@@ -836,16 +905,29 @@ def report (groups : Array (String × Tally)) : IO UInt32 := do
     if tally.failures != 0 then failed := true
   return if failed then 1 else 0
 
-/-- `oracle ieee2019 exhaustive`, `formatOf` or `check` (cases on standard input). -/
+/-- `oracle ieee2019 exhaustive`, `formatOf` or `check GENERATOR...` (cases on standard input,
+from the named generators of `generatorGroups`). `check` fails on an empty input and when a group
+of a named generator has no case. -/
 public def run (args : List String) : IO UInt32 := do
   match args with
   | ["exhaustive"] => report (← exhaustive)
   | ["formatOf"] => report (← formatOf)
-  | ["check"] =>
+  | "check" :: generators@(_ :: _) =>
       let tallies ← checkStream (← IO.getStdin) {}
-      report (tallies.toArray.qsort fun left right => left.1 < right.1)
+      let status ← report (tallies.toArray.qsort fun left right => left.1 < right.1)
+      if tallies.isEmpty then
+        IO.println "RESULT ieee2019 check: no case on standard input"
+        return 1
+      match missingGroups generators tallies with
+      | .error message =>
+          IO.eprintln message
+          return 2
+      | .ok missing =>
+          for (generator, group) in missing do
+            IO.println s!"RESULT ieee2019 {group}: no case from the generator {generator}"
+          return if missing.isEmpty then status else 1
   | _ =>
-      IO.eprintln "usage: oracle ieee2019 exhaustive | formatOf | check < CASES"
+      IO.eprintln "usage: oracle ieee2019 exhaustive | formatOf | check GENERATOR... < CASES"
       return 2
 
 end FloatLibTests.Oracle.IEEE2019

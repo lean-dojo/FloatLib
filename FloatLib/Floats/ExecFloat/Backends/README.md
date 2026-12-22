@@ -114,7 +114,7 @@ their own. The directories of the first eight rows are under `Compiled/`.
 | `Word/TwoWordMul/` | via fixed-limb route | IEEE ≤ 64 bits, 32–62 fraction bits | mul | proved |
 | `Word/Narrow/` | fixed-format | exactly binary32 | six | proved |
 | `Word/Full/` | fixed-format | exactly binary64 | six | proved |
-| `FixedLimb/Pair/` | two `UInt64` limbs | IEEE, `64 < fracWidth`, `bitWidth ≤ 128` | six; sqrt declines some layouts, and FMA every layout with more than 120 fraction or 32 exponent bits | proved |
+| `FixedLimb/Pair/` | two `UInt64` limbs | IEEE, `64 < fracWidth`, `bitWidth ≤ 128` | add, sub, mul, div; sqrt with at most 124 fraction bits and a bias above the fraction width (`NativePair.SqrtEligible`); FMA with at most 120 fraction and 32 exponent bits (`NativePair.FmaEligible`). Elsewhere sqrt and FMA run the exact baseline | proved |
 | `WideLimb/` | 32-bit limbs | IEEE > 128 bits, exponent ≤ 32; `ExecFloat.BinaryLimbs` | six; div/sqrt use integer arithmetic | proved |
 | `Generic/` | exact baseline | every binary descriptor | six | proved |
 | `Configured/NativeFPU/Unchecked.lean` | not a planner class | binary32/64, explicit call site | add, sub, mul, div, sqrt (not fma) | unchecked |
@@ -125,14 +125,18 @@ subtraction, multiplication, division and square root rely on the host `Float32`
 binary32 and on the Figueroa double-rounding argument: binary32's 24 significand bits meet the
 `2p + 2` condition for both narrow precisions. These arithmetic claims are checked against the
 software models, not proved in Lean: the four operations, square root, negation and the
-comparisons on random words, and the four operations on every pair of bfloat16 words of the two
-lowest exponent fields, where the binary32 intermediate is subnormal. Native transcendentals
-have no correctly-rounded guarantee.
+comparisons on random words; square root on every word; the four operations on every pair of
+bfloat16 words of the two lowest exponent fields, where 114,046 of the 262,144 sums, and as many
+differences, are binary32 subnormals, every product underflows to zero and every quotient of two
+nonzero words is normal; and every bfloat16 product and quotient of either sign whose magnitude
+is between `2^-152` and `2^-124`, the results whose binary32 intermediate is subnormal or next to
+that range.
+Native transcendentals have no correctly-rounded guarantee.
 
-Both word conversions are proved. `Native.Carrier.val_eq_spec` states that widening is the
-binary32 word of the reference cast, from the law `Format.widen_eq` that each layout proves
-(`Word.widenHalfWord_eq_cast` and `Word.shiftLeft_eq_cast` check all 65,536 words in Lean's
-kernel). `Native.Word.roundWord_eq_spec` relates the kernel cast to
+Both word conversions are proved. `Native.Carrier.val_eq_spec` states that widening is
+`Float32.ofBits` of the binary32 word of the reference cast, from the law `Format.widen_eq` that
+each layout proves (`Word.widenHalfWord_eq_cast` and `Word.shiftLeft_eq_cast` check all 65,536
+words in Lean's kernel). `Native.Word.roundWord_eq_spec` relates the kernel cast to
 `Model.cast` for every pair of descriptors, and `roundWord_toNat` shows that a destination of at
 most 64 bits is stored without truncation. `Native.Carrier.ofWord_eq_spec` applies that cast and
 the carrier's NaN normalization for every 16-bit layout. `ofFloat32_eq_spec` and `ofFloat_eq_spec`
@@ -157,11 +161,22 @@ normal value. FMA's alignment core accepts exact cancellation as positive zero.
 
 The exact fallback, the generic baseline and the directed kernels add operands that lie far apart
 in exponent with `Model.addDyadicForRounding`, which folds the far operand into a sticky bit before
-rounding and is proved to round like the exact sum. So addition, subtraction and FMA also run on
-exponent fields of 32 bits and more, where an exact sum can be wider than any shift the runtime
-supports. The operations with status flags (`(status := true)`) and the quantization-policy
-arithmetic of `Model.Policy`, stochastic rounding included, still form exact sums and rationals,
-so on such formats they can exhaust memory or stop with a panic.
+rounding and is proved to round like the exact sum. The operations with status flags
+(`(status := true)`) classify that folded sum, which gives the same flags and ternary value
+(`Model.dyadicRoundingOutcome_addDyadicForRounding`). Integral rounding, the formatOf sums, the
+general policy engine of `Model.Policy` on dyadics, division, and the sums of `addFinite?`,
+`subFinite?`, `fmaFinite?` and `mulAddFinite?` under every rounding rule but stochastic rounding
+keep exponents apart from their integers too. So these operations also run on exponent fields of
+32 bits and more, where an exact sum can be wider than any shift the runtime supports. A few paths
+still build integers as wide as an exponent gap or range: those policy sums under stochastic
+rounding, whose draw reads every bit of the exact sum, `augmentedAddition`, `augmentedSubtraction`
+and the factors of `scaledProdSum` and `scaledProdDiff`, which are exact sums, and the formatOf
+square root into a destination with a wide exponent field, whose search compares with powers of
+two across the destination's exponent range. So do the exact sums of `Model.sum`, `dot`, `sumAbs`
+and `sumSquare`, the sum of squares in `Model.hypot` and the exact rationals of `Model.rSqrt`,
+`Model.rootn`, `Model.pown` and `ExecFloat` conversions. With a 10-bit fraction the sums take about
+a second at 30 exponent bits and the square root at 24, the reductions, roots and conversions half a
+second to three seconds at 30, and from 32 to 34 bits they stop with a panic.
 
 Posits use `Formats/Posit/Configured/Backend/` with the same `Certified` / `PolicyFor` machinery.
 
@@ -190,8 +205,11 @@ open FloatLib.Floats.Formats.BinaryInterchange.Configured in
 NativeFPU.Unchecked.add32 x y
 ```
 
-These host operations have no `Backend.Certified` proof, so they can't supply a scoped
-`ExecFloat.Add` instance.
+These host operations have no proof against the reference operations, so no planner candidate
+uses them. A scoped `ExecFloat.Add` instance can still be built from one, with
+`Capability.ofCertified` and `Certified.reference`, but its reference operation is then the host
+operation itself: `ExecFloat.Proof.add_eq_spec` says nothing more about it, and `toModel_add` and
+its siblings, which need `HasSpec` with the model operation, do not apply.
 
 ## Adding a backend
 

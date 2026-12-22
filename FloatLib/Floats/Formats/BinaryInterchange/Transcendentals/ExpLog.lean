@@ -71,14 +71,11 @@ def roundDyadicDivNat
   else
     roundRatScaled fmt value.negative value.significand denominator value.exponent
 
-/-- Bits kept beyond twice the destination precision by the small-argument exponential. -/
-alias expGuardBits := defaultGuardBits
-
 /--
 Degree of the Taylor polynomial of `exp` for an argument below `2^(-magnitude)`, with
 `magnitude ≥ 1`.
 
-Returns the first `n` with `2^(magnitude * (n + 1)) * (n + 1)! ≥ 2^target`, so the first
+Returns the first `n ≥ 1` with `2^(magnitude * (n + 1)) * (n + 1)! ≥ 2^target`, so the first
 omitted term `x^(n+1)/(n+1)!` is below `2^(-target)`. The fuel `target` exceeds the point where
 the power of two alone reaches the target.
 -/
@@ -103,13 +100,20 @@ def expTaylorData (terms : Nat) : Nat × List Int :=
     Int.ofNat (denominator / Config.factorial index))
 
 /--
-Reduce `x / log 2` to the nearest integer `n` and a remainder in `[-1/2, 1/2]` at `config.fixed`
-fractional bits, so that `exp x = 2^n * 2^remainder`.
+Reduce the exact dyadic `x` by `log 2`: an integer `n` and a fixed-point remainder `r` at
+`config.fixed` fractional bits. `y` is the fixed-point product of `x`, rounded to the scale, and
+`1 / log 2`; `n` is the nearest integer to `y`, ties to even, and `r` is `y - n`, in
+`[-1/2, 1/2]`. With the mathematical remainder `t = x / log 2 - n`, `exp x = 2^n * 2^t` exactly;
+`r` approximates `t` with the error of `y`, which no theorem bounds, so `2^n * 2^r` approximates
+`exp x`.
 
-`x / log 2` carries the error of `1 / log 2` times `|x|`. For `|x| ≥ 1` the reduction therefore
-runs at `bits |x|` more fractional bits, with `log 2` from the shared constants cache
-(`Numerics.Enclosure.Constants.ln2Faithful`, within one unit), which keeps the remainder accurate
-at `config.fixed` bits for every argument. Smaller arguments use the configured reciprocal.
+`y` carries the error of `1 / log 2` times `|x|`. For `|x| ≥ 1` the reduction therefore runs at
+`bits |x|` more fractional bits, with `log 2` from the shared constants cache
+(`Numerics.Enclosure.Constants.ln2Faithful`, within one unit), and rounds `r` back to
+`config.fixed` bits. Smaller arguments use the configured reciprocal at `config.fixed` bits, and
+one with `|x| ≤ 2^-(config.fixed + 1)` rounds to zero at that scale, so the result is `(0, 0)`
+although `exp x ≠ 1`. For `config.fixed ≥ 1`, `expWithProvider` reduces no such argument: it
+gives one or the Taylor series there.
 -/
 def expReduce (config : Config) (exact : Numerics.Dyadic) : Int × Int :=
   let fixed := config.fixed
@@ -147,7 +151,7 @@ Evaluate the exponential using a delayed configuration provider.
 The provider is called only for a finite input that is neither tiny nor beyond the overflow and
 underflow bounds, so generated configurations are not constructed for NaNs, infinities, or those
 arguments. Below `2^-(p+1)` the nearest result is one. Two kinds of argument below one half
-evaluate `sum x^k/k!` with exact arithmetic, with enough terms for `2p + expGuardBits` bits, and
+evaluate `sum x^k/k!` with exact arithmetic, with enough terms for `2p + defaultGuardBits` bits, and
 round once:
 
 * one whose bits extend below the fixed-point scale, which conversion would round so that
@@ -183,7 +187,7 @@ def expWithProvider {fmt : FloatFormat}
             if leading < -1 &&
                 (exact.exponent + Int.ofNat fixed < 0 || 2 * leading + Int.ofNat fixed < 16) then
               let terms := Transcendentals.expTaylorDegree
-                (2 * (fmt.fracWidth + 1) + Transcendentals.expGuardBits) (-(leading + 1)).toNat
+                (2 * (fmt.fracWidth + 1) + Transcendentals.defaultGuardBits) (-(leading + 1)).toNat
               let (denominator, coefficients) := Transcendentals.expTaylorData terms
               Transcendentals.roundDyadicDivNat fmt
                 (Transcendentals.evalDyadicPolyAsc coefficients exact) denominator

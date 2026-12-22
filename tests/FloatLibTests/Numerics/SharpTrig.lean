@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 import FloatLib.Numerics.Enclosure.Interval.SharpTrigProof
+import FloatLib.Numerics.Enclosure.Trigonometric.Pi.Runtime
 
 /-!
 # Sharp sine and cosine on monotone panels
@@ -14,7 +15,11 @@ import FloatLib.Numerics.Enclosure.Interval.SharpTrigProof
 The kernel computes the point enclosures `sinPoint` and `cosPoint` and the sharp enclosures of
 sine and cosine at 32 Taylor terms on the grid of step `2 ^ (-128)`, for one interval of each
 branch, and each has to equal the endpoints written next to it. The last checks show panels where
-the sharp bounds prove what the Lipschitz bounds cannot.
+the sharp bounds prove what the Lipschitz bounds cannot. Two more check the precision of the
+reductions: the period reduction of `2 ^ 200` encloses `π` at a degree that grows with the
+argument, so a low Taylor degree already gives a narrow enclosure of its sine, and near zero the
+error of `π` enters `cos (π x)` through the square of the argument, so a low degree separates
+`cos (π 2 ^ -1074)` from one.
 -/
 
 open FloatLib.Numerics FloatLib.Numerics.Interval
@@ -39,6 +44,16 @@ example : sinPoint 10 32 128 =
 example : cosPoint 10 32 128 =
     ⟨-71380311482526570016170451540126506413 / 2 ^ 126,
       -35690155741263285008084910536026425889 / 2 ^ 125⟩ := by
+  decide +kernel
+
+/-- At Taylor degree 16 the reduced enclosure of `sin (2 ^ 200)` is narrower than `2 ^ -10`: the
+periods are removed with `π` at degree `16 + 200 / 4`. -/
+example : (Enclosure.sinReduced (2 ^ 200) 16).hi - (Enclosure.sinReduced (2 ^ 200) 16).lo <
+    1 / 2 ^ 10 := by
+  decide +kernel
+
+/-- At degree two the enclosure of `cos (π 2 ^ -1074)` lies below one. -/
+example : (Enclosure.cosPi (1 / 2 ^ 1074) 2).hi < 1 := by
   decide +kernel
 
 /-! ### Sine -/

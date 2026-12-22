@@ -26,7 +26,8 @@ once when an enclosure decides the rounding.
 For an IEEE descriptor and a finite argument of magnitude below one:
 
 * `erfInv_eq_roundReal`: a certified result (`erfInvCertified`) is `erfInv x` rounded once in
-  the direction `mode`. `erfInv_roundsTo` states it as the contract `RoundsTo`.
+  the direction `mode`. `erfInv_roundsTo` states it as the contract `RoundsTo` for a nonzero
+  argument, with the sign of the argument; at a zero the result is the zero of its sign.
 * `erfInv_finite_rounding`: where `|erfInv x|` is at least half of `limitTolerance fmt` below
   the largest finite number, the result is finite and within `u |v| + 2 η` of `v = erfInv x`, in
   every direction, certified or not.
@@ -35,9 +36,11 @@ For an IEEE descriptor and a finite argument of magnitude below one:
   enclosure of the real result. `erfInv_error` and `MixedError.erfInv` propagate the error of a
   computed argument with the slope bound `3 / (1 - max |a| |x|)`.
 
-Special values: `erfInv (±0) = ±0`, `erfInv (±1) = ±∞`, the default NaN at a magnitude above one
-and at the infinities, and a NaN gives that NaN quieted. The divide-by-zero flag at `±1` is not
-modelled.
+Special values: `erfInv (±0) = ±0`, `erfInv (±1) = ±∞`, `Model.invalidResult` (the default NaN, or
+`+0` in a format without a NaN) at a magnitude above one
+and at the infinities, and a NaN gives that NaN quieted. A format without infinities gives
+`nativeOverflow` in the place of `±∞`: its NaN, or its largest finite value of that sign when it
+has neither. The divide-by-zero flag at `±1` is not modelled.
 -/
 
 @[expose] public section
@@ -76,10 +79,11 @@ open LimitRounding (Rule unary)
 variable {fmt : FloatFormat}
 
 /--
-The rules of the inverse error function: `erfInv (±0) = ±0`, `erfInv (±1) = ±∞`, the invalid result
-at a magnitude above one and at an infinity, and at every other operand the enclosures
-`Enclosure.erfInv` of `erfInv x`. From enclosures the result is the real result rounded once where
-it is certified, and within the bound of a limit rounding otherwise.
+The rules of the inverse error function: `erfInv (±0) = ±0`, `erfInv (±1) = ±∞` (`nativeOverflow` in
+a format without infinities), the invalid result at a magnitude above one and at an infinity, and at
+every other operand the enclosures `Enclosure.erfInv` of `erfInv x`. From enclosures the result is
+the real result rounded once where it is certified, and within the bound of a limit rounding
+otherwise.
 -/
 def erfInvRule : Operand → Rule
   | .finite negative value =>
@@ -105,8 +109,9 @@ The inverse error function `erfInv x`, rounded in the direction `mode`.
 For an IEEE descriptor and a finite argument of magnitude below one, a certified result is
 `Numerics.erfInv x`, the inverse of `Numerics.erf`, rounded once (`erfInv_eq_roundReal`), and a
 finite result to nearest is within `u |v| + 2 η` of it (`erfInv_rounding`).
-`erfInv (±0) = ±0`, `erfInv (±1) = ±∞`, and the result is the default NaN at a magnitude above
-one.
+`erfInv (±0) = ±0`, `erfInv (±1) = ±∞` (`nativeOverflow` in a format without infinities), and the
+result at a magnitude above one is `Model.invalidResult`: the default NaN, or `+0` in a format
+without a NaN.
 -/
 def erfInv (x : Model fmt) (mode : IEEERoundingMode := .nearest) : Model fmt :=
   (erfInvChecked x mode).1

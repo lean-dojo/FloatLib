@@ -33,6 +33,12 @@ For an IEEE descriptor and a finite argument that is not zero or a negative inte
   `(n + 1)! (1 / m ^ (n + 2) + 1 / ((n + 1) m ^ (n + 1)))` times the distance for the smaller
   argument `m`.
 
+The enclosures are those of `ζ (n + 1, ·)`, with one more term for each unit between a negative
+argument and zero, and their rationals are as long as the argument. So a call takes seconds, half
+a minute for `polygamma 2` at `2 ^ 100`, and minutes at a high order or far below zero: about
+five seconds for a binary64 `polygamma 20 2.5`, three and a half minutes for `polygamma 40 2.5`,
+and over a minute for `polygamma 1` at `-(2^18 + 1/2)`.
+
 Special values for `n ≥ 1`: at a zero and at a negative integer the result is `+∞` for an odd
 `n`, where the function tends to `+∞` on both sides. For an even `n` it is `-∞` at `+0`, `+∞` at
 `-0`, and the default NaN at a negative integer. `ψ⁽ⁿ⁾ (+∞)` is `+0` for an odd `n` and `-0` for

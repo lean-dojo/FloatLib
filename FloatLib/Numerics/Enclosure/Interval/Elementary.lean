@@ -115,8 +115,9 @@ def Internal.reducedTrigBounds (taylor : ℚ → Nat → ℚ) (x : ℚ) (terms :
 /-- The reduced trigonometric bounds, in ordinary notation. -/
 theorem Internal.reducedTrigBounds_def (taylor : ℚ → Nat → ℚ) (x : ℚ) (terms : Nat) :
     Internal.reducedTrigBounds taylor x terms =
-      (let pi := Enclosure.piQuarter terms
-       let quarter := max (1 / 2) (min 1 pi.lo)
+      (let pi := Enclosure.piQuarter (Enclosure.trigPiDegree x terms)
+       let quarter := max (1 / 2) (min 1
+         (dyadicDown (Enclosure.trigQuarterBits (Enclosure.trigPiDegree x terms)) pi.lo))
        let turns : Int := ⌊x / (8 * quarter) + 1 / 2⌋
        let arg := x - 8 * (turns : ℚ) * quarter
        let radius :=

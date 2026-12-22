@@ -119,7 +119,7 @@ theorem Constraint.not_holds_of_excluded {α : Type*} {B : Backend α} (hB : B.S
     (Form.vanishes_of_definiteOn hB hdefinite hbox hc s hs)
 
 /--
-The bound of a variable on a sublevel set. If `a ≤ b`, and the form of
+The bound of a variable on a sublevel set, for `0 < λ` and `0 ≤ e`. If `a ≤ b`, and the form of
 `a - b + λ * (e ^ 2 - x ^ 2)` has an accepted matrix on a box and a coordinate that cannot vanish
 there, then `x` lies strictly between `-e` and `e` at every real assignment of the box: the form
 is positive, so `λ * (x ^ 2 - e ^ 2) < a - b ≤ 0`.
@@ -139,7 +139,8 @@ theorem Constraint.abs_lt_of_form {α : Type*} {B : Backend α} (hB : B.Sound fu
   exact abs_lt.1 (abs_lt_of_sq_lt_sq hsq he)
 
 /--
-The bound of a variable on a sublevel set that it touches. If `a ≤ b`, and the form of
+The bound of a variable on a sublevel set that it touches, for `0 < λ` and `0 ≤ e`. If `a ≤ b`, and
+the form of
 `a - b + λ * (e ^ 2 - x ^ 2)` has a positive semidefinite matrix on a box, then `x` lies between
 `-e` and `e` at every real assignment of the box: the form is nonnegative, so
 `λ * (x ^ 2 - e ^ 2) ≤ a - b ≤ 0`.

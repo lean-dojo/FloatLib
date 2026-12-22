@@ -16,7 +16,8 @@ A scalar support lists every possible output of one rounding without enumerating
 rounded dot product are instances. A finite check on these lists then proves the premises of the
 arithmetic certificates, `SumSafe`, `DotSafe`, `AffineSafe` and the proxy budgets, for every
 history, and `sum_certificate` and `affine_certificate` return a certificate whose budget is a
-rational number. Lists may overapproximate and contain duplicates; coverage, rather than an exact
+rational number. A list holds each state once, so its length is the number of listed states and
+not of the histories that lead to them. Lists may overapproximate; coverage, rather than an exact
 probability distribution, is what matters.
 -/
 
@@ -27,11 +28,11 @@ namespace FloatLib.Numerics.Quantization.Stochastic
 open scoped NNReal
 open MeasureTheory
 
-/-- The states a loop can be in after each number of steps, when `next k s` lists the possible
-outcomes of step `k` at the state `s`. -/
+/-- The states a loop can be in after each number of steps, each listed once, when `next k s`
+lists the possible outcomes of step `k` at the state `s`. -/
 def reach (next : ℕ → ℚ → List ℚ) (initial : ℚ) : ℕ → List ℚ
   | 0 => [initial]
-  | n + 1 => (reach next initial n).flatMap (next n)
+  | n + 1 => ((reach next initial n).flatMap (next n)).dedup
 
 /-- A loop whose every step lands in the listed outcomes is, after `n` steps and for every
 entropy history, in a listed state. -/
@@ -40,7 +41,7 @@ theorem run_mem_reach {E : Type*} (step : ℕ → ℚ → E → ℚ) (next : ℕ
     run step initial n h ∈ reach next initial n := by
   induction n with
   | zero => simp [run, reach]
-  | succ n ih => exact List.mem_flatMap.mpr ⟨_, ih h.1, hstep n _ h.2⟩
+  | succ n ih => exact List.mem_dedup.mpr (List.mem_flatMap.mpr ⟨_, ih h.1, hstep n _ h.2⟩)
 
 /-- A finite enclosure of every scalar output, independently of its probability. -/
 structure Rounder.Support {E : Type*} (r : Rounder E) where

@@ -9,6 +9,8 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Directed.Runtime
 public import FloatLib.Numerics.IEEEStatus
 
+import FloatLib.Floats.Formats.BinaryInterchange.Model.Fields.Proof
+
 /-!
 # IEEE exception status for format-parameterized `Model`
 
@@ -36,6 +38,14 @@ Arithmetic producers are the status kernels `Model.Internal.Status.add` through
 `Model.Internal.Status.sqrt`, and user code calls them as `Model.add x y (status := true)` and its
 siblings in `Arithmetic.Runtime`. Results without an exact real counterpart have fixed
 conventions, documented at `IEEEOutcome.ternary`.
+
+Compiled addition and fused multiply-add classify `addDyadicForRounding (fmt.fracWidth + 3)` in
+place of the exact sum (`Internal.Status.add_eq_addBounded`, `Internal.Status.fma_eq_fmaBounded`).
+An operand far below the other is folded into a sticky bit, so no integer as wide as their
+exponent gap is built, and the fold changes no flag and no ternary value
+(`dyadicRoundingOutcome_addDyadicForRounding`): every test of the classification compares the
+value only with words of the format and with boundaries of at most `fracWidth + 2` significant
+bits.
 -/
 
 @[expose] public section
@@ -134,8 +144,10 @@ def underflowMidpoint (fmt : FloatFormat) : Numerics.Dyadic :=
 Whether a dyadic result is tiny after rounding to the destination precision with an unbounded
 exponent range.
 
-Most tiny results show up as zero or subnormal encodings. A result delivered as `minNormal`
-needs a mode-sensitive boundary:
+Most tiny results show up as zero or subnormal encodings. An exact zero is delivered as a zero
+encoding and so counts as tiny here, although IEEE 754-2019 §7.5 detects tininess only for a nonzero
+result. No flag depends on that case, because underflow is raised only for an inexact result. A
+result delivered as `minNormal` needs a mode-sensitive boundary:
 
 * Both nearest modes use the midpoint between `minNormal` and its unbounded-grid predecessor,
   which itself rounds to `minNormal`.
@@ -365,6 +377,104 @@ compiled with the shared comparison.
       cases cmpDyadic actual exact != .eq <;> simp
   · simp only [dite_eq_right hfinite]
 
+/-- The magnitude of a fold compares with a dyadic of at most `fracWidth + 2` bits as that of the
+exact value does. -/
+private theorem cmpDyadic_magnitude_shiftRightJam (fmt : FloatFormat) (magnitude : Nat)
+    (exponent : Int) (discard : Nat) (hleading : discard + (fmt.fracWidth + 2) ≤ magnitude.log2)
+    (boundary : Numerics.Dyadic) (hboundary : boundary.significand < 2 ^ (fmt.fracWidth + 2)) :
+    cmpDyadic
+        { negative := false, significand := Numerics.shiftRightJam magnitude discard
+          exponent := exponent + discard } boundary =
+      cmpDyadic { negative := false, significand := magnitude, exponent } boundary := by
+  rw [← cmpDyadic_swap, cmpDyadic_shiftRightJam boundary false magnitude exponent discard _
+    hboundary hleading, cmpDyadic_swap]
+
+/--
+Overflow is decided by comparisons with boundaries of at most `fracWidth + 2` significant bits, so
+it cannot tell an exact value from the fold of its low bits into a sticky bit that keeps
+`fracWidth + 3` bits (`cmpDyadic_shiftRightJam`).
+-/
+theorem dyadicRoundingOverflows_shiftRightJam (fmt : FloatFormat) (mode : IEEERoundingMode)
+    (negative : Bool) (magnitude : Nat) (exponent : Int) (discard : Nat)
+    (hleading : discard + (fmt.fracWidth + 2) ≤ magnitude.log2) :
+    dyadicRoundingOverflows fmt mode
+        { negative, significand := Numerics.shiftRightJam magnitude discard
+          exponent := exponent + discard } =
+      dyadicRoundingOverflows fmt mode { negative, significand := magnitude, exponent } := by
+  have hpow : pow2 fmt.fracWidth = 2 ^ fmt.fracWidth := pow2_eq_two_pow _
+  have hfield := fmt.maxFiniteFracField_lt_two_pow
+  have hgrow : 2 ^ (fmt.fracWidth + 2) = 4 * 2 ^ fmt.fracWidth := by
+    rw [pow_add, Nat.mul_comm]; rfl
+  have hmagnitude := cmpDyadic_magnitude_shiftRightJam fmt magnitude exponent discard hleading
+  have hmaximum := hmagnitude (maxFiniteDyadic fmt) (by simp only [maxFiniteDyadic, hpow]; omega)
+  have hmidpoint := hmagnitude (overflowMidpoint fmt)
+    (by simp only [overflowMidpoint, maxFiniteDyadic, hpow]; omega)
+  have hlimit := hmagnitude (overflowLimit fmt)
+    (by simp only [overflowLimit, maxFiniteDyadic, hpow]; omega)
+  cases mode <;>
+    simp only [dyadicRoundingOverflows, dyadicNearestEvenOverflows, dyadicNearestAwayOverflows,
+      dyadicTruncationOverflows, dyadicMagnitudeOverflows, hmaximum, hmidpoint, hlimit]
+
+/--
+The outcome of a rounding cannot tell an exact value from the fold of its low bits into a sticky bit
+that keeps `fracWidth + 3` bits. Overflow, tininess, inexactness and the ternary value compare the
+exact value only with words of the format, which have at most `fracWidth + 1` significant bits,
+and with the boundaries of `dyadicRoundingOverflows` and `dyadicIsTinyAfterRounding`, which have
+at most `fracWidth + 2`, and the fold keeps the sign. This holds for every descriptor, direction
+and delivered value.
+-/
+theorem dyadicRoundingOutcome_shiftRightJam (fmt : FloatFormat) (mode : IEEERoundingMode)
+    (negative : Bool) (magnitude : Nat) (exponent : Int) (discard : Nat)
+    (hleading : discard + (fmt.fracWidth + 2) ≤ magnitude.log2) (value : Model fmt) :
+    dyadicRoundingOutcome fmt mode
+        { negative, significand := Numerics.shiftRightJam magnitude discard
+          exponent := exponent + discard } value =
+      dyadicRoundingOutcome fmt mode { negative, significand := magnitude, exponent } value := by
+  have hpow : pow2 fmt.fracWidth = 2 ^ fmt.fracWidth := pow2_eq_two_pow _
+  have hgrow : 2 ^ (fmt.fracWidth + 2) = 4 * 2 ^ fmt.fracWidth := by
+    rw [pow_add, Nat.mul_comm]; rfl
+  have hpositive := Nat.two_pow_pos fmt.fracWidth
+  have hmagnitude := cmpDyadic_magnitude_shiftRightJam fmt magnitude exponent discard hleading
+  have hnormal := hmagnitude (minNormalDyadic fmt) (by simp only [minNormalDyadic, hpow]; omega)
+  have hpredecessor := hmagnitude (underflowPredecessor fmt)
+    (by simp only [underflowPredecessor, hpow]; omega)
+  have hunderflow := hmagnitude (underflowMidpoint fmt)
+    (by simp only [underflowMidpoint, hpow]; omega)
+  have htiny (rounded : Model fmt) :
+      dyadicIsTinyAfterRounding fmt mode
+          { negative, significand := Numerics.shiftRightJam magnitude discard
+            exponent := exponent + discard } rounded =
+        dyadicIsTinyAfterRounding fmt mode { negative, significand := magnitude, exponent }
+          rounded := by
+    cases mode <;> simp only [dyadicIsTinyAfterRounding, hnormal, hpredecessor, hunderflow]
+  unfold dyadicRoundingOutcome dyadicRoundingStatus dyadicTernary
+  rw [dyadicRoundingOverflows_shiftRightJam fmt mode negative magnitude exponent discard hleading,
+    htiny]
+  by_cases hfinite : isFinite value = true
+  · -- A finite word decodes to a dyadic with at most `fracWidth + 1` significant bits.
+    have hdecode : toDyadic? value = some (finiteDyadic value hfinite) := (Option.some_get _).symm
+    have hword : (finiteDyadic value hfinite).significand < 2 ^ (fmt.fracWidth + 2) :=
+      (toDyadic?_significand_lt_and_minSubnormalExponent_le value hdecode).1.trans
+        (Nat.pow_lt_pow_right (by decide) (by omega))
+    simp only [dite_eq_left hfinite,
+      cmpDyadic_shiftRightJam _ negative magnitude exponent discard _ hword hleading]
+    rw [← cmpDyadic_swap (finiteDyadic value hfinite),
+      cmpDyadic_shiftRightJam _ negative magnitude exponent discard _ hword hleading,
+      cmpDyadic_swap]
+  · simp only [dite_eq_right hfinite]
+
+/--
+Rounding outcomes cannot tell `addDyadicForRounding (fmt.fracWidth + 3)` from the exact sum, so a
+status kernel may classify the bounded sum instead of building the exact one.
+-/
+theorem dyadicRoundingOutcome_addDyadicForRounding (fmt : FloatFormat) (mode : IEEERoundingMode)
+    (a b : Numerics.Dyadic) (value : Model fmt) :
+    dyadicRoundingOutcome fmt mode (addDyadicForRounding (fmt.fracWidth + 3) a b) value =
+      dyadicRoundingOutcome fmt mode (addDyadic a b) value := by
+  rcases addDyadicForRounding_eq (fmt.fracWidth + 3) a b with h | ⟨discard, -, hlog, h⟩
+  · rw [h]
+  · rw [h, dyadicRoundingOutcome_shiftRightJam fmt mode _ _ _ discard (by omega)]
+
 /--
 Ternary value of delivering `value` when the exact result is the infinity with sign `negative`.
 
@@ -470,9 +580,9 @@ def rationalRoundingOverflows (fmt : FloatFormat) (mode : IEEERoundingMode)
 Whether a scaled rational result is tiny after rounding to the destination precision with an
 unbounded exponent range.
 
-As with dyadics, an encoded zero or subnormal is tiny. A result delivered as `minNormal` uses the
-nearest midpoint, the unbounded-grid predecessor, or `minNormal` itself according to the rounding
-direction and sign.
+As with dyadics, an encoded zero or subnormal is tiny, an exact zero included. A result delivered
+as `minNormal` uses the nearest midpoint, the unbounded-grid predecessor, or `minNormal` itself
+according to the rounding direction and sign.
 -/
 def rationalIsTinyAfterRoundingScaled (fmt : FloatFormat) (mode : IEEERoundingMode)
     (sign : Bool) (numerator denominator : Nat) (exponent : Int)
@@ -666,6 +776,27 @@ def add {fmt : FloatFormat} (x y : Model fmt)
       outcomeWithInvalid value invalid
 
 /--
+`add` as compiled code runs it: finite operands are summed with `addDyadicForRounding`, so operands
+far apart in exponent build no integer as wide as their exponent gap. Other operands take `add`.
+-/
+@[inline] def addBounded {fmt : FloatFormat} (x y : Model fmt)
+    (mode : IEEERoundingMode) : IEEEOutcome fmt :=
+  match toDyadic? x, toDyadic? y with
+  | some dx, some dy =>
+      Model.dyadicRoundingOutcome fmt mode (addDyadicForRounding (fmt.fracWidth + 3) dx dy)
+        (Directed.add mode x y)
+  | _, _ => add x y mode
+
+/-- Compiled status addition classifies the bounded sum, which has the outcome of the exact one. -/
+@[csimp] theorem add_eq_addBounded : @add = @addBounded := by
+  funext fmt x y mode
+  unfold addBounded
+  split
+  · rename_i dx dy hx hy
+    simp only [add, hx, hy, dyadicRoundingOutcome_addDyadicForRounding]
+  · rfl
+
+/--
 Subtraction in rounding direction `mode`, with IEEE exception status and ternary value: the
 kernel of `Model.sub x y (mode := mode) (status := true)`.
 -/
@@ -770,6 +901,32 @@ def fma {fmt : FloatFormat} (x y z : Model fmt)
         isSignaling x || isSignaling y || isSignaling z ||
           invalidProduct || (!hasNaN && oppositeInfiniteAddend)
       outcomeWithInvalid value invalid
+
+/--
+`fma` as compiled code runs it: the exact product and the addend are summed with
+`addDyadicForRounding`, so an addend far from the product in exponent builds no integer as wide as
+their gap. Other operands take `fma`.
+-/
+@[inline] def fmaBounded {fmt : FloatFormat} (x y z : Model fmt)
+    (mode : IEEERoundingMode) : IEEEOutcome fmt :=
+  match toDyadic? x, toDyadic? y, toDyadic? z with
+  | some dx, some dy, some dz =>
+      let product : Numerics.Dyadic :=
+        { negative := Bool.xor dx.negative dy.negative
+          significand := dx.significand * dy.significand
+          exponent := dx.exponent + dy.exponent }
+      Model.dyadicRoundingOutcome fmt mode (addDyadicForRounding (fmt.fracWidth + 3) product dz)
+        (Directed.fma mode x y z)
+  | _, _, _ => fma x y z mode
+
+/-- Compiled status FMA classifies the bounded sum, which has the outcome of the exact one. -/
+@[csimp] theorem fma_eq_fmaBounded : @fma = @fmaBounded := by
+  funext fmt x y z mode
+  unfold fmaBounded
+  split
+  · rename_i dx dy dz hx hy hz
+    simp only [fma, hx, hy, hz, dyadicRoundingOutcome_addDyadicForRounding]
+  · rfl
 
 end Internal.Status
 

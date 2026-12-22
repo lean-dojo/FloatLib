@@ -11,6 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Complex.Elementary.Small
 public import FloatLib.Numerics.Exact.Elementary.Proof
 public import FloatLib.Numerics.Exact.Trigonometric.Atan2.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.CorrectlyRounded.Proof
+import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.SignedSemantics.Negation
 
 /-!
 # Correct rounding of the complex logarithm and inverse tangents
@@ -32,7 +33,8 @@ The finite arguments that those theorems exclude have their own: `log_zero` (the
 `atanh_one` and `atanh_neg_one` (the poles `±∞ ± 0 i`, G.6.3.3), `atan_I` and `atan_neg_I`. So
 every finite argument of the four functions is covered for an IEEE descriptor. The separate
 zero and pole theorems specify the returned words for the indicated finite inputs without
-assuming `fmt.isIEEE`; `log_zero` rounds the angle in the requested direction.
+assuming `fmt.isIEEE`: a pole is the overflow result `Model.nativeOverflow` of its sign, the
+infinity of an IEEE descriptor; `log_zero` rounds the angle in the requested direction.
 
 The exact results are stated where the sign bits are clear and extended by the symmetries of
 C23 G.6 (`Exact.ofUpperHalf`, `Exact.ofQuadrant`). For `atanh` the first-quadrant value is the
@@ -198,15 +200,18 @@ theorem log_eq (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFinite z
 
 /--
 `log` at a zero is the pole of C23 G.6.4.2 with the angle of the zero: `log (+0 ± 0 i) = -∞ ± 0 i`
-and `log (-0 ± 0 i) = -∞ ± π i`, with `π` rounded once in the direction `mode`.
+and `log (-0 ± 0 i) = -∞ ± π i`, with `π` rounded once in the direction `mode`, for every format
+descriptor. The real part is the negative overflow result `Model.nativeOverflow fmt true`: `-∞`
+in a format with an infinity, the NaN of a format without one, or the negative largest finite
+value of a format in which every encoding is finite.
 -/
 theorem log_zero {z : ExecComplex fmt} (hz : isFinite z = true) (hzero : toComplex z = 0)
     (mode : Model.IEEERoundingMode := .nearest) :
-    log z mode = ⟨Model.negInf fmt, Model.roundReal fmt mode
+    log z mode = ⟨Model.nativeOverflow fmt true, Model.roundReal fmt mode
       (if Model.signBit z.re then (if Model.signBit z.im then -Real.pi else Real.pi) else 0)
       (Model.signBit z.im)⟩ := by
   have hcore (ζ : ExecComplex fmt) (hζ : isFinite ζ = true) (h0 : toComplex ζ = 0) :
-      logCore ζ = ⟨.exact (Model.negInf fmt),
+      logCore ζ = ⟨.exact (Model.nativeOverflow fmt true),
         argPart fmt (if Model.signBit ζ.re then -1 else 1) 0 1⟩ := by
     obtain ⟨hx, hy⟩ := toRat?_of_toComplex_eq (a := 0) (b := 0) hζ
       (by rw [h0]; apply Complex.ext <;> simp)
@@ -280,12 +285,14 @@ theorem log1p_zero {z : ExecComplex fmt} (hz : isFinite z = true) (hzero : toCom
   · rw [hcore z hz hzero]
     rfl
 
-/-- `log1p` at `-1` is the pole of `clog` at a positive zero: `log1p (-1 ± 0 i) = -∞ ± 0 i`. -/
+/-- `log1p` at `-1` is the pole of `clog` at a positive zero: `log1p (-1 ± 0 i) = -∞ ± 0 i`, with
+the negative overflow result `Model.nativeOverflow fmt true` for `-∞`, for every format
+descriptor. -/
 theorem log1p_neg_one {z : ExecComplex fmt} (hz : isFinite z = true)
     (hpole : toComplex z = -1) (mode : Model.IEEERoundingMode := .nearest) :
-    log1p z mode = ⟨Model.negInf fmt, Model.zero fmt (Model.signBit z.im)⟩ := by
+    log1p z mode = ⟨Model.nativeOverflow fmt true, Model.zero fmt (Model.signBit z.im)⟩ := by
   have hcore (ζ : ExecComplex fmt) (hζ : isFinite ζ = true) (h1 : toComplex ζ = -1) :
-      log1pCore ζ = ⟨.exact (Model.negInf fmt), .exact (Model.zero fmt false)⟩ := by
+      log1pCore ζ = ⟨.exact (Model.nativeOverflow fmt true), .exact (Model.zero fmt false)⟩ := by
     obtain ⟨hx, hy⟩ := toRat?_of_toComplex_eq (a := -1) (b := 0) hζ
       (by rw [h1]; apply Complex.ext <;> simp)
     simp [log1pCore, hx, hy]
@@ -341,14 +348,22 @@ theorem toComplex_neg_re {z : ExecComplex fmt} (hz : isFinite z = true) :
   rw [toComplex, Model.toReal_neg _ ((isFinite_eq_true_iff z).1 hz).1]
   rfl
 
+/-- In an IEEE format the parts of `catanh` are the odd extension of `atanhCore` by conjugation
+and parity: the sign of a zero imaginary part selects the side of a cut. -/
+theorem atanhParts_eq_ofQuadrant (hfmt : fmt.isIEEE = true) :
+    atanhParts (fmt := fmt) = Parts.ofQuadrant true atanhCore :=
+  Parts.realCuts_of_supportsSignedZero
+    (FloatFormat.supportsSignedZero_eq_true_of_isIEEE fmt hfmt) _
+
 /--
 For an IEEE descriptor and a finite argument other than `±1`, the parts of `catanh` before
 rounding denote the exact first-quadrant value extended by parity and conjugation.
 -/
 theorem atanhParts_denotes (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt}
     (hz : isFinite z = true) (hpos : toComplex z ≠ 1) (hneg : toComplex z ≠ -1) :
-    (atanhParts z).Denotes (atanhExact z) :=
-  Parts.ofQuadrant_denotes hfmt true (fun ζ => toComplex ζ ≠ 1 ∧ toComplex ζ ≠ -1)
+    (atanhParts z).Denotes (atanhExact z) := by
+  rw [atanhParts_eq_ofQuadrant hfmt]
+  exact Parts.ofQuadrant_denotes hfmt true (fun ζ => toComplex ζ ≠ 1 ∧ toComplex ζ ≠ -1)
     (fun ζ hζ hd => by
       rw [toComplex_conj ζ hζ]
       exact ⟨fun h => hd.1 (by simpa using congrArg (starRingEnd ℂ) h),
@@ -374,24 +389,29 @@ theorem atanh_eq (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFinite
     atanh z mode = (atanhExact z).round fmt mode :=
   (atanhParts_denotes hfmt hz hpos hneg).round mode
 
-/-- At the argument one, with a zero imaginary part of either sign, `atanhCore` is the pole. -/
+/-- At the argument one, with a zero imaginary part of either sign, `atanhCore` is the pole: the
+positive overflow result of the format and a positive zero. -/
 theorem atanhCore_one {z : ExecComplex fmt} (hz : isFinite z = true) (hpole : toComplex z = 1) :
-    atanhCore z = ⟨.exact (Model.posInf fmt), .exact (Model.zero fmt false)⟩ := by
+    atanhCore z = ⟨.exact (Model.nativeOverflow fmt false), .exact (Model.zero fmt false)⟩ := by
   obtain ⟨hx, hy⟩ := toRat?_of_toComplex_eq (a := 1) (b := 0) hz
     (by rw [hpole]; apply Complex.ext <;> simp)
   simp [atanhCore, hx, hy]
 
-/-- The parts of `catanh` before rounding at `1 ± 0 i`: the pole `+∞ ± 0 i`. -/
+/-- The parts of `catanh` before rounding at `1 ± 0 i`: the pole `+∞ ± 0 i`, with the positive
+overflow result of the format for `+∞`. -/
 theorem atanhParts_one {z : ExecComplex fmt} (hz : isFinite z = true)
     (hpole : toComplex z = 1) :
     atanhParts z =
-      ⟨.exact (Model.posInf fmt), .exact (Model.zero fmt (Model.signBit z.im))⟩ := by
+      ⟨.exact (Model.nativeOverflow fmt false), .exact (Model.zero fmt (Model.signBit z.im))⟩ := by
   have hsign : Model.signBit z.re = false := by
     have hreal : Model.toReal z.re = 1 := congrArg Complex.re hpole
     rw [signBit_eq_decide_toReal_neg ((isFinite_eq_true_iff z).1 hz).1
       (by rw [hreal]; exact one_ne_zero), hreal]
     simp
-  unfold atanhParts Parts.ofQuadrant Parts.ofUpperHalf
+  obtain ⟨hx, -⟩ := toRat?_of_toComplex_eq (a := 1) (b := 0) hz
+    (by rw [hpole]; apply Complex.ext <;> simp)
+  rw [atanhParts, Parts.realCuts_of_toRat?_le_one hx le_rfl]
+  unfold Parts.ofQuadrant Parts.ofUpperHalf
   cases him : Model.signBit z.im with
   | false => simp [hsign, atanhCore_one hz hpole]
   | true =>
@@ -399,11 +419,12 @@ theorem atanhParts_one {z : ExecComplex fmt} (hz : isFinite z = true)
       simp [hsc, atanhCore_one (isFinite_conj hz) (by rw [toComplex_conj z hz, hpole]; simp),
         Parts.conj, Part.neg, Model.zero]
 
-/-- The parts of `catanh` before rounding at `-1 ± 0 i`: the pole `-∞ ± 0 i`. -/
+/-- The parts of `catanh` before rounding at `-1 ± 0 i`: the pole `-∞ ± 0 i`, with the negative
+overflow result of the format for `-∞`. -/
 theorem atanhParts_neg_one {z : ExecComplex fmt} (hz : isFinite z = true)
     (hpole : toComplex z = -1) :
     atanhParts z =
-      ⟨.exact (Model.negInf fmt), .exact (Model.zero fmt (Model.signBit z.im))⟩ := by
+      ⟨.exact (Model.nativeOverflow fmt true), .exact (Model.zero fmt (Model.signBit z.im))⟩ := by
   have hsign : Model.signBit z.re = true := by
     have hreal : Model.toReal z.re = -1 := congrArg Complex.re hpole
     rw [signBit_eq_decide_toReal_neg ((isFinite_eq_true_iff z).1 hz).1
@@ -411,29 +432,36 @@ theorem atanhParts_neg_one {z : ExecComplex fmt} (hz : isFinite z = true)
     simp
   have hreflect (ζ : ExecComplex fmt) (hζ : isFinite ζ = true) (h : toComplex ζ = -1) :
       atanhCore ⟨Model.neg ζ.re, ζ.im⟩ =
-        ⟨.exact (Model.posInf fmt), .exact (Model.zero fmt false)⟩ :=
+        ⟨.exact (Model.nativeOverflow fmt false), .exact (Model.zero fmt false)⟩ :=
     atanhCore_one (by simpa [isFinite] using hζ) (by
       rw [toComplex_neg_re hζ, h]
       apply Complex.ext <;> simp)
-  unfold atanhParts Parts.ofQuadrant Parts.ofUpperHalf
+  obtain ⟨hx, -⟩ := toRat?_of_toComplex_eq (a := -1) (b := 0) hz
+    (by rw [hpole]; apply Complex.ext <;> simp)
+  rw [atanhParts, Parts.realCuts_of_toRat?_le_one hx (by norm_num)]
+  unfold Parts.ofQuadrant Parts.ofUpperHalf
   cases him : Model.signBit z.im with
-  | false => simp [hsign, hreflect z hz hpole, Part.neg]
+  | false => simp [hsign, hreflect z hz hpole, Part.neg, Model.neg_nativeOverflow]
   | true =>
       have hsc : Model.signBit (ExecComplex.conj z).re = true := hsign
       simp [hsc, hreflect _ (isFinite_conj hz) (by rw [toComplex_conj z hz, hpole]; simp),
-        Parts.conj, Part.neg, Model.zero]
+        Parts.conj, Part.neg, Model.zero, Model.neg_nativeOverflow]
 
-/-- `atanh (1 ± 0 i) = +∞ ± 0 i`, the pole of C23 G.6.3.3, in every rounding direction. -/
+/-- `atanh (1 ± 0 i) = +∞ ± 0 i`, the pole of C23 G.6.3.3, in every rounding direction and for
+every format descriptor, with the positive overflow result `Model.nativeOverflow fmt false` for
+`+∞`. -/
 theorem atanh_one {z : ExecComplex fmt} (hz : isFinite z = true) (hpole : toComplex z = 1)
     (mode : Model.IEEERoundingMode := .nearest) :
-    atanh z mode = ⟨Model.posInf fmt, Model.zero fmt (Model.signBit z.im)⟩ := by
+    atanh z mode = ⟨Model.nativeOverflow fmt false, Model.zero fmt (Model.signBit z.im)⟩ := by
   rw [atanh, atanhParts_one hz hpole]
   rfl
 
-/-- `atanh (-1 ± 0 i) = -∞ ± 0 i`, the pole of C23 G.6.3.3 by parity, in every direction. -/
+/-- `atanh (-1 ± 0 i) = -∞ ± 0 i`, the pole of C23 G.6.3.3 by parity, in every direction and for
+every format descriptor, with the negative overflow result `Model.nativeOverflow fmt true` for
+`-∞`. -/
 theorem atanh_neg_one {z : ExecComplex fmt} (hz : isFinite z = true) (hpole : toComplex z = -1)
     (mode : Model.IEEERoundingMode := .nearest) :
-    atanh z mode = ⟨Model.negInf fmt, Model.zero fmt (Model.signBit z.im)⟩ := by
+    atanh z mode = ⟨Model.nativeOverflow fmt true, Model.zero fmt (Model.signBit z.im)⟩ := by
   rw [atanh, atanhParts_neg_one hz hpole]
   rfl
 
@@ -474,21 +502,23 @@ theorem atan_eq (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFinite 
     simpa [← mul_assoc] using this
   exact (atanhParts_denotes hfmt (isFinite_mulI hz) h1 h2).mulNegI.round mode
 
-/-- `atan (±0 + i) = ±0 + ∞ i`: the pole of `catanh` at `-1` through `catan z = -i catanh (i z)`. -/
+/-- `atan (±0 + i) = ±0 + ∞ i`: the pole of `catanh` at `-1` through `catan z = -i catanh (i z)`,
+with the positive overflow result of the format for `∞`. -/
 theorem atan_I {z : ExecComplex fmt} (hz : isFinite z = true) (hpole : toComplex z = Complex.I)
     (mode : Model.IEEERoundingMode := .nearest) :
-    atan z mode = ⟨Model.zero fmt (Model.signBit z.re), Model.posInf fmt⟩ := by
+    atan z mode = ⟨Model.zero fmt (Model.signBit z.re), Model.nativeOverflow fmt false⟩ := by
   have h : toComplex (mulI z) = -1 := by rw [toComplex_mulI hz, hpole, Complex.I_mul_I]
   rw [atan, atanParts, atanhParts_neg_one (isFinite_mulI hz) h]
-  simp [Parts.mulNegI, Parts.round, Part.round, Part.neg, mulI]
+  simp [Parts.mulNegI, Parts.round, Part.round, Part.neg, mulI, Model.neg_nativeOverflow]
 
-/-- `atan (±0 - i) = ±0 - ∞ i`: the pole of `catanh` at `1` through `catan z = -i catanh (i z)`. -/
+/-- `atan (±0 - i) = ±0 - ∞ i`: the pole of `catanh` at `1` through `catan z = -i catanh (i z)`,
+with the negative overflow result of the format for `-∞`. -/
 theorem atan_neg_I {z : ExecComplex fmt} (hz : isFinite z = true)
     (hpole : toComplex z = -Complex.I) (mode : Model.IEEERoundingMode := .nearest) :
-    atan z mode = ⟨Model.zero fmt (Model.signBit z.re), Model.negInf fmt⟩ := by
+    atan z mode = ⟨Model.zero fmt (Model.signBit z.re), Model.nativeOverflow fmt true⟩ := by
   have h : toComplex (mulI z) = 1 := by rw [toComplex_mulI hz, hpole]; simp
   rw [atan, atanParts, atanhParts_one (isFinite_mulI hz) h]
-  simp [Parts.mulNegI, Parts.round, Part.round, Part.neg, mulI]
+  simp [Parts.mulNegI, Parts.round, Part.round, Part.neg, mulI, Model.neg_nativeOverflow]
 
 /-! ## Conjugation and parity at every argument -/
 
@@ -516,8 +546,9 @@ including NaNs and infinities, in a rounding direction that negation fixes.
 -/
 theorem atanh_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    atanh (ExecComplex.conj z) mode = ExecComplex.conj (atanh z mode) :=
-  Parts.round_ofUpperHalf_conj hfmt _ z hmode
+    atanh (ExecComplex.conj z) mode = ExecComplex.conj (atanh z mode) := by
+  simp only [atanh, atanhParts_eq_ofQuadrant hfmt]
+  exact Parts.round_ofUpperHalf_conj hfmt _ z hmode
 
 /--
 For an IEEE descriptor, `catanh` is odd (C23 G.6.3.3): `catanh (-z) = -catanh z` at every
@@ -525,8 +556,9 @@ argument, including NaNs and infinities, in a rounding direction that negation f
 -/
 theorem atanh_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    atanh (ExecComplex.neg z) mode = ExecComplex.neg (atanh z mode) :=
-  Parts.round_ofQuadrant_neg hfmt atanhCore z hmode
+    atanh (ExecComplex.neg z) mode = ExecComplex.neg (atanh z mode) := by
+  simp only [atanh, atanhParts_eq_ofQuadrant hfmt]
+  exact Parts.round_ofQuadrant_neg hfmt atanhCore z hmode
 
 /--
 For an IEEE descriptor, `catan (conj z) = conj (catan z)` at every argument, including NaNs and
@@ -535,8 +567,9 @@ infinities, in a rounding direction that negation fixes. This follows from the s
 -/
 theorem atan_conj (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    atan (ExecComplex.conj z) mode = ExecComplex.conj (atan z mode) :=
-  Parts.round_mulNegI_conj hfmt atanhCore z hmode
+    atan (ExecComplex.conj z) mode = ExecComplex.conj (atan z mode) := by
+  simp only [atan, atanParts, atanhParts_eq_ofQuadrant hfmt]
+  exact Parts.round_mulNegI_conj hfmt atanhCore z hmode
 
 /--
 For an IEEE descriptor, `catan (-z) = -catan z` at every argument, including NaNs and infinities,
@@ -545,8 +578,9 @@ in a rounding direction that negation fixes. This follows from oddness of `catan
 -/
 theorem atan_neg (hfmt : fmt.isIEEE = true) (z : ExecComplex fmt)
     {mode : Model.IEEERoundingMode} (hmode : mode.negate = mode) :
-    atan (ExecComplex.neg z) mode = ExecComplex.neg (atan z mode) :=
-  Parts.round_mulNegI_neg hfmt atanhCore z hmode
+    atan (ExecComplex.neg z) mode = ExecComplex.neg (atan z mode) := by
+  simp only [atan, atanParts, atanhParts_eq_ofQuadrant hfmt]
+  exact Parts.round_mulNegI_neg hfmt atanhCore z hmode
 
 end ExecComplex
 end FloatLib.Floats.Formats.BinaryInterchange

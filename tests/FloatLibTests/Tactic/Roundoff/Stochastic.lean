@@ -14,7 +14,8 @@ import FloatLib.Numerics.Quantization.Stochastic.Network
 import FloatLib.Numerics.Quantization.Stochastic.Requantize
 import FloatLib.Tactic.Roundoff.Stochastic
 
-/-! The command follows wrappers to the actual entropy-consuming loops.
+/-! The command follows wrappers and local definitions to the actual entropy-consuming loops,
+and reads a supplied law also through an abbreviation.
 All generated results are parametric in the loop length and input values.
 The final tests discharge every premise for a bfloat16 sum, dot product and affine map of
 length three, through the finite supports, and read off rational budgets. The last section
@@ -67,6 +68,21 @@ roundoff stochastic theorem abstract_sum_generated :=
   fun {E : Type} [Finite E] [MeasurableSpace E] [MeasurableSingletonClass E]
       (ν : Measure E) [IsProbabilityMeasure ν] (r : Rounder E) (_hr : r.Law ν)
       (x : ℕ → ℚ) (n : ℕ) ↦ sumCode r x n
+
+/-- A law stated through an abbreviation. -/
+abbrev LawOf {E : Type} [MeasurableSpace E] (r : Rounder E) (ν : Measure E) : Prop := r.Law ν
+
+/-- The supplied law is used through its abbreviation. -/
+roundoff stochastic theorem wrapped_law_generated :=
+  fun {E : Type} [Finite E] [MeasurableSpace E] [MeasurableSingletonClass E]
+      (ν : Measure E) [IsProbabilityMeasure ν] (r : Rounder E) (_hr : LawOf r ν)
+      (x : ℕ → ℚ) (n : ℕ) ↦ sumCode r x n
+
+/-- The terms of a sum bound by a local definition. -/
+roundoff stochastic theorem let_sum_generated :=
+  fun (fmt : FloatFormat) (M : ℕ) (hM : 0 < M) (x : ℕ → ℚ) (n : ℕ) ↦
+    let terms : ℕ → ℚ := fun k ↦ x k + 1
+    roundedSum (binaryRounder fmt M) terms 0 n
 
 /-! A bfloat16 loop of length three with 16 fresh entropy bits per rounding. `binarySupport`
 lists the two possible outcomes of every rounding, so each premise below is a finite check on the
@@ -257,6 +273,42 @@ theorem winner_confidence :
       exact (Real.sqrt_le_one.mpr (by linarith)).trans (by norm_num))
   simpa using h
 
+/-- The range of a rounder may be a variable that a hypothesis makes positive. -/
+roundoff stochastic theorem positive_range_sum :=
+  fun (M : ℕ) (_ : 0 < M) (xs : ℕ → ℚ) (n : ℕ) ↦
+    roundedSum (binaryRounder FloatFormat.binary16 M) xs 0 n
+
+/-- The same for a hypothesis `M ≠ 0`, an instance `NeZero M` and a power of two. -/
+roundoff stochastic theorem nonzero_range_sum :=
+  fun (M : ℕ) (_ : M ≠ 0) (xs : ℕ → ℚ) (n : ℕ) ↦
+    roundedSum (binaryRounder FloatFormat.binary16 M) xs 0 n
+
+roundoff stochastic theorem instance_range_sum :=
+  fun (M : ℕ) [NeZero M] (xs : ℕ → ℚ) (n : ℕ) ↦
+    roundedSum (binaryRounder FloatFormat.binary16 M) xs 0 n
+
+roundoff stochastic theorem power_range_sum :=
+  fun (b : ℕ) (xs : ℕ → ℚ) (n : ℕ) ↦
+    roundedSum (binaryRounder FloatFormat.binary16 (2 ^ b)) xs 0 n
+
+/-- A program stored with its number of draws. -/
+structure StoredProgram where
+  /-- The number of draws. -/
+  draws : ℕ
+  /-- The program. -/
+  run : History (Fin 65536) draws → ℚ
+
+/-- A sum of three terms as a stored program. -/
+def storedSum (xs : ℕ → ℚ) : StoredProgram :=
+  ⟨3, roundedSum (binaryRounder FloatFormat.bfloat16 65536) xs 0 3⟩
+
+roundoff stochastic theorem stored_sum_generated := fun (xs : ℕ → ℚ) ↦ (storedSum xs).run
+
+/-- The reachable states of a sum hold each value once: eight equal terms, each a quarter of a
+step, reach the grid points `1` to `1 + 8 / 128` and no list grows with the number of histories. -/
+example : ((binarySupport FloatFormat.bfloat16 65536).sum (fun _ ↦ 1 / 512) 1 8).length = 9 := by
+  decide +kernel
+
 #check sum_generated
 #check sum_generated_mean
 #check sum_generated_second
@@ -267,11 +319,14 @@ theorem winner_confidence :
 #check matmul_generated
 #check wgrad_generated
 #check abstract_sum_generated
+#check wrapped_law_generated_mean
+#check let_sum_generated_mean
 run_cmd do
   for name in [``sum_safe, ``dot_safe, ``affine_safe, ``sum_certified, ``affine_certified,
       ``gap, ``winner_confidence,
       ``sum_generated, ``sum_generated_confidence, ``dot_generated,
-      ``affine_generated, ``matmul_generated, ``wgrad_generated,
+      ``affine_generated, ``matmul_generated, ``wgrad_generated, ``wrapped_law_generated,
+      ``let_sum_generated,
       ``Rounder.law_of_cell, ``Certificate.exact_of_zero, ``binaryRounder_law,
       ``second_moment_roundRat_stochastic, ``Rounder.Support.affine_certificate,
       ``binarySupport, ``mean_reindex, ``mean_linear_combination,

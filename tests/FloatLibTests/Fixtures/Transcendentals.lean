@@ -345,12 +345,14 @@ def slowTrigReduction : List Fixture := [
 ]
 
 /--
-Inputs where earlier kernels misrounded, and the branch boundaries of the exponential.
+Inputs that a kernel rounds correctly only with enough precision, and the branch boundaries of
+the exponential.
 
-`tanh` below one half truncated its square root without a sticky bit. The binary16 `sinh` series
-was too short, as was the binary128 one near one half, and the 31-bit-exponent `exp` and `sinh`
-lost precision in `x / log 2`. `exp (2^-53)` landed on the midpoint `1 + 2^-53`, and the binary32
-`exp` near `2^-24` lost `x^2/2` on its fixed-point scale. The binary64 `exp` rows are both zeros,
+`tanh` below one half rounds correctly only when its square root keeps a sticky bit. The binary16
+`sinh` rows, and the binary128 ones near one half, need the full length of the series, and the
+31-bit-exponent `exp` and `sinh` rows need `x / log 2` at full precision. `exp (2^-53)` lies just
+above the midpoint `1 + 2^-53` and rounds up to `1 + 2^-52`, and the binary32 `exp` near `2^-24`
+needs `x^2/2`, which lies below its fixed-point scale. The binary64 `exp` rows are both zeros,
 the neighbours of one and one half of either sign, tiny negative arguments around `2^-54`, and two
 neighbours near `2^-38` whose bits extend below the fixed-point scale. The bias-239 row is
 `exp (-64)`, a normal number in that format that must not underflow.
@@ -486,7 +488,7 @@ def kernelAccuracy : List Fixture := [
 ]
 
 /--
-Powers with non-integral exponents, which once rounded three times through `exp (y * log x)`.
+Powers with non-integral exponents.
 
 Exact results must come out exact: `9^0.5 = 3` and `100^1.5 = 1000`, in binary64 and binary128.
 Binary64's nearest third `0x1.5555555555555p-2` lies just below one third, so 8 and 27 raised to
@@ -495,8 +497,10 @@ subnormal to `0.5` and the largest finite value to `-0.5`. Both results are near
 outside the range of any catalog format. The last three rows are exact rounding midpoints.
 Binary16 `4^-12.5 = 2^-25` is half the least subnormal and settles at `+0`, since its reduced
 argument is enclosed exactly. No enclosure settles `(2^18 - 1)^3` and `257^3`, the powers `1.5`
-of their squares, so `pow` falls back to `exp (y * log x)`, which misses the binary64 one by 11
-ulps. Every other result is irrational, two of them large.
+of their squares, so `pow` takes them from `Power.scaledPow`, which decides the nearest-even
+rounding by exact comparisons. `pow` takes the §9.2 `pow` (`CorrectlyRounded.pow`) only for a
+format that the certified power does not support (`.unsupportedFormat`), which no row here is.
+Every other result is irrational, two of them large.
 -/
 def nonIntegralPowers : List Fixture := [
   { name := "binary64 pow(9, 0.5)", format := .binary64, operation := .pow,
@@ -544,8 +548,7 @@ def nonIntegralPowers : List Fixture := [
     operation := .pow, arguments := [0x4400, 0xca40], expected := 0x0000 },
   { name := "binary64 pow(68718952449, 1.5), an exact midpoint", format := .binary64,
     operation := .pow,
-    arguments := [0x422ffff000020000, 0x3ff8000000000000], expected := 0x434fffe800060000,
-    knownFailure := some ⟨0x434fffe80006000b, "CR6"⟩ },
+    arguments := [0x422ffff000020000, 0x3ff8000000000000], expected := 0x434fffe800060000 },
   { name := "binary32 pow(66049, 1.5), an exact midpoint", format := .binary32, operation := .pow,
     arguments := [0x47810080, 0x3fc00000], expected := 0x4b818180 }
 ]

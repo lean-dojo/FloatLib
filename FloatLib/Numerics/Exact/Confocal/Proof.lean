@@ -298,8 +298,8 @@ theorem converges_minorLadder : Converges (minorLadder p q) (minor p q) := by
 
 /-- The hyperbolic cosine ladder converges. -/
 theorem converges_coshLadder (t : ℚ) : Converges (coshLadder t) (Real.cosh t) := by
-  have h := ((TanhComparison.converges_expLadder t).add
-    (TanhComparison.converges_expLadder (-t))).scale (1 / 2)
+  have h := ((ElementaryComparison.converges_expLadder 32 t).add
+    (ElementaryComparison.converges_expLadder 32 (-t))).scale (1 / 2)
   convert h using 1
   · rfl
   · rw [Real.cosh_eq]

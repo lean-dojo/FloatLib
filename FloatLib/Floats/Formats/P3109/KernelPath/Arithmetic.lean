@@ -78,7 +78,8 @@ theorem abs_closed (c s n d : Nat) :
   · by_cases h1 : c = 1 <;> by_cases h2 : c = 2 <;>
       simp [h0, h1, h2, Arithmetic.Abs, Arithmetic.nan]
 
-/-- The sign bit of a sum is one of the sign bits of its terms. -/
+/-- The sign bit of a sum is at most one when the sign bits of its terms are, since `addSign`
+returns one of them. -/
 theorem addSign_le (sa sb a b : Nat) (hsa : sa ≤ 1) (hsb : sb ≤ 1) : addSign sa sb a b ≤ 1 := by
   unfold addSign
   kernel_notation

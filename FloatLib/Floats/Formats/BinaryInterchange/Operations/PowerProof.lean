@@ -12,19 +12,29 @@ public import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Finite
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.EReal -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Power
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Certified.Proof
+public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Recommended.Proof
 
 /-!
 # Correct rounding of powers
 
-The main result is `toReal_pow_of_eq_intCast`. For an IEEE format, a finite base and a finite
-exponent with integer value `n`, every finite result of `pow` equals
-`roundAt fmt (toReal base ^ n)`.
+The main results are `toReal_pow_of_eq_intCast` and `toReal_pow_of_pos`. For an IEEE format, a
+finite base and a finite exponent with integer value `n`, every finite result of `pow` equals
+`roundAt fmt (toReal base ^ n)`, and for a finite positive base and any finite exponent every
+finite result equals `roundAt fmt (toReal base ^ toReal exponent)`.
 
 `Model.pow` sends a finite nonzero base with a finite integral exponent to `Power.integerPower?`,
 and this file proves that the result is the nearest-even rounding of the exact real power. A
 finite positive base with a non-integral exponent goes to the certified enclosure search
 `Transcendentals.Certified.pow` instead. Whenever that search succeeds, `pow` returns its result,
-which is the nearest-even rounding of the real power (`pow_spec_of_certified`).
+which is the nearest-even rounding of the real power (`pow_spec_of_certified`). On a
+descriptor other than IEEE, where the certified search does not run, `pow` takes the value of
+`Transcendentals.CorrectlyRounded.pow`, which is correctly rounded on every descriptor
+(`CorrectlyRounded.pow_roundsTo_of_pos`), so a non-integral exponent gives the nearest rounding of
+the real power in the sense of `RoundsTo` (`pow_roundsTo_of_not_isIEEE`). On an IEEE descriptor
+every other failure than a certified overflow takes `scaledPow`. Rounding commutes with the power
+of two between `fmt` and the format with a moved bias (`roundAt_mul_two_zpow_neg`), so the
+rounding in that format of the power divided by `2 ^ scale`, taken back into `fmt`, is correct
+rounding of the power (`toReal_roundRebiased`, `toReal_scaledPow`).
 
 Three routes make up the executable kernel. Small exact problems call `pown`, which rounds the
 exact rational power once. A base of magnitude one gives a signed one. Every other case brackets
@@ -666,6 +676,181 @@ private theorem operands_of_certified_pow_eq_ok {fmt : FloatFormat} {base expone
     exact Dyadic.toReal_pos_of_negative_eq_false hpositive.1 hpositive.2
   · simp at h
 
+/-- An exponent whose value is not an integer is not a zero. -/
+private theorem isZero_eq_false_of_nonintegral {fmt : FloatFormat} {exponent : Model fmt}
+    (hnonintegral : ∀ n : ℤ, toReal exponent ≠ n) : isZero exponent = false := by
+  cases hzero : isZero exponent
+  · rfl
+  · exact absurd (by simpa using toReal_eq_zero_of_isZero exponent hzero) (hnonintegral 0)
+
+/-! ## Rounding with the power of two kept apart -/
+
+/--
+Rounding commutes with a power of two between two formats of one precision whose least subnormal
+exponents differ by its exponent: if `other` has the fraction width of `fmt` and a least subnormal
+exponent lower by `scale`, rounding `x * 2 ^ -scale` in `other` is rounding `x` in `fmt` times
+`2 ^ -scale`, in every direction and for every real `x`.
+-/
+theorem roundAt_mul_two_zpow_neg {fmt other : FloatFormat} {scale : ℤ}
+    (hfrac : other.fracWidth = fmt.fracWidth)
+    (hmin : other.minSubnormalExponent = fmt.minSubnormalExponent - scale) (x : ℝ)
+    (mode : IEEERoundingMode := .nearest) :
+    roundAt other (x * 2 ^ (-scale)) mode = roundAt fmt x mode * 2 ^ (-scale) := by
+  by_cases hx : x = 0
+  · rw [hx, zero_mul, roundAt_zero other mode, roundAt_zero fmt mode, zero_mul]
+  rw [roundAt_eq_round, roundAt_eq_round]
+  have hcexp : Flocq.cexp Numerics.binaryRadix (fexpOf other) (x * 2 ^ (-scale)) =
+      Flocq.cexp Numerics.binaryRadix (fexpOf fmt) x - scale := by
+    rw [Flocq.cexp, Flocq.cexp, ← Flocq.bpow_binaryRadix, Flocq.magnitude_mul_bpow _ _ _ hx]
+    simp only [fexpOf, Flocq.fltExp, hfrac, hmin]
+    omega
+  simp only [Flocq.round, Flocq.scaledMantissa, Flocq.toReal, hcexp, Flocq.bpow_binaryRadix]
+  have hmantissa : x * 2 ^ (-scale) *
+      (2 : ℝ) ^ (-(Flocq.cexp Numerics.binaryRadix (fexpOf fmt) x - scale)) =
+        x * 2 ^ (-Flocq.cexp Numerics.binaryRadix (fexpOf fmt) x) := by
+    rw [mul_assoc, ← zpow_add₀ two_ne_zero]
+    congr 2
+    ring
+  have hexponent : (2 : ℝ) ^ (Flocq.cexp Numerics.binaryRadix (fexpOf fmt) x - scale) =
+      2 ^ Flocq.cexp Numerics.binaryRadix (fexpOf fmt) x * 2 ^ (-scale) := by
+    rw [← zpow_add₀ two_ne_zero, sub_eq_add_neg]
+  rw [hmantissa, hexponent, mul_assoc]
+
+/--
+**Rounding in the rebiased format and back is correct rounding.** For an IEEE descriptor, a
+positive real `target` and a comparator of `target * 2 ^ -rebiasScale fmt bias`, every finite
+result of `roundRebiased` is the nearest-even rounding of `target`, for every `bias`.
+-/
+theorem toReal_roundRebiased {fmt : FloatFormat} (hfmt : fmt.isIEEE = true) (bias : ℤ)
+    {compare : ℚ → Ordering} {target : ℝ} (htarget : 0 < target)
+    (hcompare : ∀ candidate : ℚ,
+      compare candidate = cmp (target * 2 ^ (-rebiasScale fmt bias)) (candidate : ℝ))
+    (hfinite : isFinite (roundRebiased fmt bias compare) = true) :
+    toReal (roundRebiased fmt bias compare) = roundAt fmt target := by
+  have hscaled : 0 < target * 2 ^ (-rebiasScale fmt bias) := mul_pos htarget (zpow_pos two_pos _)
+  have hround := ComparisonRounding.round_roundsTo (fmt := rebias fmt bias) (mode := .nearest)
+    compare hscaled.ne' hcompare
+  have hencoding : (rebias fmt bias).encoding = .ieee :=
+    FloatFormat.encoding_eq_ieee_of_isIEEE fmt hfmt
+  have hmin : (rebias fmt bias).minSubnormalExponent =
+      fmt.minSubnormalExponent - rebiasScale fmt bias := by
+    have hfrac : (rebias fmt bias).fracWidth = fmt.fracWidth := rfl
+    simp only [FloatFormat.minSubnormalExponent, FloatFormat.minNormalExponent, rebiasScale, hfrac,
+      Int.ofNat_eq_natCast]
+    omega
+  unfold roundRebiased at hfinite ⊢
+  revert hfinite
+  cases hvalue : toRat? (ComparisonRounding.round (rebias fmt bias) compare .nearest) with
+  | none =>
+      intro hfinite
+      simp [isFinite_nativeOverflow hfmt] at hfinite
+  | some value =>
+      intro hfinite
+      dsimp only at hfinite ⊢
+      have hrFinite := Algebraic.isFinite_of_toRat?_eq_some hvalue
+      have hrValue := Algebraic.toReal_of_toRat?_eq_some hvalue
+      have hrange : |roundAt (rebias fmt bias) (target * 2 ^ (-rebiasScale fmt bias)) .nearest| ≤
+          toReal (posMaxFinite (rebias fmt bias)) := by
+        by_contra hover
+        have hoverflow := hround.overflow (not_le.mp hover)
+        rw [hoverflow] at hrFinite
+        simp [directedOverflow, IEEERoundingMode.overflowRoundsMagnitudeUp,
+          isFinite_nativeOverflow_eq, hencoding] at hrFinite
+      rw [Transcendentals.Enclosure.toReal_roundEndpoint fmt hfmt value _ hfinite, ← hrValue,
+        (hround.finite hrange).2,
+        roundAt_mul_two_zpow_neg (fmt := fmt) (other := rebias fmt bias) rfl hmin target, mul_assoc,
+        ← zpow_add₀ two_ne_zero, neg_add_cancel, zpow_zero, mul_one]
+      exact roundAt_of_genericFormat fmt (genericFormat_roundAt fmt target)
+
+/--
+**The scaled power is correctly rounded.** For an IEEE descriptor, a finite positive base and a
+finite exponent, every finite result of `scaledPow` is the nearest-even rounding of the real power
+`toReal base ^ toReal exponent`.
+-/
+theorem toReal_scaledPow {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
+    {base exponent : Model fmt} (hbase : isFinite base = true) (hpos : 0 < toReal base)
+    (hexp : isFinite exponent = true) (hfinite : isFinite (scaledPow base exponent) = true) :
+    toReal (scaledPow base exponent) = roundAt fmt (toReal base ^ toReal exponent) := by
+  obtain ⟨a, ha⟩ := exists_toDyadic?_of_isFinite hbase
+  obtain ⟨y, hy, hyReal⟩ := Algebraic.exists_toRat?_of_isFinite hexp
+  have hbaseDyadic : toReal base = a.toReal := by rw [toReal_eq, ha]
+  have hnegative : a.negative = false := by
+    cases hn : a.negative
+    · rfl
+    · exfalso
+      have := Dyadic.toReal_nonpos_of_negative_eq_true hn
+      linarith
+  have hsignificand : (0 : ℚ) < a.significand := by
+    rcases Nat.eq_zero_or_pos a.significand with hzero | hpositive
+    · exfalso
+      have : a.toReal = 0 := by
+        simp [Numerics.Dyadic.toReal, Numerics.Dyadic.signedSignificand, hzero]
+      linarith
+    · exact_mod_cast hpositive
+  obtain ⟨hscaled, hsplit⟩ := Transcendentals.Certified.splitTwoPow_spec hsignificand
+  have hscaledReal :
+      (0 : ℝ) < (Transcendentals.Certified.splitTwoPow (a.significand : ℚ)).1 := by
+    exact_mod_cast hscaled
+  have hbaseReal : toReal base =
+      ((Transcendentals.Certified.splitTwoPow (a.significand : ℚ)).1 : ℝ) *
+        2 ^ ((Transcendentals.Certified.splitTwoPow (a.significand : ℚ)).2 + a.exponent) := by
+    rw [hbaseDyadic, zpow_add₀ two_ne_zero, ← mul_assoc, hsplit]
+    simp [Numerics.Dyadic.toReal, Numerics.Dyadic.signedSignificand, hnegative]
+  unfold scaledPow at hfinite ⊢
+  simp only [ha, hy] at hfinite ⊢
+  refine toReal_roundRebiased hfmt _ (Real.rpow_pos_of_pos hpos _) (fun candidate => ?_) hfinite
+  rw [Numerics.RationalPower.compareScaled_eq_real _ _ _ _ hscaled, hbaseReal, hyReal]
+  congr 1
+  rw [Real.mul_rpow hscaledReal.le (zpow_nonneg (by norm_num) _), ← Real.rpow_intCast,
+    ← Real.rpow_mul (by norm_num), mul_assoc, ← Real.rpow_intCast 2 (-_),
+    ← Real.rpow_add two_pos]
+  congr 2
+  push_cast
+  ring
+
+/--
+At a finite positive base other than one and a finite exponent whose value is not an integer,
+`pow` is the result of the certified search when it settles, positive overflow for a certified
+range failure, the nearest-even `Transcendentals.CorrectlyRounded.pow` for a descriptor the search
+does not support, and `scaledPow` for every other failure.
+-/
+private theorem pow_eq_of_nonintegral {fmt : FloatFormat} {base exponent : Model fmt}
+    (hbase : isFinite base = true) (hpos : 0 < toReal base) (hexp : isFinite exponent = true)
+    (hone : compare base (posOne fmt) ≠ some .eq)
+    (hnonintegral : ∀ n : ℤ, toReal exponent ≠ n) :
+    pow base exponent =
+      match Transcendentals.Certified.pow base exponent certifiedBudget with
+      | .ok result => result
+      | .error .range => nativeOverflow fmt false
+      | .error .unsupportedFormat => (Transcendentals.CorrectlyRounded.pow base exponent).value
+      | .error _ => scaledPow base exponent := by
+  have hexpZero : isZero exponent = false := isZero_eq_false_of_nonintegral hnonintegral
+  unfold pow
+  rw [ite_eq_right (by simp [hexpZero]), ite_eq_right (by simp [hone]),
+    chooseNaN2_none_of_isFinite base exponent hbase hexp]
+  dsimp only
+  have hexpOne : compare exponent (posOne fmt) ≠ some .eq := fun h =>
+    hnonintegral 1 (by simpa using toReal_eq_one_of_compare_posOne_eq hexp h)
+  rw [ite_eq_right hexpOne,
+    ite_eq_right (by simp [isInfinite_eq_false_of_isFinite_eq_true exponent hexp])]
+  split
+  · rename_i hc
+    exact absurd hc (compare_zero_ne_eq_of_toReal_ne_zero hbase hpos.ne')
+  · rw [ite_eq_right (by simp [isInfinite_eq_false_of_isFinite_eq_true base hbase]),
+      integerPower?_eq_none_of_ne_intCast hnonintegral]
+    dsimp only
+    rw [signBit_eq_false_of_toReal_pos hbase hpos, ite_eq_right Bool.false_ne_true]
+    rfl
+
+/-- At a finite base equal to one and a finite exponent that is not zero, `pow` is one. -/
+private theorem pow_eq_posOne {fmt : FloatFormat} {base exponent : Model fmt}
+    (hexp : isFinite exponent = true) (hexpZero : isZero exponent = false)
+    (hone : compare base (posOne fmt) = some .eq) : pow base exponent = posOne fmt := by
+  have hquiet : isSignaling exponent = false :=
+    isSignaling_eq_false_of_isNaN_eq_false exponent (isNaN_eq_false_of_isFinite_eq_true _ hexp)
+  unfold pow
+  rw [ite_eq_right (by simp [hexpZero]), ite_eq_left (by simp [hone, hquiet])]
+
 /--
 Main correctness theorem for non-integral exponents: for an exponent whose value is not an
 integer, whenever the certified enclosure search `Transcendentals.Certified.pow` succeeds, `pow`
@@ -684,40 +869,95 @@ theorem pow_spec_of_certified {fmt : FloatFormat} {base exponent : Model fmt}
     | error _ => simp [h, Except.isOk, Except.toBool] at hsettled
     | ok result => exact ⟨result, rfl⟩
   obtain ⟨hbase, hpositive, hexp⟩ := operands_of_certified_pow_eq_ok hresult
-  have hexpZero : isZero exponent = false := by
-    cases hzero : isZero exponent
-    · rfl
-    · exact absurd (by simpa using toReal_eq_zero_of_isZero exponent hzero) (hnonintegral 0)
-  have hsign : signBit base = false := by
-    obtain ⟨d, hd⟩ := exists_toDyadic?_of_isFinite hbase
-    rw [← sign_eq_signBit_of_toDyadic?_some hd]
-    cases hnegative : d.negative
-    · rfl
-    · exfalso
-      have hreal : toReal base = d.toReal := by rw [toReal_eq, hd]
-      have hnonpos := Dyadic.toReal_nonpos_of_negative_eq_true hnegative
-      linarith
-  unfold pow
-  rw [ite_eq_right (by simp [hexpZero])]
-  by_cases hunit : (compare base (posOne fmt) = some .eq && !isSignaling exponent) = true
-  · rw [ite_eq_left hunit]
-    simp only [Bool.and_eq_true] at hunit
-    simp [toReal_eq_one_of_compare_posOne_eq hbase (of_decide_eq_true hunit.1)]
-  rw [ite_eq_right hunit, chooseNaN2_none_of_isFinite base exponent hbase hexp]
-  dsimp only
-  have hexpOne : compare exponent (posOne fmt) ≠ some .eq := fun h =>
-    hnonintegral 1 (by simpa using toReal_eq_one_of_compare_posOne_eq hexp h)
-  rw [ite_eq_right hexpOne,
-    ite_eq_right (by simp [isInfinite_eq_false_of_isFinite_eq_true exponent hexp])]
-  have hbaseZero := compare_zero_ne_eq_of_toReal_ne_zero hbase hpositive.ne'
-  split
-  · rename_i hc
-    exact absurd hc hbaseZero
-  · rw [ite_eq_right (by simp [isInfinite_eq_false_of_isFinite_eq_true base hbase]),
-      integerPower?_eq_none_of_ne_intCast hnonintegral]
-    dsimp only
-    rw [hsign, ite_eq_right Bool.false_ne_true, hresult]
-    exact ⟨Transcendentals.Certified.isFinite_of_pow_eq_ok hresult,
-      Transcendentals.Certified.toReal_of_pow_eq_ok hresult⟩
+  by_cases hunit : compare base (posOne fmt) = some .eq
+  · have hexpZero : isZero exponent = false := isZero_eq_false_of_nonintegral hnonintegral
+    rw [pow_eq_posOne hexp hexpZero hunit]
+    simp [toReal_eq_one_of_compare_posOne_eq hbase hunit]
+  rw [pow_eq_of_nonintegral hbase hpositive hexp hunit hnonintegral, hresult]
+  exact ⟨Transcendentals.Certified.isFinite_of_pow_eq_ok hresult,
+    Transcendentals.Certified.toReal_of_pow_eq_ok hresult⟩
+
+/--
+**`pow` of a positive base is correctly rounded.** For an IEEE descriptor, a finite positive base
+and a finite exponent, integral or not, every finite result of `pow` is the nearest-even rounding
+of the real power `toReal base ^ toReal exponent`. No search has to settle: where the certified
+search does not, the result is that of `scaledPow` (`toReal_scaledPow`).
+-/
+theorem toReal_pow_of_pos {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
+    {base exponent : Model fmt} (hbase : isFinite base = true) (hpos : 0 < toReal base)
+    (hexp : isFinite exponent = true) (hfinite : isFinite (pow base exponent) = true) :
+    toReal (pow base exponent) = roundAt fmt (toReal base ^ toReal exponent) := by
+  by_cases hintegral : ∃ n : ℤ, toReal exponent = n
+  · obtain ⟨n, hn⟩ := hintegral
+    rw [toReal_pow_of_eq_intCast hfmt hbase hexp hn hfinite, hn, Real.rpow_intCast]
+  have hnonintegral : ∀ n : ℤ, toReal exponent ≠ n := fun n hn => hintegral ⟨n, hn⟩
+  by_cases hunit : compare base (posOne fmt) = some .eq
+  · have hexpZero : isZero exponent = false := isZero_eq_false_of_nonintegral hnonintegral
+    rw [pow_eq_posOne hexp hexpZero hunit]
+    simp [toReal_eq_one_of_compare_posOne_eq hbase hunit]
+  rw [pow_eq_of_nonintegral hbase hpos hexp hunit hnonintegral] at hfinite ⊢
+  obtain ⟨p, hp, hpReal⟩ := Algebraic.exists_toRat?_of_isFinite hbase
+  obtain ⟨q, hq, hqReal⟩ := Algebraic.exists_toRat?_of_isFinite hexp
+  have hpPos : 0 < p := by exact_mod_cast hpReal ▸ hpos
+  have hcorrect (hfinite' : isFinite (Transcendentals.CorrectlyRounded.pow base exponent).value =
+      true) :
+      toReal (Transcendentals.CorrectlyRounded.pow base exponent).value =
+        roundAt fmt (toReal base ^ toReal exponent) := by
+    have h := Transcendentals.CorrectlyRounded.pow_roundsTo_of_pos (mode := .nearest) hp hq hpPos
+    rw [hpReal, hqReal]
+    by_cases hrange : |roundAt fmt ((p : ℝ) ^ (q : ℝ)) .nearest| ≤ toReal (posMaxFinite fmt)
+    · exact (h.finite hrange).2
+    · rw [h.overflow (not_le.mp hrange)] at hfinite'
+      simp [directedOverflow, IEEERoundingMode.overflowRoundsMagnitudeUp,
+        isFinite_nativeOverflow hfmt] at hfinite'
+  cases hc : Transcendentals.Certified.pow base exponent certifiedBudget with
+  | ok result => exact Transcendentals.Certified.toReal_of_pow_eq_ok hc
+  | error failure =>
+      rw [hc] at hfinite
+      cases failure <;> simp only at hfinite ⊢
+      case range => simp [isFinite_nativeOverflow hfmt] at hfinite
+      case unsupportedFormat => exact hcorrect hfinite
+      all_goals exact toReal_scaledPow hfmt hbase hpos hexp hfinite
+
+/-- Positive one is the rounding of one in every direction. -/
+private theorem posOne_roundsTo (fmt : FloatFormat) (mode : IEEERoundingMode) :
+    RoundsTo fmt mode 1 false (posOne fmt) where
+  finite _ := ⟨isFinite_posOne fmt, by simp⟩
+  overflow h := by
+    have hle := abs_toReal_le_posMaxFinite_of_isFinite (posOne fmt) (isFinite_posOne fmt)
+    simp only [roundAt_one, abs_one, toReal_posOne] at h hle
+    exact absurd h (not_lt.mpr hle)
+  signBit _ := by simp [posOne]
+
+/--
+**`pow` at a non-integral exponent on the other descriptors.** For a format descriptor other than
+an IEEE one (a format without an infinity such as OCP E4M3, a format with one zero such as ONNX
+E4M3FNUZ, or a format in which every encoding is finite), a finite positive base and a finite
+exponent whose value is not an integer, `pow` meets the contract `RoundsTo` to nearest for the
+real power: the certified search does not run there, and the result is that of
+`Transcendentals.CorrectlyRounded.pow`.
+-/
+theorem pow_roundsTo_of_not_isIEEE {fmt : FloatFormat} (hfmt : fmt.isIEEE = false)
+    {base exponent : Model fmt} {p q : ℚ} (hx : toRat? base = some p)
+    (hy : toRat? exponent = some q) (hp : 0 < p) (hnonintegral : ∀ n : ℤ, (q : ℝ) ≠ n) :
+    RoundsTo fmt .nearest ((p : ℝ) ^ (q : ℝ)) false (pow base exponent) := by
+  have hbase := Algebraic.isFinite_of_toRat?_eq_some hx
+  have hexp := Algebraic.isFinite_of_toRat?_eq_some hy
+  have hbaseReal := Algebraic.toReal_of_toRat?_eq_some hx
+  have hexpReal := Algebraic.toReal_of_toRat?_eq_some hy
+  by_cases hunit : compare base (posOne fmt) = some .eq
+  · have hexpZero : isZero exponent = false :=
+      isZero_eq_false_of_nonintegral fun n => by rw [hexpReal]; exact hnonintegral n
+    have hpOne : (p : ℝ) = 1 := by
+      rw [← hbaseReal]
+      exact toReal_eq_one_of_compare_posOne_eq hbase hunit
+    rw [pow_eq_posOne hexp hexpZero hunit, hpOne, Real.one_rpow]
+    exact posOne_roundsTo fmt .nearest
+  have hunsupported : Transcendentals.Certified.pow base exponent certifiedBudget =
+      .error .unsupportedFormat := by
+    simp [Transcendentals.Certified.pow, hfmt]
+  rw [pow_eq_of_nonintegral hbase (by rw [hbaseReal]; exact_mod_cast hp) hexp hunit
+    (by rwa [hexpReal]), hunsupported]
+  exact Transcendentals.CorrectlyRounded.pow_roundsTo_of_pos hx hy hp
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.Power

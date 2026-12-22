@@ -120,13 +120,25 @@ zero and nonpositive radicands retain the reference oracle's total behavior.
   rootRat fmt sign radicand 2
 
 /--
-The `degree`-th root of `radicand` rounded into `fmt` with result sign `sign`: this is `rootRat`
-itself at every degree, with no dispatch of its own (`rootWithSqrt_eq_root` gives every result bit
-of the reference `root`). The integer-root kernel `Numerics.IntegerRoot.root` beneath it takes the
-integer square root at degree two and Newton iteration from degree three.
+Whether the integer root of `rootRat` is cheap enough to take: `degree` is at most `256`, or the
+`degree`-th power of an integer of `fracWidth + 3` bits, as long as the significand with its guard
+bits, has at most `RationalPower.exactBits` bits. These are the bounds of `RationalPower.short`.
+-/
+@[inline] def shortRoot (fmt : FloatFormat) (degree : Nat) : Bool :=
+  decide (degree ≤ 256) ||
+    decide (degree * (fmt.fracWidth + 3) ≤ Numerics.RationalPower.exactBits)
+
+/--
+The `degree`-th root of `radicand` rounded into `fmt` with result sign `sign`
+(`rootWithSqrt_eq_root` gives every result bit of the reference `root`). Where `shortRoot` allows
+it, this is `rootRat`, whose integer-root kernel `Numerics.IntegerRoot.root` takes the integer
+square root at degree two and Newton iteration from degree three. At a larger degree it is `root`
+itself, whose comparisons `Numerics.compareRoot` form no long power, so a degree such as `2 ^ 40`
+builds no huge integer.
 -/
 @[inline] def rootWithSqrt (fmt : FloatFormat) (sign : Bool) (radicand : Rat) (degree : Nat) :
     Model fmt :=
-  rootRat fmt sign radicand degree
+  if shortRoot fmt degree then rootRat fmt sign radicand degree
+  else root fmt sign radicand degree
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.AlgebraicRounding

@@ -9,6 +9,7 @@ module
 public import FloatLib.Numerics.Enclosure.Trigonometric.Convergence -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Trigonometric.Reduction.Proof
 
+import FloatLib.Numerics.Enclosure.Rational.Hull
 
 /-!
 # Convergence with rational period reduction
@@ -26,14 +27,31 @@ namespace FloatLib.Numerics.Enclosure
 open Filter
 open scoped Topology
 
-/-- Clamping the approximate quarter period preserves its limit. -/
+/-- Rounding and clamping the approximate quarter period preserve its limit: the rounding moves
+it by at most `2 ^ -trigQuarterBits n`, which vanishes. -/
 theorem tendsto_trigQuarter :
     Tendsto (fun n : Nat => (trigQuarter n : ℝ)) atTop (𝓝 (Real.pi / 4)) := by
   have hlo : (1 / 2 : ℝ) ≤ Real.pi / 4 :=
     (le_div_iff₀ (by norm_num)).2 (by norm_num; exact Real.two_le_pi)
   have hhi : Real.pi / 4 ≤ 1 := (div_le_one (by norm_num)).2 Real.pi_le_four
+  have hbits : Tendsto trigQuarterBits atTop atTop :=
+    tendsto_atTop_mono (fun n => (by unfold trigQuarterBits; omega : n ≤ trigQuarterBits n))
+      tendsto_id
+  have hpow : Tendsto (fun n : Nat => (1 : ℝ) / 2 ^ trigQuarterBits n) atTop (𝓝 0) :=
+    (tendsto_const_div_two_pow 1).comp hbits
+  have hle : ∀ n : Nat, ((piQuarter n).lo : ℝ) - 1 / 2 ^ trigQuarterBits n ≤
+      ((Interval.dyadicDown (trigQuarterBits n) (piQuarter n).lo : ℚ) : ℝ) := fun n => by
+    have h := Rat.cast_le (K := ℝ).mpr
+      (Interval.sub_le_dyadicDown (trigQuarterBits n) (piQuarter n).lo)
+    push_cast at h
+    exact h
+  have hdown : Tendsto (fun n : Nat =>
+      ((Interval.dyadicDown (trigQuarterBits n) (piQuarter n).lo : ℚ) : ℝ)) atTop
+      (𝓝 (Real.pi / 4)) :=
+    tendsto_of_tendsto_of_tendsto_of_le_of_le (by simpa using tendsto_piQuarter_lo.sub hpow)
+      tendsto_piQuarter_lo hle (fun n => Rat.cast_le.mpr (Interval.dyadicDown_le _ _))
   have h := (tendsto_const_nhds (x := (1 / 2 : ℝ))).max
-    ((tendsto_const_nhds (x := (1 : ℝ))).min tendsto_piQuarter_lo)
+    ((tendsto_const_nhds (x := (1 : ℝ))).min hdown)
   rw [min_eq_right hhi, max_eq_right hlo] at h
   simpa only [trigQuarter, Rat.cast_max, Rat.cast_min, Rat.cast_div, Rat.cast_one,
     Rat.cast_ofNat] using h
@@ -46,7 +64,9 @@ theorem tendsto_piQuarter_hi_sub_trigQuarter :
 /-- The accumulated period error tends to zero without requiring quotient stability. -/
 theorem tendsto_trigReductionError (x : ℚ) :
     Tendsto (fun n : Nat => (trigReductionError x n : ℝ)) atTop (𝓝 0) := by
-  have hbound := tendsto_piQuarter_hi_sub_trigQuarter.const_mul (8 * (|(x : ℝ)| + 1))
+  have hbound := (tendsto_piQuarter_hi_sub_trigQuarter.comp
+    (tendsto_add_atTop_nat (Nat.log2 (x.num.natAbs / x.den) / 4))).const_mul
+      (8 * (|(x : ℝ)| + 1))
   apply squeeze_zero (fun n => by exact_mod_cast trigReductionError_nonneg x n)
     (fun n => ?_)
     (by simpa using hbound)

@@ -110,9 +110,10 @@ they do not call the host FPU. Opening the scope
 `exp` and `log` of IEEE descriptors to the correctly rounded `Transcendentals.CorrectlyRounded`
 functions. For an IEEE descriptor, `Model.pow` with a finite base and a finite integral exponent
 is correctly rounded whenever its result is finite
-(`Model.Power.toReal_pow_of_eq_intCast`), and a finite positive base with any other finite exponent
-is correctly rounded whenever its certified enclosure search settles
-(`Model.Power.pow_spec_of_certified`). Certified `sqrt` and `abs` are available here, but their
+(`Model.Power.toReal_pow_of_eq_intCast`), and so is a finite positive base with any other finite
+exponent (`Model.Power.toReal_pow_of_pos`). On the other descriptors a finite positive base and a
+non-integral exponent give the nearest rounding of the real power
+(`Model.Power.pow_roundsTo_of_not_isIEEE`). Certified `sqrt` and `abs` are available here, but their
 `MathFunctions` aliases need the elementary-function import.
 
 ## Computing in the kernel

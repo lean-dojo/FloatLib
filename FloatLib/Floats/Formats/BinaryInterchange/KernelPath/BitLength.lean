@@ -15,7 +15,7 @@ public import FloatLib.Numerics.Kernel.Bits.Proof.PopCount -- shake: keep (publi
 Normalizing a significand needs the position of its leading bit. The bit length of a natural
 number by the kernel's fast operations (`laneLength`, `searchLength`, `windowLength`, `bitLength`
 and their theorems) is in `FloatLib.Numerics.Kernel.Bits` and
-`FloatLib.Numerics.Kernel.BitsProof`, where the exact layer uses it too.
+`FloatLib.Numerics.Kernel.Bits.Proof.Length`, where the exact layer uses it too.
 
 `significandLength F m` answers `F + 1` for a significand with its leading bit set after one
 comparison, and calls `bitLength` for a subnormal one. A search step costs the kernel about as much

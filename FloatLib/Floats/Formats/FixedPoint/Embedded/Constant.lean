@@ -66,7 +66,14 @@ def splitSuffix (characters : List Char) : Option (CType × List Char) := do
   let (signed, rest) := splitSigned rest
   return (⟨kind, length, signed, false⟩, rest.reverse)
 
-/-- Parse one complete C constant; unary signs, suffix-free subjects and partial parses fail. -/
+/--
+Parse one complete C constant; unary signs, suffix-free subjects and partial parses fail.
+
+The value is formed as an exact rational. A zero significand, decimal or hexadecimal, gives zero at
+every exponent; any other constant forms its power of the radix, so time and memory grow with the
+size of the exponent, and Lean's `Nat.pow` stops the process at an exponent of magnitude `2 ^ 32`
+or more.
+-/
 def parse (text : String) : Option Literal := do
   let (type, body) ← splitSuffix text.toList
   if body.head? = some '+' ∨ body.head? = some '-' then none else

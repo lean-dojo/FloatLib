@@ -68,7 +68,8 @@ def sqrtCore (z : ExecComplex fmt) : Parts fmt :=
         ⟨.real (compareHalfRoot x normSq 1) false, .real (compareHalfRoot (-x) normSq 1) false⟩
     | _, _ => ⟨.exact nan, .exact nan⟩
 
-/-- `csqrt` before rounding, on every input: `csqrt (conj z) = conj (csqrt z)`. -/
+/-- `csqrt` before rounding, on every input, by conjugation: in a format with signed zeros
+`csqrt (conj z) = conj (csqrt z)`. -/
 def sqrtParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf sqrtCore
 
 /--
@@ -95,7 +96,8 @@ def rsqrtCore (z : ExecComplex fmt) : Parts fmt :=
   if Model.isInfinite z.re || Model.isInfinite z.im then
     ⟨.exact (Model.zero fmt false), .exact (Model.zero fmt true)⟩
   else if Model.isNaN z.re || Model.isNaN z.im then ⟨.exact nan, .exact nan⟩
-  else if Model.isZero z.re && Model.isZero z.im then ⟨.exact (Model.posInf fmt), .exact nan⟩
+  else if Model.isZero z.re && Model.isZero z.im then
+    ⟨.exact (Model.nativeOverflow fmt false), .exact nan⟩
   else
     match Model.toRat? z.re, Model.toRat? z.im with
     | some x, some y =>
@@ -114,7 +116,8 @@ For an IEEE descriptor and a finite nonzero argument, `rsqrt_eq` gives each exac
 `1 / √z` rounded once in the direction `mode`, on the side of the cut selected by the sign
 of a zero imaginary part: `rsqrt (-4 ± 0 i) = 0 ∓ 0.5 i`, and `rsqrt (4 ± 0 i) = 0.5 ∓ 0 i`.
 An infinite argument gives `0 ∓ 0 i`, also beside a NaN. A zero argument gives `∞ + i NaN`,
-the quotient `(1 + 0 i) / (0 + 0 i)` of C23 G.5.2.
+the quotient `(1 + 0 i) / (0 + 0 i)` of C23 G.5.2, with the positive overflow result
+`Model.nativeOverflow fmt false` for `∞` in a format without an infinity.
 -/
 def rsqrt (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (rsqrtParts z).round mode

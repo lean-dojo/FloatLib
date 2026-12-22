@@ -19,15 +19,16 @@ IEEE 754-2019 §9.4 leaves the evaluation of its reductions free. In the words o
 and products, may associate in any order and may evaluate in any wider format. Hence, unlike
 other IEC 60559 operations, they do not have unique specified results."
 
-`Arithmetic.sum`, `dot`, `sumSquare` and `sumAbs` are one member of that family: they accumulate
-without error and round once. This module defines the family over the freedom, for the four
-reductions that add terms, in every decimal format and rounding direction:
+`Arithmetic.sum`, `dot`, `sumSquare` and `sumAbs` take the limit of that freedom: they accumulate
+without error and round once. This module defines the floating-point evaluations that the
+freedom describes, for the four reductions that add terms, in every decimal format and rounding
+direction:
 
 * `reduceAlong acc out mode term schedule` forms the term of every input in the accumulator
   format `acc`, adds the terms in the association order `schedule` (a `Numerics.ReductionTree`,
   so every parenthesization of a nonempty reduction), with one rounding in `mode` at each
   addition, and converts the result to the destination format `out`.
-* `reduceInOrder acc out mode term values` is the left-to-right member that a loop computes,
+* `reduceInOrder acc out mode term values` is the left-to-right evaluation that a loop computes,
   for a list of any length. The empty reduction is `+0`, as for `sum`.
   `Reduction.Schedule.Proof` proves it equal to `reduceAlong` along the left chain.
 * `Reduction.sumTerm`, `sumAbsTerm`, `sumSquareTerm` and `dotTerm` are the terms of the four
@@ -38,6 +39,14 @@ The result carries the flags of every step: the formation of each term, each add
 final conversion. So a result without `overflow` had no overflow on the way, and a result
 without `inexact` is the exact sum of its inputs. The quantum of the result is the one that the
 chain of additions gives, by the preferred quantum of each addition.
+
+These evaluations are loops of `Arithmetic.add`, and they are not the C functions of N1797,
+which avoid overflow and underflow in intermediate computation, raise them only for the final
+result (F.10.10a), and treat NaN and infinite members as a whole. Here an intermediate overflow
+or underflow is raised even when the exact sum fits, and the partial results meet as in `add`: a
+quiet NaN absorbs an infinity, so the evaluations at `sumAbsTerm` and `sumSquareTerm` give that
+NaN where `Arithmetic.sumAbs` and `sumSquare` give `+∞`, and infinities of both signs raise
+`invalid` only when one addition meets them.
 
 The source data may be of any decimal formats, since a `Datum` carries none. The standard's
 "wider format" is an accumulator whose precision and quantum range contain those of the data.

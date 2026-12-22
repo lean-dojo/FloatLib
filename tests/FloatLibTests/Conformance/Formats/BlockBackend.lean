@@ -29,6 +29,13 @@ example {ι γ : Type} (F : CodedFormat ι γ) (policy : Policy ι γ)
       (F.toFormat policy).reconstruct (fun j => (x j).value) i := by
   exact CodedFormat.value_quantize F policy x i
 
+-- Every codec stores a zero input of either sign with the same class and value: only the sign of
+-- a stored zero can follow the sign of the input.
+example (C : Codec) :
+    (C.decode (C.encode SignedRat.negZero)).map SignedRat.value =
+      (C.decode (C.encode (SignedRat.ofRat 0))).map SignedRat.value :=
+  C.value_encode SignedRat.negZero
+
 -- The decoder certificate includes exceptional scales, independently of the element codec.
 example {ι γ : Type} {F : CodedFormat ι γ} (t : Tensor F) (i : ι)
     (h : ScaleCodes.isFinite F.levels t.scales i = false) :

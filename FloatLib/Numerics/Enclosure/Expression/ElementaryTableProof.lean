@@ -21,7 +21,9 @@ Every enclosure of `Backend.elementaryWith s` contains the value of its operatio
 member of the input interval, whatever the settings `s` (`Backend.containsReal_elementaryWith`).
 Each case is the containment theorem of the enclosure that the settings select. For the
 binary-grid exponential and logarithm, FloatLib's point kernels enclose the values at the two ends
-of the interval, and `Real.exp` and `Real.log` are monotone.
+of the interval, and `Real.exp` and `Real.log` are monotone; the hyperbolic functions on the grid
+are the instances of `containsReal_sinhWith`, `containsReal_coshWith` and `containsReal_tanhWith`
+at the binary-grid exponential.
 -/
 
 public section
@@ -116,13 +118,21 @@ theorem containsReal_elementaryWith (s : ElementarySettings) {op : UnaryOp}
     exact containsReal_atanBounds I _ hx
   | sinh =>
     cases Option.some.inj h
-    exact containsReal_sinhBounds I _ hx
+    split
+    · exact containsReal_sinhWith
+        (fun q => (containsReal_some_iff _ _).2 (Enclosure.BinaryGrid.contains_exp q _ _)) I hx
+    · exact containsReal_sinhBounds I _ hx
   | cosh =>
     cases Option.some.inj h
-    exact containsReal_coshBounds I _ hx
+    split
+    · exact containsReal_coshWith
+        (fun q => (containsReal_some_iff _ _).2 (Enclosure.BinaryGrid.contains_exp q _ _)) I hx
+    · exact containsReal_coshBounds I _ hx
   | tanh =>
     cases Option.some.inj h
-    exact containsReal_tanhBounds I _ hx
+    split
+    · exact containsReal_tanhWith (fun J _ hy => containsReal_gridExpBounds J _ _ hy) I hx
+    · exact containsReal_tanhBounds I _ hx
   | sqrt =>
     simp only [elementaryWith] at h
     split at h

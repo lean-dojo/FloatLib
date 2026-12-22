@@ -35,14 +35,18 @@ hyperbolic function or a real power at an argument above `2 ^ plain` (`guardedEx
 and such a value is passed over. Where the
 evaluation is not possible, because `P` has quantifiers of its own or other variables, the
 tactic is tried on the first few values. A statement with several existential quantifiers is
-proved one quantifier at a time.
+proved one quantifier at a time, by one search over the tuples of values. The search tries
+`WitnessBounds.tried` values in all, those of the inner quantifiers included, and ends earlier
+with less than an eighth of the heartbeats of the declaration left. So `∃ x y z, x + y + z = √2`,
+which no tuple of these values satisfies, fails with a report of the values that were tried, and
+a witness that comes after the limit in the order of the tuples is not found.
 
 ## Main definitions
 
 * `WitnessBounds`: the bounds on the values.
 * `witnessCandidates`: the rational values for a statement.
 * `holdsByEvaluation`: the evaluation of a statement about numbers.
-* `proveByWitness`: the step.
+* `proveByWitness`: the step, with its result `WitnessOutcome`.
 -/
 
 public meta section
@@ -61,6 +65,30 @@ structure WitnessBounds where
   reach : Nat := 20
   /-- How many rational constants of a statement give witnesses: the first ones it names. -/
   named : Nat := 8
+  /-- How many values one call tries, those of the inner quantifiers included. -/
+  tried : Nat := 10000
+
+/-- What the search for a witness gives. -/
+inductive WitnessOutcome where
+  /-- The statement is proved. -/
+  | proved
+  /-- No value that was tried is a witness: all of them, or the first `stopped` where the search
+  reached its limit. -/
+  | failed (stopped : Option Nat)
+
+/-- The heartbeats of the declaration that are used and that it may use, in thousands, or
+`none` when the declaration has no limit. -/
+def declarationHeartbeats : CoreM (Option (Nat × Nat)) := do
+  let context ← read
+  if context.maxHeartbeats == 0 then return none
+  return some (((← IO.getNumHeartbeats) - context.initHeartbeats) / 1000,
+    context.maxHeartbeats / 1000)
+
+/-- What the report of a stuck box says when the route stops for the limit of the declaration:
+how much of it is used, and how to raise it. -/
+def limitNote (used limit : Nat) : MessageData :=
+  m!"The route stopped there, with its later steps untried: it had used {used} of the {limit} \
+    thousand heartbeats of the declaration; `set_option maxHeartbeats` raises the limit."
 
 /-- The larger of the numerator and the denominator of a rational, and zero for zero: the
 order of the witnesses. -/
@@ -143,19 +171,11 @@ def guardedExtension? (plain : Nat) (registration : Name) : Option Extension := 
       if inputs.any fun I => max |I.lo| |I.hi| > 2 ^ plain then none
       else extension.enclose? config inputs }
 
-/--
-Whether a statement about numbers holds, by one evaluation of its comparisons with the
-enclosures of the search: `some true` when it does, `some false` when the enclosures do not show
-it, and `none` when the statement is not a combination of real comparisons without variables.
-With `guard := some plain`, the enclosures of the functions are those of
-`guardedExtension? plain`. The answer is not trusted: it selects the values on which
-`interval` is run.
--/
-def holdsByEvaluation (statement : Q(Prop)) (precision degree : Nat)
-    (guard : Option Nat := none) : MetaM (Option Bool) := do
-  let (piece?, cache) ← (reifyProp #[] true statement).run {}
-  let some piece := piece? | return none
-  unless cache.atoms.isEmpty do return none
+/-- One evaluation of a reified piece with nothing known of its atoms: whether the enclosures of
+the search show that it holds, or `none` when a function has no enclosure there. With
+`guard := some plain`, the enclosures of the functions are those of `guardedExtension? plain`. -/
+private def evaluates (piece : Piece) (cache : ReifyState) (precision degree : Nat)
+    (guard : Option Nat) : MetaM (Option Bool) := do
   let some extensions := cache.extensions.toList.mapM
       (match guard with
         | some plain => guardedExtension? plain
@@ -170,17 +190,63 @@ def holdsByEvaluation (statement : Q(Prop)) (precision degree : Nat)
     | _ => false)
 
 /--
+Whether a statement about numbers holds, by one evaluation of its comparisons with the
+enclosures of the search: `some true` when it does, `some false` when the enclosures do not show
+it, and `none` when the statement is not a combination of real comparisons without variables.
+With `guard := some plain`, the enclosures of the functions are those of
+`guardedExtension? plain`. The answer is not trusted: it selects the values on which
+`interval` is run.
+-/
+def holdsByEvaluation (statement : Q(Prop)) (precision degree : Nat)
+    (guard : Option Nat := none) : MetaM (Option Bool) := do
+  let (piece?, cache) ← (reifyProp #[] true statement).run {}
+  let some piece := piece? | return none
+  unless cache.atoms.isEmpty do return none
+  evaluates piece cache precision degree guard
+
+/--
+Whether one evaluation shows that a statement is false for every value of the variables that its
+existential quantifiers bind: `0 = 1 ∧ y = 1` is, whatever `y` is, and `0 + y = 1` is not. The
+negation is evaluated with nothing known of those variables, as by `holdsByEvaluation`, and only
+where it is read completely. The answer is not trusted either: it leaves a value out.
+-/
+partial def failsByEvaluation (statement : Lean.Expr) (precision degree : Nat)
+    (guard : Option Nat := none) : MetaM Bool := do
+  if statement.isAppOfArity ``Exists 2 then
+    return ← withLocalDeclD `y (statement.getArg! 0) fun y =>
+      failsByEvaluation (mkApp statement.appArg! y).headBeta precision degree guard
+  let (piece?, cache) ← (reifyProp #[] false statement).run {}
+  let some piece := piece? | return false
+  unless piece.complete do return false
+  return (← evaluates piece cache precision degree guard).getD false
+
+/--
 Prove a main goal `∃ x : ℝ, P x` by a witness. The candidates are each real variable `y` of the
 context with `y + 1` and `y - 1`, and then the rationals of `witnessCandidates` for the
 constants that `P` names, within `bounds`. `prove` is run
 on `P` at a rational value at which `holdsByEvaluation` finds it true, with the enclosures of
 `guardedExtension?` at a value above `2 ^ bounds.plain` in size; at a value where `P`
-cannot be evaluated, `prove` is run for the first `blind` of them only, unless `P` is
-existential again and so selects its own values. The result is `none` when the goal is not such
-a statement, and otherwise says whether it was proved.
+cannot be evaluated, `prove` is run for the first `blind` of them only. Where `P` is existential
+again, the same search proves it. A value at which `failsByEvaluation` finds `P`
+false whatever the inner variables are is left out, so in `∃ x y z, x = 1 ∧ y = 1 ∧ z = 1` each
+variable is decided on its own. Where that does not settle a value, nested quantifiers multiply
+the number of values, and the whole search ends after `bounds.tried` of them, or with less than an
+eighth of the heartbeats of the declaration left. The result is `none` when the goal is not
+such a statement.
 -/
-def proveByWitness (prove : TacticM Unit) (precision degree : Nat) (blind : Nat := 8)
-    (bounds : WitnessBounds := {}) : TacticM (Option Bool) := withMainContext do
+partial def proveByWitness (prove : TacticM Unit) (precision degree : Nat) (blind : Nat := 8)
+    (bounds : WitnessBounds := {}) : TacticM (Option WitnessOutcome) := do
+  let tried ← IO.mkRef 0
+  let exhausted : TacticM Bool := do
+    if bounds.tried ≤ (← tried.get) then return true
+    let some (used, limit) ← declarationHeartbeats | return false
+    return decide (limit ≤ used + limit / 8)
+  search tried exhausted
+where
+/-- The search for the outermost quantifier of the main goal, with the count of the values that
+the whole call has tried and whether it has reached a limit. -/
+search (tried : IO.Ref Nat) (exhausted : TacticM Bool) : TacticM (Option WitnessOutcome) :=
+    withMainContext do
   let goal ← getMainGoal
   let target ← whnfR (← instantiateMVars (← goal.getType))
   let_expr Exists α predicate := target | return none
@@ -197,12 +263,16 @@ def proveByWitness (prove : TacticM Unit) (precision degree : Nat) (blind : Nat 
     candidates := candidates.push (← ratTerm value, some value)
   let mut unseen := 0
   for (witness, rational?) in candidates do
+    if ← exhausted then return some (.failed (some (← tried.get)))
+    tried.modify (· + 1)
     let body := (mkApp predicate witness).headBeta
-    let known ← match rational? with
-      | some value =>
-        holdsByEvaluation body precision degree
-          (if witnessHeight value > 2 ^ bounds.plain then some bounds.plain else none)
-      | none => pure none
+    let guard := do
+      let value ← rational?
+      if witnessHeight value > 2 ^ bounds.plain then some bounds.plain else none
+    if body.isAppOf ``Exists then
+      if ← failsByEvaluation body precision degree guard then continue
+    let known ← if rational?.isSome then holdsByEvaluation body precision degree guard
+      else pure none
     if known == some false then continue
     -- a body that is existential again selects its own values
     if known.isNone && !body.isAppOf ``Exists then
@@ -213,14 +283,18 @@ def proveByWitness (prove : TacticM Unit) (precision degree : Nat) (blind : Nat 
       let inner ← mkFreshExprMVar body
       goal.assign (mkApp4 (mkConst ``Exists.intro [Level.one]) α predicate witness inner)
       setGoals [inner.mvarId!]
-      prove
+      -- an existential body over the reals continues this search, with the same limit
+      match ← if body.isAppOf ``Exists then search tried exhausted else pure none with
+      | some .proved => pure ()
+      | some (.failed _) => saved.restore; continue
+      | none => prove
       if (← getUnsolvedGoals).isEmpty then
         trace[interval.constraints] "proved with the witness {witness}"
-        return some true
+        return some .proved
       saved.restore
     catch error =>
       if error.isInterrupt || error.isRuntime then throw error
       saved.restore
-  return some false
+  return some (.failed none)
 
 end FloatLib.Numerics.Interval.Tactic.Constraints

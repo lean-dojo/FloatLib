@@ -42,6 +42,12 @@ A range condition bounds the enclosure `(1 + r) * |x₀| + a` of the exact opera
 computed operands by the largest finite value. It is an inequality on inputs and budgets, never
 the assumption that the result is finite.
 
+The default attribute written out, `add left right (mode := .nearest)` and its siblings for
+`sub`, `mul` and `div`, and the format-generic calls `ExecFloat.add`, `ExecFloat.sub`,
+`ExecFloat.mul`, `ExecFloat.div` and `ExecFloat.fma` on configured values are the operations that
+`+`, `-`, `*`, `/` and `fma` run (`toReal_add_nearest`, `toReal_execFloat_add` and their
+siblings), so they have the same rules.
+
 A sum, a difference, a product or a fused multiply-add with a rounding attribute,
 `add left right (mode := mode)` and the three others, has the unit roundoff of that attribute,
 `Model.unitRoundoffIn format mode`, in each of the six attributes. A fused multiply-add with the
@@ -337,8 +343,8 @@ theorem abs_toReal_fma_sub_le_mode {left right addend : Value} {mode : Model.IEE
         Model.underflowErrorIn format mode :=
   (fma_rounding_mode hleft hright haddend hrange hformat).bound
 
-/-- A sum, a difference or a product with the default attribute written out is the operation
-that `+`, `-` or `*` runs. -/
+/-- A sum, a difference, a product or a quotient with the default attribute written out is the
+operation that `+`, `-`, `*` or `/` runs. -/
 theorem toReal_add_nearest {left right : Value}
     [ExecFloat.Add (Configured.Family format code plan)] :
     toReal (add left right (mode := .nearest)) = toReal (left + right) := rfl
@@ -352,6 +358,38 @@ theorem toReal_sub_nearest {left right : Value}
 theorem toReal_mul_nearest {left right : Value}
     [ExecFloat.Mul (Configured.Family format code plan)] :
     toReal (mul left right (mode := .nearest)) = toReal (left * right) := rfl
+
+@[inherit_doc toReal_add_nearest]
+theorem toReal_div_nearest {left right : Value}
+    [ExecFloat.Div (Configured.Family format code plan)] :
+    toReal (div left right (mode := .nearest)) = toReal (left / right) := rfl
+
+/-- The format-generic operations `ExecFloat.add`, `ExecFloat.sub`, `ExecFloat.mul` and
+`ExecFloat.div` are the operations that `+`, `-`, `*` and `/` run on configured values, and
+`ExecFloat.fma` is `fma` with the default attribute. -/
+theorem toReal_execFloat_add {left right : Value}
+    [ExecFloat.Add (Configured.Family format code plan)] :
+    toReal (ExecFloat.add left right) = toReal (left + right) := rfl
+
+@[inherit_doc toReal_execFloat_add]
+theorem toReal_execFloat_sub {left right : Value}
+    [ExecFloat.Sub (Configured.Family format code plan)] :
+    toReal (ExecFloat.sub left right) = toReal (left - right) := rfl
+
+@[inherit_doc toReal_execFloat_add]
+theorem toReal_execFloat_mul {left right : Value}
+    [ExecFloat.Mul (Configured.Family format code plan)] :
+    toReal (ExecFloat.mul left right) = toReal (left * right) := rfl
+
+@[inherit_doc toReal_execFloat_add]
+theorem toReal_execFloat_div {left right : Value}
+    [ExecFloat.Div (Configured.Family format code plan)] :
+    toReal (ExecFloat.div left right) = toReal (left / right) := rfl
+
+@[inherit_doc toReal_execFloat_add]
+theorem toReal_execFloat_fma {left right addend : Value}
+    [ExecFloat.Fma (Configured.Family format code plan)] :
+    toReal (ExecFloat.fma left right addend) = toReal (fma left right addend) := rfl
 
 /-- For an IEEE descriptor and every rounding attribute, finite operands whose exact sum
 has an enclosure at most the largest finite value have a finite configured sum in that

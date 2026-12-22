@@ -22,10 +22,14 @@ get COUNT operands at each end of the exponent range, where the result is subnor
 with `underflow`, or beyond the largest finite value with `overflow`. EXPECTED is the value
 that `mpmath` computes with four times the precision of the format and 60 digits more, rounded
 here in the direction of the case onto the grid of the format with exact rational arithmetic:
-the quantum exponent is the least possible one, a result below the least normal magnitude is
-rounded at the least quantum exponent with `underflow`, and a rounded magnitude beyond the
-largest finite one gives the overflow result of the direction. An integral power is computed
-exactly with rationals, and every other result is taken to be inexact.
+an inexact result has the least possible quantum exponent, a result below the least normal
+magnitude is rounded at the least quantum exponent with `underflow`, and a rounded magnitude
+beyond the largest finite one gives the overflow result of the direction. An integral power is
+computed exactly with rationals, and every other result is taken to be inexact. An exact result
+is the member of its cohort whose quantum exponent is closest to the preferred one of ISO/IEC
+9899:2024 Table 5.2 within the range of the format: `floor(n * Q(x))` for `pow` of a base `x`
+with quantum exponent `Q(x)` and an integral exponent `n`, and `n * min(0, Q(x))` for
+`compound`.
 
 The `dfun` lines are for the certified functions:
 
@@ -87,10 +91,12 @@ def datum(sign, coefficient, exponent):
     return f"f,{int(sign)},{coefficient},{exponent}"
 
 
-def round_directed(value: Fraction, precision: int, emin: int, emax: int, mode: str, exact: bool):
+def round_directed(value: Fraction, precision: int, emin: int, emax: int, mode: str, exact: bool,
+                   preferred: int = 0):
     """Datum and flags of `value` rounded in the direction `mode` onto the grid of a format
     with `precision` digits and decimal exponents from `emin` to `emax`. `exact` says that
-    `value` is the exact result; otherwise the result is inexact whatever `value` is."""
+    `value` is the exact result; otherwise the result is inexact whatever `value` is. A result
+    that is exact has the quantum exponent closest to `preferred` that its cohort has."""
     sign, magnitude = value < 0, abs(value)
     least, largest = emin - precision + 1, emax - precision + 1
     exponent = len(str(magnitude.numerator)) - len(str(magnitude.denominator))
@@ -119,6 +125,11 @@ def round_directed(value: Fraction, precision: int, emin: int, emax: int, mode: 
         result = f"i,{int(sign)}" if to_infinity else datum(sign, 10 ** precision - 1, largest)
         return result, 4 + 16
     tiny = magnitude < Fraction(10) ** emin
+    if not inexact:
+        # Strip trailing zeros up to the preferred exponent, within the largest quantum exponent.
+        while quantum < min(preferred, largest) and coefficient % 10 == 0:
+            coefficient //= 10
+            quantum += 1
     return datum(sign, coefficient, quantum), (16 if inexact else 0) + (8 if tiny and inexact else 0)
 
 
@@ -150,9 +161,9 @@ def saturated(name, precision, x, value):
     return value
 
 
-def emit_total(name, precision, x, y, value, emin, emax, exact=False):
+def emit_total(name, precision, x, y, value, emin, emax, exact=False, preferred=0):
     for mode in "EAZUD":
-        result, flags = round_directed(value, precision, emin, emax, mode, exact)
+        result, flags = round_directed(value, precision, emin, emax, mode, exact, preferred)
         print("dtot", name, precision, mode, x, y, result, flags)
 
 
@@ -200,7 +211,8 @@ def total_cases(rng, count):
             negative_base = Fraction(-rng.randrange(1, 10 ** min(precision, 4)), 10 ** rng.randrange(0, 3))
             emit_total("pow", precision,
                        datum(True, -negative_base.numerator * (10 ** 2 // negative_base.denominator), -2),
-                       datum(n < 0, abs(n), 0), negative_base ** n, emin, emax, exact=True)
+                       datum(n < 0, abs(n), 0), negative_base ** n, emin, emax, exact=True,
+                       preferred=n * -2)
             y, y_text = operand(rng, precision, -2, 2, rng.random() < 0.5)
             x, x_text = operand(rng, precision, -2, 2, rng.random() < 0.5)
             angle = high_precision(mpmath.atan2, y, x)
@@ -209,7 +221,9 @@ def total_cases(rng, count):
                        high_precision(lambda b, a: mpmath.atan2(b, a) / mpmath.pi, y, x), emin, emax)
             rate, rate_text = operand(rng, precision, -3, 0, rng.random() < 0.5)
             n = rng.randrange(-40, 41)
-            emit_total("compound", precision, rate_text, n, (1 + rate) ** n, emin, emax, exact=True)
+            rate_quantum = int(rate_text.split(",")[3])
+            emit_total("compound", precision, rate_text, n, (1 + rate) ** n, emin, emax, exact=True,
+                       preferred=n * min(0, rate_quantum))
 
 
 def main():

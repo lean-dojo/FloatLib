@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Model.SignedMagnitude
+public import FloatLib.Numerics.Bitwise
 public import FloatLib.Numerics.Exact.Dyadic.Basic
 
 /-!
@@ -17,6 +18,17 @@ varies with the value, and the exponent and fraction get the bits that are left 
 reads all of it from a model word: the regime, the tapered exponent, the fraction, the significand,
 and the binary scale. Proofs about exact semantics and proofs about optimized arithmetic both start
 from the resulting `DecodedFields` structure.
+
+`countLeadingRun` reads the regime one bit at a time, which costs an operation on the whole word
+per bit of the run. Compiled code counts the run from bit lengths instead
+(`countLeadingRun_eq_byLength`, a `csimp` lemma), so decoding a word with a long regime costs a
+few operations on numbers of its width, and a rounding that bisects over the codes of a wide
+posit stays quadratic in the width.
+
+`decodeFields` states every field as its own function of the word, which is the form the proofs
+use. Compiled code runs `decodeMagnitude` in its place (`decodeFields_eq_once`, a `csimp` lemma):
+it counts the regime run once, works out each field width once, and forms the powers of two by
+shifts.
 -/
 
 @[expose] public section
@@ -63,6 +75,194 @@ theorem countLeadingRun_self_pos
       contradiction
   | succ width =>
       simp [countLeadingRun]
+
+/-! ## Fixed-width runs and their bit-length count -/
+
+/--
+For a positive value bounded by `2 ^ width`, the leading-zero run is the width minus its binary
+length.
+-/
+theorem countLeadingRun_false_eq_log2
+    (value width : Nat) (hpos : 0 < value) (hlt : value < 2 ^ width) :
+    countLeadingRun value width false =
+      width - (Nat.log2 value + 1) := by
+  induction width generalizing value with
+  | zero =>
+      simp only [pow_zero, Nat.lt_one_iff] at hlt
+      omega
+  | succ width inductionHypothesis =>
+      have htopBound : value < 2 ^ (width + 1) := by
+        simpa using hlt
+      cases htop : value.testBit width with
+      | false =>
+          rw [countLeadingRun]
+          simp only [htop]
+          simp only [BEq.rfl, ↓reduceIte, Nat.reduceSubDiff]
+          have hnotLower : ¬2 ^ width ≤ value := by
+            intro hlower
+            have htrue :=
+              (Nat.testBit_eq_true_iff_two_pow_le_of_lt htopBound).2 hlower
+            rw [htop] at htrue
+            contradiction
+          have hlower : value < 2 ^ width :=
+            Nat.lt_of_not_ge hnotLower
+          rw [inductionHypothesis value hpos hlower]
+          have hlogLt : Nat.log2 value < width := (Nat.log2_lt hpos.ne').2 hlower
+          omega
+      | true =>
+          rw [countLeadingRun]
+          simp only [htop]
+          simp only [beq_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Nat.reduceSubDiff]
+          have hlower : 2 ^ width ≤ value :=
+            (Nat.testBit_eq_true_iff_two_pow_le_of_lt htopBound).1 htop
+          have hlog : Nat.log2 value = width :=
+            (Nat.log2_eq_iff hpos.ne').2
+              ⟨hlower, by simpa using hlt⟩
+          omega
+
+/-- Reducing modulo `2 ^ width` preserves every inspected bit below `width`. -/
+private theorem testBit_mod_twoPow
+    (value index width : Nat) (hindex : index < width) :
+    (value % 2 ^ width).testBit index = value.testBit index := by
+  simp only [Nat.testBit_mod_two_pow, hindex, decide_true, Bool.true_and]
+
+/-- A leading-run scan depends only on the low `width` bits being scanned. -/
+theorem countLeadingRun_mod_twoPow
+    (value width : Nat) (bit : Bool) :
+    countLeadingRun value width bit =
+      countLeadingRun (value % 2 ^ width) width bit := by
+  induction width generalizing value bit with
+  | zero =>
+      rfl
+  | succ width inductionHypothesis =>
+      rw [countLeadingRun, countLeadingRun]
+      rw [testBit_mod_twoPow value width (width + 1) (by omega)]
+      congr 1
+      rw [inductionHypothesis value bit]
+      rw [inductionHypothesis (value % 2 ^ (width + 1)) bit]
+      have hdvd : 2 ^ width ∣ 2 ^ (width + 1) := by
+        rw [Nat.pow_succ]
+        exact dvd_mul_right _ _
+      rw [Nat.mod_mod_of_dvd value hdvd]
+
+/-- Fixed-width subtraction from the all-ones word flips every bit in range. -/
+private theorem testBit_fixedComplement
+    (value index width : Nat)
+    (hvalue : value < 2 ^ width)
+    (hindex : index < width) :
+    (2 ^ width - 1 - value).testBit index =
+      !value.testBit index := by
+  let bits := BitVec.ofNat width value
+  have hbits : bits.toNat = value := by
+    simp [bits, Nat.mod_eq_of_lt hvalue]
+  have hnot :
+      (~~~bits).toNat = 2 ^ width - 1 - value := by
+    simp [hbits]
+  rw [← hnot, ← hbits]
+  change (~~~bits)[index] = !bits[index]
+  exact BitVec.getElem_not hindex
+
+/-- Complementary bit streams have complementary leading runs. -/
+theorem countLeadingRun_true_eq_false_of_testBit_flip
+    (left right width : Nat)
+    (hflip : ∀ index, index < width →
+      right.testBit index = !left.testBit index) :
+    countLeadingRun left width true =
+      countLeadingRun right width false := by
+  induction width generalizing left right with
+  | zero =>
+      rfl
+  | succ width inductionHypothesis =>
+      have htop := hflip width (by omega)
+      cases hleft : left.testBit width with
+      | false =>
+          have hright : right.testBit width = true := by
+            simpa [hleft] using htop
+          simp [countLeadingRun, hleft, hright]
+      | true =>
+          have hright : right.testBit width = false := by
+            simpa [hleft] using htop
+          simp only [countLeadingRun, hleft, hright]
+          simp only [BEq.rfl, ↓reduceIte, Nat.add_left_cancel_iff]
+          rw [inductionHypothesis left right]
+          exact fun index hindex => hflip index (by omega)
+
+/--
+A leading-one run is the leading-zero run of the complement inside the same fixed width.
+-/
+theorem countLeadingRun_true_eq_fixedComplement
+    (value width : Nat) (hvalue : value < 2 ^ width) :
+    countLeadingRun value width true =
+      countLeadingRun (2 ^ width - 1 - value) width false := by
+  apply countLeadingRun_true_eq_false_of_testBit_flip
+  intro index hindex
+  exact testBit_fixedComplement value index width hvalue hindex
+
+/-- The all-zero word has a zero-bit run occupying the complete inspected width. -/
+@[simp] theorem countLeadingRun_zero_false (width : Nat) :
+    countLeadingRun 0 width false = width := by
+  induction width with
+  | zero =>
+      rfl
+  | succ width inductionHypothesis =>
+      simp [countLeadingRun, inductionHypothesis, Nat.add_comm]
+
+/--
+`countLeadingRun` from bit lengths, the form that compiled code runs
+(`countLeadingRun_eq_byLength`). The low `width` bits, complemented within the width for a run
+of ones, have a leading-zero run of `width` minus their bit length, so the count costs a few
+operations on `width`-bit numbers where the scan costs one per bit of the run. A value below
+`2 ^ width` is its own low bits, and a run of ones in a value below `2 ^ (width - 1)` is empty at
+once, so the mask of the low bits, `1 <<< width` minus one, is formed only for a value of at least
+`width - 1` bits: its cost follows the bit length of the value, not the width alone.
+-/
+def countLeadingRunByLength (value width : Nat) (bit : Bool) : Nat :=
+  let low := if value >>> width = 0 then value else value &&& ((1 <<< width) - 1)
+  if bit then
+    if low >>> (width - 1) = 0 then 0
+    else
+      let scanned := (1 <<< width) - 1 - low
+      if scanned = 0 then width else width - (Nat.log2 scanned + 1)
+  else if low = 0 then width else width - (Nat.log2 low + 1)
+
+/-- The bit-length count is the scan, so compiled code counts every regime run with it. -/
+@[csimp] theorem countLeadingRun_eq_byLength :
+    @countLeadingRun = @countLeadingRunByLength := by
+  funext value width bit
+  have hlow : value % 2 ^ width < 2 ^ width := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hreduced : (if value >>> width = 0 then value else value &&& ((1 <<< width) - 1)) =
+      value % 2 ^ width := by
+    split
+    · rename_i h
+      rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_zero_iff_lt (Nat.two_pow_pos _)] at h
+      exact (Nat.mod_eq_of_lt h).symm
+    · rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod]
+  rw [countLeadingRun_mod_twoPow]
+  unfold countLeadingRunByLength
+  simp only [hreduced]
+  simp only [Nat.one_shiftLeft]
+  cases bit
+  · simp only [Bool.false_eq_true, ite_false]
+    split
+    · rename_i h
+      rw [h, countLeadingRun_zero_false]
+    · rename_i h
+      exact countLeadingRun_false_eq_log2 _ _ (Nat.pos_of_ne_zero h) hlow
+  · simp only [ite_true]
+    split
+    · rename_i htop
+      rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_zero_iff_lt (Nat.two_pow_pos _)] at htop
+      cases width with
+      | zero => rfl
+      | succ width =>
+          simp only [Nat.add_sub_cancel] at htop
+          simp [countLeadingRun, Nat.testBit_eq_false_of_lt htop]
+    · rw [countLeadingRun_true_eq_fixedComplement _ _ hlow]
+      split
+      · rename_i h
+        rw [h, countLeadingRun_zero_false]
+      · rename_i h
+        exact countLeadingRun_false_eq_log2 _ _ (Nat.pos_of_ne_zero h) (by omega)
 
 /-- First regime bit in the magnitude payload. -/
 @[inline] def regimeBit (value : Model format) : Bool :=
@@ -375,6 +575,56 @@ theorem decodeFields_significand_lt_modulus (value : Model format) :
     value.decodeFields.significand < format.modulus :=
   (decodeFields_significand_lt_two_pow_payloadBits value).trans_le
     (Nat.pow_le_pow_right (by decide) (Nat.sub_le format.bits 1))
+
+/--
+The fields of a nonzero finite word read in one pass from its sign and its magnitude word: the
+regime run is counted once, each field width is worked out once, and the powers of two are
+shifts. `decodeFields_eq_decodeMagnitude` proves it equal to `decodeFields` on every word of
+every width.
+-/
+@[inline] def decodeMagnitude (format : Format) (negative : Bool) (magnitude : Nat) :
+    DecodedFields format :=
+  let regimeBit := magnitude.testBit (format.payloadBits - 1)
+  let regimeRunLength := countLeadingRun magnitude format.payloadBits regimeBit
+  let hasRegimeTerminator : Bool := regimeRunLength < format.payloadBits
+  let trailingBits :=
+    format.payloadBits - regimeRunLength - (if hasRegimeTerminator then 1 else 0)
+  let usedExponentBits := min format.exponentBits trailingBits
+  let fractionBits := trailingBits - usedExponentBits
+  let fractionModulus := 1 <<< fractionBits
+  let fractionField := magnitude &&& (fractionModulus - 1)
+  let exponentField :=
+    ((magnitude >>> fractionBits) &&& ((1 <<< usedExponentBits) - 1)) <<<
+      (format.exponentBits - usedExponentBits)
+  let regimeValue : Int :=
+    if regimeBit then Int.ofNat regimeRunLength - 1 else -Int.ofNat regimeRunLength
+  { negative
+    regimeBit
+    regimeRunLength
+    regimeValue
+    usedExponentBits
+    exponentField
+    fractionBits
+    fractionField
+    significand := fractionModulus + fractionField
+    scale := regimeValue * Int.ofNat format.regimeExponentStep + Int.ofNat exponentField -
+      Int.ofNat fractionBits }
+
+/-- `decodeFields` as one pass over the magnitude of the word, the form compiled code runs. -/
+@[inline] def decodeFieldsOnce (value : Model format) : DecodedFields format :=
+  decodeMagnitude format value.signBit value.magnitudeBits
+
+/-- The one-pass decoder reads the fields of `decodeFields`, for every format and every word. -/
+theorem decodeFields_eq_decodeMagnitude (value : Model format) :
+    value.decodeFields = decodeMagnitude format value.signBit value.magnitudeBits := by
+  simp only [decodeMagnitude, Nat.one_shiftLeft]
+  simp only [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+  rfl
+
+/-- Compiled code decodes the fields of a word in one pass. -/
+@[csimp] theorem decodeFields_eq_once : @decodeFields = @decodeFieldsOnce := by
+  funext format value
+  exact decodeFields_eq_decodeMagnitude value
 
 namespace DecodedFields
 

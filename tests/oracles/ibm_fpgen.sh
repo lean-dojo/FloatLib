@@ -35,10 +35,12 @@ Options:
 
 The default run checks the binary32 semantic overlap: arithmetic, fused
 multiply-add, square root, sign operations, classifications, and
-f32-to-f64/f128 casts in the four IEEE rounding directions supported by
-FloatLib's checker. Nearest-away rows, NaN rows whose
-sign was discarded, IBM's legacy quiet-NaN-first exception cases, and
-non-after-rounding underflow conventions are counted explicitly as unsupported.
+f32-to-f64/f128 casts in the four IEEE rounding directions that the adapter
+maps. Nearest-away rows, NaN rows whose sign was discarded, IBM's legacy
+quiet-NaN-first exception cases, rows in which copy, negate or abs of a
+signaling NaN raises invalid (IEEE 754-2019 clause 5.5.1 makes these operations
+quiet), and non-after-rounding underflow conventions are counted explicitly as
+unsupported.
 EOF
 }
 

@@ -30,9 +30,11 @@ answer. The `expm1` and `logp1` kernels return `none` for:
 * overflow
 * inconclusive certification
 
-Valid signed zeros keep their sign and quantum. Rational argument bounds skip impossible tail and
-overflow checks. The remaining exact exponential comparisons run outside the search, so
-`Certified.Budget` bounds the enclosure attempts and not the work they do.
+A valid zero gives the zero of its sign at quantum exponent `0` brought into the quantum range of
+the format, the preferred quantum exponent of ISO/IEC 9899:2024 for these functions. Rational
+argument bounds skip impossible tail and overflow checks. The remaining exact exponential
+comparisons run outside the search, so `Certified.Budget` bounds the enclosure attempts and not
+the work they do.
 -/
 
 @[expose] public section
@@ -114,11 +116,13 @@ minus one return `none`. Exact zero can succeed without any refinement attempts.
     refine f (FloatLib.Numerics.Enclosure.BinaryGrid.log shifted)
       degree precision budget.maxAttempts
 
-/-- Certify `exp x - 1` for a valid finite datum, preserving its encoding when it is zero. -/
+/-- Certify `exp x - 1` for a valid finite datum. A zero gives the zero of its sign at quantum
+exponent `0` brought into the range of the format. -/
 @[inline] def expm1 (f : Format) (input : Datum) (budget : Budget := {}) : Option Datum :=
   onFinite f true (fun argument => expm1Rat f argument budget) input
 
-/-- Certify `log (1 + x)` for a valid finite datum, preserving a zero's sign and quantum. -/
+/-- Certify `log (1 + x)` for a valid finite datum. A zero gives the zero of its sign at quantum
+exponent `0` brought into the range of the format. -/
 @[inline] def logp1 (f : Format) (input : Datum) (budget : Budget := {}) : Option Datum :=
   onFinite f true (fun argument => logp1Rat f argument budget) input
 

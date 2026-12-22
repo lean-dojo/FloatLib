@@ -28,6 +28,46 @@ where `m` is the argument with the larger real part and `n` the other one, so th
 exponential of `n - m` has a modulus of at most one. `ExecComplex.cumLogSumExp` is the left scan
 of a list by it.
 
+Two arguments with real part `-∞` and imaginary parts that are not NaN (`expVanishes`) give `m`
+unchanged, the first argument: both exponentials are zero, so the angle of their sum cannot be
+determined, and the formula is not evaluated (`logAddExp_of_expVanishes`). So a scan of entries
+with real part `-∞` repeats its first entry up to the first entry with another real part, for
+every imaginary part that is not a NaN (`cumLogSumExp_of_expVanishes`).
+
+Two real parts `+∞` differ by zero in `n - m` (`shiftedDifference`), as two equal finite ones do,
+where the rounded difference `∞ - ∞` would be a NaN. So the formula keeps its form along equal
+real parts, `m + log1p (exp (i (n.im - m.im)))`. At two real arguments `-∞` the result is `-∞`
+and at two `+∞` it is `+∞`, as the real `Model.logAddExp` gives. A NaN comes before both rules:
+beside two real parts that are the same infinity, a NaN imaginary part makes the imaginary part of
+`n - m` a NaN, and the result is two NaNs.
+
+Everywhere else each part of `n - m` is the rounded difference. Two imaginary parts further apart
+than the range of the format differ by an infinity, or by a NaN in a format without infinities;
+`exp` of that exponent is two NaNs, and so is the result, as in PyTorch's `logaddexp`, which
+subtracts in the same way. The exception is a real part of `n - m` that is `-∞` too, where `exp`
+is zero (C23 G.6.4.1) and the result is `m`: in binary16 at `65504 + 65504 i` and
+`-65504 - 65504 i` both parts of the difference round to `-∞`.
+
+## Where PyTorch differs
+
+PyTorch's complex `logaddexp` evaluates the same formula, and it orders two equal finite real
+parts in the same way. It tests for a NaN before the two infinity cases, so at two real parts that
+are the same infinity and a NaN imaginary part both give two NaNs. Apart from rounding, PyTorch
+2.13 on a CPU gives another result at three kinds of arguments:
+
+* At two real parts `-∞` and imaginary parts that are not NaN it returns its second argument.
+  The result here is the first one, which is the `m` of the formula at every two equal real
+  parts, so that one rule selects `m` everywhere and a scan keeps the value it has accumulated.
+  PyTorch's `logcumsumexp` starts from `-∞ + 0 i` and returns that value up to the first entry
+  with another real part.
+* A NaN in any part of either argument gives two NaNs there. Here a NaN goes through the four
+  operations, and `exp` is zero at a real part `-∞` even beside a NaN (C23 G.6.4.1). So
+  `-∞ + NaN i` is absorbed by an argument with a finite real part, and gives two NaNs beside one
+  with real part `-∞`.
+* At two real parts `+∞` and imaginary parts that are not NaN it returns
+  `log (exp z + exp w)`. At `∞ + i` twice that is `∞ + (π / 4) i`, and the result here is
+  `∞ + i`.
+
 ## The exact value
 
 In exact arithmetic the formula is `shiftedLogAddExp z w`. It is a logarithm of the sum of the
@@ -58,10 +98,13 @@ of the sum of all the exponentials, as long as no partial sum vanishes.
 The result is not correctly rounded. Four operations round: the difference and the sum round
 each part once, and `exp` and `log1p` round each part of their exact results once. For finite
 real parts the comparison selects the branch of `shiftedLogAddExp` at the exact arguments
-(`realBelow_eq_decide`). The rules `toReal_logAddExp_re` and `toReal_logAddExp_im` state each
-part as the part of that branch, so `roundoff` bounds it with the rules of `Complex.Roundoff` and
-`Complex.Elementary.Roundoff`. The bound grows where `exp z + exp w` cancels, next to
-`n - m = i π`, where the function has its singularity.
+(`realBelow_eq_decide`). At a finite real part of `z` the rules `toReal_logAddExp_re` and
+`toReal_logAddExp_im` state each part as the part of that branch, and
+`toReal_shiftedDifference_re` and `toReal_shiftedDifference_im` read the exponent at a finite
+real part as the rounded difference, so `roundoff` bounds it with the rules of
+`Complex.Roundoff` and `Complex.Elementary.Roundoff`.
+The bound grows where `exp z + exp w` cancels, next to `n - m = i π`, where the function has its
+singularity.
 -/
 
 @[expose] public section
@@ -323,14 +366,36 @@ theorem exp_foldl_shiftedLogAddExp (z : ℂ) (rest : List ℂ)
   decide (Model.compare z.re w.re = some .lt)
 
 /--
+Whether `exp z` is zero: the real part of `z` is `-∞` and its imaginary part is not a NaN. The
+angle of the zero is not determined.
+-/
+@[inline] def expVanishes (z : ExecComplex fmt) : Bool :=
+  Model.isInfinite z.re && Model.signBit z.re && !Model.isNaN z.im
+
+/--
+The exponent `n - m` of the shifted formula, where the real part of `n` is not above that of `m`:
+the rounded difference of the parts, except that two real parts that are the same infinity differ
+by `+0`, as two equal finite ones do, where their rounded difference would be a NaN.
+-/
+@[inline] def shiftedDifference (n m : ExecComplex fmt) : ExecComplex fmt :=
+  ⟨if Model.isInfinite n.re && Model.compare n.re m.re == some .eq then Model.zero fmt false
+    else Model.sub n.re m.re, Model.sub n.im m.im⟩
+
+/--
 The shifted formula for the logarithm of a sum of two exponentials: `m + log1p (exp (n - m))` for
 the argument `m` with the larger real part, the first one where neither is larger.
 
 Its exact value is `shiftedLogAddExp`, a logarithm of `exp z + exp w` that need not be the
 principal one. Each of the four operations rounds, so the result is not that value rounded once.
+Where both real parts are `-∞` and no imaginary part is a NaN (`expVanishes`) the result is `z`.
+Two real parts `+∞` differ by zero (`shiftedDifference`), so there the result is
+`z + log1p (exp (i (w.im - z.im)))`, the formula along equal real parts. Two imaginary parts
+further apart than the range of the format give two NaNs, unless the real part of the difference
+is `-∞` too, where the result is the argument with the larger real part.
 -/
 def logAddExp (z w : ExecComplex fmt) : ExecComplex fmt :=
-  if realBelow z w then w + log1p (exp (z - w)) else z + log1p (exp (w - z))
+  if expVanishes z && expVanishes w then z
+  else if realBelow z w then w + log1p (exp (z - w)) else z + log1p (exp (shiftedDifference w z))
 
 /--
 The left scan of a list by `logAddExp`: entry `k` of the result is `logAddExp` reduced from the
@@ -348,6 +413,26 @@ def cumLogSumExp (values : List (ExecComplex fmt)) : List (ExecComplex fmt) :=
 theorem cumLogSumExp_cons (z : ExecComplex fmt) (rest : List (ExecComplex fmt)) :
     cumLogSumExp (z :: rest) = rest.scanl logAddExp z :=
   Numerics.runningReduction_cons logAddExp z rest
+
+/-- Where both arguments have real part `-∞` and an imaginary part that is not a NaN
+(`expVanishes`), `logAddExp` returns its first argument unchanged. -/
+theorem logAddExp_of_expVanishes {z w : ExecComplex fmt} (hz : expVanishes z = true)
+    (hw : expVanishes w = true) : logAddExp z w = z := by
+  simp [logAddExp, hz, hw]
+
+/-- A scan of entries with real part `-∞` and imaginary parts that are not NaN (`expVanishes`)
+repeats its first entry: every entry of the result has real part `-∞` and the imaginary part of
+the first. -/
+theorem cumLogSumExp_of_expVanishes (z : ExecComplex fmt) (rest : List (ExecComplex fmt))
+    (hz : expVanishes z = true) (hrest : ∀ w ∈ rest, expVanishes w = true) :
+    cumLogSumExp (z :: rest) = List.replicate (rest.length + 1) z := by
+  rw [cumLogSumExp_cons]
+  induction rest with
+  | nil => simp
+  | cons w rest ih =>
+      rw [List.scanl_cons, logAddExp_of_expVanishes hz (hrest w (by simp)),
+        ih (fun v hv => hrest v (by simp [hv])), List.length_cons]
+      rfl
 
 /-- The running reduction has one entry for each entry of the list. -/
 theorem length_cumLogSumExp (values : List (ExecComplex fmt)) :
@@ -386,22 +471,39 @@ theorem exp_shiftedLogAddExp_toComplex {z w : ExecComplex fmt} (hz : isFinite z 
   push_cast
   rfl
 
-/-- The real part of `logAddExp` is that of the branch the comparison of the real parts
-selects. -/
-@[roundoff_rule] theorem toReal_logAddExp_re (z w : ExecComplex fmt) :
+/-- At a finite real part of `n`, the real part of the exponent has the value of the rounded
+difference of the real parts. -/
+@[roundoff_rule] theorem toReal_shiftedDifference_re (n m : ExecComplex fmt)
+    (hn : Model.isFinite n.re = true) :
+    Model.toReal (shiftedDifference n m).re = Model.toReal (Model.sub n.re m.re) := by
+  simp [shiftedDifference, Model.isInfinite_eq_false_of_isFinite_eq_true _ hn]
+
+/-- The imaginary part of the exponent is the rounded difference of the imaginary parts. -/
+@[roundoff_rule] theorem toReal_shiftedDifference_im (n m : ExecComplex fmt) :
+    Model.toReal (shiftedDifference n m).im = Model.toReal (Model.sub n.im m.im) := rfl
+
+/-- At a finite real part of `z`, the real part of `logAddExp` is that of the branch the
+comparison of the real parts selects. -/
+@[roundoff_rule] theorem toReal_logAddExp_re (z w : ExecComplex fmt)
+    (hz : Model.isFinite z.re = true) :
     Model.toReal (logAddExp z w).re =
       Model.toReal (if realBelow z w then (w + log1p (exp (z - w))).re
-        else (z + log1p (exp (w - z))).re) := by
-  unfold logAddExp
+        else (z + log1p (exp (shiftedDifference w z))).re) := by
+  have hvanish : expVanishes z = false := by
+    simp [expVanishes, Model.isInfinite_eq_false_of_isFinite_eq_true _ hz]
+  simp only [logAddExp, hvanish, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   split <;> rfl
 
-/-- The imaginary part of `logAddExp` is that of the branch the comparison of the real parts
-selects. -/
-@[roundoff_rule] theorem toReal_logAddExp_im (z w : ExecComplex fmt) :
+/-- At a finite real part of `z`, the imaginary part of `logAddExp` is that of the branch the
+comparison of the real parts selects. -/
+@[roundoff_rule] theorem toReal_logAddExp_im (z w : ExecComplex fmt)
+    (hz : Model.isFinite z.re = true) :
     Model.toReal (logAddExp z w).im =
       Model.toReal (if realBelow z w then (w + log1p (exp (z - w))).im
-        else (z + log1p (exp (w - z))).im) := by
-  unfold logAddExp
+        else (z + log1p (exp (shiftedDifference w z))).im) := by
+  have hvanish : expVanishes z = false := by
+    simp [expVanishes, Model.isInfinite_eq_false_of_isFinite_eq_true _ hz]
+  simp only [logAddExp, hvanish, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   split <;> rfl
 
 end ExecComplex

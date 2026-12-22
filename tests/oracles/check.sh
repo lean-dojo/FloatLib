@@ -255,6 +255,7 @@ run_binary16_rows() {
 
 run_adapter_unit_tests() {
   python3 -B -m unittest \
+    tests/oracles/coverage_test.py \
     tests/oracles/ibm_fpgen_test.py \
     tests/oracles/smt_fp_test.py \
     tests/oracles/transcendental_test.py
@@ -381,7 +382,7 @@ run_softposit() {
     --mismatch-column mismatches \
     --status-column status \
     --title 'SoftPosit differential checks' \
-    --subtitle 'Exhaustive at 2–8 bits; deterministic samples at 16 and 32 bits'
+    --subtitle 'Exhaustive at 2 to 8 bits; deterministic samples at 9 to 16 and 32 bits'
   if ((xargs_status != 0)); then
     return 1
   fi

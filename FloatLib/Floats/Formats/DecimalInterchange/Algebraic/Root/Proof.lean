@@ -98,7 +98,7 @@ theorem Arithmetic.rootn_valid (f : Format) (mode : RoundingMode) (x : Datum) (n
     simp only [rootn]
     repeat first
       | exact invalidResult_valid f
-      | exact projectMagnitude_valid f mode _ (by rfl) _
+      | exact Datum.valid_minZero f _
       | trivial
       | split
   | finite s c q =>
@@ -310,6 +310,6 @@ theorem rootMagnitude_underflow_iff (f : Format) (mode : RoundingMode) (s : Bool
       x < f.minNormal ^ degree := by
     rw [realRoot_lt_iff hn (by exact_mod_cast hx) (by exact_mod_cast hp.le)]
     exact_mod_cast Iff.rfl
-  simp [rootMagnitude, not_lt.mpr hq, he]
+  simp [rootMagnitude, not_lt.mpr hq, he, rootTiny_eq]
 
 end FloatLib.Floats.Formats.DecimalInterchange

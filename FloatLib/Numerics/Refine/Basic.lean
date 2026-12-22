@@ -107,8 +107,10 @@ theorem trans {under' : α' → α'' → Prop} {level' : β' → β'' → Prop} 
   exact ⟨b'', hspec, b', hb', hb''⟩
 
 /-- **Composition through a level.** Vertical composition, when results related at `level₁` and
-then at `level₂` are related at `level`. Some levels compose only under such a premise: a distance
-in steps adds up only where the successor function is injective. -/
+then at `level₂` are related at `level`. Some levels compose only under such a premise. A distance
+in steps of a successor function adds up when the function is injective, and may not add up where
+it is not: in a `Table` two words of one nonzero value below another value step to the same word,
+so each is one step from it but no number of steps from the other. -/
 theorem trans_of {under' : α' → α'' → Prop} {level₁ : β → β' → Prop} {level₂ : β' → β'' → Prop}
     {level : β → β'' → Prop} {mid : Spec α' β'} {spec : Spec α'' β''}
     (h : Refines under level₁ impl mid) (h' : Refines under' level₂ mid spec)

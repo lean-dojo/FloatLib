@@ -528,6 +528,22 @@ theorem hinted (x y : ℝ)
 example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 1) : x * (1 - x) ≤ 1 / 4 := by
   interval
 
+/-- The sides meet at `x = 1`, where `x ^ 3 - 3 * x + 2 = (x - 1) ^ 2 * (x + 2)`, and the simplest
+point of the box is `0`: a box around the stop that reaches `1` has `1` as its simplest point. -/
+example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 2) : -2 ≤ x ^ 3 - 3 * x := by
+  interval
+
+/-- `(x - 1) ^ 4`: the form around the simplest point of the stopped box is definite near it only,
+and the form around `1` on the whole box. -/
+example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 2) : 0 ≤ x ^ 4 - 4 * x ^ 3 + 6 * x ^ 2 - 4 * x + 1 := by
+  interval
+
+/-- `(x - 1/3) ^ 2 * (400 * (x - 1/2) ^ 2 + 1)` multiplied out: the form around `1/3` is definite
+on a smaller box than the largest one that has `1/3` as its simplest point. -/
+example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 1) :
+    0 ≤ 400 * x ^ 4 - 2000 / 3 * x ^ 3 + 3709 / 9 * x ^ 2 - 1006 / 9 * x + 101 / 9 := by
+  interval
+
 /-- Half-lines are not boxes, but linear comparisons need none. -/
 example {x y : ℝ} (hx : x ≤ 3) (hy : 2 ≤ y) : x - y ≤ 1 := by
   interval
@@ -603,6 +619,84 @@ Every constraint that was read holds at every point of this box. Not read as con
 example (x : ℝ) (hx : 0 ≤ x) (hx' : x ≤ 1) (h : ∀ n : ℕ, (n : ℝ) ≠ x) : False := by
   interval
 
+-- A cast of a natural number is read as a real of its own, so a box of reals where the
+-- constraints hold is no counterexample: no natural number lies in `[1/4, 3/4]`.
+/--
+error: interval could not refute the constraints on the box
+  ↑n ∈ [1/4, 3/4]
+Every constraint holds at every point of this box, so the constraints as read have a common point. It need not give a counterexample to the goal:
+  ↑n is read as a real of its own, and a point of the box need not be a value of it.
+-/
+#guard_msgs in
+example (n : ℕ) (h : 1 / 4 ≤ (n : ℝ)) (h' : (n : ℝ) ≤ 3 / 4) : False := by
+  interval
+
+-- A closed term has the bounds that the hypotheses state, and its value need not lie between
+-- them: here the hypothesis is false.
+/-- A constant that the tactic has no enclosure for. -/
+@[irreducible] noncomputable def unit : ℝ := 1
+
+/--
+error: interval could not refute the constraints on the box
+  unit = 3
+Every constraint holds at every point of this box, so the constraints as read have a common point. It need not give a counterexample to the goal:
+  unit is read as a real of its own, and a point of the box need not be a value of it.
+-/
+#guard_msgs in
+example (h : unit = 3) : False := by
+  interval
+
+-- `π` has an enclosure without a hypothesis, and the box contains it.
+/--
+error: interval could not refute the constraints on the box
+  Real.pi ∈ [157079632679489661923/50000000000000000000, 314159265358979323847/100000000000000000000]
+Every constraint holds at every point of this box, so the constraints have a common point and the goal is false as stated.
+-/
+#guard_msgs in
+example (h : Real.pi ≤ 4) : False := by
+  interval
+
+-- With a variable of an empty type the goal holds, whatever the comparisons say.
+/--
+error: interval could not refute the constraints on the box
+  x ∈ [0, 1]
+Every constraint holds at every point of this box, so the constraints as read have a common point. It need not give a counterexample to the goal:
+  the type Fin 0 of i is not known to have a value.
+-/
+#guard_msgs in
+example (x : ℝ) (i : Fin 0) (hx : 0 ≤ x) (hx' : x ≤ 1) : False := by
+  interval
+
+-- The same holds for a variable that is an implementation detail, and a hypothesis that is one is
+-- not read: `x = 5` contradicts the others.
+/--
+error: interval could not refute the constraints on the box
+  x ∈ [0, 1]
+Every constraint holds at every point of this box, so the constraints as read have a common point. It need not give a counterexample to the goal:
+  the type Fin 0 of i is not known to have a value.
+-/
+#guard_msgs in
+example (x : ℝ) (i : Fin 0) (hx : 0 ≤ x) (hx' : x ≤ 1) : False := by
+  run_tac do
+    let goal ← Lean.Elab.Tactic.getMainGoal
+    let decl ← goal.withContext (Lean.Meta.getLocalDeclFromUserName `i)
+    goal.setFVarKind decl.fvarId .implDetail
+  interval
+
+/--
+error: interval could not refute the constraints on the box
+  x ∈ [0, 1]
+Every constraint holds at every point of this box, so the constraints as read have a common point. It need not give a counterexample to the goal:
+  the hypothesis x = 5 is an implementation detail, which is not read.
+-/
+#guard_msgs in
+example (x : ℝ) (h : x = 5) (hx : 0 ≤ x) (hx' : x ≤ 1) : False := by
+  run_tac do
+    let goal ← Lean.Elab.Tactic.getMainGoal
+    let decl ← goal.withContext (Lean.Meta.getLocalDeclFromUserName `h)
+    goal.setFVarKind decl.fvarId .implDetail
+  interval
+
 /-- error: interval needs a rational upper bound for y -/
 #guard_msgs in
 example (x y : ℝ) (hx : 0 ≤ x) (hx' : x ≤ 1) (hy : 0 ≤ y) (h : x * y ≥ 3) : False := by
@@ -616,7 +710,7 @@ Undecided there:
   1 / 2 < x * y
     right side minus left side is in [-1/2, 1/2]; it fails on the box once the upper end is nonpositive
   x + y < 7 / 5
-    right side minus left side is in [-0.600000, 0.900000]; it fails on the box once the upper end is nonpositive
+    right side minus left side is in [-0.600001, 0.900001]; it fails on the box once the upper end is nonpositive
 -/
 #guard_msgs in
 example (x y : ℝ) (hx : 0 ≤ x) (hx' : x ≤ 1) (hy : 0 ≤ y) (hy' : y ≤ 1)
@@ -686,6 +780,105 @@ set_option trace.interval.constraints true in
 example (x y : ℝ) (hy : 0 ≤ y) (hy' : y ≤ 1) (h : 5 / 4 - x = 0)
     (h' : x * Real.sin y > 3 / 2) : False := by
   interval
+
+/-- A power whose value is a long numeral is one constant for the search. -/
+example : (10 : ℝ) ^ 100 < (10 : ℝ) ^ 100 + 1 := by
+  interval
+
+example : ∃ x : ℝ, Real.exp x > 10 ^ 50 := by
+  interval
+
+/-- A sum over the indices of `Fin n` in a conjunction, with bounds for every entry. -/
+example (x : Fin 2 → ℝ) (hx : ∀ i, x i ∈ Set.Icc (-1 : ℝ) 1) :
+    ∑ i, x i ≤ 2 ∧ -2 ≤ ∑ i, x i := by
+  interval
+
+/-- A conjunction that another hypothesis mentions stays in the context beside its parts. -/
+example (x : ℝ) (h : 0 ≤ x ∧ x ≤ 1) (_ : h = h) : x * (1 - x) ∈ Set.Icc (-1 : ℝ) 1 := by
+  interval
+
+/-- An inequality under binders that are not `x ∈ Set.Icc a b` gets the report of its box. -/
+example : ∀ x : ℝ, 0 ≤ x → x ≤ 1 → x * (1 - x) ≤ 0.2500001 := by interval
+
+/--
+error: interval could not certify: the enclosure of ((x * (1 - x)) - (1/5)) is
+[-11061966584728781/4611686018427387904, 27809727699012813/18446744073709551616]; its upper
+endpoint does not establish ≤ 0.
+Box: x in [35/128, 71/256]. Subdivision depth 8 exhausted after 8 splits on this branch.
+Try tighter input bounds or more subdivision depth.
+-/
+#guard_msgs (whitespace := lax) in
+example : ∀ x : ℝ, 0 ≤ x → x ≤ 1 → x * (1 - x) ≤ 0.2 := by interval
+
+-- So does one with a further variable after `x ∈ Set.Icc a b`.
+/--
+error: interval could not certify: the enclosure of ((x * y) - (9/10)) is
+[-1469974918373729895/18446744073709551616, 345876451382054093/9223372036854775808]; its upper
+endpoint does not establish ≤ 0.
+Box: x in [7/8, 15/16], y in [15/16, 1]. Subdivision depth 8 exhausted after 8 splits on this
+branch.
+Try tighter input bounds or more subdivision depth.
+-/
+#guard_msgs (whitespace := lax) in
+example : ∀ x ∈ Set.Icc (0 : ℝ) 1, ∀ y ∈ Set.Icc (0 : ℝ) 1, x * y ≤ 0.9 := by interval
+
+open Lean Elab Tactic in
+/-- On a goal of the derivative step a kernel check has no more than the heartbeats left for such
+goals, whatever the size of its certificate, and none is started when nothing is left. -/
+example : True := by
+  run_tac do
+    let start ← IO.getNumHeartbeats
+    let inner (hidden : Nat) : IO Interval.Tactic.Constraints.Settings := do
+      return { maxHeartbeats := 1000, passes := some (← IO.mkRef { start, hidden }) }
+    let budget ← (← inner 0).checkBudget 100000
+    unless budget ≤ 1500 do throwError "a check may use {budget} thousand heartbeats"
+    let refused ← try discard <| (← inner 1500000).checkBudget; pure false catch _ => pure true
+    unless refused do throwError "a check was started without heartbeats"
+    let outer : Interval.Tactic.Constraints.Settings := { maxHeartbeats := 1000 }
+    unless (← outer.checkBudget 5) == 1005 do throwError "the budget of the goal itself changed"
+    evalTactic (← `(tactic| trivial))
+
+set_option maxHeartbeats 60000 in
+-- The budget of the derivative step and what the other steps take fit in this.
+/-- The sine beside its chord to zero, decided by the derivative step. -/
+example (x : ℝ) (hx : 0 ≤ x) (hx' : x ≤ 1 / 2) : x ≤ Real.sin (Real.pi / 2 * x) := by
+  interval
+
+open Lean Elab Tactic in
+/-- A goal of the derivative step stops when the heartbeats left for such goals are used, long
+before the limit of the declaration. -/
+example : True := by
+  run_tac do
+    let stopped ← tryCatchRuntimeEx
+      (Interval.Tactic.Constraints.withHeartbeatsLeft (some 10) do
+        for _ in [0:1000000] do
+          checkSystem "loop"
+          discard <| Meta.mkFreshExprMVar none
+        return false)
+      fun error => return error.isMaxHeartbeat
+    unless stopped do throwError "the step ran past its heartbeats"
+    evalTactic (← `(tactic| trivial))
+
+/-- Three existential variables: a tuple of witnesses that fails is left by evaluation. -/
+example : ∃ x y z : ℝ, x = 1 ∧ y = 1 ∧ z = 1 := by
+  interval
+
+open Lean Elab Tactic in
+/-- No tuple of rationals has the sum `√2`, and the search says so with heartbeats left. -/
+example : True := by
+  run_tac do
+    let goal ← Meta.mkFreshExprMVar
+      (← Term.elabTerm (← `(∃ x y z : ℝ, x + y + z = Real.sqrt 2)) none)
+    let outcome ← Tactic.withoutRecover do
+      let goals ← getGoals
+      setGoals [goal.mvarId!]
+      let outcome ← Interval.Tactic.Constraints.proveByWitness (evalTactic (← `(tactic| interval)))
+        64 16 (bounds := { tried := 200 })
+      setGoals goals
+      return outcome
+    unless outcome matches some (.failed (some 200)) do
+      throwError "the search did not stop at its limit"
+    evalTactic (← `(tactic| trivial))
 
 /-! ## The checker on certificates written by hand -/
 

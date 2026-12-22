@@ -19,14 +19,20 @@ IEEE 754-2019 §5.4.1 asks that a formatOf operation compute "as if" with unboun
 precision and round once into the destination. For finite operands of any formats this module
 proves:
 
-* in every rounding direction the delivered value is the zero of the direction's sign rule
-  when the exact result is zero, and otherwise the direction's rounding kernel
-  `Internal.Directed.roundDyadic` (for division `roundRatScaled`) applied to the exact result
-  (`formatOfAddition_of_toDyadic?_eq_some` and its siblings): the rounding step of the
-  operations of one format, applied in the destination;
+* in every rounding direction the outcome of a sum, a difference, a product or a fused
+  multiply-add is the delivery of the exact result (`Factor.deliver`;
+  `formatOfAddition_of_toDyadic?_eq_some`, `formatOfSubtraction_of_toDyadic?_eq_some`,
+  `formatOfMultiplication_of_toDyadic?_eq_some`,
+  `formatOfFusedMultiplyAdd_of_toDyadic?_eq_some`), a difference being the sum of `x` and the
+  exact negation of `y`: an exact zero has the sign of the direction's rule for a sum, a
+  difference or a fused multiply-add and the product of the signs for a product, and any other
+  exact result goes through the direction's rounding kernel
+  `Internal.Directed.roundDyadic`, the rounding step of the operations of one format, applied
+  in the destination. For a nonzero dividend and divisor the value of the quotient is
+  `roundRatScaled` of the exact quotient (`formatOfDivision_value_of_toDyadic?_eq_some`);
 * to nearest-even, with a conventional IEEE destination and a finite result, the delivered
-  value denotes `roundAt destination` of the exact real sum, difference, product, quotient or
-  `x * y + z` (`toReal_formatOfAddition`, `toReal_formatOfSubtraction`,
+  value denotes `roundAt destination` of the exact real sum, difference, product, quotient (for
+  a nonzero divisor) or `x * y + z` (`toReal_formatOfAddition`, `toReal_formatOfSubtraction`,
   `toReal_formatOfMultiplication`, `toReal_formatOfDivision`,
   `toReal_formatOfFusedMultiplyAdd`);
 * in every rounding direction, with a conventional IEEE destination and an exact sum,
@@ -35,9 +41,12 @@ proves:
   (`formatOfAddition_finite_roundAt`, `formatOfSubtraction_finite_roundAt`,
   `formatOfMultiplication_finite_roundAt`, `formatOfFusedMultiplyAdd_finite_roundAt`).
 
-The hypotheses on the range exclude overflow. No statement is made here about the quotient in
-the directed directions as a real number, nor about the flags. When the three formats coincide
-the operations are `add`, `sub`, `mul`, `div` and `fma` with their flags, for every operand:
+The hypotheses on the range exclude overflow. The flags appear here only as those of the
+delivery in the first item, and no statement is made about the quotient in the directed
+directions as a real number. For every operand, `formatOfSubtraction` is `formatOfAddition` of
+`x` and `neg y` when the format of `y` has signed zeros or the destination has one zero
+(`formatOfSubtraction_eq_formatOfAddition_neg`). When the three formats coincide the operations
+are `add`, `sub`, `mul`, `div` and `fma` with their flags, for every operand:
 `Operations.FormatOf.Homogeneous` proves it.
 -/
 
@@ -118,6 +127,99 @@ theorem formatOfAddition_of_toDyadic?_eq_some {x : Model left} {y : Model right}
     Factor.ofValue_of_toDyadic?_eq_some hdy, Factor.add]
 
 /--
+For finite operands of any formats, `formatOfSubtraction` delivers the exact dyadic sum of `x`
+and the exact negation of `y`, with the sign rule of the direction for an exact zero of the
+signs of `x` and of the negated `y`.
+-/
+theorem formatOfSubtraction_of_toDyadic?_eq_some {x : Model left} {y : Model right}
+    {dx dy : Numerics.Dyadic} (hdx : toDyadic? x = some dx) (hdy : toDyadic? y = some dy)
+    (mode : IEEERoundingMode := .nearest) :
+    formatOfSubtraction destination x y mode =
+      (Factor.finite (addDyadic dx dy.neg) : Factor destination).deliver mode
+        (mode.zeroSumSign (signBit x) (!signBit y)) := by
+  simp [formatOfSubtraction, Factor.ofValue_of_toDyadic?_eq_some hdx, Factor.ofNeg, hdy,
+    Factor.add]
+
+namespace Reduction.Internal
+
+/-- A factor that is not finite is delivered without reading the sign of an exact zero. -/
+theorem Factor.deliver_congr_of_ne_finite {factor : Factor destination}
+    (hfactor : ∀ exact, factor ≠ .finite exact) (mode : IEEERoundingMode) (s t : Bool) :
+    factor.deliver mode s = factor.deliver mode t := by
+  cases factor with
+  | finite exact => exact absurd rfl (hfactor exact)
+  | _ => rfl
+
+/-- A sum with a term that is not finite is not finite. -/
+theorem Factor.add_ne_finite {a b : Factor destination} (hb : ∀ exact, b ≠ .finite exact)
+    (exact : Numerics.Dyadic) : Factor.add a b ≠ .finite exact := by
+  cases b with
+  | finite e => exact absurd rfl (hb e)
+  | infinity n =>
+      cases a with
+      | infinity m => simp only [Factor.add]; split <;> simp
+      | nan v s => cases s <;> simp [Factor.add]
+      | _ => simp [Factor.add]
+  | nan w t =>
+      cases a with
+      | nan v s => cases s <;> cases t <;> simp [Factor.add]
+      | _ => simp [Factor.add]
+  | invalid => cases a <;> simp [Factor.add]
+
+end Reduction.Internal
+
+/--
+`formatOfSubtraction` is `formatOfAddition` of `x` and `neg y` when the destination cannot tell
+the exact negation from `neg`: when the format of `y` has signed zeros, so that `neg` is exact,
+or when the destination has one zero.
+-/
+theorem formatOfSubtraction_eq_formatOfAddition_neg (x : Model left) (y : Model right)
+    (mode : IEEERoundingMode)
+    (h : right.supportsSignedZero = true ∨ destination.supportsSignedZero = false) :
+    formatOfSubtraction destination x y mode = formatOfAddition destination x (neg y) mode := by
+  unfold formatOfSubtraction formatOfAddition
+  cases hy : toDyadic? y with
+  | none =>
+      have hneg : toDyadic? (neg y) = none := by
+        apply toDyadic?_eq_none_of_isFinite_eq_false
+        rw [isFinite_neg, ← toDyadic?_isSome_eq_isFinite, hy]
+        rfl
+      have hfactor : ∀ exact, (Factor.ofValue (neg y) : Factor destination) ≠ .finite exact := by
+        intro exact
+        simp only [Factor.ofValue, hneg]
+        split <;> simp
+      simp only [Factor.ofNeg, hy]
+      exact Factor.deliver_congr_of_ne_finite (Factor.add_ne_finite hfactor) mode _ _
+  | some d =>
+      have hneg := toDyadic?_neg_of_toDyadic?_some y hy
+      simp only [Factor.ofNeg, hy, Factor.ofValue_of_toDyadic?_eq_some hneg]
+      by_cases hsigned : right.supportsSignedZero = true
+      · have hd : negDyadic right d = d.neg := by simp [negDyadic, hsigned]
+        simp [hd, signBit_neg, hsigned]
+      · have hdestination : destination.supportsSignedZero = false := by
+          rcases h with h | h
+          · exact absurd h hsigned
+          · exact h
+        by_cases hd : d.significand = 0
+        · have hz : negDyadic right d = Numerics.Dyadic.zero := by
+            simp [negDyadic, hd, hsigned]
+          rw [hz]
+          cases hx : (Factor.ofValue x : Factor destination) with
+          | finite dx =>
+              by_cases hdx : dx.significand = 0
+              · simp [Factor.add, Factor.deliver, addDyadic, Numerics.Dyadic.add,
+                  Numerics.Dyadic.addFields, hd, hdx, Numerics.Dyadic.zero, zero, hdestination]
+              · simp [Factor.add, Factor.deliver, addDyadic, Numerics.Dyadic.add,
+                  Numerics.Dyadic.addFields, hd, hdx, Numerics.Dyadic.zero]
+          | nan v s => cases s <;> simp [Factor.add, Factor.deliver]
+          | _ => simp [Factor.add, Factor.deliver]
+        · have hd' : negDyadic right d = d.neg := by simp [negDyadic, hd]
+          have hzeroY : isZero y = false := by
+            rw [isZero_eq_beq_zero_of_toDyadic?_some hy]
+            simpa using hd
+          simp [hd', signBit_neg, hsigned, isNaN_eq_false_of_toDyadic?_some hy, hzeroY]
+
+/--
 For finite operands of any formats, `formatOfMultiplication` delivers the exact dyadic product,
 a zero product with the product of the signs.
 -/
@@ -193,8 +295,11 @@ theorem toReal_formatOfSubtraction (hfmt : destination.isIEEE = true) (x : Model
     (hfin : isFinite (formatOfSubtraction destination x y).value = true) :
     toReal (formatOfSubtraction destination x y).value =
       roundAt destination (toReal x - toReal y) := by
-  have h := toReal_formatOfAddition hfmt x (neg y) hx (by simpa using hy) hfin
-  rwa [toReal_neg y hy, ← sub_eq_add_neg] at h
+  obtain ⟨dx, hdx⟩ := exists_toDyadic?_of_isFinite hx
+  obtain ⟨dy, hdy⟩ := exists_toDyadic?_of_isFinite hy
+  rw [formatOfSubtraction_of_toDyadic?_eq_some hdx hdy] at hfin ⊢
+  rw [Factor.toReal_deliver_finite hfmt _ _ hfin, Dyadic.toReal_addDyadic]
+  simp [toReal_eq, hdx, hdy, sub_eq_add_neg]
 
 /--
 **formatOf multiplication rounds the exact product once.** For finite operands of any two
@@ -296,9 +401,13 @@ theorem formatOfSubtraction_finite_roundAt (hfmt : destination.isIEEE = true)
     isFinite (formatOfSubtraction destination x y mode).value = true ∧
       toReal (formatOfSubtraction destination x y mode).value =
         roundAt destination (toReal x - toReal y) mode := by
-  have h := formatOfAddition_finite_roundAt hfmt mode x (neg y) hx (by simpa using hy)
-    (by rwa [toReal_neg y hy, ← sub_eq_add_neg])
-  rwa [toReal_neg y hy, ← sub_eq_add_neg] at h
+  obtain ⟨dx, hdx⟩ := exists_toDyadic?_of_isFinite hx
+  obtain ⟨dy, hdy⟩ := exists_toDyadic?_of_isFinite hy
+  have hexact : (addDyadic dx dy.neg).toReal = toReal x - toReal y := by
+    rw [Dyadic.toReal_addDyadic]
+    simp [toReal_eq, hdx, hdy, sub_eq_add_neg]
+  rw [formatOfSubtraction_of_toDyadic?_eq_some hdx hdy mode, ← hexact]
+  exact Factor.deliver_finite_roundAt hfmt mode _ _ (hexact ▸ hbound)
 
 /--
 **formatOf multiplication is one rounding in every direction.** For finite operands of any two

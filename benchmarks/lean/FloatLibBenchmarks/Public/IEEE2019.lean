@@ -445,7 +445,7 @@ def decimalRows (name : String) (f : DecimalInterchange.Format) : IO Unit := do
   timed "maximumMagnitudeNumber" values fun x y _ =>
     outcomeCode (Arithmetic.maximumMagnitudeNumber f x y)
   -- Clause 9.7
-  timed "getPayload" nans fun x _ _ => datumCode x.getPayload
+  timed "getPayload" nans fun x _ _ => datumCode (x.getPayload f)
   timed "setPayload" values fun x _ _ =>
     datumCode (Datum.setPayload f (.finite false (datumCode x % 1000) 0))
   timed "setPayloadSignaling" values fun x _ _ =>

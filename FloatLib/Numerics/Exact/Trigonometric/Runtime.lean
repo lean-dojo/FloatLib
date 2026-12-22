@@ -77,7 +77,10 @@ def compareArctan (argument boundary : ℚ) : Ordering :=
 Prepare tangent comparisons without interval division.
 
 Rational arguments are never tangent poles. The cosine sign and the cached sine/cosine
-enclosures are shared across queries, while each boundary determines a different residual.
+enclosures are shared across queries, while each boundary determines a different residual. The
+cosine sign is found at the first query, so preparing a comparator that is never queried, as
+when an enclosure decides every comparison of a rounding, costs nothing at an argument of any
+size.
 -/
 def prepareTan (argument : ℚ) (levels : Nat) : Enclosure.Comparison.Prepared :=
   if hzero : argument = 0 then .direct (fun boundary => cmp 0 boundary)
@@ -86,16 +89,17 @@ def prepareTan (argument : ℚ) (levels : Nat) : Enclosure.Comparison.Prepared :
       (fun n => Enclosure.sinReduced argument (2 ^ n)) levels
     let cosines := Enclosure.Comparison.cacheIntervals
       (fun n => Enclosure.cosReduced argument (2 ^ n)) levels
-    let cosineSign := Enclosure.Comparison.compare cosines.get 0 (by
-      simpa only [cosines, Enclosure.Comparison.cacheIntervals_apply] using
-        Enclosure.exists_cos_separating argument 0 hzero)
+    let cosineSign : Thunk Ordering := Thunk.mk fun _ =>
+      Enclosure.Comparison.compare cosines.get 0 (by
+        simpa only [cosines, Enclosure.Comparison.cacheIntervals_apply] using
+          Enclosure.exists_cos_separating argument 0 hzero)
     .direct (fun boundary =>
       let residual := Enclosure.Comparison.compare
         (fun n => (sines.get n).sub ((cosines.get n).scale boundary)) 0 (by
           simpa only [sines, cosines, Enclosure.Comparison.cacheIntervals_apply,
             Enclosure.sinSubCos] using
               Enclosure.exists_sinSubCos_separating argument boundary hzero)
-      if cosineSign = .gt then residual else residual.swap)
+      if cosineSign.get = .gt then residual else residual.swap)
 
 /-- Compare the tangent of any rational argument with any rational boundary. -/
 def compareTan (argument boundary : ℚ) : Ordering :=

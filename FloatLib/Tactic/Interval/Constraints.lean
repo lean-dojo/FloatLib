@@ -44,7 +44,9 @@ The proof has three steps.
    inequality goal (`Bounds`).
 2. A branch and bound search, run as compiled code, evaluates the atoms on the box with three
    values and cuts an undecided box in half (`Constraints.Search`). The result is a `Refutation`:
-   a tree of boxes whose leaves name the constraint that fails there.
+   a tree of boxes whose leaves name the constraint that fails there. Compiled code evaluates the
+   functions of `Interval.Functions` only, so a constant or a function that another module
+   registers with `@[interval_extension]`, which the route of one inequality uses, is an error here.
 3. Lean's kernel checks the certificate in one evaluation of `Constraint.refutes`, and
    `Constraint.refutes_sound` gives the contradiction. Nothing from the search is trusted.
 
@@ -98,26 +100,28 @@ decides a comparison of constants to more digits than the default precision give
 `linarith` is tried on the comparisons that hold outright: it decides a conjunction of linear
 comparisons in any dimension.
 
-Where cutting does not end, at a point where a comparison holds with zero margin, the search
-stops at a small box. The comparisons that are undecided there are then written as quadratic
-forms around the simplest rational point of that box (`Constraints.Forms`), and a form whose
-matrix is positive definite near the point joins the constraints: the search then replaces a box
-on which the matrix is definite by the point itself. The coordinates of a form are the atoms
-whose intervals are not negligible; constants such as `π`, pinned atoms and slopes stay in the
-matrix. When that does not help, each value of the sine, the cosine, the hyperbolic tangent or
-the arctangent is written with a slope (`Real.sin y = y - y ^ 3 * r` with `r` between `0` and
-`1 / 6`, `Constraints.Slopes`), which gives the comparisons a form where the function vanishes
-at the point. Then the combinations `a - b + μ * (c - d)` of two comparisons with a rational
-`μ > 0` are tried in the same way, which refutes two constraints that no box separates; when the
-two sets touch, `μ` is the one rational that makes the form semidefinite. Where they touch at a
-point that a constant such as `π` gives, the multiplier is a rational times that constant: the
-comparisons are multiplied by the constant and the constant is a coordinate of the form
-(`Constraints.scaledCombinations`). Then `linarith` with
-the products of the linear comparisons and `nlinarith` are tried, the comparisons with quotients
-are multiplied by their denominators, and the absolute
-values are opened into the cases of their signs (`Constraints.openAbsoluteValues`). As a last
-step the goal is split at the disjunctions among its hypotheses, since in a case the comparisons
-of its disjunct can be combined with the others.
+Where cutting does not end, at a point where a comparison holds with zero margin, the search stops
+at a small box near that point. The comparisons that are undecided there are then written as
+quadratic forms (`Constraints.formsAt`, in `Constraints.Forms`). The boxes are the box itself, boxes
+twice, four times, … as wide and the box the search started from, and each is tried, from the
+largest to the smallest, with the form around its own simplest rational point. Boxes that share that
+point share its form, which is so tried on each of them from the largest down. The first form whose
+matrix is positive definite on its box joins the constraints: the search then replaces a box on
+which the matrix is definite by the point itself. The coordinates of a form are the atoms whose
+intervals are not negligible; constants such as `π`, pinned atoms and slopes stay in the matrix.
+When that does not help, each value of the sine, the cosine, the hyperbolic tangent or the
+arctangent is written with a slope (`Real.sin y = y - y ^ 3 * r` with `r` between `0` and `1 / 6`,
+`Constraints.Slopes`), which gives the comparisons a form where the function vanishes at the point.
+Then the combinations `a - b + μ * (c - d)` of two comparisons with a rational `μ > 0` are tried in
+the same way, which refutes two constraints that no box separates; when the two sets touch, `μ` is
+the one rational that makes the form semidefinite. Where they touch at a point that a constant such
+as `π` gives, the multiplier is a rational times that constant: the comparisons are multiplied by
+the constant and the constant is a coordinate of the form (`Constraints.scaledCombinations`). Then
+`linarith` with the products of the linear comparisons and `nlinarith` are tried, the comparisons
+with quotients are multiplied by their denominators, and the absolute values are opened into the
+cases of their signs (`Constraints.openAbsoluteValues`). As a last step the goal is split at the
+disjunctions among its hypotheses, since in a case the comparisons of its disjunct can be combined
+with the others.
 
 ## Two sides that meet at an end of the range
 
@@ -135,10 +139,9 @@ combinations, which the next derivative replaces, and has half the heartbeats of
 steps at each pass. Where the comparison has quotients that `field_simp` clears, the step is
 tried on the cleared comparison first. A call hands at most 40 goals to the route in this way,
 a goal that has failed is not tried again, and the goals have one and a half times the
-heartbeats of `maxHeartbeats` together: the route stops on such a goal when they are used, and
-none is started then, or with less than an eighth of the heartbeats of the declaration left.
-A call with the hints `box`, `ball` or `form` does what they say, and the step is not tried
-there.
+heartbeats of `maxHeartbeats` together, their kernel checks included: the route stops on such a
+goal when they are used, and none is started then, or with less than an eighth of the heartbeats
+of the declaration left. A call with the hints `box`, `ball` or `form` does not try the step.
 
 A failure names the box where the search stopped, the constraints that are undecided there with
 the enclosures that fail to exclude them, and the limit that stopped it. The same report comes
@@ -184,8 +187,8 @@ it leads to.
   `Constraints.clearDenominators`: the steps that give the constraints equations and bounds.
 * `Constraints.closeOnRanges`, `Constraints.tailBounds` (in `Constraints.Ranges`): the steps on
   ranges with infinite ends.
-* `Constraints.formsAt`, `Constraints.combinations`: the forms that join the constraints after a
-  search has stopped.
+* `Constraints.formsAt` (in `Constraints.Forms`), `Constraints.combinations`: the forms that join
+  the constraints after a search has stopped.
 * `Constraints.byDerivative` (in `Constraints.Monotone`): the sign of a comparison in one
   variable from the sign of a derivative.
 -/
@@ -229,20 +232,6 @@ def Ledger.unlessFailed (ledger : Option Ledger) (kind : UInt64) (facts : Array 
   let done ← step
   unless done do ledger.failed.modify (·.insert key)
   return done
-
-/-- The heartbeats of the declaration that are used and that it may use, in thousands, or
-`none` when the declaration has no limit. -/
-def declarationHeartbeats : CoreM (Option (Nat × Nat)) := do
-  let context ← read
-  if context.maxHeartbeats == 0 then return none
-  return some (((← IO.getNumHeartbeats) - context.initHeartbeats) / 1000,
-    context.maxHeartbeats / 1000)
-
-/-- What the report of a stuck box says when the route stops for the limit of the declaration:
-how much of it is used, and how to raise it. -/
-def limitNote (used limit : Nat) : MessageData :=
-  m!"The route stopped there, with its later steps untried: it had used {used} of the {limit} \
-    thousand heartbeats of the declaration; `set_option maxHeartbeats` raises the limit."
 
 /-- What the derivative step has done in one call of the route, for its limits: the step hands
 at most 40 goals to the route, none twice after it has failed, and the goals have one and a
@@ -305,6 +294,29 @@ def Settings.left (settings : Settings) : BaseIO (Option Nat) := do
     used := used + (← ledger.searched.get) + (← ledger.calculated.get)
   return some ((1500 * settings.maxHeartbeats - used) / 1000)
 
+/-- Run `step` with at most `left` thousand further heartbeats of the declaration, or with those
+that the declaration has where they are fewer. -/
+def withHeartbeatsLeft {α : Type} (left : Option Nat) (step : TacticM α) : TacticM α := do
+  let some left := left | step
+  let limit := (← IO.getNumHeartbeats) - (← readThe Core.Context).initHeartbeats + 1000 * left
+  let cap (most : Nat) : Nat := if most == 0 then limit else min most limit
+  withTheReader Core.Context
+    (fun context => { context with maxHeartbeats := cap context.maxHeartbeats }) step
+
+/-- Why a step for a goal of the derivative step ends early. -/
+def outOfHeartbeats : MessageData :=
+  "interval: the goals of the derivative step have used their heartbeats"
+
+/-- The heartbeats of a kernel check, in thousands: `maxHeartbeats` and `extra`, and on a goal of
+the derivative step no more than such goals have left (`Settings.left`), with an error when that
+is nothing. -/
+def Settings.checkBudget (settings : Settings) (extra : Nat := 0) : TacticM Nat := do
+  let budget := settings.maxHeartbeats + extra
+  match ← settings.left with
+  | none => return budget
+  | some 0 => throwError outOfHeartbeats
+  | some left => return min budget left
+
 /-- The heartbeats of `nlinarith` in an arithmetic step, in thousands: `arithmetic`, or
 `maxHeartbeats`, and on a goal of the derivative step no more than such goals have left. -/
 def Settings.arithmeticBudget (settings : Settings) : BaseIO Nat := do
@@ -332,6 +344,9 @@ structure Progress where
   vanished : Bool := false
   /-- Whether the cases of the absolute values were added. -/
   opened : Bool := false
+  /-- Whether values of functions became variables (`generalizeValues`), so that the constraints
+  are weaker than the hypotheses. -/
+  generalized : Bool := false
   /-- How often the precision and the degree were doubled. -/
   sharpened : Nat := 0
 
@@ -355,19 +370,6 @@ def prepare (goal : MVarId) : MetaM MVarId := do
   let goal ← definitionsToEquations goal
   let goal ← splitConjunctions (← exposeHypotheses (← openExists goal))
   splitConjunctions (← pushNegations (← exposeHypotheses (← instantiateFinite goal)))
-
-/-- The widths of the intervals of a box, with `0` for one that is negligible next to the
-widest: less than `2 ^ (-30)` of it, as the interval of a constant such as `π` is. -/
-def significantWidths (box : Box) : Array ℚ :=
-  let scale := box.foldl (fun m I => max m (I.hi - I.lo)) 0
-  box.toArray.map fun I => if (I.hi - I.lo) * 2 ^ 30 < scale then 0 else I.hi - I.lo
-
-/-- The coordinates of the forms at a box: the atoms of significant width, each with the
-simplest rational point of its interval as its center. The other atoms, constants and atoms
-that the bounds pin to a point, stay in the matrices of the forms. -/
-def centersOf (box : Box) (widths : Array ℚ) : Array (Nat × ℚ) :=
-  (box.zipIdx.filterMap fun (I, i) =>
-    if widths.getD i 1 == 0 then none else some (i, simplest I.lo I.hi)).toArray
 
 /-- The atom of the constraints that a term of the user denotes. -/
 def atomIndex (atoms : Array Q(ℝ)) (stx : Term) : TacticM Nat := do
@@ -467,37 +469,6 @@ def ballForms (settings : Settings) (atoms : Array Q(ℝ)) (literals : Array Lit
     return (#[piece], next)
   throwError "interval: the stated form is not the difference of the two sides of a comparison \
     that holds outright (checked by ring)"
-
-/--
-The forms of the comparisons that are undecided at a box where the search stopped: those whose
-matrix is positive definite on that box, or semidefinite for a strict comparison. The form is
-taken around the simplest rational point of the box, and failing that around the simplest point
-of the box that the search started from, where a form that vanishes on a whole line or plane has
-no linear part. With `screen`, the oracle of the enclosures that `definite` uses on the box, a
-form is built only when the screening test with exact arithmetic on these enclosures accepts
-its matrix: a matrix that it rejects is rejected by `definite` as well.
--/
-def formsAt (atoms : Array Q(ℝ)) (literals : Array Literal) (stuck : Stuck) (root : Box)
-    (widths : Array ℚ) (definite : Bool → Form → Box → Bool) (screen : Option Oracle := none) :
-    StateRefT ReifyState MetaM (Array FormPiece) := do
-  let undecided := stuck.work.undecided.map (·.1.source)
-  let mut found := #[]
-  for literal in literals do
-    have a : Q(ℝ) := literal.lhs
-    have b : Q(ℝ) := literal.rhs
-    let source : Q(Prop) := if literal.strict then q($a < $b) else q($a ≤ $b)
-    unless undecided.contains source do continue
-    for centers in [centersOf stuck.box widths, centersOf root widths] do
-      let expansion ← Expansion.of atoms literal none centers
-      if expansion.isBound then break
-      -- the screening test first: the identity of a form that fails it need not be proved
-      if let some onBox := screen then
-        unless (expansion.data 0).screen (← expansion.ranges onBox) (!literal.strict) do continue
-      let some piece ← formPiece atoms expansion 0 | continue
-      if definite (!literal.strict) piece.form stuck.box then
-        found := found.push piece
-        break
-  return found
 
 /-- A comparison multiplied by a positive term: `κ * a ≤ κ * b` from `a ≤ b`, and the same for
 `<`. -/
@@ -804,7 +775,8 @@ def rootForms (atoms : Array Q(ℝ)) (literals : Array Literal) (box : Box) (ora
   return found
 
 /-- The constraints of the hypotheses, each with its hypothesis, the hypotheses that give none, and
-the state with the atoms of their expressions; `rewrites` gives terms to read in place of others. -/
+the state with the atoms of their expressions; `rewrites` gives terms to read in place of others.
+A hypothesis that is an implementation detail is not read, and `valueGap?` says so. -/
 private def readHypotheses (rewrites : Rewrites) :
     MetaM (Array (Piece × Lean.Expr) × Array MessageData × ReifyState) := do
   let mut pieces : Array (Piece × Lean.Expr) := #[]
@@ -865,9 +837,10 @@ private def conjunctionOf (pieces : Array (Piece × Lean.Expr)) (forms : Array F
   return (constraint, tree, holds, literals)
 
 /-- Close the main goal `False` by a certificate that the constraint fails on a box of the atoms.
-The kernel checks it on the backend in `heartbeats` and 200 more for each of its boxes, so that a
-certificate within the budget of the search is also checked. -/
-private def closeByCertificate {α : Q(Type)} (heartbeats : Nat) (values : Q(Nat → ℝ))
+The kernel checks it on the backend in `maxHeartbeats` and 200 more for each of its boxes, so that a
+certificate within the budget of the search is also checked, and on a goal of the derivative step
+within what such goals have left (`Settings.checkBudget`). -/
+private def closeByCertificate {α : Q(Type)} (settings : Settings) (values : Q(Nat → ℝ))
     (backend : CheckedBackend α) (constraint : Q(Constraint)) (holds : Lean.Expr) (box : Q(Box))
     (membership : Lean.Expr) (certificate : Refutation) : TacticM Unit := do
   have functions : Q(Nat → List ℝ → ℝ) := backend.functions
@@ -875,7 +848,7 @@ private def closeByCertificate {α : Q(Type)} (heartbeats : Nat) (values : Q(Nat
   have sound : Q(Backend.Sound $quoted $functions) := backend.sound
   have cert : Q(Refutation) := quoteRefutation certificate
   have membership : Q(Box.ContainsReal $box $values) := membership
-  let limit := heartbeats + 200 * leaves certificate
+  let limit ← settings.checkBudget (200 * leaves certificate)
   let checked : Q(Constraint.refutes $quoted $cert $constraint $box = true) ←
     try verifyClosedCheck q(Constraint.refutes $quoted $cert $constraint $box = true) limit
     catch error =>
@@ -911,7 +884,7 @@ private def refuteUnbounded (recurse : Settings → Progress → TacticM Unit)
         (literal.strict || global.form.excluded []) then
       let (proof, _) ← ((global.piece.prove true (mkConst ``True.intro)).run
         { context with cache := next }).run #[]
-      closeByCertificate settings.maxHeartbeats context.values exact global.piece.constraint proof
+      closeByCertificate settings context.values exact global.piece.constraint proof
         q([]) q(Box.containsReal_nil $(context.values)) .definite
       trace[interval.constraints] "closed by a form that is definite without a box"
       return some none
@@ -936,14 +909,14 @@ private def refuteUnbounded (recurse : Settings → Progress → TacticM Unit)
       unless lower && upper do
         for literal in literals do
           if let some (type, proof, isUpper) ← enclosureBound atoms bounds missing literal i
-              settings.toLimits then
+              { settings.toLimits with maxHeartbeats := ← settings.checkBudget } then
             unless if isUpper then upper else lower do
               facts := facts.push { userName := `bound, type, value := proof }
             if isUpper then upper := true else lower := true
       if lower && upper then continue
       for literal in literals do
         if let some (type, proof) ← sublevelBound atoms bounds missing literal i
-            settings.toLimits then
+            { settings.toLimits with maxHeartbeats := ← settings.checkBudget } then
           facts := facts.push { userName := `bound, type, value := proof }
           break
     -- A comparison with nonnegative terms of high degree confines the atoms as well: the
@@ -966,7 +939,7 @@ private def refuteUnbounded (recurse : Settings → Progress → TacticM Unit)
     return some (some (settings, progress))
   -- A value of a bounded function at an argument without bounds becomes a variable.
   if ← generalizeValues (missing.filterMap fun i => atoms[i]?) then
-    return some (some (settings, progress))
+    return some (some (settings, { progress with generalized := true }))
   -- Comparisons with quotients are multiplied by their denominators, once.
   unless progress.cleared do
     if ← clearDenominators then
@@ -993,8 +966,10 @@ private def refuteUnbounded (recurse : Settings → Progress → TacticM Unit)
 
 /-- Search a box for a certificate from the state `work` of the constraint there, with the cuts of
 the user at `points`, after the ball within `faces` is cut out when there is one. Its limit is its
-number of boxes: its heartbeats go to the ledger, not to the declaration. -/
-private def runSearch (ledger : Option Ledger) (work : Work) (box : Box)
+number of boxes: its heartbeats go to the ledger, not to the declaration. On a goal of the
+derivative step it also stops, with an error, when such goals have used their heartbeats
+(`Settings.left`). -/
+private def runSearch (settings : Settings) (work : Work) (box : Box)
     (faces : List (Nat × ℚ × ℚ)) (points : List (Nat × ℚ)) (search : Search) (depth : Nat) :
     MetaM (Except Stuck Refutation) := do
   let attempt : SearchM Refutation := do
@@ -1002,25 +977,36 @@ private def runSearch (ledger : Option Ledger) (work : Work) (box : Box)
     if faces.isEmpty then cutThenDescend search points start box depth 0
     else isolateThenDescend search faces points start box depth 0
   let before ← IO.getNumHeartbeats
+  let left ← settings.left
+  if left == some 0 then throwError outOfHeartbeats
   try
-    withOptions (fun options => Lean.maxHeartbeats.set options 0) <|
-      withCurrHeartbeats (attempt.run' 0).run
+    tryCatchRuntimeEx (withTheReader Core.Context
+        (fun context => { context with maxHeartbeats := 1000 * left.getD 0 }) <|
+      withCurrHeartbeats (attempt.run' 0).run)
+      fun error => if left.isSome && error.isMaxHeartbeat then throwError outOfHeartbeats
+        else throw error
   finally
-    if let some ledger := ledger then
+    if let some ledger := settings.ledger then
       ledger.searched.modify (· + ((← IO.getNumHeartbeats) - before))
     IO.setNumHeartbeats before
 
 /-- The report of the box where a search stopped, after the traces of the box and of the reason.
 The ledger keeps it for a stop at the limit of the declaration, and it is an error at once with less
-than an eighth of the heartbeats of the declaration left or none for the derivative step's goals. -/
+than an eighth of the heartbeats of the declaration left or none for the derivative step's goals.
+On a box where every constraint holds, the message calls the goal false only when `valueGap?`
+finds that the variables of the context can take a point of the box. -/
 private def stuckReport (settings : Settings) (atoms : Array Q(ℝ))
-    (unread : Array MessageData) (stuck : Stuck) : MetaM MessageData := do
+    (unread : Array MessageData) (complete generalized : Bool) (stuck : Stuck) :
+    MetaM MessageData := do
   trace[interval.constraints] "the search stopped at {if stuck.box.isEmpty then
     m!"constraints without atoms" else boxText atoms stuck.box}"
   trace[interval.constraints.time] "stop: {match stuck.reason with
     | .satisfied => "satisfied" | .depth => "depth" | .budget => "budget"
     | .point => "point"} after {stuck.boxes} boxes, {stuck.cuts} cuts"
-  let report := stuckMessage atoms stuck settings.depth settings.boxes unread
+  let gap? ← if stuck.reason matches .satisfied then
+      valueGap? atoms stuck.box complete generalized
+    else pure none
+  let report := stuckMessage atoms stuck settings.depth settings.boxes unread gap?
   if let some ledger := settings.ledger then ledger.stuck.set (some report)
   if let some (used, limit) ← declarationHeartbeats then
     if limit ≤ used + limit / 8 then throwError "{report}\n{limitNote used limit}"
@@ -1138,7 +1124,7 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
       constraint, tree, values, functions, holds, decodes
       backend := exact.backend, backendValue := exactBackend, sound := exact.sound
       names := called.names, namesValue := called.value, named := called.sound
-      heartbeats := settings.maxHeartbeats }
+      heartbeats := settings.checkBudget }
     unless missing.isEmpty do
       if let some next ← refuteUnbounded recurse settings progress atoms literals bounds missing
           outright ranged context exact then
@@ -1185,9 +1171,9 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
     for (atomSyntax, pointSyntax) in settings.cuts do
       points := points.push (← atomIndex atoms atomSyntax, ← rationalOf pointSyntax)
     -- The search, on the binary grid and then with exact rational endpoints.
-    let run := runSearch settings.ledger (Work.ofTree tree) boxValue faces points.toList
+    let run := runSearch settings (Work.ofTree tree) boxValue faces points.toList
     let finish {α : Q(Type)} (backend : CheckedBackend α) :=
-      closeByCertificate settings.maxHeartbeats values backend constraint holds box membership
+      closeByCertificate settings values backend constraint holds box membership
     let pins := tree.pins
     match ← timed "search on the binary grid"
         (run ⟨oracle gridBackend, settings.boxes, pins, widths⟩ settings.depth) with
@@ -1196,7 +1182,8 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
       trace[interval.constraints] "closed by a certificate of {leaves certificate} boxes"
       return none
     | .error stuck =>
-      let report ← stuckReport settings atoms unread stuck
+      let report ← stuckReport settings atoms unread (pieces.all (·.1.complete))
+        progress.generalized stuck
       -- Rational endpoints decide what holds with equality at a rational point or matrix.
       if let .ok certificate ← timed "search with rational endpoints"
           (run ⟨oracle exactBackend, min settings.boxes 256, pins, widths⟩
@@ -1224,8 +1211,7 @@ def refuteOnce (recurse : Settings → Progress → TacticM Unit) (settings : Se
       let known (piece : FormPiece) : Bool :=
         forms.any fun old => old.piece.constraint == piece.piece.constraint
       let (found, next) ← timed "forms at the stuck box" ((formsAt atoms literals stuck boxValue
-        widths (fun strict form box => form.definiteOn gridBackend strict box)
-        (oracle gridBackend stuck.box)).run cache)
+        widths (oracle gridBackend)).run cache)
       cache := next
       let mut fresh := found.filter (!known ·)
       unless fresh.isEmpty do
@@ -1290,15 +1276,17 @@ def refute (settings : Settings) (progress : Progress := {}) (fuel : Nat := 256)
     if let some (settings, progress) := next then refute settings progress fuel
 
 /-- Whether `interval` treats a goal as a set of constraints: every goal that is not one
-comparison under its binders. -/
-def isConstraintGoal (goal : MVarId) : MetaM Bool := goal.withContext do
-  let target ← instantiateMVars (← goal.getType)
-  forallTelescopeReducing target fun _ body => do
-    let body ← whnfR body
-    match_expr body with
-    | LE.le _ _ _ _ => return false
-    | LT.lt _ _ _ _ => return false
-    | _ => return true
+comparison under its binders. A definition is unfolded until a binder or a comparison appears,
+and a comparison of reals is not unfolded: that would multiply out a power such as
+`10 ^ 100` one factor at a time. -/
+partial def isConstraintGoal (goal : MVarId) : MetaM Bool := goal.withContext do
+  go (← instantiateMVars (← goal.getType))
+where
+  /-- The answer for a proposition, by the body of its binders. -/
+  go (target : Lean.Expr) : MetaM Bool := do
+    let target ← whnfR (← exposeProp target)
+    if target.isForall then forallTelescope target fun _ body => go body
+    else return !(target.isAppOf ``LE.le || target.isAppOf ``LT.lt)
 
 /-- The settings that the options of a call give, for a goal that is a set of constraints. -/
 def settingsOf (option : Array Ident) (value : Array Term) : TacticM Settings := do
@@ -1409,13 +1397,20 @@ partial def run (settings : Settings) : TacticM Unit := do
             if limit ≤ used + limit / 8 then return false
           passes.modify fun done => { done with count := done.count + 1 }
           let state ← saveState
-          try
-            let remaining ← Lean.Elab.Tactic.run goal do
-              liftMetaTactic1 fun goal => return some (← goal.intros).2
-              run inner
-            if remaining.isEmpty then return true
-          catch failure =>
-            if failure.isInterrupt || failure.isRuntime then throw failure
+          let closed ← tryCatchRuntimeEx
+            (withHeartbeatsLeft (← inner.left) do
+              let remaining ← Lean.Elab.Tactic.run goal do
+                liftMetaTactic1 fun goal => return some (← goal.intros).2
+                run inner
+              return remaining.isEmpty)
+            fun failure => do
+              if failure.isInterrupt || failure.isRuntime && !failure.isMaxHeartbeat then
+                throw failure
+              -- the heartbeats of the goals end this goal, those of the declaration the step
+              if let some (used, limit) ← declarationHeartbeats then
+                if failure.isMaxHeartbeat && limit ≤ used then throw failure
+              return false
+          if closed then return true
           state.restore
           passes.modify fun done => { done with failed := done.failed.insert key }
           return false
@@ -1464,7 +1459,7 @@ first (`Constraints.proveByWitness`).
 -/
 open FloatLib.Numerics.Interval.Tactic in
 @[no_fallback] elab_rules : tactic
-  | `(tactic| interval $[($option:ident := $value:term)]*) => do
+  | `(tactic| interval $[($option:ident := $value:term)]*) => withExponentLimit do
     let keys := option.map (·.getId.eraseMacroScopes)
     if ← Constraints.isConstraintGoal (← getMainGoal) then
       let settings ← Constraints.settingsOf option value
@@ -1472,14 +1467,18 @@ open FloatLib.Numerics.Interval.Tactic in
       match ← Constraints.proveByWitness
           (do evalTactic (← `(tactic| intros; interval $[($option:ident := $value:term)]*)))
           settings.precision settings.degree with
-      | some true => return
-      | some false =>
+      | some .proved => return
+      | some (.failed stopped) =>
         try Constraints.run settings
         catch error =>
           if error.isInterrupt || error.isRuntime then throw error
+          let extent := match stopped with
+            | some tried => m!" The search stopped after {tried} values, with others untried: \
+                give some of the witnesses."
+            | none => m!""
           throwError "interval found no witness of the statement among the values that it \
             tries: the real variables of the context, also shifted by one, and the rationals: \
-            {Constraints.witnessDescription}"
+            {Constraints.witnessDescription}{if stopped.isSome then "." else ""}{extent}"
       | none => Constraints.run settings
     else if keys.any [`boxes, `cut, `ball, `form, `box, `facts].contains then
       Constraints.run (← Constraints.settingsOf option value)

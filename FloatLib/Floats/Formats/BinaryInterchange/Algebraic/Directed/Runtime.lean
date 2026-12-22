@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Comparison.Runtime
+public import FloatLib.Numerics.Exact.RationalPower.Runtime
 
 /-!
 # `rSqrt`, `hypot`, `rootn` and `pown` in every rounding direction, with flags
@@ -19,10 +20,20 @@ default). The special cases are those of IEEE 754-2019 §9.2.1.
 
 The rules are tables over `ComparisonRounding.Operand`, so they do not depend on the format:
 `rSqrtRule`, `hypotRule`, `rootnRule` and `pownRule` say what each function delivers at finite
-operands and at infinities. A root is located by exact comparisons of integer powers
-(`Numerics.compareRoot`), and an integer power is an exact rational number.
-Nothing limits the comparisons, so every operand has a result. `Algebraic.Directed.Proof`
-proves the results correctly rounded in every direction.
+operands and at infinities. A root is located by exact comparisons (`Numerics.compareRoot`):
+with the candidate's integer power while `RationalPower.short` allows it, and otherwise with
+`RationalPower.compare`, which decides equality exactly and separates every other candidate by
+logarithm enclosures, so a degree such as `2 ^ 40` builds no huge integer. An integer power is
+the exact rational power while it has at most `RationalPower.exactBits` bits by
+`RationalPower.powerBits`, and is otherwise located by `RationalPower.compare` too, as for `pow`
+and `compound`. The bound does not grow with the operand, as `RationalPower.short` does with its
+slack: the search decides at once the overflow or underflow of a power of an operand of many bits,
+such as a subnormal, where the exact power would be long (binary64 `pown` of `3 * 2 ^ -1074` at
+`130000`: 595 ms by the exact power, 1 ms by the search). Every comparison is decided exactly, so
+every operand has a result. A finite operand is decoded as its exact rational, though, so in a
+format whose exponent field is wide enough for operands of millions of bits a call can take
+minutes, or stop Lean when it builds a rational too large for memory.
+`Algebraic.Directed.Proof` proves the results correctly rounded in every direction.
 -/
 
 @[expose] public section
@@ -75,10 +86,12 @@ def rootnRule (degree : ℤ) : Operand → Rule
       else .infinity (negative && degree % 2 != 0)
 
 /--
-The rule of the integer power `x ^ exponent`: one for the exponent zero, and the exact
-rational power of a nonzero finite operand. A zero gives a zero for a positive exponent and a
-pole for a negative one, an infinity gives an infinity for a positive exponent and a zero for a
-negative one, each negative exactly when the operand is negative and the exponent is odd.
+The rule of the integer power `x ^ exponent`: one for the exponent zero, and for a nonzero finite
+operand the exact rational power while it has at most `RationalPower.exactBits` bits, and otherwise
+the comparator of the power of its magnitude, mirrored for a negative operand and an odd exponent.
+A zero gives a zero for a positive exponent and a pole for a negative one, an infinity gives an
+infinity for a positive exponent and a zero for a negative one, each negative exactly when the
+operand is negative and the exponent is odd.
 -/
 def pownRule (exponent : ℤ) : Operand → Rule
   | .finite negative value =>
@@ -86,7 +99,12 @@ def pownRule (exponent : ℤ) : Operand → Rule
       else if value = 0 then
         if exponent < 0 then .pole (negative && exponent % 2 != 0)
         else .zero (negative && exponent % 2 != 0)
-      else .rational (value ^ exponent)
+      else if Numerics.RationalPower.powerBits value exponent.natAbs ≤
+          Numerics.RationalPower.exactBits then
+        .rational (value ^ exponent)
+      else if value < 0 ∧ exponent % 2 ≠ 0 then
+        .real (mirror (Numerics.RationalPower.compare (-value) exponent))
+      else .real (Numerics.RationalPower.compare |value| exponent)
   | .infinite negative =>
       if exponent = 0 then .rational 1
       else if exponent < 0 then .zero (negative && exponent % 2 != 0)
@@ -115,15 +133,18 @@ def hypot {fmt : FloatFormat} (x y : Model fmt) (mode : IEEERoundingMode := .nea
 
 /--
 IEEE 754-2019 §9.2 `rootn`: the `degree`-th root `x ^ (1 / degree)` with one rounding in `mode`
-(nearest-even by default), the value with its flags. Degree zero is invalid, an even degree
-needs a nonnegative operand, and an odd degree takes the real root of a negative operand.
-`rootn (±0, degree)` is `±∞` with `divideByZero` for an odd negative degree, `+∞` with
-`divideByZero` for an even negative degree, `±0` for an odd positive degree and `+0` for an
-even positive degree.
+(nearest-even by default), the value with its flags. Degree zero is invalid for every operand
+(ISO/IEC 9899:2024 F.10.4.8): a NaN gives that NaN quieted and every other operand the default
+NaN, both with `invalid`. An even degree needs a nonnegative operand, and an odd degree takes
+the real root of a negative operand. `rootn (±0, degree)` is `±∞` with `divideByZero` for an odd
+negative degree, `+∞` with `divideByZero` for an even negative degree, `±0` for an odd positive
+degree and `+0` for an even positive degree. At a nonzero degree a NaN gives that NaN quieted,
+with `invalid` when it was signaling.
 -/
 def rootn {fmt : FloatFormat} (x : Model fmt) (degree : ℤ)
     (mode : IEEERoundingMode := .nearest) : IEEEOutcome fmt :=
-  ComparisonRounding.unary (rootnRule degree) x mode
+  if degree = 0 ∧ isNaN x = true then outcomeWithInvalid (quietNaN x) true
+  else ComparisonRounding.unary (rootnRule degree) x mode
 
 /-- The cube root `rootn x 3`, with one rounding in `mode` and its flags. It is defined for
 every finite operand, and `cbrt (±0)` is `±0`. -/

@@ -13,8 +13,10 @@ public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Order
 # Which inputs round to a given representable value
 
 Around a representable value `a` there is a set of reals that a rounding sends back to `a`. Its
-ends are set by the neighbours `pred a` and `succ a`, which are not at the same distance when `a`
-is a radix power: the spacing below a power is finer than the spacing above it.
+ends are set by the neighbours `pred a` and `succ a`, which need not be at the same distance when
+`a` is a radix power. In FLX, and in FLT strictly above the least normal power, the spacing below a
+power is finer than the spacing above it. In FIX, and in FLT at the least normal power and among the
+subnormals, the two are equal, and in FTZ the spacing below the least normal power is coarser.
 
 * Rounding down returns `a` on `[a, succ a)` (`round_floor_eq_of_le_of_lt_succ`).
 * Rounding up returns `a` on `(pred a, a]` (`round_ceil_eq_of_pred_lt_of_le`).
@@ -23,7 +25,8 @@ is a radix power: the spacing below a power is finer than the spacing above it.
   (`round_toNearest_eq_of_between`).
 
 So a perturbation of `a` is absorbed when it is smaller than half the distance to the neighbour
-on its side. Half an ULP of `a` is not the right bound below a radix power.
+on its side. Half an ULP of `a` is that bound above a positive `a`, and below a radix power only
+where the two spacings are equal.
 
 At a midpoint the tie rule decides. `round_nearestEven_of_midpoint` is the rule of nearest-even
 rounding between any two neighbours, and `round_nearestEven_succ_midpoint` reads it above a
@@ -212,7 +215,7 @@ private theorem sub_predPos_le_ulp [MonotoneExp fexp] (x : ℝ) :
 /--
 **The gap above is at most one ulp.** With a monotone exponent function, the successor of a real
 is at most one ulp above it. Above a nonnegative real the gap is one ulp, and below zero it is
-the spacing of the binade under `|x|`, which is finer at a radix power.
+the spacing of the binade under `|x|`, which can be finer at a radix power.
 -/
 theorem succ_sub_le_ulp [MonotoneExp fexp] (x : ℝ) :
     succ (β := β) (fexp := fexp) x - x ≤ ulp β fexp x := by

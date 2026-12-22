@@ -80,6 +80,6 @@ ieee_by_predicate "IEEE 754-2019 §5.11" Datum.compareQuiet (x y : Datum) :
 
 ieee_by_predicate "IEEE 754-2019 §5.11" Datum.compareSignaling (x y : Datum) :
     Numerics.IEEEComparison.Result := fun predicate => Datum.compareSignaling predicate x y
-  without unordered ordered
+  hiding unordered ordered
 
 end FloatLib.Floats.Formats.DecimalInterchange

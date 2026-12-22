@@ -52,7 +52,7 @@ macro doc:docComment "kernel_operation " name:ident " := " lift:ident ", " liftE
     ", " toNatLift:ident ", " specLift:ident ", " liftCongr:ident
     " (" op:ident ", " staged:ident ", " model:ident ", " h:ident ", " spec:ident ", " specEq:ident
     ")"
-    " for " pub:ident " [" args:ident* "]" " cost " cost:num : command => do
+    " for " pub:ident " [" args:ident* "]" &" cost " cost:num : command => do
   let eqLift := Lean.mkIdent (name.getId.appendAfter "_eq_lift")
   let eqPub := Lean.mkIdent (name.getId.appendAfter "_eq")
   let toNatName := Lean.mkIdent (Lean.Name.mkSimple ("toNat_" ++ name.getId.toString))

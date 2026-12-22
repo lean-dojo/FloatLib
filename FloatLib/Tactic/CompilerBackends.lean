@@ -24,7 +24,8 @@ open Lean Meta Elab
 /--
 `#compiler_backends` prints the registered compiled backends by specification: the role and the
 declaration of each. `#compiler_backends spec` prints the backends of the reference operation
-`spec` only.
+`spec` only. A specification written as a function, such as `fun value => value.cast`, is named
+by the head constant of its body, as the registry records it (`CompiledBackend.specification`).
 -/
 elab "#compiler_backends" specification:(ppSpace ident)? : command => do
   let wanted ← specification.mapM fun name =>

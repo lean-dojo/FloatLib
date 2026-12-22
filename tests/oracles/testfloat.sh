@@ -45,7 +45,7 @@ Options:
   --results DIR             new output directory for logs and summaries
   -h, --help                show this help
 
-The default full level-1 campaign contains 175 format/operation/mode combinations.
+The default full level-1 campaign contains 210 format/operation/mode combinations.
 EOF
 }
 
@@ -241,12 +241,13 @@ emit_case() {
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >>"$manifest"
 }
 
-emit_four_modes() {
+emit_modes() {
   local kind=$1
   local source=$2
   local operation=$3
   local exactness=$4
   emit_case "$kind" "$source" "$operation" rnear_even near_even "$exactness"
+  emit_case "$kind" "$source" "$operation" rnear_maxMag near_maxMag "$exactness"
   emit_case "$kind" "$source" "$operation" rminMag minMag "$exactness"
   emit_case "$kind" "$source" "$operation" rmin min "$exactness"
   emit_case "$kind" "$source" "$operation" rmax max "$exactness"
@@ -259,16 +260,16 @@ emit_conversion_matrix() {
   done
   emit_case conversion bf16 f32 rnear_even near_even none
   for destination in bf16 f16; do
-    emit_four_modes conversion f32 "$destination" none
+    emit_modes conversion f32 "$destination" none
   done
   emit_case conversion f32 f64 rnear_even near_even none
   emit_case conversion f32 f128 rnear_even near_even none
   for destination in f16 f32; do
-    emit_four_modes conversion f64 "$destination" none
+    emit_modes conversion f64 "$destination" none
   done
   emit_case conversion f64 f128 rnear_even near_even none
   for destination in f16 f32 f64; do
-    emit_four_modes conversion f128 "$destination" none
+    emit_modes conversion f128 "$destination" none
   done
 }
 
@@ -279,10 +280,10 @@ if [[ "$profile" == "smoke" ]]; then
 else
   for format in f16 f32 f64 f128; do
     for operation in add sub mul div sqrt; do
-      emit_four_modes operation "$format" "$operation" none
+      emit_modes operation "$format" "$operation" none
     done
     emit_case operation "$format" rem rnear_even near_even none
-    emit_four_modes operation "$format" roundToInt exact
+    emit_modes operation "$format" roundToInt exact
     for operation in eq le lt eq_signaling le_quiet lt_quiet; do
       emit_case operation "$format" "$operation" rnear_even near_even none
     done
@@ -290,7 +291,7 @@ else
   emit_conversion_matrix
   if [[ "$profile" == "full" ]]; then
     for format in f16 f32 f64 f128; do
-      emit_four_modes operation "$format" mulAdd none
+      emit_modes operation "$format" mulAdd none
     done
   fi
 fi
@@ -395,11 +396,14 @@ awk '
       if (pair[1] == "value_mismatches") values += pair[2]
       if (pair[1] == "flag_mismatches") flags += pair[2]
       if (pair[1] == "parse_errors") parses += pair[2]
+      if (pair[1] == "configured_cases") configured += pair[2]
+      if (pair[1] == "configured_mismatches") configuredMismatches += pair[2]
     }
   }
   END {
-    printf "campaigns=%d cases=%d value_mismatches=%d flag_mismatches=%d parse_errors=%d\n",
-      campaigns, cases, values, flags, parses
+    printf "campaigns=%d cases=%d value_mismatches=%d flag_mismatches=%d parse_errors=%d " \
+      "configured_cases=%d configured_mismatches=%d\n",
+      campaigns, cases, values, flags, parses, configured, configuredMismatches
   }
 ' "$results/results.txt" | tee "$results/summary.txt"
 
@@ -420,6 +424,7 @@ python3 "$ROOT/tests/oracles/conformance_plot.py" \
   --mismatch-column value_mismatches \
   --mismatch-column flag_mismatches \
   --mismatch-column parse_errors \
+  --mismatch-column configured_mismatches \
   --title 'Berkeley TestFloat conformance' \
   --subtitle "Profile $profile, level $level, seed $seed"
 

@@ -435,6 +435,12 @@ example (x : Fin 3 → ℝ) (y : ℝ)
     y + dotProduct x x ≤ 4 := by
   interval (depth := 0)
 
+-- A strict comparison of two terms bounds neither, and it is read without unfolding the order of
+-- the reals, which would multiply out the power. (The hypothesis has no name: Lean's linter
+-- `constructorNameAsVariable` unfolds the type of a named one and stops at the recursion limit.)
+example (x y : ℝ) (hx : x ∈ Set.Icc 0 1) : x ^ 600 < y → x ≤ 2 := fun _ => by
+  interval (depth := 0)
+
 -- Congruence follows local definitions as well as literal arithmetic applications.
 example (x : ℝ) (hx : x ∈ Set.Icc (-1) 1) : |x| ^ 2 + 1 ≤ 2 := by
   let square := |x| ^ 2

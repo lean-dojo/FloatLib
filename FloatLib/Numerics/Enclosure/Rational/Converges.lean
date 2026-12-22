@@ -169,6 +169,17 @@ theorem prefixed (h : Converges intervals x) {first : Nat → RationalInterval} 
   · exact h.lo.congr' (hev.mono fun n hn => by simp only [hn])
   · exact h.hi.congr' (hev.mono fun n hn => by simp only [hn])
 
+/-- A choice at every index among finitely many sequences that converge to `x` converges to `x`. -/
+theorem select {ι : Type*} {family : ι → Nat → RationalInterval} {members : Finset ι}
+    (h : ∀ i ∈ members, Converges (family i) x) {choice : Nat → ι}
+    (hchoice : ∀ n, choice n ∈ members) : Converges (fun n => family (choice n) n) x := by
+  refine ⟨fun n => (h _ (hchoice n)).contains n, tendsto_def.mpr fun s hs => ?_,
+    tendsto_def.mpr fun s hs => ?_⟩
+  · filter_upwards [(eventually_all_finset members).mpr fun i hi => (h i hi).lo hs] with n hn
+      using hn _ (hchoice n)
+  · filter_upwards [(eventually_all_finset members).mpr fun i hi => (h i hi).hi hs] with n hn
+      using hn _ (hchoice n)
+
 /-- A convergent sequence sampled along indices that tend to infinity converges. -/
 theorem comp (h : Converges intervals x) {index : Nat → Nat}
     (hindex : Tendsto index atTop atTop) : Converges (fun n => intervals (index n)) x :=

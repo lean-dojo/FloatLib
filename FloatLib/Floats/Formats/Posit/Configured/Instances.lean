@@ -15,9 +15,10 @@ public import FloatLib.Floats.Formats.Posit.Formatting
 # Rational construction, comparison, display, and literal instances for configured posits
 
 `ofRat` and numeric literals round once from an exact rational, so `(.ofRat (1 / 3) : Posit16)`
-is one third rounded once into a 16-bit posit, and no value passes through a host float. Display
-and comparison work on the exact-width model, whichever packed carrier the width selected. A value
-prints as its mathematical value, and NaR compares below every real posit.
+is one third rounded once into a 16-bit posit, and no value passes through a host float. A decimal
+literal's exponent is clamped first, as in parsing, so `1e5000000000` builds no huge power of
+ten. Display and comparison work on the exact-width model, whichever packed carrier the width
+selected. A value prints as its mathematical value, and NaR compares below every real posit.
 -/
 
 @[expose] public section
@@ -74,12 +75,21 @@ instance {format : Format} {plan : Configured.StoragePlan format} {code : Type}
     OfNat (FloatLib.Floats.ExecFloat (Configured.Family format code plan)) value where
   ofNat := ExecFloat.Posit.ofRat (value : Rat)
 
-/-- Decimal literals are rounded once from an exact rational, never through a host float. -/
+/--
+Decimal literals are rounded once from their exact rational value, never through a host float.
+
+A decimal exponent beyond the posit range is first moved to the nearest exponent that still
+saturates (`Model.clampDecimal`), which leaves the rounded posit unchanged
+(`ExecFloat.Posit.ofScientific_eq_ofRat`), so a literal such as `1e5000000000` builds no huge
+power of ten.
+-/
 instance {format : Format} {plan : Configured.StoragePlan format} {code : Type}
     [FloatLib.Floats.ExecFloat.ModelCodec plan (Model format) code] :
     OfScientific (FloatLib.Floats.ExecFloat (Configured.Family format code plan)) where
   ofScientific mantissa exponentSign decimalExponent :=
-    ExecFloat.Posit.ofRat (OfScientific.ofScientific mantissa exponentSign decimalExponent : Rat)
+    ExecFloat.Posit.ofRat (Model.clampDecimal format
+      { negative := false, significand := mantissa,
+        exponent := if exponentSign then -(decimalExponent : Int) else decimalExponent }).toRat
 
 /-- Posit negation is whole-word two's complement and fixes zero and NaR. -/
 instance {format : Format} {plan : Configured.StoragePlan format} {code : Type}

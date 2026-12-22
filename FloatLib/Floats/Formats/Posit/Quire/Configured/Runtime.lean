@@ -165,7 +165,8 @@ Subtract one exact configured-posit product with no intermediate rounding. -/
     (ExecFloat.Posit.toModel left) (ExecFloat.Posit.toModel right)
 
 /-- Posit Standard (2022), §5.11.
-Round a configured quire once into its associated configured posit. -/
+Round a configured quire once into its associated configured posit, by the §4.1 rule of
+`Quire.Model.qToP`. -/
 @[inline] def qToP
     (value : Formats.Posit.Quire.Model format) :
     FloatLib.Floats.ExecFloat (Configured.Family format code plan) :=

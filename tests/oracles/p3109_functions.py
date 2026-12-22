@@ -28,18 +28,22 @@ import subprocess
 import gmpy2 as g
 
 from p3109_comparison import Format, pow2
-from posit_functions import elementary_bounds, enclosure
+from posit_functions import directed, elementary_bounds, enclosure
 
 
 MODE_COUNT = 27  # Six deterministic modes and all words at widths 0, 1, 2.
 PRECISIONS = (192, 384, 768, 1536, 3072)
 precision_counts = Counter()
-UNARY_NAMES = (
+# The unary functions of the report (4.10.9 to 4.10.13). Chapter 5 has a block and a scaled
+# operation for each of them, and for no other function.
+REPORT_UNARY_NAMES = (
     "Log", "Log2", "LogOnePlus", "Exp", "Exp2", "ExpMinusOne",
     "Sin", "Cos", "Tan", "ArcSin", "ArcCos", "ArcTan", "Sinh", "Cosh",
     "Tanh", "ArcSinh", "ArcCosh", "ArcTanh", "SinPi", "CosPi", "TanPi",
     "ArcSinPi", "ArcCosPi", "ArcTanPi", "Softplus",
-    # IEEE 754-2019 9.2 functions that the report does not list (FloatLib extensions).
+)
+# IEEE 754-2019 9.2 functions that the report does not list (FloatLib extensions).
+UNARY_NAMES = REPORT_UNARY_NAMES + (
     "Exp10", "Exp2MinusOne", "Exp10MinusOne", "Log10", "Log2OnePlus", "Log10OnePlus", "Cbrt",
 )
 
@@ -152,15 +156,15 @@ NAMES = {
 
 
 def angle_bounds(precision, multiple):
-    numerator = enclosure(precision, lambda: g.const_pi() * g.mpq(
-        multiple.numerator, multiple.denominator))
-    # For a negative multiplier the directed expression still encloses the
-    # product because MPFR multiplies the rounded pi in the opposite direction.
-    if multiple < 0:
-        positive = enclosure(precision, lambda: g.const_pi() * g.mpq(
-            -multiple.numerator, multiple.denominator))
-        return -positive[1], -positive[0]
-    return numerator
+    """Directed bounds of `multiple * pi` at `precision` bits."""
+    magnitude = enclosure(precision, lambda: g.const_pi() * g.mpq(
+        abs(multiple.numerator), multiple.denominator))
+    if multiple >= 0:
+        return magnitude
+    # A negative multiple swaps the bounds of the magnitude. The negation is exact at their own
+    # precision, which the default 53-bit context would round them to.
+    return (directed(precision, g.RoundDown, lambda: -magnitude[1]),
+            directed(precision, g.RoundUp, lambda: -magnitude[0]))
 
 
 def real_projection(target, name, x, y=None, angle=None, integer=None):
@@ -169,10 +173,12 @@ def real_projection(target, name, x, y=None, angle=None, integer=None):
             if angle is not None:
                 lower, upper = angle_bounds(precision, angle)
             elif name == "softplus":
-                # Both functions are increasing, so directed composition
-                # encloses the exact result. Rational arguments are exact.
-                lower, upper = enclosure(precision, lambda: g.log1p(
-                    g.exp(g.mpfr(g.mpq(x.numerator, x.denominator)))))
+                # Softplus is x + log1p(exp(-x)), and every step of either form is
+                # increasing, so directed composition encloses the exact result. Above
+                # zero the second form keeps the tiny term next to a large x.
+                value = g.mpq(x.numerator, x.denominator)
+                lower, upper = enclosure(precision, (lambda: value + g.log1p(g.exp(-value)))
+                                         if x > 0 else (lambda: g.log1p(g.exp(value))))
             else:
                 lower, upper = elementary_bounds(precision, name, x, y, integer)
         except ArithmeticError:

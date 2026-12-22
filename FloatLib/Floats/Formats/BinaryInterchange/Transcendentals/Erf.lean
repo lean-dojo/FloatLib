@@ -22,7 +22,8 @@ public import FloatLib.Tactic.Roundoff.Extension
 are functions of `LimitRounding`: the real result is known by the convergent enclosures
 `Enclosure.erf`, and it is rounded once when an enclosure decides the rounding.
 
-For an IEEE descriptor and a finite argument:
+For an IEEE descriptor and a finite argument (for `erf_eq_roundReal` and `erf_roundsTo` other than
+a zero, whose sign the result keeps):
 
 * `erf_eq_roundReal`, `erfc_eq_roundReal`: a certified result (`erfCertified`, `erfcCertified`)
   is the real result rounded once in the direction `mode`. `erf_roundsTo` and `erfc_roundsTo`
@@ -39,7 +40,8 @@ Whether a result is certified is decided by evaluation. Some finite arguments ha
 certificate: in binary32, `erf 100` rounded downward is one of them. The bound holds there too.
 
 Special values (C23 F.10.8.1 and F.10.8.2): `erf (±0) = ±0`, `erf (±∞) = ±1`, `erfc (0) = 1`,
-`erfc (+∞) = +0`, `erfc (-∞) = 2`, and a NaN gives that NaN quieted.
+`erfc (+∞) = +0`, `erfc (-∞)` is `2` rounded in the direction `mode`, which is `2` in every
+format that represents it, and a NaN gives that NaN quieted.
 
 Next to `±1` an enclosure of `erf x` can keep an end at `±1`, and then it does not decide a
 rounding toward zero. A certificate is not promised there, nor needed for the bound.
@@ -233,9 +235,9 @@ theorem erf_finite_rounding (hfmt : fmt.isIEEE = true) {x : Model fmt}
 
 /--
 The rules of the complementary error function (C23 F.10.8.2): `erfc 0 = 1`, `erfc (+∞) = +0`,
-`erfc (-∞) = 2`, and at every other finite operand the enclosures `Enclosure.erfc` of `erfc x`, a
-positive real. From enclosures the result is the real result rounded once where it is certified, and
-within the bound of a limit rounding otherwise.
+`erfc (-∞)` the rounding of `2`, and at every other finite operand the enclosures `Enclosure.erfc`
+of `erfc x`, a positive real. From enclosures the result is the real result rounded once where it is
+certified, and within the bound of a limit rounding otherwise.
 -/
 def erfcRule : Operand → Rule
   | .finite _ value =>
@@ -257,8 +259,8 @@ The complementary error function `erfc x = 1 - erf x`, rounded in the direction 
 For an IEEE descriptor and a finite argument, a certified result is `erfc x` rounded once
 (`erfc_eq_roundReal`), also where `erfc x` is far below the least positive number, and every
 finite result is within `u |erfc x| + 2 η` of it (`erfc_finite_rounding`). `erfc 0 = 1`,
-`erfc (+∞) = +0`,
-`erfc (-∞) = 2`, and a NaN gives that NaN quieted.
+`erfc (+∞) = +0`, `erfc (-∞)` is `2` rounded in the direction `mode`, and a NaN gives that NaN
+quieted.
 -/
 def erfc (x : Model fmt) (mode : IEEERoundingMode := .nearest) : Model fmt :=
   (erfcChecked x mode).1

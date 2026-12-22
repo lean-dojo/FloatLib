@@ -20,9 +20,12 @@ case "${1:-}" in
     ;;
 esac
 
-# Reuse source discovery for all Lean entry points, including benchmark and site tools.
+# Reuse source discovery for all Lean entry points, including benchmark and site tools. A
+# lakefile can set an option for every module, so the lakefiles are read too, Lean and TOML ones.
 mapfile -t trust_sources < <(
   floatlib_lean_files FloatLib.lean FloatLib tests benchmarks site
+  git ls-files --cached --others --exclude-standard -- 'lakefile.lean' '*/lakefile.lean' \
+    'lakefile.toml' '*/lakefile.toml' ':(exclude)**/.lake/**'
 )
 
 # The opt-in host-FPU operations carry no refinement certificate. Every import of their module
@@ -82,9 +85,11 @@ allowed_imports = {
 unchecked_module = os.environ["FLOATLIB_UNCHECKED_MODULE"]
 # The separate native 16-bit carriers trust host IEEE binary32 and Figueroa's double-rounding
 # argument. Arithmetic remains unchecked; narrowing, widening and normalization are proved.
+# The test imports the module twice: publicly, and as `meta` for the `#eval` checks of the
+# carriers' `Repr` instances, which run at elaboration time.
 allowed_carrier_imports = {
     "FloatLib/Floats/Formats/IEEE754.lean": 1,
-    "tests/FloatLibTests/Regression/BinaryInterchange/NativeHalf.lean": 1,
+    "tests/FloatLibTests/Regression/BinaryInterchange/NativeHalf.lean": 2,
 }
 carrier_module = "FloatLib.Floats.Formats.IEEE754.Native.Half"
 raw_pattern = re.compile(r'r(#*)"')
@@ -92,42 +97,49 @@ char_pattern = re.compile(r"'(?:\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|.)|[^'\\\n]
 word_pattern = re.compile(r"[\w'!?]+")
 
 
-def mask_lean(source):
-    """Blank comments/literal text without moving offsets or newlines; retain interpolation holes."""
-    masked = list(source)
+def mask_lean(source, keep_strings=False):
+    """Blank comments/literal text without moving offsets or newlines; retain interpolation holes.
+    With `keep_strings`, string text stays as code: a lakefile passes options in strings.
 
-    def blank(start, end):
-        for pos in range(start, end):
-            if source[pos] != "\n":
-                masked[pos] = " "
+    The source alone does not say whether Lean interpolates a string, since a macro such as
+    `throwError` decides it, and the two readings of a string with a brace can end at different
+    quotes. So both are followed from every such string, and the text that is code in some reading
+    that reaches the end of the file is retained."""
+    done = (None, len(source), ())
 
-    def string(start):
-        blank(start, start + 1)
-        pos = start + 1
+    def plain_end(start):
+        """The offset after the string literal at `start` read as plain text, and whether the
+        literal holds a brace."""
+        pos, brace = start + 1, False
         while pos < len(source):
             if source[pos] == '"':
-                blank(pos, pos + 1)
-                return pos + 1
-            if source[pos] == "\\":
-                end = min(pos + 2, len(source))
-                blank(pos, end)
-                pos = end
-            elif source[pos] == "{":
-                # Bare strings can be interpolated by Lean syntax (e.g. throwError). Treat all
-                # brace holes conservatively as code, including nested strings and comments.
-                pos = code(pos + 1, braces=1)
-            else:
-                blank(pos, pos + 1)
-                pos += 1
-        raise ValueError(f"unterminated string at offset {start}")
+                return pos + 1, brace
+            brace |= source[pos] == "{"
+            pos += 2 if source[pos] == "\\" else 1
+        return None, brace
 
-    def code(pos, braces=0):
+    def text(start, holes):
+        """Read the text of an interpolated string up to its next hole or its end."""
+        pos = start
+        while pos < len(source):
+            kept = [(start, pos + 1)] if keep_strings else [(pos, pos + 1)]
+            if source[pos] == '"':
+                return [(kept if keep_strings else [], ("code", pos + 1, holes))]
+            if source[pos] == "{":
+                return [(kept, ("code", pos + 1, holes + (1,)))]
+            pos += 2 if source[pos] == "\\" else 1
+        return []
+
+    def code(pos, holes):
+        """Read code up to the next string with a brace, the end of the innermost hole or the end
+        of the file. `holes` has the open braces of each enclosing interpolation hole."""
+        kept, begin = [], pos
+        braces = holes[-1] if holes else 0
         while pos < len(source):
             start = pos
             if source.startswith("--", pos):
                 end = source.find("\n", pos)
                 pos = len(source) if end < 0 else end
-                blank(start, pos)
             elif source.startswith("/-", pos):
                 depth = 1
                 pos += 2
@@ -141,44 +153,105 @@ def mask_lean(source):
                     else:
                         pos += 1
                 if depth:
-                    raise ValueError(f"unterminated comment at offset {start}")
-                blank(start, pos)
+                    return []
             elif source[pos] == "r" and (raw := raw_pattern.match(source, pos)):
                 # Raw literals close with the opening number of hashes; escapes do not apply.
                 closer = '"' + raw[1]
                 end = source.find(closer, raw.end())
                 if end < 0:
-                    raise ValueError(f"unterminated raw string at offset {start}")
+                    return []
                 pos = end + len(closer)
-                blank(start, pos)
+                if keep_strings:
+                    continue
             elif source[pos] == '"':
-                pos = string(pos)
+                end, brace = plain_end(pos)
+                if brace:
+                    kept.append((begin, pos))
+                    inside = holes[:-1] + (braces,) if holes else ()
+                    readings = [(kept, ("text", pos + 1, inside))]
+                    if end is not None:
+                        shown = kept + [(pos, end)] if keep_strings else kept
+                        readings.append((shown, ("code", end, inside)))
+                    return readings
+                if end is None:
+                    return []
+                pos = end
+                if keep_strings:
+                    continue
             elif source[pos] == "'" and (char := char_pattern.match(source, pos)):
                 pos = char.end()
-                blank(start, pos)
             elif source[pos] == "«":
                 end = source.find("»", pos + 1)
                 if end < 0:
-                    raise ValueError(f"unterminated quoted identifier at offset {start}")
+                    return []
                 pos = end + 1
+                continue
             elif word := word_pattern.match(source, pos):
                 # Skip whole identifiers, including primes, so an internal r or apostrophe
                 # cannot be mistaken for the start of a literal.
                 pos = word.end()
+                continue
             else:
-                if braces:
-                    if source[pos] == "{":
-                        braces += 1
-                    elif source[pos] == "}":
-                        braces -= 1
-                        if not braces:
-                            return pos + 1
                 pos += 1
-        if braces:
-            raise ValueError("unterminated interpolation hole")
-        return pos
+                if holes and source[start] == "{":
+                    braces += 1
+                elif holes and source[start] == "}":
+                    braces -= 1
+                    if not braces:
+                        return [(kept + [(begin, pos)], ("text", pos, holes[:-1]))]
+                continue
+            # A comment or a literal was read: it is blank.
+            kept.append((begin, start))
+            begin = pos
+        return [] if holes else [(kept + [(begin, pos)], done)]
 
-    code(0)
+    # Follow every reading, then keep the steps from which the end of the file is reached.
+    first = ("code", 0, ())
+    sources, pending = {first: []}, [first]
+    while pending:
+        state = pending.pop()
+        kind, pos, holes = state
+        for kept, following in (code if kind == "code" else text)(pos, holes):
+            if following not in sources:
+                sources[following] = []
+                if following != done:
+                    pending.append(following)
+            sources[following].append((state, kept))
+    if done not in sources:
+        raise ValueError("no reading of the string literals and comments reaches the end")
+    masked = [char if char == "\n" else " " for char in source]
+    complete, pending = {done}, [done]
+    while pending:
+        for state, kept in sources[pending.pop()]:
+            for start, end in kept:
+                masked[start:end] = source[start:end]
+            if state not in complete:
+                complete.add(state)
+                pending.append(state)
+    return "".join(masked)
+
+
+def mask_toml(source):
+    """Blank the comments of a TOML lakefile without moving offsets or newlines. String text stays
+    as code: option names and compiler arguments are strings there."""
+    masked = list(source)
+    pos = 0
+    while pos < len(source):
+        quote = next((q for q in ('"""', "'''", '"', "'") if source.startswith(q, pos)), None)
+        if quote:
+            end = pos + len(quote)
+            while not source.startswith(quote, end):
+                if end >= len(source) or (len(quote) == 1 and source[end] == "\n"):
+                    raise ValueError(f"unterminated string at offset {pos}")
+                end += 2 if quote[0] == '"' and source[end] == "\\" else 1
+            pos = end + len(quote)
+        elif source[pos] == "#":
+            end = source.find("\n", pos)
+            end = len(source) if end < 0 else end
+            masked[pos:end] = " " * (end - pos)
+            pos = end
+        else:
+            pos += 1
     return "".join(masked)
 
 
@@ -221,60 +294,132 @@ native_sites, replacement_sites, unsafe_sites, import_sites, carrier_import_site
 )
 errors = []
 token_pattern = re.compile(r"«[^»]*»|[\w']+|:=|[^\s]", re.UNICODE)
-# Keep the existing ban on unproved declarations, now across multiline attributes/modifiers.
+# `axiom` is a keyword, so the token declares an axiom wherever it stands: after `set_option ...
+# in`, after another command on the same line, or in a syntax quotation. `Declaration.axiomDecl`
+# declares one through the kernel. Lean 3's `constant` is caught at the start of a line, after
+# attributes and modifiers.
+unproved_keywords = {"axiom"}
+# With the option `debug.skipKernelTC`, or through `addDeclWithoutChecking` or `addDeclCore`, a
+# theorem enters the environment without the kernel's check and is not an axiom, so neither the
+# compiled audit nor `#print axioms` shows it. Only `kernel-replay.sh` would.
+unproved_names = {"axiomDecl", "skipKernelTC", "addDeclWithoutChecking", "addDeclCore"}
 unproved = re.compile(
     r"(?m)^\s*(?:@\[[^]]*\]\s*)*"
     r"(?:(?:private|protected|public|local|scoped|noncomputable|unsafe|partial)\s+)*"
-    r"(?:axiom|constant|constants)\b")
+    r"(?:constant|constants)\b")
 
-for path in sys.argv[1:]:
-    source = Path(path).read_text()
+
+def scan(path, source, sites):
+    """Report the unproved declarations and proof placeholders of one source as errors, and
+    record its trust sites in `sites`, one list for each kind."""
+    found = []
     newlines = [-1] + [match.start() for match in re.finditer("\n", source)]
 
     def location(offset):
         line = bisect_right(newlines, offset - 1)
         return f"{path}:{line}:{offset - newlines[line - 1]}"
 
+    if path.endswith(".toml"):
+        masked = mask_toml(source)
+    else:
+        masked = mask_lean(source, keep_strings=Path(path).name == "lakefile.lean")
+    tokens = list(token_pattern.finditer(masked))
+    # Quoted identifiers can spell the same attribute, module or config field name.
+    words = [token[0].removeprefix("«").removesuffix("»") for token in tokens]
+    for hit in unproved.finditer(masked):
+        found.append(f"{location(hit.end())}: unproved declaration")
+    for index, word in enumerate(words):
+        where = location(tokens[index].start())
+        # A quoted `«axiom»` and a name after a dot, such as `ConstantKind.axiom`, are
+        # identifiers, not the keyword.
+        after_dot = index > 0 and tokens[index - 1][0] == "." and (
+            tokens[index - 1].end() == tokens[index].start())
+        if (tokens[index][0] in unproved_keywords and not after_dot) or word in unproved_names:
+            found.append(f"{where}: unproved declaration")
+        # In a dotted name such as the option `linter.style.admit` the two keywords are components.
+        component = after_dot and index > 1 and re.fullmatch(r"[\w']+", tokens[index - 2][0]) and (
+            tokens[index - 2].end() == tokens[index - 1].start())
+        if word == "sorryAx" or (word in {"sorry", "admit"} and not component):
+            found.append(f"{where}: proof placeholder {word}")
+        if word == "unsafe" and not aesop_rule_safety(words, index):
+            sites["unsafe"].append(where)
+        if word in {"native_decide", "bv_decide", "bv_check"} or (
+                word == "decide" and decide_native(words, index)):
+            sites["native"].append(where)
+        if word in {"implemented_by", "extern"}:
+            before = index - 1
+            while before >= 1 and words[before] == ".":
+                before -= 2
+            if before >= 0 and words[before] in {"local", "scoped"}:
+                before -= 1
+            # Attribute entries may start after '[' or a comma, with any whitespace.
+            # A similarly shaped ordinary list is deliberately flagged for review too.
+            if before >= 0 and words[before] in {"[", ","}:
+                sites["replacement"].append(where)
+        if word == "import":
+            after = index + 1
+            if after < len(words) and words[after] == "all":
+                after += 1
+            end = after + 1
+            while end + 1 < len(words) and words[end] == ".":
+                end += 2
+            imported_module = "".join(words[after:end])
+            if imported_module == unchecked_module:
+                sites["import"].append(where)
+            if imported_module == carrier_module:
+                sites["carrier"].append(where)
+    return found
+
+
+# The scan first checks itself: an axiom or a placeholder is found wherever it stands, an
+# identifier, a comment or a string that spells the word is not one, and a brace group in a string
+# literal counts as code, since Lean interpolates a string after `s!`, `m!`, `throwError` and other
+# macros. An unmatched brace or a quote inside a hole hides nothing that follows. In a lakefile,
+# Lean or TOML, an option in a string counts and one in a comment does not.
+lakefile_cases = (
+    ("lakefile.lean", "moreLeanArgs := #[\"-Ddebug.skipKernelTC=true\"] -- axiom", 1, 0),
+    ("lakefile.toml", "moreLeanArgs = [\"-Ddebug.skipKernelTC=true\"] # axiom", 1, 0),
+    ("lakefile.toml", "name = 'floatlib' # debug.skipKernelTC, sorry", 0, 0),
+)
+for path, snippet, unproved_count, native_count in [("self-test", *case) for case in (
+    ("axiom a : True", 1, 0),
+    ("set_option autoImplicit false in axiom a : True", 1, 0),
+    ("def a : Nat := 1 axiom b : True", 1, 0),
+    ("open Nat in\n@[simp] private axiom c : True", 1, 0),
+    ("macro \"m\" : command => `(axiom d : True)", 1, 0),
+    ("run_cmd Lean.addDecl (.axiomDecl declaration)", 1, 0),
+    ("example : False := by admit", 1, 0),
+    ("example : False := _root_.sorryAx _", 1, 0),
+    ("def options := #[⟨`weak.linter.style.admit, true⟩]", 0, 0),
+    ("set_option debug.skipKernelTC true in theorem a : False := bogus", 1, 0),
+    ("#eval env.addDeclWithoutChecking declaration", 1, 0),
+    ("def «axiom» : Nat := 1 -- axiom\n/- axiom -/ #eval \"axiom\" ++ s!\"{1}\"", 0, 0),
+    ("def kind : Lean.ConstantKind → Bool\n  | .axiom => Lean.ConstantKind.axiom == .thm", 0, 0),
+    ("example : True := by native_decide", 0, 1),
+    ("#eval (\"{native_decide}\" : String)", 0, 1),
+    ("def s := \"{\"\naxiom a : False\nexample : True := by native_decide\ndef t := \"}\"", 1, 1),
+    ("def s := \"{\"\nexample : False := by sorry", 1, 0),
+    ("def s := \"}\"\naxiom a : False\ndef t := s!\"{s ++ \"{\"}\"\naxiom b : False", 2, 0),
+    ("#eval s!\"{'\"'}\"\naxiom a : False -- \"", 1, 0),
+)] + list(lakefile_cases):
+    sites = defaultdict(list)
+    found = scan(path, snippet, sites)
+    if (len(found), len(sites["native"])) != (unproved_count, native_count):
+        errors.append(f"trust-surface self-test: {snippet!r} gives {len(found)} unproved "
+                      f"declarations and {len(sites['native'])} native sites, expected "
+                      f"{unproved_count} and {native_count}")
+
+for path in sys.argv[1:]:
+    sites = defaultdict(list)
     try:
-        masked = mask_lean(source)
-        tokens = list(token_pattern.finditer(masked))
-        # Quoted identifiers can spell the same attribute, module or config field name.
-        words = [token[0].removeprefix("«").removesuffix("»") for token in tokens]
-        for hit in unproved.finditer(masked):
-            errors.append(f"{location(hit.end())}: unproved declaration")
-        for index, word in enumerate(words):
-            where = location(tokens[index].start())
-            if word in {"sorry", "sorryAx", "admit"}:
-                errors.append(f"{where}: proof placeholder {word}")
-            if word == "unsafe" and not aesop_rule_safety(words, index):
-                unsafe_sites[path].append(where)
-            if word in {"native_decide", "bv_decide", "bv_check"} or (
-                    word == "decide" and decide_native(words, index)):
-                native_sites[path].append(where)
-            if word in {"implemented_by", "extern"}:
-                before = index - 1
-                while before >= 1 and words[before] == ".":
-                    before -= 2
-                if before >= 0 and words[before] in {"local", "scoped"}:
-                    before -= 1
-                # Attribute entries may start after '[' or a comma, with any whitespace.
-                # A similarly shaped ordinary list is deliberately flagged for review too.
-                if before >= 0 and words[before] in {"[", ","}:
-                    replacement_sites[path].append(where)
-            if word == "import":
-                after = index + 1
-                if after < len(words) and words[after] == "all":
-                    after += 1
-                end = after + 1
-                while end + 1 < len(words) and words[end] == ".":
-                    end += 2
-                imported_module = "".join(words[after:end])
-                if imported_module == unchecked_module:
-                    import_sites[path].append(where)
-                if imported_module == carrier_module:
-                    carrier_import_sites[path].append(where)
+        errors.extend(scan(path, Path(path).read_text(), sites))
     except ValueError as error:
         errors.append(f"{path}: lexical trust scan failed: {error}")
+    for kind, table in (("native", native_sites), ("replacement", replacement_sites),
+                        ("unsafe", unsafe_sites), ("import", import_sites),
+                        ("carrier", carrier_import_sites)):
+        if sites[kind]:
+            table[path].extend(sites[kind])
 
 
 def check_counts(label, actual, allowed):

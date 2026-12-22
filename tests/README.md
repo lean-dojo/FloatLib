@@ -3,8 +3,8 @@
 We prove general properties in Lean, compare our compiled arithmetic with independent
 implementations, and audit which axioms and execution mechanisms the proofs depend on. Those
 comparisons earn their place next to the proofs, because they can catch a misreading of a
-standard as well as a runtime bug. Run these commands from the repository root, after the
-[project setup](../README.md#installation).
+standard as well as an error in the implementation. Run these commands from the repository
+root, after the [project setup](../README.md#installation).
 
 ```bash
 bash tests/verify.sh
@@ -78,11 +78,14 @@ The other modules under `Numerics/` test the interval evaluator on its own, with
 exact and rounded endpoints (`Exact`, `Rounding`, `Roundings`), the table of elementary functions
 and its settings (`ElementaryTable`, `SharpTrig`, `Total`), the standard calls (`Standard`), the
 diagnosis of an evaluation that fails (`Diagnose`) and affine ranges (`Affine`, `AffineExpr`).
+`Angle` checks the relative accuracy of the cosine and sine enclosures at a point angle.
 
 Native suites cover models, public instances, rounding policies, integer kernels, tiny formats,
 transcendental kernels (behind the named `Configured.Transcendentals` import), exact
-rational-power comparisons and the posit operations that use them, host-FPU behavior, and a smoke
-run of the format-comparison example. `powers` prints the time of each of its groups.
+rational-power comparisons and the posit operations that use them, the exact numerics at extreme
+arguments, host-FPU behavior, and a smoke run of the format-comparison example. `powers` prints
+the time of each of its groups, and `numerics` also fails a group that takes more than five
+seconds.
 `reduction`, which `all` leaves out, tests sine and cosine arguments whose reduction computes the
 `2^20`- and `2^21`-bit levels of `2 / pi` (several seconds of first-use work), and it prints its
 time too. For the example, the smoke run passes as long as the demonstration returns without
@@ -115,11 +118,10 @@ To run the comparisons:
 | `bash tests/oracles/check.sh --profile quick` | Build current source and run a bounded set of independent comparisons and native checks |
 | `bash tests/oracles/check.sh --profile release` | Build current source and run the full set of comparisons supported by the runner |
 
-The verifier validates the files and source information recorded with each result, regenerates
-the figures, and compares the recorded library, build, test, and benchmark inputs with your
-checkout. Documentation changes don't affect that comparison. By contrast, the `quick` and
-`release` profiles run the outside tools on the current source and environment. Their
-runner inherits CPU affinity, caps its default worker count at the available CPUs or eight, and
+Both profiles run the outside tools on the current source and environment. A results directory
+records the commit, a hash of the uncommitted changes, the log and status of each suite, a summary
+with its figure, and a manifest with the checksum of every file. The runner
+inherits CPU affinity, caps its default worker count at the available CPUs or eight, and
 writes to a new directory under `TMPDIR` (normally `/tmp`). To pick a different new directory,
 use `--results`.
 
@@ -180,6 +182,8 @@ table below says where each mechanism is and what audits it.
 | `native_decide` in conformance | `FloatLibTests/Conformance/**` | exact counts in `checks/trust-surface.sh`; none in library semantics |
 | `unsafe` expression evaluation in the inspection command | `FloatLib/Tactic/FloatInfo/Inspection.lean` | one use in `readString`, counted by `checks/trust-surface.sh` |
 | `unsafe` site-export entry point | `site/tooling/ExportNodes.lean` | one use in `main`, counted by `checks/trust-surface.sh` |
+| `unsafe` evaluation of closed formats and profiles | `FloatLib/Tactic/Refines.lean` | one `evalExpr` use, counted by `checks/trust-surface.sh` |
+| `unsafe` evaluation of a program for a report | `FloatLib/Tactic/Roundoff/Check.lean` | one evaluation and its safety note, two words counted by `checks/trust-surface.sh` |
 | `unsafe` evaluation of a registered extension | `FloatLib/Tactic/Roundoff/Extension.lean` | one `evalConstCheck` use, counted by `checks/trust-surface.sh` |
 
 We use `native_decide` when native evaluation makes a useful finite check faster. It saves time
@@ -206,10 +210,14 @@ audit doesn't hold is checked through the ones that use it. We add `import all` 
 certificates, the backend proof modules that every client imports privately and the packed FP8
 tables, so their declarations are checked directly. Declarations neither held nor used, mostly
 compiler-generated auxiliaries, fall outside the audit. For those, `checks/trust-surface.sh`
-rejects `sorry` and `axiom` in every source, and it loads every level of every library module
+rejects `sorry`, `sorryAx`, `admit`, the `axiom` keyword wherever it stands in code and
+`Declaration.axiomDecl` in every source and lakefile, and it loads every level of every library module
 and fails if the kernel holds one of the library's constants as an axiom. Lean keeps a declaration
 that its kernel rejects as an axiom, so this is how a rejected proof that a command left behind
-gets caught. Axioms.lean also compares the posit decoder's
+gets caught. The option `debug.skipKernelTC` and the functions `addDeclWithoutChecking` and
+`addDeclCore` can add a theorem that the kernel never saw and that is not an axiom, so the script
+rejects these names in the sources too, and `checks/kernel-replay.sh` checks the compiled result.
+Axioms.lean also compares the posit decoder's
 actual replacement with the two endpoints of its general equality theorem, since collecting
 axioms alone can't establish that relationship.
 [RootImports.lean](FloatLibTests/Conformance/Trust/RootImports.lean) inspects the root's complete
@@ -270,6 +278,10 @@ and `Tactic.PositForm` one at a time, with only the FloatLib objects and Lean it
 bash tests/checks/plain-file.sh
 ```
 
+A plain file also gets every keyword of the modules below its imports.
+[Words.lean](FloatLibTests/Plain/Words.lean), a plain file of the test library, uses each word
+inside a FloatLib command as a name, and fails when FloatLib makes another plain word a keyword.
+
 ## Layout
 
 | Path | Contents |
@@ -277,6 +289,7 @@ bash tests/checks/plain-file.sh
 | `Check.lean` / `Oracle.lean` | Native driver; external-tool commands |
 | `FloatLibTests/Conformance/` | Symbolic API integration, automation, trust, and selected finite checks |
 | `FloatLibTests/Tactic/` | Tactics, commands and attributes: `roundoff`, `interval`, `float_decide`, the backend tags, `#float_info` |
+| `FloatLibTests/Plain/` | A file without a `module` line: the words of the commands stay free for names |
 | `FloatLibTests/Numerics/` | Stochastic rounding, and the interval evaluator without the tactic |
 | `FloatLibTests/Regression/` | Executable arithmetic and backends |
 | `FloatLibTests/Fixtures/` | Shared encodings (also used by benchmarks) |

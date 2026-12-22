@@ -24,6 +24,14 @@ The function makes the comparisons that the reference `Model.dyadicRoundingStatu
 thresholds of the format in the direction `mode`, and against the delivered value.
 `roundStatus_eq` proves that the decoded flags and ternary value are the reference ones, for
 every format descriptor, every rounding direction, every exact value and every delivered word.
+
+The thresholds are integers about as wide as the format's exponent range, formed by a shift of that
+size, and Lean's kernel shifts by less than `2 ^ 32`. When that shift is `2 ^ 32` or more, as in an
+IEEE format whose exponent field is wider than 32 bits, it refuses the shift for a finite result,
+and `float_decide` reports that refusal. A status
+that follows from the class of the operands alone, such as that of the integral rounding of a quiet
+NaN, needs no threshold and is evaluated at every width. The delivered value alone has no such
+limit.
 -/
 
 @[expose] public section

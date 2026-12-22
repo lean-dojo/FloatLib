@@ -98,7 +98,9 @@ theorem signBit_roundDyadic (hfmt : fmt.supportsSignedZero = true) (d : Numerics
 /--
 **Nearest-even rounding of a dyadic number meets the contract of one rounding**, in every
 format, with the sign of the number: in range the result is finite and denotes the grid
-rounding, beyond it the result is the overflow word, and the sign bit is kept.
+rounding, beyond it the result is the overflow word, and in a format with signed zeros the sign
+bit is kept. A format with one zero keeps it only where its encoding can: its zero and its
+overflow NaN have one sign bit each.
 -/
 theorem roundDyadic_roundsTo (fmt : FloatFormat) (d : Numerics.Dyadic) :
     RoundsTo fmt .nearest d.toReal d.negative (roundDyadic fmt d) where

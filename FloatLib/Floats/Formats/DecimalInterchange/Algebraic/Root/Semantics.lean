@@ -262,6 +262,18 @@ theorem rootn_degree_zero_infinity (f : Format) (mode : RoundingMode) (s : Bool)
     rootn f mode (.infinity s) 0 = invalidResult := by
   simp [rootn]
 
+/-- A root of negative degree of `+∞`, or of `-∞` at an odd degree, is the zero of the sign of the
+root, negative only for `-∞`, at the least quantum exponent of the format, with no flags. -/
+theorem rootn_infinity_neg (f : Format) (mode : RoundingMode) (s : Bool) (n : Int) (hn : n < 0)
+    (hdomain : s = false ∨ n % 2 = 1) :
+    rootn f mode (.infinity s) n =
+      { value := .finite (s && decide (n % 2 = 1)) 0 f.minQuantum } := by
+  have heven : (s && decide (n % 2 = 0)) = false := by
+    rcases hdomain with rfl | hodd
+    · rfl
+    · simp [hodd]
+  simp [rootn, hn.ne, hn, heven]
+
 /-- A root of even degree, positive, negative or zero, of a negative nonzero finite datum is the
 default quiet NaN with the invalid flag. -/
 theorem rootn_negative_even (f : Format) (mode : RoundingMode) (c : Nat) (q n : Int)

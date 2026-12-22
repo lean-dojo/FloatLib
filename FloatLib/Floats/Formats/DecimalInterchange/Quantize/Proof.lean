@@ -60,6 +60,18 @@ theorem quantizeMagnitude_of_not_invalid (f : Format) (mode : RoundingMode)
   dsimp only [quantizeMagnitude] at *
   split at h <;> simp_all [invalidResult]
 
+/-- A quantization of finite data that does not raise `invalid` delivers the requested quantum:
+the datum with the first operand's sign and the second operand's quantum exponent whose
+coefficient is the exact magnitude rounded on that grid, with `inexact` exactly when the
+rounding changed the value. -/
+theorem quantize_of_not_invalid (f : Format) (mode : RoundingMode) (s t : Bool) (c d : Nat)
+    (q r : Int) (h : (quantize f mode (.finite s c q) (.finite t d r)).status.invalid = false) :
+    quantize f mode (.finite s c q) (.finite t d r) =
+      { value := .finite s (mode.roundAt s ((c : ℚ) * (10 : ℚ) ^ q) r) r
+        status := { inexact := decide ((mode.roundAt s ((c : ℚ) * (10 : ℚ) ^ q) r : ℚ) *
+          (10 : ℚ) ^ r ≠ (c : ℚ) * (10 : ℚ) ^ q) } } :=
+  quantizeMagnitude_of_not_invalid f mode s _ r h
+
 /-- Quantize raises neither underflow nor overflow, even for inexact subnormal results. -/
 theorem quantize_range_flags (f : Format) (mode : RoundingMode) (x y : Datum) :
     (quantize f mode x y).status.underflow = false ∧
@@ -91,7 +103,7 @@ private theorem quantize_toRat?_of_not_invalid (f : Format) (mode : RoundingMode
     (quantize f mode (.finite s c q) (.finite t d r)).value.toRat? =
       some ((if s then -1 else 1) * (mode.roundAt s ((c : ℚ) * (10 : ℚ) ^ q) r : ℚ) *
         (10 : ℚ) ^ r) := by
-  simp only [quantize, quantizeMagnitude_of_not_invalid f mode s _ r h, Datum.toRat?_eq]
+  simp only [quantize_of_not_invalid f mode s t c d q r h, Datum.toRat?_eq]
 
 /-- A successful quantization's error is the error of rounding the magnitude on the requested grid,
 for either sign. -/

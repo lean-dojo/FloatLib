@@ -6,8 +6,10 @@ Authors: FloatLib Team
 
 module
 
+public import FloatLib.Numerics.Enclosure.Comparison.Runtime
 public import FloatLib.Numerics.Enclosure.Elementary.Runtime
 public import FloatLib.Numerics.Enclosure.Interval.BinaryGrid
+public import FloatLib.Numerics.Enclosure.Rational.Product
 public import FloatLib.Numerics.Kernel.RootProof
 
 /-!
@@ -22,6 +24,9 @@ The degree selects the same Taylor polynomial as the rational kernels in `Elemen
 Containment holds at every degree and precision, zero included, so the precision and degree
 estimates below only guide refinement and never affect soundness. A coarse grid can give wide
 bounds, never wrong ones.
+
+`logLadder` puts binary-grid logarithms of doubling precision before the rational series of
+`Elementary.Runtime`, for the comparisons with logarithms.
 
 Long logarithm polynomials share a table of powers through rectangular splitting, as in Section 4 of
 Fredrik Johansson, [*Efficient implementation of elementary functions in the medium-precision
@@ -493,4 +498,34 @@ theorem log_def (x : ℚ) (degree precision : Nat) :
   unfold log
   rw [Kernel.Q.casesOn_lt, Kernel.Q.inv_eq]
 
+/--
+Enclose the logarithm of a positive rational to about `bits` bits relative to its size: on the
+grid of `logPrecision bits x bits` fractional bits, which adds the bits that cancel near one and
+those of a large binary logarithm, and at the degree `logSeriesDegree x` of that precision when it
+is below `bits`. Near one the series in `(x - 1) / (x + 1)` needs a few terms only, and on the
+grid a long rational costs its conversion onto the grid, not a series of its own length. The
+degree estimate is
+at least what the series of `log` need on `[1/2, 2]`, where no power of two is removed, and above
+the degree of `log 2` outside it, so it only guides the cost: the enclosure is sound at every
+degree (`contains_logRelative`).
+-/
+def logRelative (x : ℚ) (bits : Nat) : RationalInterval :=
+  let precision := logPrecision bits x bits
+  log x (min bits (logSeriesDegree x precision)) precision
+
 end FloatLib.Numerics.Enclosure.BinaryGrid
+
+namespace FloatLib.Numerics.Enclosure
+
+/--
+Enclosures of `log x` for a positive rational `x`: at the first `Comparison.probeLevels` levels
+on binary grids with `bits * 2 ^ n` bits relative to the logarithm (`BinaryGrid.logRelative`),
+and after them the rational series of degree one, two, four and so on, whose convergence is proved
+(`converges_logLadder`). The series start at degree one, which decides an argument next to one,
+such as `(1 + b) / (1 - b)` at a tiny `b`, with few and short terms.
+-/
+def logLadder (bits : Nat) (x : ℚ) : Nat → RationalInterval :=
+  RationalInterval.prefixed (fun n => BinaryGrid.logRelative x (bits * 2 ^ n))
+    Comparison.probeLevels (fun n => log x (2 ^ (n - Comparison.probeLevels)))
+
+end FloatLib.Numerics.Enclosure

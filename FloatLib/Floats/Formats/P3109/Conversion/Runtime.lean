@@ -123,6 +123,8 @@ Conversion indicators for one completed P3109 projection.
 
 The report defines no status flags, so these are FloatLib's conversion indicators:
 
+* `inexact` is `finiteInexact`: the delivered datum of a finite input is not that input, either a
+  different finite value or an infinity or NaN.
 * `overflow` is `roundedExceedsFiniteRange`: the value rounded to the descriptor's precision in the
   requested mode lies outside `[minFinite, maxFinite]`. It does not depend on the saturation mode,
   and an input that rounds to an endpoint does not overflow (Section 4.7.3, NOTE 1).
@@ -131,7 +133,12 @@ The report defines no status flags, so these are FloatLib's conversion indicator
   raise it, so this is narrower than IEEE 754 tininess.
 * `saturated` is raised only when saturation changed the rounding result and the delivered datum
   is a finite endpoint.
+* `mappedSpecial` is raised when an infinite or NaN input changes class or infinity sign.
 * `invalid` is raised for a signaling NaN source, as for binary destinations.
+
+`inexact`, `overflow` and `underflow` describe finite inputs only: an infinite or NaN input raises
+at most `saturated`, `mappedSpecial` and `invalid`, also when saturation maps an infinity to a
+finite endpoint.
 -/
 @[inline] def status
     (format : Formats.P3109.Format)

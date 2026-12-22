@@ -22,9 +22,10 @@ for `K = 3...10`. Larger descriptors use boundary samples, so validation stays q
 exercises arbitrary-width natural-number storage.
 
 The mode checks include P3109's special `P = 1` nearest-even parity rule, to-odd rounding,
-stochastic A/B/C, directed overflow, finite saturation, infinity propagation, and unsigned
-negative inputs. Configured conversion checks exercise exact, inexact, overflow, underflow,
-saturation, and special-value status through the ordinary shared API.
+stochastic A/B/C, directed overflow, finite saturation, infinity propagation, unsigned negative
+inputs, and inputs far below the least subnormal. Configured conversion checks exercise exact,
+inexact, overflow, underflow, saturation, and special-value status through the ordinary shared
+API.
 -/
 
 @[expose] public section
@@ -265,6 +266,39 @@ example :
     projectFiniteBits binary6p5ue { rounding := .towardZero }
       { negative := true, significand := 1, exponent := 0 } = 0 := by
   native_decide
+
+/-! ## Inputs far below the least subnormal
+
+Rounding reads half a quantum from the top discarded bit and builds no power of two, so an input
+whose exponent lies `10^30` below the quantum is as quick as one next to it. The values come from
+the report's formula: every input below half of the least subnormal `2^-10` of `binary8p4se` goes
+to zero, except where the mode moves it away from zero (`up` for a positive input, `down` for a
+negative one, and `toOdd`, whose odd neighbour is the least subnormal). -/
+
+/-- The six deterministic modes and the three stochastic ones with the four-bit word 15. -/
+def allModes : List P3109.RoundingMode :=
+  [.towardZero, .up, .down, .nearestAway, .nearest, .toOdd,
+    .stochasticA (.ofNat 4 15), .stochasticB (.ofNat 4 15), .stochasticC (.ofNat 4 15)]
+
+#guard allModes.map (fun rounding => projectFiniteBits .binary8p4se { rounding }
+    ⟨false, 3, -4400000000⟩) == [0, 1, 0, 0, 0, 1, 0, 0, 0]
+
+#guard allModes.map (fun rounding => projectFiniteBits .binary8p4se { rounding }
+    ⟨true, 3, -(10 ^ 30 : Int)⟩) == [0, 0, 129, 0, 0, 129, 0, 0, 0]
+
+-- A significand of 5001 bits that is exactly half of the least subnormal is a tie, and one more
+-- is above it.
+#guard [P3109.RoundingMode.nearest, .nearestAway, .towardZero].map (fun rounding =>
+    projectFiniteBits .binary8p4se { rounding } ⟨false, 2 ^ 5000, -5011⟩) == [0, 1, 0]
+
+#guard [P3109.RoundingMode.nearest, .nearestAway, .towardZero].map (fun rounding =>
+    projectFiniteBits .binary8p4se { rounding } ⟨false, 2 ^ 5000 + 1, -5011⟩) == [1, 1, 0]
+
+-- The least code of the valid descriptor `(40, 1, unsigned, finite)` is `2^(1 - 2^39)`, and
+-- converting it to `binary8p4se` gives zero, or the least subnormal toward positive infinity.
+#guard [P3109.RoundingMode.nearest, .up].map (fun rounding =>
+    (P3109.Format.binary8p4se.projectCode { rounding }
+      ((P3109.Format.unsigned 40 1 .finite).decode 1)).toNat) == [0, 1]
 
 /-! ## Configured conversion and truthful status -/
 

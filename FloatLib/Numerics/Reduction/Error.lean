@@ -195,7 +195,7 @@ theorem weight_sub_sumAbs (value : α → ℝ) (u : ℝ) (t : ReductionTree α) 
       (List.zipWith (fun x d => ((1 + u) ^ d - 1) * |value x|) t.leaves t.depths).sum := by
   simpa using (sum_zipWith_pow_sub value u 1 t 0).symm
 
-/-- The weight is at least the absolute-input scale, which it equals at `u = 0`. -/
+/-- For `0 ≤ u` the weight is at least the absolute-input scale, which it equals at `u = 0`. -/
 theorem sumAbs_le_weight (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u) (t : ReductionTree α) :
     t.sumAbs value ≤ t.weight value u := by
   induction t with
@@ -206,8 +206,8 @@ theorem sumAbs_le_weight (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u) (t : Redu
     change a.sumAbs value + b.sumAbs value ≤ (1 + u) * (a.weight value u + b.weight value u)
     nlinarith
 
-/-- No input is deeper than the schedule, so the weight is at most `(1 + u) ^ depth` times the
-absolute-input scale. -/
+/-- No input is deeper than the schedule, so for `0 ≤ u` the weight is at most `(1 + u) ^ depth`
+times the absolute-input scale. -/
 theorem weight_le_pow_depth (value : α → ℝ) (u : ℝ) (hu : 0 ≤ u) (t : ReductionTree α) :
     t.weight value u ≤ (1 + u) ^ t.depth * t.sumAbs value := by
   induction t with

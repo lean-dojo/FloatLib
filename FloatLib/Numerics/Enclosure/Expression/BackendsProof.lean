@@ -19,11 +19,12 @@ import FloatLib.Numerics.Enclosure.Expression.ElementaryTableProof
 
 The elementary enclosures contain the function value at every real member of the input
 interval, and outward rounding keeps those bounds when they're stored in another endpoint format.
-`containsReal_elementaryBounds?` is the containment theorem of `Backend.elementaryWith` at the
-settings of a configuration. `ofRoundings_sound` asks for that contract from the table it is given
-and for three rounders that read endpoints alike, and `ofRounding_sound` and `rational_sound` are
-its instances. For its algebraic operations, the integer backend uses the binary-grid arithmetic
-theorems themselves.
+`containsReal_elementaryBounds?` and `containsReal_gridElementaryBounds?` are the containment
+theorem of `Backend.elementaryWith` at the settings of a configuration. `ofRoundings_sound` asks
+for that contract from the table it is given and for three rounders that read endpoints alike,
+and `ofRounding_sound` and `rational_sound` are its instances. For its algebraic operations, the
+integer backend uses the binary-grid arithmetic theorems themselves; `binaryGridWith_sound` holds
+for every table with that contract, and `binaryGrid_sound` is its instance.
 -/
 
 public section
@@ -39,6 +40,13 @@ Successful elementary enclosures contain the function value at every real input 
 -/
 theorem containsReal_elementaryBounds? (config : Config) {op : UnaryOp}
     {I J : Interval ℚ} (h : elementaryBounds? config op I = some J)
+    {x : ℝ} (hx : I.ContainsReal some x) : J.ContainsReal some (op.eval x) :=
+  containsReal_elementaryWith _ h hx
+
+/-- Successful enclosures of the binary-grid table contain the function value at every real input
+member (`containsReal_elementaryWith`). -/
+theorem containsReal_gridElementaryBounds? (config : Config) {op : UnaryOp}
+    {I J : Interval ℚ} (h : gridElementaryBounds? config op I = some J)
     {x : ℝ} (hx : I.ContainsReal some x) : J.ContainsReal some (op.eval x) :=
   containsReal_elementaryWith _ h hx
 
@@ -120,15 +128,21 @@ theorem ofRounding_sound (R : OutwardRounding α ℚ) (config : Config := {}) :
 theorem rational_sound (config : Config := {}) : (rational config).Sound :=
   ofRounding_sound _ config
 
-/-- Direct integer arithmetic and rounded elementary bounds give a sound binary-grid backend. -/
-theorem binaryGrid_sound (config : Config := {}) : (binaryGrid config).Sound where
+/--
+Direct integer arithmetic and the rounded bounds of a table whose enclosures contain the function
+value at every real member of the input give a sound binary-grid backend.
+-/
+theorem binaryGridWith_sound (config : Config) (table : UnaryOp → Interval ℚ → Option (Interval ℚ))
+    (htable : ∀ {op : UnaryOp} {I J : Interval ℚ}, table op I = some J →
+      ∀ {x : ℝ}, I.ContainsReal some x → J.ContainsReal some (op.eval x)) :
+    (binaryGridWith config table).Sound where
   const := by
     intro q I h
     cases Option.some.inj h
     exact BinaryGrid.containsReal_enclose config.precision q
   unary := by
     intro op I J x h hx
-    simp only [binaryGrid] at hx ⊢
+    simp only [binaryGridWith] at hx ⊢
     cases op with
     | neg =>
       cases Option.some.inj h
@@ -145,19 +159,21 @@ theorem binaryGrid_sound (config : Config := {}) : (binaryGrid config).Sound whe
     | pow n =>
       by_cases hn : n = 2
       · subst n
-        simp only [binaryGrid, ↓reduceIte, Option.some.injEq] at h
+        simp only [binaryGridWith, ↓reduceIte, Option.some.injEq] at h
         subst J
         exact BinaryGrid.containsReal_square config.precision hx
-      · simp only [binaryGrid, hn, ↓reduceIte, Option.some.injEq] at h
+      · simp only [binaryGridWith, hn, ↓reduceIte, Option.some.injEq] at h
         subst J
         exact BinaryGrid.containsReal_pow config.precision hx n
     | exp | log | sin | cos | tan | asin | acos | atan | sinh | cosh | tanh | sqrt =>
-      apply (ofRounding_sound (BinaryGrid.rounding config.precision) config).unary _ hx
-      simpa [ofRounding, ofRoundings, binaryGrid, decode?, BinaryGrid.decode,
+      apply (ofRoundings_sound (BinaryGrid.rounding config.precision)
+        (BinaryGrid.rounding config.precision) (BinaryGrid.rounding config.precision) table rfl
+        rfl htable).unary _ hx
+      simpa [ofRoundings, binaryGridWith, decode?, BinaryGrid.decode,
         BinaryGrid.rounding, encloseInterval?, gridOfRational, map] using h
   binary := by
     intro op I J K x y h hx hy
-    simp only [binaryGrid] at hx hy ⊢
+    simp only [binaryGridWith] at hx hy ⊢
     cases op with
     | add =>
       cases Option.some.inj h
@@ -187,5 +203,9 @@ theorem binaryGrid_sound (config : Config := {}) : (binaryGrid config).Sound whe
       exact BinaryGrid.containsReal_fma config.precision hx hy hz
 
   call := by intros; contradiction
+
+/-- Direct integer arithmetic and rounded elementary bounds give a sound binary-grid backend. -/
+theorem binaryGrid_sound (config : Config := {}) : (binaryGrid config).Sound :=
+  binaryGridWith_sound config _ (containsReal_elementaryBounds? config)
 
 end FloatLib.Numerics.Interval.Backend

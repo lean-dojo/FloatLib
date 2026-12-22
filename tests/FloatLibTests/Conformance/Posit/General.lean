@@ -15,7 +15,9 @@ public import FloatLib.Tactic.FloatDecide
 The Posit Standard (2022) fixes two exponent bits, and `Posit.General` proves the operations of
 `Posit.KernelPath.Core` for every number of them. The expected encodings below are those of
 SoftPosit, whose 8-bit posits have no exponent bit and whose 16-bit posits have one
-(`tests/oracles/posit_general.py` makes the full comparison). Lean's kernel evaluates each
+(`tests/oracles/posit_general.py` makes the full comparison). The conversions of NaR and of a
+negative value to an unsigned integer are the exception: they follow the Posit Standard (2022),
+which gives the word with only its most significant bit set. Lean's kernel evaluates each
 operation on the natural-number encodings.
 
 The last section applies the theorems of `Posit.General` to explicit encodings, so that their
@@ -165,8 +167,8 @@ example (q : ℚ) :
     IsRoundedTo 7 2 q (Model.roundRat ({ bits := 8 } : Format) q).toNatBits :=
   roundRat_isRoundedTo { bits := 8 } q
 
--- NaR is absorbing in every operation, for every number of exponent bits, and a quotient by
--- zero is NaR.
+-- NaR is absorbing in the arithmetic operations and the change of width, for every number of
+-- exponent bits, and a quotient by zero is NaR. (`next` and `prior` step away from NaR, §5.2.)
 example (es a b : ℕ) :
     add 7 es (2 ^ 7) b = 2 ^ 7 ∧ sub 7 es a (2 ^ 7) = 2 ^ 7 ∧ mul 7 es (2 ^ 7) b = 2 ^ 7 ∧
       div 7 es a 0 = 2 ^ 7 ∧ fma 7 es a b (2 ^ 7) = 2 ^ 7 ∧
@@ -199,6 +201,18 @@ example {a : ℕ} (ha : a < 2 ^ 8) (h : signedKey 7 a + 1 < 2 ^ 8) (c : ℕ) :
 example {a : ℕ} (ha : a < 2 ^ 8) (h : 0 < signedKey 7 a) :
     signedKey 7 (prior 7 a) = signedKey 7 a - 1 :=
   signedKey_prior ha h
+
+-- With forty exponent bits, maxPos and minPos of three-bit posits are `2 ^ ± 2 ^ 40`. The
+-- conversions to a two-bit integer test the range before they shift a significand by its
+-- exponent: `±maxPos` give the sentinel `2`, `±minPos` round to zero and one converts to one.
+-- The kernel and the compiled code both evaluate them at once.
+example : [toSigned 2 40 2 3, toSigned 2 40 2 5, toSigned 2 40 2 1, toSigned 2 40 2 7,
+    toSigned 2 40 2 2, toUnsigned 2 40 2 3, toUnsigned 2 40 2 5, toUnsigned 2 40 2 1,
+    toUnsigned 2 40 2 7] = [2, 2, 0, 0, 1, 2, 2, 0, 0] := by decide +kernel
+
+#guard [toSigned 2 40 2 3, toSigned 2 40 2 5, toSigned 2 40 2 1, toSigned 2 40 2 7,
+    toSigned 2 40 2 2, toUnsigned 2 40 2 3, toUnsigned 2 40 2 5, toUnsigned 2 40 2 1,
+    toUnsigned 2 40 2 7] == [2, 2, 0, 0, 1, 2, 2, 0, 0]
 
 -- The conversions to integers at zero and at NaR, for every number of exponent bits and every
 -- width of the integer.

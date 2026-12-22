@@ -20,6 +20,19 @@ way:
 * an integer power multiplies the operand quantum by the exponent
 * reciprocal square root takes the floor of half the negated quantum
 * hypotenuse takes the smaller operand quantum
+
+These are the rules of ISO/IEC 9899:2024 (N3220 5.2.5.3.4, Table 5.2), where an infinity has
+quantum exponent `+∞`. So the zero that `pown` gives for a negative exponent at an infinity, and
+`rSqrt` at `+∞`, has preferred quantum exponent `-∞` and takes the least quantum exponent of the
+format, as `x / ∞` does in `Arithmetic.div` and `rootn` does at an infinity with a negative
+degree.
+
+`pown` forms the exact power before it rounds, so its time and memory grow with the degree. In
+decimal64, `pown 2 100000000` takes about three seconds in Lean's interpreter, `pown 2 1000000000`
+forms `2 ^ 1000000000`, about 125 megabytes, before it overflows, and a power in range of a base
+next to one, such as `pown 1.000000000000001 10000000`, takes several seconds.
+`Transcendentals.CorrectlyRounded.pow` rounds the same real powers by comparisons, which form no
+such power.
 -/
 
 @[expose] public section
@@ -37,14 +50,16 @@ def powerSign (negative : Bool) (exponent : Int) : Bool :=
 
 /-- Integer power with an exact rational intermediate and one final projection.
 A quiet NaN to power zero gives the rounded value one, and a signaling NaN raises invalid.
-Negative powers of either zero raise divide-by-zero, with the odd-power sign. -/
+Negative powers of either zero raise divide-by-zero, with the odd-power sign. A negative power of
+an infinity is the zero of the odd-power sign at the least quantum exponent of the format, since
+`⌊n × Q(∞)⌋ = -∞` for `Q(∞) = +∞`. -/
 def pown (f : Format) (mode : RoundingMode) : Datum → Int → Outcome
   | .nan s t p, n =>
       if n = 0 ∧ t = false then project f mode 1 0
       else nanResult f s p t
   | .infinity s, n =>
       if n = 0 then project f mode 1 0
-      else if n < 0 then projectMagnitude f mode (powerSign s n) 0 f.minQuantum
+      else if n < 0 then { value := .finite (powerSign s n) 0 f.minQuantum }
       else { value := .infinity (powerSign s n) }
   | .finite s c q, n =>
       if n < 0 ∧ c = 0 then
@@ -54,11 +69,12 @@ def pown (f : Format) (mode : RoundingMode) : Datum → Int → Outcome
 
 /-- Reciprocal square root, rounding the root of the exact rational reciprocal.
 Either zero gives the correspondingly signed infinity and divide-by-zero.
-A negative nonzero input raises invalid. Positive infinity gives positive zero. -/
+A negative nonzero input raises invalid. Positive infinity gives positive zero at the least quantum
+exponent of the format, since `-⌊Q(∞)/2⌋ = -∞` for `Q(∞) = +∞`. -/
 def rSqrt (f : Format) (mode : RoundingMode) : Datum → Outcome
   | .nan s t p => nanResult f s p t
   | .infinity s =>
-      if s then invalidResult else projectMagnitude f mode false 0 f.minQuantum
+      if s then invalidResult else { value := .finite false 0 f.minQuantum }
   | .finite s c q =>
       if c = 0 then { value := .infinity s, status := { divideByZero := true } }
       else if s then invalidResult

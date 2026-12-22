@@ -18,12 +18,16 @@ FIELDS = (
     "value_mismatches",
     "flag_mismatches",
     "parse_errors",
+    "configured_cases",
+    "configured_mismatches",
 )
 COUNT_FIELDS = (
     "cases",
     "value_mismatches",
     "flag_mismatches",
     "parse_errors",
+    "configured_cases",
+    "configured_mismatches",
 )
 
 
@@ -101,14 +105,15 @@ def write_group_table(
     stream.write(f"\n## {title}\n\n")
     stream.write(
         f"| {label} | Campaigns | Cases | Value mismatches | "
-        "Flag mismatches | Parse errors |\n"
+        "Flag mismatches | Parse errors | Configured cases | Configured mismatches |\n"
     )
-    stream.write("| --- | ---: | ---: | ---: | ---: | ---: |\n")
+    stream.write("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
     for name, result in groups:
         stream.write(
             f"| {name} | {result['campaigns']:,} | {result['cases']:,} | "
             f"{result['value_mismatches']:,} | {result['flag_mismatches']:,} | "
-            f"{result['parse_errors']:,} |\n"
+            f"{result['parse_errors']:,} | {result['configured_cases']:,} | "
+            f"{result['configured_mismatches']:,} |\n"
         )
 
 
@@ -123,12 +128,14 @@ def write_summary_markdown(
     with path.open("w", encoding="utf-8") as stream:
         stream.write("# Berkeley TestFloat result\n\n")
         stream.write("| Profile | Level | Seed | Campaigns | Cases | Value mismatches | ")
-        stream.write("Flag mismatches | Parse errors |\n")
-        stream.write("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
+        stream.write("Flag mismatches | Parse errors | Configured cases | ")
+        stream.write("Configured mismatches |\n")
+        stream.write("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
         stream.write(
             f"| {profile} | {level} | {seed} | {result['campaigns']:,} | "
             f"{result['cases']:,} | {result['value_mismatches']:,} | "
-            f"{result['flag_mismatches']:,} | {result['parse_errors']:,} |\n"
+            f"{result['flag_mismatches']:,} | {result['parse_errors']:,} | "
+            f"{result['configured_cases']:,} | {result['configured_mismatches']:,} |\n"
         )
         write_group_table(stream, "By source format", "Format", grouped(rows, "format"))
         write_group_table(stream, "By operation", "Operation", grouped(rows, "operation"))

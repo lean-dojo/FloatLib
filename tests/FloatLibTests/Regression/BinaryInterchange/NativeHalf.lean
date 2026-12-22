@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured
 public import FloatLib.Floats.Formats.IEEE754.Native
 public import FloatLib.Floats.Formats.IEEE754.Native.Half
+meta import FloatLib.Floats.Formats.IEEE754.Native.Half
 
 /-!
 # Native binary16 and bfloat16 carriers against the software models
@@ -16,21 +17,30 @@ public import FloatLib.Floats.Formats.IEEE754.Native.Half
 `Native.Half` and `Native.BFloat16` round on interchange words, while `Binary16` and `BFloat16`
 (`ExecFloat.Binary 5 10` and `ExecFloat.Binary 8 7`) round exact values. These checks compare the
 two:
-* every 16-bit word decodes to the model's value and encodes back to itself;
+* every 16-bit word that is not a NaN decodes to the model's value and encodes back to itself,
+  and every NaN word decodes to a NaN that encodes as the carrier's canonical NaN word;
 * conversions from binary64 and binary32 agree on subnormal, halfway, overflow, NaN, and random
   inputs;
 * addition, subtraction, multiplication, division, square root, negation and the comparisons
   `<`, `≤` and `==` agree on random operands;
 * the four arithmetic operations agree on every pair of bfloat16 words of the two lowest
-  exponent fields, where binary32 itself is subnormal, and on those words against words spread
-  over the whole format.
+  exponent fields, where 114,046 of the 262,144 sums, and as many differences, are binary32
+  subnormals, every product underflows to zero and every quotient of two nonzero words is normal,
+  and on those words against words spread over the whole format;
+* square root agrees on every word of both formats;
+* bfloat16 multiplication and division agree on every result between `2 ^ -152` and `2 ^ -124`
+  in magnitude, of either sign, where the binary32 intermediate is subnormal or next to that
+  range: every pair of significands at every exponent sum or difference of normal operands that
+  lands there, and every subnormal operand against the normal words that reach it, each with a
+  first operand of both signs.
 
 The widening of both carriers is proved (`Native.Carrier.val_eq_spec`); the arithmetic is host
 binary32 arithmetic, which these runs test and no theorem covers.
 
 Each check returns its number of disagreements.
 `word_boundaries` also checks exact midpoint, adjacent binary64, signed-zero and negative-NaN
-words by kernel reduction, without host floating-point evaluation.
+words by kernel reduction, without host floating-point evaluation, and `#eval` shows values of
+both carriers, alone and inside a pair, through their `Repr` instances.
 -/
 
 @[expose] public section
@@ -55,6 +65,14 @@ theorem word_boundaries :
           (Native.Carrier.ofWord (format := format) FloatFormat.binary64 bits).toBits ==
             expected) = true := by
   decide +kernel
+
+/-- info: 0.099976 -/
+#guard_msgs in
+#eval Native.Half.ofBits 0x2E66
+
+/-- info: (0.099976, 0.100098) -/
+#guard_msgs in
+#eval (Native.Half.ofBits 0x2E66, Native.BFloat16.ofBits 0x3DCD)
 
 /-- Widening a binary16 carrier value is the nearest-even reference cast of its word to
 binary32. -/
@@ -310,8 +328,11 @@ def unaryAndOrderFailures {α β : Type} (carrier : Carrier α) (reference : Ref
 
 /-- The four arithmetic operations on the words of the two lowest exponent fields of a format
 with `fraction` stored bits, both signs, against each other and against every `stride`-th word of
-the format. In bfloat16 these are the values below `2 ^ -125`, where the binary32 intermediate
-is subnormal and carries fewer than 24 bits. -/
+the format. In bfloat16 these are the values below `2 ^ -125`: 114,046 of their 262,144 sums, and
+as many differences, are binary32 subnormals and the others zero or normal, every product
+underflows to zero and every quotient of two nonzero words is normal.
+`subnormalIntermediateFailures` covers the products and quotients whose binary32 intermediate is
+subnormal. -/
 def tinyFailures {α β : Type} (carrier : Carrier α) (reference : Reference β)
     (fraction stride : Nat) : Nat := Id.run do
   let mut failures := 0
@@ -333,6 +354,59 @@ def tinyFailures {α β : Type} (carrier : Carrier α) (reference : Reference β
         unless agrees carrier reference (op y x) (op' y' x') do failures := failures + 1
   return failures
 
+/-- Square roots of every word, both signs, zeros, subnormals, infinities and NaNs included, that
+disagree with the model. -/
+def sqrtFailures {α β : Type} (carrier : Carrier α) (reference : Reference β) : Nat := Id.run do
+  let mut failures := 0
+  for w in [0:65536] do
+    unless agrees carrier reference (carrier.sqrt (carrier.ofBits w.toUInt16))
+        (reference.sqrt (reference.ofNatBits w)) do
+      failures := failures + 1
+  return failures
+
+/--
+Products and quotients of bfloat16 operands whose exact result lies between `2 ^ -152` and
+`2 ^ -124` that disagree with the model. Below `2 ^ -126` binary32 rounds the exact result to a
+multiple of `2 ^ -149`, its subnormal spacing, which leaves fewer than 24 significand bits; from
+`2 ^ -126` to `2 ^ -124`, next to the subnormal range, it rounds to a normal binary32 value. A
+product or quotient of two normal values depends only on their significands and on the sum or
+difference of their exponent fields, so every pair of significands at every sum (101 to 130) or
+difference (-152 to -124) that lands between those bounds gives every such result of two normal
+operands. A subnormal first operand meets every normal word of the exponent fields that bring
+its product or quotient between those bounds. Every pair runs with a first operand of both signs
+and a positive second operand, so each result occurs with both signs. Binary16 needs no such
+pass: its products and quotients never reach binary32's subnormal range.
+-/
+def subnormalIntermediateFailures {α β : Type} (carrier : Carrier α) (reference : Reference β) :
+    Nat := Id.run do
+  let word (negative : Bool) (exponent fraction : Nat) : UInt16 :=
+    ((if negative then 0x8000 else 0) + exponent * 128 + fraction).toUInt16
+  let disagrees (op : α → α → α) (op' : β → β → β) (a b : UInt16) : Bool :=
+    !agrees carrier reference (op (carrier.ofBits a) (carrier.ofBits b))
+      (op' (reference.ofNatBits a.toNat) (reference.ofNatBits b.toNat))
+  let mut failures := 0
+  for fx in [0:128] do
+    for fy in [0:128] do
+      for negative in [false, true] do
+        for sum in [101:131] do
+          if disagrees carrier.mul reference.mul (word negative (sum / 2) fx)
+              (word false (sum - sum / 2) fy) then
+            failures := failures + 1
+        for gap in [124:153] do
+          if disagrees carrier.div reference.div (word negative (200 - gap) fx)
+              (word false 200 fy) then
+            failures := failures + 1
+        if fx != 0 then
+          for exponent in [101:137] do
+            if disagrees carrier.mul reference.mul (word negative 0 fx)
+                (word false exponent fy) then
+              failures := failures + 1
+          for exponent in [118:153] do
+            if disagrees carrier.div reference.div (word negative 0 fx)
+                (word false exponent fy) then
+              failures := failures + 1
+  return failures
+
 /-- Every disagreement of both carriers with their models. -/
 def totalFailures : Nat :=
   wordFailures half binary16 exactFloat + wordFailures bfloat brain16 exactFloat +
@@ -342,6 +416,7 @@ def totalFailures : Nat :=
       (specialInputs ++ boundaryInputs bfloat 37 ++ randomInputs 13 4000 (-140) 130) +
     arithmeticFailures half binary16 17 5000 + arithmeticFailures bfloat brain16 19 5000 +
     unaryAndOrderFailures half binary16 23 5000 + unaryAndOrderFailures bfloat brain16 29 5000 +
-    tinyFailures bfloat brain16 7 97
+    tinyFailures bfloat brain16 7 97 + sqrtFailures half binary16 + sqrtFailures bfloat brain16 +
+    subnormalIntermediateFailures bfloat brain16
 
 end FloatLibTests.Regression.BinaryInterchange.NativeHalf

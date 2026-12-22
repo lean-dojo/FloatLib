@@ -16,8 +16,8 @@ Results of `Transcendentals.Certified.sin`, `exp2`, `log10` and the other functi
 argument, and of `exp`, `log`, `powr` and `compound`, on decimal data. `cases` holds every case
 once, checked by compiled evaluation when this module is elaborated: correctly rounded results
 at ordinary operands in the three interchange formats (the digits are those of the constants
-`sin (1/2)`, `sqrt 2`, `log10 2`, `pi / 4`, `acosh 2`, `atanh (1/2)` and `2 ^ 1000`), the zero
-operands that are returned unchanged, and the operands without a result. The results at
+`sin (1/2)`, `sqrt 2`, `log10 2`, `pi / 4`, `acosh 2`, `atanh (1/2)` and `2 ^ 1000`), the zeros
+of zero operands, at quantum exponent `0`, and the operands without a result. The results at
 pseudo-random operands are compared with `mpmath` by `tests/oracles/ieee2019.sh`.
 
 The last part applies the theorems: a returned result is the nearest-even rounding of the real
@@ -56,14 +56,29 @@ def cases : List (String × Bool) :=
     ("exp2 1000", Certified.exp2 .decimal64 (pos 1000 0) == some (pos 1071508607186267 286)),
     ("tanh of 1.23E-7 in decimal32",
       Certified.tanh .decimal32 (pos 123 (-9)) == some (pos 1230000 (-13))),
-    ("exp10 2 has the value 100",
-      ((Certified.exp10 .decimal64 (pos 2 0)).bind Datum.toRat?) == some 100),
-    ("sinPi 0.5 has the value 1",
-      ((Certified.sinPi .decimal64 (pos 5 (-1))).bind Datum.toRat?) == some 1),
-    ("cos -0 has the value 1",
-      ((Certified.cos .decimal64 (neg 0 (-3))).bind Datum.toRat?) == some 1),
-    ("sin -0E-3 is that zero", Certified.sin .decimal64 (neg 0 (-3)) == some (neg 0 (-3))),
-    ("log2p1 +0E+5 is that zero", Certified.log2p1 .decimal64 (pos 0 5) == some (pos 0 5)),
+    ("exp10 2 is 100 at quantum exponent 0, the datum of the total function",
+      Certified.exp10 .decimal64 (pos 2 0) == some (pos 100 0) &&
+        Certified.exp10 .decimal64 (pos 2 0) ==
+          some (CorrectlyRounded.exp10 .decimal64 .nearest (pos 2 0)).value),
+    ("sinPi 0.5 is 1E0, the datum of the total function",
+      Certified.sinPi .decimal64 (pos 5 (-1)) == some (pos 1 0) &&
+        Certified.sinPi .decimal64 (pos 5 (-1)) ==
+          some (CorrectlyRounded.sinPi .decimal64 .nearest (pos 5 (-1))).value),
+    ("exp 0 is 1E0, the datum of the total function",
+      Certified.exp .decimal64 (pos 0 0) == some (pos 1 0) &&
+        Certified.exp .decimal64 (pos 0 0) ==
+          some (CorrectlyRounded.exp .decimal64 .nearest (pos 0 0)).value),
+    ("log 1 is +0E0, the datum of the total function",
+      Certified.log .decimal64 (pos 1 0) == some (pos 0 0) &&
+        Certified.log .decimal64 (pos 1 0) ==
+          some (CorrectlyRounded.log .decimal64 .nearest (pos 1 0)).value),
+    ("cos -0 is 1E0", Certified.cos .decimal64 (neg 0 (-3)) == some (pos 1 0)),
+    ("cosPi 0.5 is +0E0, the exact zero of the rule table",
+      Certified.cosPi .decimal64 (pos 5 (-1)) == some (pos 0 0)),
+    ("sin -0E-3 is -0 at quantum exponent 0",
+      Certified.sin .decimal64 (neg 0 (-3)) == some (neg 0 0)),
+    ("log2p1 +0E+5 is +0 at quantum exponent 0",
+      Certified.log2p1 .decimal64 (pos 0 5) == some (pos 0 0)),
     ("log2 of a negative number has no result",
       Certified.log2 .decimal64 (neg 3 0) == none),
     ("asin 2 has no result", Certified.asin .decimal64 (pos 2 0) == none),

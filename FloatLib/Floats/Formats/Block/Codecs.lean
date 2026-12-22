@@ -47,10 +47,10 @@ class. -/
 def decodeModel {fmt : FloatFormat} (word : Model fmt) : NumericalValue SignedRat :=
   ((Model.exactNumericalSystem fmt).denote word).map SignedRat.ofDyadic
 
-/-- A signed zero word has rational value zero. -/
-theorem finiteValue_decodeModel_zero (fmt : FloatFormat) (sign : Bool) :
-    finiteValue (decodeModel (Model.zero fmt sign)) = 0 := by
-  simp [decodeModel, Model.exactNumericalSystem, Model.toDyadic?_zero, finiteValue]
+/-- A signed zero word decodes to a finite zero. -/
+theorem map_value_decodeModel_zero (fmt : FloatFormat) (sign : Bool) :
+    (decodeModel (Model.zero fmt sign)).map SignedRat.value = .finite 0 := by
+  simp [decodeModel, Model.exactNumericalSystem, Model.toDyadic?_zero]
 
 /-- Largest finite value of a descriptor, as a rational. -/
 def maxFinite (fmt : FloatFormat) : ℚ :=
@@ -66,16 +66,19 @@ def roundModel (fmt : FloatFormat) (s : SignedRat) : Model fmt :=
   Model.roundRat fmt s.negative s.value.num.natAbs s.value.den
 
 private theorem value_roundModel (fmt : FloatFormat) (s : SignedRat) :
-    finiteValue (decodeModel (roundModel fmt s)) =
-      finiteValue (decodeModel (roundModel fmt (SignedRat.ofRat s.value))) := by
+    (decodeModel (roundModel fmt s)).map SignedRat.value =
+      (decodeModel (roundModel fmt (SignedRat.ofRat s.value))).map SignedRat.value := by
   by_cases h : s.value = 0
   · simp only [roundModel, h, SignedRat.value_ofRat, Rat.num_zero, Int.natAbs_zero,
-      Model.roundRat_num_zero _ _ _ (Nat.ne_of_gt (Rat.den_pos _)), finiteValue_decodeModel_zero]
+      Model.roundRat_num_zero _ _ _ (Nat.ne_of_gt (Rat.den_pos _)), map_value_decodeModel_zero]
   · rw [SignedRat.ofRat_value_of_ne_zero h]
 
 /--
 A binary descriptor as a codec, with nearest-even rounding. With `saturate` the input is clipped
-to the finite range first. Without it the descriptor's own overflow policy applies.
+to the finite range first. Without it the descriptor's own overflow policy applies. For an IEEE
+descriptor that is overflow after rounding: a magnitude less than half a step above the largest
+finite value is stored as that value, and from half a step on the stored word is an infinity,
+which has no value.
 -/
 @[reducible] def ofFormat (fmt : FloatFormat) (saturate : Bool := false) : Codec where
   Code := Model fmt
@@ -84,9 +87,9 @@ to the finite range first. Without it the descriptor's own overflow policy appli
   value_encode s := by
     cases saturate
     · exact value_roundModel fmt s
-    · change finiteValue (decodeModel (roundModel fmt (clip (maxFinite fmt) s))) =
-        finiteValue (decodeModel (roundModel fmt
-          (clip (maxFinite fmt) (SignedRat.ofRat s.value))))
+    · change (decodeModel (roundModel fmt (clip (maxFinite fmt) s))).map SignedRat.value =
+        (decodeModel (roundModel fmt
+          (clip (maxFinite fmt) (SignedRat.ofRat s.value)))).map SignedRat.value
       by_cases h : s.value = 0
       · by_cases hM : maxFinite fmt < 0
         · have h1 : clip (maxFinite fmt) s = SignedRat.ofRat (maxFinite fmt) := by
@@ -117,7 +120,7 @@ theorem cast_finiteValue_decodeModel {fmt : FloatFormat} (word : Model fmt) :
 
 /--
 The codec of an IEEE descriptor is the real nearest-even grid rounding on the rationals inside
-the descriptor's finite range. Outside it the stored word is an infinity, which has no value.
+the descriptor's finite range.
 -/
 theorem ofFormat_round_eq_grid (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) (q : ℚ)
     (hq : |(q : ℝ)| ≤ Model.toReal (Model.posMaxFinite fmt)) :

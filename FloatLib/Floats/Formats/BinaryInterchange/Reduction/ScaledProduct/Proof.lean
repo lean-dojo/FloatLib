@@ -10,12 +10,16 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.ScaledProduct.
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Dot.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Reduction.Sum.Proof -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError
+import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 
 /-!
 # Contracts of the scaled products
 
-For finite factors whose exact product is not zero, a conventional IEEE destination and
-nearest-even rounding:
+For finite factors whose exact product is not zero, every destination and every rounding
+direction, `ProductState.finish_of_hasOnlyFiniteFactors` gives the result: the one rounding of the
+exact product scaled by `productScale`, which is the exponent of its leading bit in every
+conventional IEEE destination (`productScale_of_isIEEE`). For such factors, a conventional IEEE
+destination and nearest-even rounding:
 
 * `scaledProduct_of_finite`: the kernel result on a list of finite factors. Its scale factor is
   the exponent of the leading bit of the exact product, and its product is the one rounding of
@@ -116,17 +120,40 @@ private theorem one_le_abs_toReal_scaledExact (exact : Numerics.Dyadic)
     linarith
 
 /--
-The result on finite factors with a nonzero exact product: the scale factor is the exponent of
-the leading bit, and the product is the one rounding of the scaled exact product.
+In a conventional IEEE destination, whose largest finite value is at least two, a nonzero exact
+product is scaled by the exponent of its leading bit, in every rounding direction.
+-/
+theorem productScale_of_isIEEE (hfmt : destination.isIEEE = true) (mode : IEEERoundingMode)
+    (exact : Numerics.Dyadic) (hne : exact.significand ≠ 0) :
+    productScale destination mode exact = exact.significand.log2 := by
+  have hexponent : (1 : Int) ≤ destination.maxNormalExponent := by
+    have hbias := destination.bias_pos
+    rw [FloatFormat.maxNormalExponent_eq_ieee destination hfmt]
+    simp only [FloatFormat.ieeeMaxNormalExponent, Int.ofNat_eq_natCast]
+    omega
+  have htwo : (2 : ℝ) ≤ toReal (posMaxFinite destination) :=
+    calc (2 : ℝ) = bpow 1 := bpow_one.symm
+      _ ≤ bpow destination.maxNormalExponent := bpow_le_bpow_of_le hexponent
+      _ ≤ toReal (posMaxFinite destination) :=
+        bpow_maxNormalExponent_le_toReal_posMaxFinite destination
+  have hoverflow := dyadicRoundingOverflows_eq_false_of_abs_toReal_le_posMaxFinite destination
+    mode (scaledExact exact) ((one_le_abs_toReal_scaledExact exact hne).2.le.trans htwo)
+  unfold scaledExact at hoverflow
+  simp [productScale, hoverflow]
+
+/--
+The result on finite factors with a nonzero exact product, in every destination and rounding
+direction: the scale factor is `productScale` plus the exponent of the product, and the product
+is the one rounding of the exact product scaled by `productScale`.
 -/
 theorem ProductState.finish_of_hasOnlyFiniteFactors (state : ProductState destination)
     (mode : IEEERoundingMode) (hstate : state.HasOnlyFiniteFactors)
     (hne : state.exact.significand ≠ 0) :
     (state.finish mode).product =
         Internal.Directed.roundDyadic destination mode
-          { state.exact with exponent := -(state.exact.significand.log2 : Int) } ∧
+          { state.exact with exponent := -productScale destination mode state.exact } ∧
       (state.finish mode).scaleFactor =
-        (state.exact.significand.log2 : Int) + state.exact.exponent := by
+        productScale destination mode state.exact + state.exact.exponent := by
   obtain ⟨hinfinity, hsignaling, hquiet, hinvalid⟩ := hstate
   simp [ProductState.finish, hinfinity, hsignaling, hquiet, hinvalid, hne]
 
@@ -157,6 +184,7 @@ theorem scaledProduct_of_finite (exacts : List Numerics.Dyadic)
     simp [Numerics.Dyadic.toRat, Numerics.Dyadic.signedSignificand, hzero]
   obtain ⟨hproduct, hscale⟩ :=
     ProductState.finish_of_hasOnlyFiniteFactors state .nearest hstate hsignificand
+  rw [productScale_of_isIEEE hfmt .nearest state.exact hsignificand] at hproduct hscale
   have hreal := toReal_scaledExact state.exact
   rw [← Numerics.Dyadic.cast_toRat state.exact, hexact, ← hscale] at hreal
   dsimp only
@@ -270,7 +298,7 @@ theorem toReal_scaledProdOfSums_product (destination : FloatFormat)
   have hpairs : ∃ exacts : List Numerics.Dyadic,
       (left.toList.zip right.toList).map (fun pair =>
           Internal.Factor.add (destination := destination) (Internal.Factor.ofValue pair.1)
-            (Internal.Factor.ofValue (if subtract then neg pair.2 else pair.2))) =
+            (if subtract then Internal.Factor.ofNeg pair.2 else Internal.Factor.ofValue pair.2)) =
         exacts.map Internal.Factor.finite ∧
       exacts.map Numerics.Dyadic.toRat =
         (left.toList.zip right.toList).map fun pair =>
@@ -284,17 +312,33 @@ theorem toReal_scaledProdOfSums_product (destination : FloatFormat)
     | nil => exact ⟨[], rfl, rfl⟩
     | cons head tail ih =>
         obtain ⟨hx, hy⟩ := hmem head (by simp)
-        have hy' : isFinite (if subtract then neg head.2 else head.2) = true := by
-          cases subtract <;> simp [hy]
         obtain ⟨dx, hdx, hratx⟩ := exists_exact_of_isFinite hx
-        obtain ⟨dy, hdy, hraty⟩ := exists_exact_of_isFinite hy'
+        obtain ⟨dy, hdy, hraty⟩ := exists_exact_of_isFinite hy
         obtain ⟨exacts, hfactors, hrats⟩ := ih fun pair hpair => hmem pair (by simp [hpair])
-        refine ⟨addDyadic dx dy :: exacts, ?_, ?_⟩
+        have hneg : Semantics.finiteContribution (neg head.2) = -dy.toRat := by
+          rw [Semantics.finiteContribution, toDyadic?_neg_of_toDyadic?_some _ hdy]
+          dsimp only
+          unfold negDyadic
+          split
+          · rename_i hzero
+            have hsignificand : dy.significand = 0 := by simp_all
+            obtain ⟨negative, significand, exponent⟩ := dy
+            simp only at hsignificand
+            subst hsignificand
+            simp [Numerics.Dyadic.zero]
+          · exact Numerics.Dyadic.neg_toRat dy
+        refine ⟨addDyadic dx (if subtract then dy.neg else dy) :: exacts, ?_, ?_⟩
         · rw [List.map_cons, List.map_cons, hfactors,
-            Internal.Factor.ofValue_of_toDyadic?_eq_some hdx,
-            Internal.Factor.ofValue_of_toDyadic?_eq_some hdy]
-          rfl
-        · simp [hrats, ← hratx, ← hraty, addDyadic, Numerics.Dyadic.add_toRat]
+            Internal.Factor.ofValue_of_toDyadic?_eq_some hdx]
+          cases subtract
+          · simp only [Bool.false_eq_true, ite_false,
+              Internal.Factor.ofValue_of_toDyadic?_eq_some hdy]
+            rfl
+          · simp [Internal.Factor.ofNeg, hdy, Internal.Factor.add]
+        · cases subtract
+          · simp [hrats, ← hratx, ← hraty, addDyadic, Numerics.Dyadic.add_toRat]
+          · simp only [ite_true, List.map_cons, hrats, ← hratx, hneg, addDyadic,
+              Numerics.Dyadic.add_toRat, Numerics.Dyadic.neg_toRat]
   obtain ⟨exacts, hfactors, hrats⟩ := hpairs
   unfold Internal.scaledProdOfSums at houtcome
   split at houtcome
@@ -303,7 +347,7 @@ theorem toReal_scaledProdOfSums_product (destination : FloatFormat)
     rw [← Array.foldl_toList, Array.toList_zip,
       ← List.foldl_map (f := fun pair : Model leftFormat × Model rightFormat =>
         Internal.Factor.add (destination := destination) (Internal.Factor.ofValue pair.1)
-          (Internal.Factor.ofValue (if subtract then neg pair.2 else pair.2)))
+          (if subtract then Internal.Factor.ofNeg pair.2 else Internal.Factor.ofValue pair.2))
         (g := Internal.ProductState.push), hfactors] at hresult ⊢
     have h := Internal.scaledProduct_of_finite exacts hfmt (by rw [hrats]; exact hne) hresult
     rw [hrats] at h

@@ -33,7 +33,9 @@ proof. These tests check, for each tag,
 * that a wrong or unproved implementation cannot be tagged, with the message that says why: a
   definition without a proof, a statement that is not an equation, an unfinished proof, a term
   that is not a certified implementation, and a candidate with an argument that the format
-  does not determine.
+  does not determine;
+* that `#compiler_backends` names every registered backend by its specification, also one whose
+  specification is written as a function.
 -/
 
 @[expose] public section
@@ -72,7 +74,7 @@ example : reference 2 3 = 5 := by
 theorem reference_eq_second (a b : Nat) : reference a b = second a b :=
   rfl
 
-/-- The cheaper rule is now the one that rewrites, with no change to the first rule. -/
+/-- With both rules registered, the cheaper one rewrites, and the first rule is unchanged. -/
 example : reference 2 3 = 5 := by
   simp only [kernel_optimize]
   guard_target = second 2 3 = 5
@@ -182,8 +184,7 @@ error: `@[kernel_optimize ←]` is for a theorem `implementation = reference`; `
 #guard_msgs in
 attribute [kernel_optimize ←] wrong
 
-/-- Erasing a rule removes it from the rewrite set and from the registry. -/
-example : True := trivial
+/-! Erasing a rule removes it from the rewrite set and from the registry. -/
 section Erased
 attribute [-kernel_optimize] productKernel_eq
 
@@ -278,6 +279,22 @@ FloatLib.Floats.ExecFloat.FixedPoint.add: expensive (alternative)
 #guard_msgs in
 #compiler_backends FixedPoint.add
 
+/-- Doubling a value. -/
+def doubled (x : Cents) : Cents := FixedPoint.add x x
+
+/-- A baseline whose specification is written as a function, which has no head constant. -/
+@[compiler_optimize baseline]
+def quadrupled : Backend.Certified (fun x : Cents => doubled (doubled x)) :=
+  .reference (estimate "quadrupled" 1) (fun x : Cents => doubled (doubled x))
+
+/-! A specification written as a function is named by the head constant of its body. -/
+
+/--
+info: FloatLibTests.Conformance.Execution.BackendTags.doubled: quadrupled (baseline)
+-/
+#guard_msgs in
+#compiler_backends doubled
+
 /-- Arithmetic still equals the reference, whichever candidate runs. -/
 example (x y : Cents) : x + y = FixedPoint.add x y :=
   FloatLib.Floats.ExecFloat.Add.run_eq_spec x y
@@ -349,8 +366,8 @@ def cheapNarrowMul (format : FloatFormat) (plan : Configured.StoragePlan format)
   else none
 
 /--
-Binary32 now runs the tagged candidate: the static form steps aside for the planner's choice,
-with no edit to the binary32 instances.
+With the candidate tagged above, binary32 runs it: the static form steps aside for the planner's
+choice, with no edit to the binary32 instances.
 -/
 example : selectedMulKind% (ExecFloat.Binary.Family 8 23) = .custom "test kernel" 0 := by
   decide +kernel
@@ -418,7 +435,7 @@ def cheapE4M3FNAdd :
     StaticByte.Spec.add (fun left right => StaticByte.Spec.add left right) fun _ _ => rfl
 
 open FloatLib.Floats.Formats.BinaryInterchange in
-/-- The byte family now runs the tagged candidate. -/
+/-- With the candidate tagged above, the byte family runs it. -/
 example :
     (ExecFloat.Add.selectedCandidate (F := E4M3.Family)).kind = .custom "test kernel" 0 := by
   decide +kernel

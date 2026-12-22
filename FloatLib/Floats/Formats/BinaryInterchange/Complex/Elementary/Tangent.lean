@@ -22,11 +22,21 @@ In the first quadrant,
 
 `TanhComparison.compareRe` and `compareIm` compare the two quotients with any rational through
 `exp (-2a)` and `exp (-4a)`, and the enclosures that answer most comparisons use `exp (-2a)`,
-`cos b` and `sin b` in a form without cancellation (`tanhBounds?`). So a large `a`, where the
-real part is within `8 exp (-2a)` of one and the imaginary part is of that size or underflows, a
-small `a` or `b`, where a part is of that size, and an argument near a pole cost no more than an
-ordinary one. On the imaginary axis `tanh (i b) = i tan b`, which the exact tangent comparator
-handles behind the quotient of the enclosures of `sin b` and `cos b` (`tanBounds?`).
+`cos b` and `sin b` in a form without cancellation (`tanhBounds?`). So they keep their relative
+accuracy at a large `a` below the cutoff of `decayBounds`, where the real part is within
+`8 exp (-2a)` of one and the imaginary part is of that size or underflows, at a small `a` or `b`,
+where a part is of that size, and near a pole. `decayBounds` writes `exp (-2a)` as `2 ^ k exp r`,
+with `k` the integer near `-2a / log 2` and `r` within about `log 2 / 2` of zero, and evaluates only
+`exp r`, on a grid that grows with `a` only by the bits of `k`. The power of two is exact, so the
+enclosures are rationals of about `2.9 a` bits, up to the bits of the subnormal range of the format,
+beyond which `exp (-2a)` is only bounded by a power of two, an absolute bound with a denominator as
+long as that range. So the arithmetic on them grows with `a` until `exp (-2a)` passes below the
+subnormal range: in binary64 and binary128 it stays small, in binary256, whose subnormal range is
+about 262,000 bits, a call takes up to a few tenths of a second, and in a format with a very wide
+exponent field it keeps growing with `a`. The ladder of the exact comparators bounds a tiny
+`exp (-2a)` at a cost that does not grow with `a` (`ElementaryComparison.expLadder`). On the
+imaginary axis `tanh (i b) = i tan b`, which the exact tangent comparator handles behind the
+quotient of the enclosures of `sin b` and `cos b` (`tanBounds?`).
 
 At a small argument each part lies next to a part of the argument, a representable number. The
 same formulas on Taylor enclosures of `exp (-2a)`, `cos b` and `sin b` (`smallTanh?`,
@@ -43,18 +53,26 @@ open FloatLib.Numerics
 variable {fmt : FloatFormat}
 
 /--
-Enclose `exp (-2a)` for a positive `a`. Up to `2a = growthCap fmt` it is the grid exponential,
-on a grid finer than `precision` by the bits that `exp (-2a)` and `a` lie below one, so that
-`exp (-2a)` and `1 - exp (-2a)` keep their relative accuracy. Beyond, it is the interval from
-zero to an upper bound of `exp (-growthCap fmt)`.
+Enclose `exp (-2a)` for a positive `a`: `2 ^ k exp (-2a - k log 2)` for the integer `k` near
+`-2a / log 2` (`logTwoMultiple`), with the reduced exponential, which lies between about `0.7` and
+`1.4`, on a grid finer than `precision` by the bits that `a` lies below one and two more. So below
+the cutoff `exp (-2a)` keeps its relative accuracy whatever the size of `a`, and `1 - exp (-2a)` its
+own at a small `a`. Where `2a` is at least `depth` times `logTwoUpper`, an upper bound of `log 2`,
+with `depth` the bits of `precision`, of the subnormal range of `fmt` and 64 more, it is the
+interval from zero to `2 ^ -depth`, which contains `exp (-2a)`: an absolute bound, below half the
+least positive number of `fmt` by `precision + 64` bits, not a relative one. Its rational has a
+`depth`-bit denominator, so in a format with a very wide exponent field the cutoff builds a huge
+number: `2 ^ (2 ^ 39 + 128)` in `FloatFormat.ieee 40 2` at `precision = 64`.
 -/
 def decayBounds (fmt : FloatFormat) (a : Rat) (precision : Nat) : RationalInterval :=
-  if 2 * a ≤ growthCap fmt then
-    expBounds ⟨-(2 * a), -(2 * a)⟩ ((precision + ⌈a * 3⌉₊ + bitsBelowOne a).sqrt + 8)
-      (precision + ⌈a * 3⌉₊ + bitsBelowOne a)
+  let depth := precision + (-fmt.minSubnormalExponent).toNat + 64
+  if (depth : Rat) * Model.Transcendentals.Certified.logTwoUpper ≤ 2 * a then ⟨0, 1 / 2 ^ depth⟩
   else
-    ⟨0, (expBounds ⟨-(growthCap fmt : Rat), -(growthCap fmt : Rat)⟩
-      ((precision + 2 * growthCap fmt).sqrt + 8) (precision + 2 * growthCap fmt)).hi⟩
+    let multiple := Model.Transcendentals.CorrectlyRounded.logTwoMultiple (-(2 * a))
+    let bits := precision + bitsBelowOne a + 2
+    (Model.Transcendentals.CorrectlyRounded.expReducedEnclosure (-(2 * a)) multiple
+      (Model.Transcendentals.Certified.magnitudeBits multiple + 1) (bits.sqrt + 8) bits).scale
+      (2 ^ multiple)
 
 /--
 The real or the imaginary part of `tanh (a + i b)` in interval arithmetic on enclosures `u` of
@@ -99,10 +117,10 @@ def smallTanh? (fmt : FloatFormat) (imaginary : Bool) (a b : Rat) : Option Ratio
 
 /--
 One enclosure of the real or the imaginary part of `tanh (a + i b)` for a positive `a`: the
-Taylor enclosure `smallTanh?` at a small argument, and `tanhBounds?` elsewhere. Beyond
-`2a = growthCap fmt` it only tells that the real part is within a few `exp (-growthCap fmt)` of
-one and the imaginary part of zero, which leaves the comparison with one or with zero to the
-exact comparator.
+Taylor enclosure `smallTanh?` at a small argument, and `tanhBounds?` elsewhere. Where
+`decayBounds` gives only a bound of `exp (-2a)`, it tells that the real part is within a few times
+that bound of one and the imaginary part of zero, which leaves the comparison with one or with
+zero to the exact comparator.
 -/
 def tanhEnclosure? (fmt : FloatFormat) (imaginary : Bool) (a b : Rat) :
     Option RationalInterval :=

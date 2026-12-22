@@ -26,7 +26,14 @@ have instances, and evaluates some values in Lean's kernel.
   inverse sines and cosines round the principal expressions of Kahan's Table 1.
 * The finite arguments that the rounding theorems exclude, the zeros of `log`, `log1p`, `expm1`
   and `rsqrt` and the poles of `log1p`, `atanh` and `atan`, have their own theorems, so every
-  finite argument of the eighteen functions of one argument is covered.
+  finite argument of the eighteen functions of one argument is covered. In formats without an
+  infinity the kernel evaluates the poles, which are the overflow results of the format, and a
+  zero base of `pow`, whose zero imaginary part keeps the sign of the base.
+* In E4M3FNUZ, which has one zero, the kernel evaluates `acos`, `atanh`, `asin`, `asinh` and
+  `atan` on one cut each, on the side that C23 7.3.3 asks for.
+* The kernel evaluates `tanh` in binary64 at a real part next to `10 ^ 30`, whose `exp (-2 a)` is
+  far below the range of the format, and in binary256 at `50000 + i`, whose imaginary part is
+  about `2 ^ -144269`.
 * The symmetries that head the tables of Annex G hold at every argument, a NaN or an infinity
   included: conjugation for the eighteen functions and parity for the ten odd or even ones.
 * A finite argument and a certified power exist: the kernel evaluates `sqrt (-3 + 4 i)`,
@@ -233,7 +240,7 @@ example (z : ExecComplex FloatFormat.binary64) (hz : isFinite z = true)
     (mode : Model.IEEERoundingMode) :
     log z mode = (logExact z).round _ mode ∨ (log z mode).re = Model.negInf _ := by
   by_cases hzero : toComplex z = 0
-  · exact Or.inr (by rw [log_zero hz hzero mode])
+  · exact Or.inr (by rw [log_zero hz hzero mode]; rfl)
   · exact Or.inl (log_eq (by decide) hz hzero mode)
 
 /-- Every finite binary32 argument of `log1p` and of `expm1` is covered: a zero is returned
@@ -247,7 +254,7 @@ example (z : ExecComplex FloatFormat.binary32) (hz : isFinite z = true)
   · by_cases hzero : toComplex z = 0
     · exact Or.inl (log1p_zero hz hzero mode)
     · by_cases hpole : 1 + toComplex z = 0
-      · exact Or.inr (Or.inl (log1p_neg_one hz (by linear_combination hpole) mode))
+      · exact Or.inr (Or.inl (by rw [log1p_neg_one hz (by linear_combination hpole) mode]; rfl))
       · exact Or.inr (Or.inr (log1p_eq (by decide) hz hzero hpole mode))
   · by_cases hzero : toComplex z = 0
     · exact Or.inl (expm1_zero hz hzero mode)
@@ -260,9 +267,9 @@ example (z : ExecComplex FloatFormat.bfloat16) (hz : isFinite z = true)
       atanh z mode = ⟨Model.negInf _, Model.zero _ (Model.signBit z.im)⟩ ∨
       atanh z mode = (atanhExact z).round _ mode := by
   by_cases hpos : toComplex z = 1
-  · exact Or.inl (atanh_one hz hpos mode)
+  · exact Or.inl (by rw [atanh_one hz hpos mode]; rfl)
   · by_cases hneg : toComplex z = -1
-    · exact Or.inr (Or.inl (atanh_neg_one hz hneg mode))
+    · exact Or.inr (Or.inl (by rw [atanh_neg_one hz hneg mode]; rfl))
     · exact Or.inr (Or.inr (atanh_eq (by decide) hz hpos hneg mode))
 
 /-- Every finite binary16 argument of `atan` is covered: the poles `±i` and the others. -/
@@ -272,9 +279,9 @@ example (z : ExecComplex FloatFormat.binary16) (hz : isFinite z = true)
       atan z mode = ⟨Model.zero _ (Model.signBit z.re), Model.negInf _⟩ ∨
       atan z mode = (atanExact z).round _ mode := by
   by_cases hpos : toComplex z = Complex.I
-  · exact Or.inl (atan_I hz hpos mode)
+  · exact Or.inl (by rw [atan_I hz hpos mode]; rfl)
   · by_cases hneg : toComplex z = -Complex.I
-    · exact Or.inr (Or.inl (atan_neg_I hz hneg mode))
+    · exact Or.inr (Or.inl (by rw [atan_neg_I hz hneg mode]; rfl))
     · exact Or.inr (Or.inr (atan_eq (by decide) hz hpos hneg mode))
 
 /-- Every finite binary128 argument of `rsqrt` is covered: a zero gives `+∞ + NaN i`. -/
@@ -285,6 +292,86 @@ example (z : ExecComplex FloatFormat.binary128) (hz : isFinite z = true)
   by_cases hzero : toComplex z = 0
   · exact Or.inr (rsqrt_zero (by decide) hz hzero mode)
   · exact Or.inl (rsqrt_eq (by decide) hz hzero mode)
+
+/-- In a format without an infinity a pole is the overflow result of the format, as for the real
+functions: in OCP E4M3 the NaN `0xFF` or `0x7F` of the sign of the infinity, for `log (0)`,
+`log1p (-1)`, `atanh (1)`, `atan (i)`, `rsqrt (0)` and `(0 + 0 i) ^ (-1)`; in E4M3FNUZ its one
+NaN `0x80`; in E2M1, in which every encoding is finite, the negative largest number `-6`. -/
+example :
+    log (fmt := FloatFormat.e4m3) ⟨Model.ofNatBits 0, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0xFF, Model.ofNatBits 0⟩ ∧
+      log1p (fmt := FloatFormat.e4m3) ⟨Model.ofNatBits 0xB8, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0xFF, Model.ofNatBits 0⟩ ∧
+      atanh (fmt := FloatFormat.e4m3) ⟨Model.ofNatBits 0x38, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0x7F, Model.ofNatBits 0⟩ ∧
+      atan (fmt := FloatFormat.e4m3) ⟨Model.ofNatBits 0, Model.ofNatBits 0x38⟩ =
+        ⟨Model.ofNatBits 0, Model.ofNatBits 0x7F⟩ ∧
+      rsqrt (fmt := FloatFormat.e4m3) ⟨Model.ofNatBits 0, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0x7F, Model.ofNatBits 0x7F⟩ ∧
+      pow (fmt := FloatFormat.e4m3) ⟨Model.ofNatBits 0, Model.ofNatBits 0⟩
+        ⟨Model.ofNatBits 0xB8, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0x7F, Model.ofNatBits 0x7F⟩ ∧
+      log (fmt := FloatFormat.e4m3fnuz) ⟨Model.ofNatBits 0, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0x80, Model.ofNatBits 0⟩ ∧
+      log (fmt := FloatFormat.e2m1) ⟨Model.ofNatBits 0, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0xF, Model.ofNatBits 0⟩ := by
+  decide +kernel
+
+/-- In a format without a signed zero a branch cut takes the side from which a counterclockwise
+turn around its endpoint reaches it (C23 7.3.3). In E4M3FNUZ, with the words `0x41 = 1.125`,
+`0x45 = 1.625` (`π / 2` rounded), `0x38 = 0.5` (`arcosh 1.125` rounded) and `0x43 = 1.375`:
+`acos 1.125 = 0 + 0.5 i` and `atanh 1.125 = 1.375 - 1.625 i` from below, `asin (-1.125) =
+-1.625 + 0.5 i` from above, and `asinh (-1.125 i) = -0.5 - 1.625 i` and `atan (-1.125 i) =
+-1.625 - 1.375 i` from the left. -/
+example :
+    acos (fmt := FloatFormat.e4m3fnuz) ⟨Model.ofNatBits 0x41, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0, Model.ofNatBits 0x38⟩ ∧
+      atanh (fmt := FloatFormat.e4m3fnuz) ⟨Model.ofNatBits 0x41, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0x43, Model.ofNatBits 0xC5⟩ ∧
+      asin (fmt := FloatFormat.e4m3fnuz) ⟨Model.ofNatBits 0xC1, Model.ofNatBits 0⟩ =
+        ⟨Model.ofNatBits 0xC5, Model.ofNatBits 0x38⟩ ∧
+      asinh (fmt := FloatFormat.e4m3fnuz) ⟨Model.ofNatBits 0, Model.ofNatBits 0xC1⟩ =
+        ⟨Model.ofNatBits 0xB8, Model.ofNatBits 0xC5⟩ ∧
+      atan (fmt := FloatFormat.e4m3fnuz) ⟨Model.ofNatBits 0, Model.ofNatBits 0xC1⟩ =
+        ⟨Model.ofNatBits 0xC5, Model.ofNatBits 0xC3⟩ := by
+  decide +kernel
+
+/-- A real part far beyond the range of the exponential: in binary64, `tanh (x + i) = 1 + 0 i` at
+the number `x` nearest `10 ^ 30`. The decay enclosure is the interval from zero to a power of two,
+and the ladder of an exact comparison starts on absolute grids, so nothing the kernel evaluates
+grows with `x`. -/
+example :
+    tanh (fmt := FloatFormat.binary64) ⟨Model.ofNatBits 0x46293E5939A08CEA,
+      Model.ofNatBits 0x3FF0000000000000⟩ =
+        ⟨Model.ofNatBits 0x3FF0000000000000, Model.ofNatBits 0⟩ := by
+  decide +kernel
+
+/-- In binary256, `tanh (50000 + i)` is one plus an imaginary part of about
+`2 sin 2 exp (-10 ^ 5)`, which is normal. The decay enclosure is `2 ^ k exp r` with
+`k = -144270` and `r` near zero, so the kernel evaluates the exponential at a few hundred bits. -/
+example :
+    tanh (fmt := FloatFormat.binary256)
+      ⟨Model.ofNatBits 0x4000E86A00000000000000000000000000000000000000000000000000000000,
+        Model.ofNatBits 0x3FFFF00000000000000000000000000000000000000000000000000000000000⟩ =
+      ⟨Model.ofNatBits 0x3FFFF00000000000000000000000000000000000000000000000000000000000,
+        Model.ofNatBits 0x1CC724844E5BC2CAED6C3D67E5A0DEE29EDEE9768D1C1CE496A87BD1DB28456F⟩ := by
+  decide +kernel
+
+/-- A zero base with an exponent of positive real part gives a zero whose imaginary part has the
+sign bit of the imaginary part of the base, so that conjugating both arguments conjugates the
+result: `(+0 - 0 i) ^ 1 = +0 - 0 i` and `(+0 + 0 i) ^ (1 - 0 i) = +0 + 0 i`. -/
+example :
+    powChecked (fmt := FloatFormat.binary32) ⟨Model.ofNatBits 0, Model.ofNatBits 0x80000000⟩
+        ⟨Model.ofNatBits 0x3F800000, Model.ofNatBits 0⟩ =
+      (⟨Model.ofNatBits 0, Model.ofNatBits 0x80000000⟩, true) ∧
+    powChecked (fmt := FloatFormat.binary32) ⟨Model.ofNatBits 0, Model.ofNatBits 0⟩
+        ⟨Model.ofNatBits 0x3F800000, Model.ofNatBits 0x80000000⟩ =
+      (⟨Model.ofNatBits 0, Model.ofNatBits 0⟩, true) := by
+  decide +kernel
+
+/-- `minorGap` is a lower bound of the distance of the half difference from `±1`: at `i`, where
+both distances to `±1` are `√2`, it is one. -/
+example : minorGap 1 0 = 1 := by decide +kernel
 
 /-! ## The symmetries of Annex G at every argument -/
 

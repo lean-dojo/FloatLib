@@ -28,15 +28,20 @@ product `pr`, the rounding of `P / 10 ^ sf` into the format, where `P` is `∏ p
 `∏ (pᵢ + qᵢ)` or `∏ (pᵢ - qᵢ)`. So `pr × 10 ^ sf = P` when that rounding is exact. Every factor
 is formed without error (a sum or a difference of two operands is an exact rational number),
 the factors are multiplied without error, and the product is rounded once by `project`, the
-rounding of
-`Arithmetic.mul`. The scale factor is the decimal exponent of the leading digit of the exact
-product, so the exact scaled product has a magnitude in `[1, 10)`, where a format has its full
-precision. The data may be of any decimal formats, since a `Datum` carries none.
+rounding of `Arithmetic.mul`. The scale factor is the decimal exponent of the leading digit of
+the exact product, so the exact scaled product has a magnitude in `[1, 10)`, where a format has
+its full precision. The rounding can carry it to `10`, so the delivered `pr` of decimal32,
+decimal64 and decimal128 has a magnitude in `[1, 10]`. A format whose range does not hold the
+decade from one to ten rounds that scaled product like any other value, so its `pr` can overflow
+or underflow; the scale factor is not chosen to avoid that. The data may be of any decimal
+formats, since a `Datum` carries none.
 
-The preferred quantum of `pr` is the sum of the quanta of the factors less the scale factor,
-so an exact `pr × 10 ^ sf` is the member of its cohort that a chain of multiplications selects.
-A factor that is a sum has the smaller of the two quanta, and an exact zero sum the sign that
-`Arithmetic.add` gives it.
+The preferred quantum of `pr` is the sum of the quanta of the factors less the scale factor: the
+exponent that the exact product prefers by §5.2, shifted by the scale factor. A chain of
+`Arithmetic.mul` in the format can select another member of the cohort, since each step brings
+its preferred quantum into the range of the format: in decimal32, `1E-101 × 100E-2 × 1E2` is
+`1E-99` by the chain and `pr = 1.00` with `sf = -99` here. A factor that is a sum has the smaller
+of the two quanta, and an exact zero sum the sign that `Arithmetic.add` gives it.
 
 Special cases (N1797 F.10.10a.5 to F.10.10a.7), with scale factor zero:
 
@@ -46,11 +51,12 @@ Special cases (N1797 F.10.10a.5 to F.10.10a.7), with scale factor zero:
   zero factor beside an infinite one raise `invalid` and give a NaN;
 * otherwise an infinite factor gives an infinity and a zero factor a zero, each with the product
   of the signs of all factors, the zero with the sum of the quanta as its preferred quantum;
-* the empty product is `1` with scale factor zero.
+* the empty product is the rounding of `1` with scale factor zero, which is `1` in every format
+  that holds it.
 
 `Reduction.ScaledProduct.Proof` proves that the result is one rounding of the exact scaled
-product, and that a format that holds the decade from one to ten in its normal range raises
-neither `overflow` nor `underflow`.
+product, in every format, and that a format that holds the decade from one to ten in its normal
+range (decimal32, decimal64 and decimal128) raises neither `overflow` nor `underflow`.
 -/
 
 @[expose] public section

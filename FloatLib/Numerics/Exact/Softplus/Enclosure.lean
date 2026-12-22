@@ -7,46 +7,47 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Elementary.ExponentialSum
-public import FloatLib.Numerics.Enclosure.Elementary.Convergence
-public import FloatLib.Numerics.Enclosure.Comparison.Proof
-public import FloatLib.Numerics.Enclosure.Rational.AffineConvergence
+public import FloatLib.Numerics.Exact.Elementary.Proof
 
 /-!
 # Enclosures for Softplus comparisons
 
 When a rational boundary exceeds both zero and the argument, comparing
 Softplus with it reduces to comparing a sum of two decaying exponentials
-with one. Containment and convergence come from the shared interval API;
-rational exponential separation proves termination.
+with one. `ladder` encloses that sum with two exponential ladders: binary-grid
+enclosures of `64 * 2 ^ n` bits at the first `ElementaryComparison.fastLevels`
+levels, relative to the value where those bits cover the size of a tiny
+exponential and absolute where they do not, and rational Taylor enclosures after them.
+The ladders converge, and rational exponential separation shows that the sum
+is not one, so a search along the ladder terminates.
 -/
 
 @[expose] public section
 
 namespace FloatLib.Numerics.Softplus
 
-/-- Enclose the two exponential terms after division by the boundary's exponential. -/
-def interval (argument boundary : ℚ) (degree : Nat) : RationalInterval :=
-  (Enclosure.exp (argument - boundary) degree).add (Enclosure.exp (-boundary) degree)
+/--
+Enclosures of `exp (argument - boundary) + exp (-boundary)`: the sum of the exponential ladders
+`ElementaryComparison.expLadder 64` of the two arguments.
+-/
+def ladder (argument boundary : ℚ) (n : Nat) : RationalInterval :=
+  (ElementaryComparison.expLadder 64 (argument - boundary) n).add
+    (ElementaryComparison.expLadder 64 (-boundary) n)
 
-/-- The comparison interval contains the exact scaled exponential sum. -/
-theorem contains_interval (argument boundary : ℚ) (degree : Nat) :
-    (interval argument boundary degree).Contains
+/-- The ladder converges to the scaled exponential sum. -/
+theorem converges_ladder (argument boundary : ℚ) :
+    RationalInterval.Converges (ladder argument boundary)
       (Real.exp ((argument - boundary : ℚ) : ℝ) + Real.exp ((-boundary : ℚ) : ℝ)) :=
-  RationalInterval.contains_add (Enclosure.contains_exp (argument - boundary) degree)
-    (Enclosure.contains_exp (-boundary) degree)
+  (ElementaryComparison.converges_expLadder 64 (argument - boundary)).add
+    (ElementaryComparison.converges_expLadder 64 (-boundary))
 
-/-- Doubling the enclosure degree eventually separates the scaled exponential sum from one. -/
+/-- Some level of the ladder separates the scaled exponential sum from one. -/
 theorem exists_separating (argument boundary : ℚ)
     (hpositive : 0 < boundary) (habove : argument < boundary) :
-    ∃ level, Enclosure.Comparison.Separates (interval argument boundary (2 ^ level)) 1 := by
-  apply Enclosure.Comparison.exists_separating_two_pow
-    (x := Real.exp ((argument - boundary : ℚ) : ℝ) + Real.exp ((-boundary : ℚ) : ℝ)) 1
-  · have hne := Enclosure.exp_neg_add_exp_neg_ne_ratCast
-      (boundary - argument) boundary 1 (sub_pos.mpr habove) hpositive
-    simpa only [Rat.cast_sub, Rat.cast_neg, neg_sub] using hne
-  · exact RationalInterval.tendsto_add_lo
-      (Enclosure.tendsto_exp_lo (argument - boundary)) (Enclosure.tendsto_exp_lo (-boundary))
-  · exact RationalInterval.tendsto_add_hi
-      (Enclosure.tendsto_exp_hi (argument - boundary)) (Enclosure.tendsto_exp_hi (-boundary))
+    ∃ n, Enclosure.Comparison.Separates (ladder argument boundary n) 1 := by
+  apply (converges_ladder argument boundary).exists_separates
+  have hne := Enclosure.exp_neg_add_exp_neg_ne_ratCast
+    (boundary - argument) boundary 1 (sub_pos.mpr habove) hpositive
+  simpa only [Rat.cast_sub, Rat.cast_neg, neg_sub] using hne
 
 end FloatLib.Numerics.Softplus

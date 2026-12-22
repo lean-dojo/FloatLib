@@ -34,9 +34,9 @@ toward negative infinity. The empty sum is `+0`.
 Special cases (N1797 F.10.10a.1 to F.10.10a.4):
 
 * `sum` and `dot`: a NaN operand gives the first NaN in order, quieted, with `invalid` when an
-  operand is a signaling NaN or, for `dot`, when a product has a zero and an infinite factor.
-  Without a NaN, such a product and infinite terms of both signs are invalid, and infinite terms
-  of one sign give that infinity.
+  operand is a signaling NaN, when infinite terms of both signs occur or, for `dot`, when a
+  product has a zero and an infinite factor. Without a NaN, such a product and infinite terms of
+  both signs give the invalid operation, and infinite terms of one sign give that infinity.
 * `sumAbs` and `sumSquare`: an infinite operand gives `+∞` even beside a quiet NaN. A signaling
   NaN gives a quiet NaN and `invalid`, and otherwise a NaN operand gives the first NaN.
 -/
@@ -128,11 +128,13 @@ def push (mode : RoundingMode) (total : Total) : Term → Total
 /--
 The outcome of a sum: the first NaN, the invalid operation for a product of zero and infinity
 or infinities of both signs, the infinity of the infinite terms, and otherwise the exact sum
-rounded once.
+rounded once. The first NaN raises `invalid` for a signaling NaN and for the two invalid cases,
+as F.10.10a.1 and F.10.10a.4 of N1797 ask, whose invalid cases do not depend on a NaN.
 -/
 def deliver (f : Format) (mode : RoundingMode) (total : Total) : Outcome :=
   match total.nan with
-  | some (s, p) => nanResult f s p (total.signaling || total.invalidProduct)
+  | some (s, p) =>
+      nanResult f s p (total.signaling || total.invalidProduct || total.opposite)
   | none =>
       if total.invalidProduct || total.opposite then invalidResult
       else
@@ -164,8 +166,8 @@ open Reduction in
 /--
 IEEE 754-2019 §9.4 `sum` (C `reduc_sum`, N1797 7.12.13a.1 and F.10.10a.1): the exact sum of an
 array of decimal data, rounded once into `f` in `mode`. A NaN operand gives the first NaN,
-infinities of both signs are invalid, infinities of one sign give that infinity, and the empty
-sum is `+0`.
+infinities of both signs are invalid, also beside a NaN, infinities of one sign give that
+infinity, and the empty sum is `+0`.
 -/
 def sum (f : Format) (mode : RoundingMode) (values : Array Datum) : Outcome :=
   (total mode (values.toList.map Term.ofDatum)).deliver f mode
@@ -196,8 +198,8 @@ open Reduction in
 IEEE 754-2019 §9.4 `dot` (C `reduc_sumprod`, N1797 7.12.13a.4 and F.10.10a.4): the exact sum of
 the products of two arrays of decimal data, rounded once into `f` in `mode`. A NaN operand gives
 the first NaN, a product of a zero and an infinity and infinite products of both signs are
-invalid, and infinite products of one sign give that infinity. Arrays of different lengths are
-rejected.
+invalid, also beside a NaN, and infinite products of one sign give that infinity. Arrays of
+different lengths are rejected.
 -/
 def dot (f : Format) (mode : RoundingMode) (left right : Array Datum) :
     Except Numerics.ReductionError Outcome :=

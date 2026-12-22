@@ -80,9 +80,16 @@ inductive RoundingMode where
   | down
   /-- NearestTiesToAway: the nearer neighbour, ties to the larger magnitude. -/
   | nearestAway
-  /-- NearestTiesToEven: the nearer neighbour, ties to the candidate with an even code. -/
+  /--
+  NearestTiesToEven: the nearer neighbour at the descriptor's precision. A tie goes to the
+  neighbour that the `CodeIsEven` test of Section 4.7.4 calls even (`lowerCodeIsEven`). The test
+  belongs to the rounding to precision, before saturation and encoding, so it also applies to
+  neighbours with no finite code: in `binary8p4se` the tie 248 lies between 240 and 256, and
+  neither has one.
+  -/
   | nearest
-  /-- ToOdd: an inexact value takes the neighbour with an odd code. -/
+  /-- ToOdd: an inexact value takes the neighbour at the descriptor's precision that the
+  `CodeIsEven` test of Section 4.7.4 calls odd, before saturation and encoding. -/
   | toOdd
   /-- StochasticA: round away when the scaled fraction plus `random` reaches `2^N`. -/
   | stochasticA (random : RandomBits)
@@ -140,10 +147,12 @@ namespace Format
   | .unsigned => .zero
 
 /--
-Whether the lower candidate has an even P3109 code at a rounding boundary.
+Whether the lower candidate of the rounding to precision is even by the `CodeIsEven` test of
+Section 4.7.4. The test reads the candidate at the descriptor's precision, before saturation and
+encoding, so the candidate need not have a finite code.
 
-For `P > 1`, code parity is ordinary significand parity. The `P = 1` branch is the special rule
-from Section 4.7.4: zero is even, and a nonzero code is even if and only if `Q + B` is even.
+For `P > 1` it is the parity of the significand. The `P = 1` branch is the special rule of
+Section 4.7.4: zero is even, and a nonzero candidate is even if and only if `Q + B` is even.
 -/
 @[inline] def lowerCodeIsEven (format : Format)
     (quantumExponent : Int) (lowerSignificand : Nat) : Bool :=
@@ -172,21 +181,28 @@ namespace Internal
   else
     Numerics.roundShiftRightEven remainder (discardedBits - outputBits)
 
-/-- Decide whether precision rounding selects the integer above the floor candidate. -/
+/--
+Decide whether precision rounding selects the integer above the floor candidate.
+
+`remainder` is the value of the `discardedBits` bits that rounding removes, so it is below
+`2^discardedBits`. Half a quantum is then the top discarded bit: the nearest modes read that bit
+and test the bits below it, and never build `2^(discardedBits - 1)`. The cost depends on the size
+of `remainder` and of the random word, not on how far below the quantum the input lies.
+-/
 @[inline] def roundAway (format : Format) (mode : RoundingMode)
     (negative : Bool) (quantumExponent : Int) (lower remainder discardedBits : Nat) : Bool :=
   if remainder == 0 then
     false
   else
-    let half := Nat.shiftLeft 1 (discardedBits - 1)
+    -- `half` is `2^(discardedBits - 1) ≤ remainder`, and `aboveHalf` the strict inequality.
+    let half := remainder.testBit (discardedBits - 1)
+    let aboveHalf := half && Numerics.shiftRightRemainder remainder (discardedBits - 1) != 0
     match mode with
     | .towardZero => false
     | .up => !negative
     | .down => negative
-    | .nearestAway => decide (half ≤ remainder)
-    | .nearest =>
-        decide (half < remainder) ||
-          (remainder == half && !format.lowerCodeIsEven quantumExponent lower)
+    | .nearestAway => half
+    | .nearest => aboveHalf || (half && !format.lowerCodeIsEven quantumExponent lower)
     | .toOdd => format.lowerCodeIsEven quantumExponent lower
     | .stochasticA random =>
         let scaled :=
@@ -208,7 +224,9 @@ Round one exact finite dyadic to P3109 precision before saturation.
 
 The quantum is
 `max(floor(log2 |X|), 1 - B) - P + 1`, so the same implementation handles normals,
-subnormals, `P = 1`, and arbitrary descriptor widths.
+subnormals, `P = 1`, and arbitrary descriptor widths. The work grows with the size of the
+significand and not with the exponent, so an input far below the least subnormal costs no more than
+one next to it.
 
 Reference: P3109 Interim Report v4.1 (unapproved draft), §§4.7.4.
 -/

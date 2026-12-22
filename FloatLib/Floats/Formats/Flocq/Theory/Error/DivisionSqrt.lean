@@ -169,11 +169,11 @@ theorem div_round_residual_flx (prec : ℤ) (hprec : 0 < prec)
 
 /--
 For precision greater than one, the nearest-rounded square-root residual `x - q^2` is
-FLX-representable, where `q` is the nearest-even rounding of `√x`.
+FLX-representable for an FLX-representable `x`, where `q` is the nearest-even rounding of `√x`.
 
 The hypothesis `1 < prec` makes the unit roundoff `u = β^(1 - prec) / 2` at most `1/4`.  The proof
 uses that bound to show `|x - q^2| < x`, which places the residual on the grid of `x`. With
-`prec = 1` the relative error of `q` can reach `1/2`, and the argument does not apply.
+`prec = 1` the bound `u` is `1/2`, and the argument does not apply.
 -/
 theorem sqrt_round_residual_flx (prec : ℤ) (hprec : 1 < prec) {x : ℝ}
     (hxFmt : @GenericRepresentable β (flxExp prec) (validExp_flx prec (by linarith)) x) :

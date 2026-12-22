@@ -32,13 +32,13 @@ theorem dispatch_eq_spec {fmt : FloatFormat} (x y z : Model fmt) :
     dispatch x y z = Spec.fma x y z := by
   by_cases hfixed : FloatFormat.IsBinary32 fmt ∨ FloatFormat.IsBinary64 fmt
   · simp [dispatch, hfixed, word_eq_spec]
-  by_cases hpair : NativePair.Eligible fmt
+  by_cases hpair : NativePair.FmaEligible fmt
   · cases hfinite : FiniteKernel.fma? x y z with
     | none =>
-        simp [dispatch, hfixed, hpair, NativePair.fmaFinite_eq hpair, hfinite, word_eq_spec]
+        simp [dispatch, hfixed, hpair, NativePair.fmaFinite_eq hpair.1, hfinite, word_eq_spec]
     | some result =>
         have hresult := eq_spec_of_finite hfinite
-        simp [dispatch, hfixed, hpair, NativePair.fmaFinite_eq hpair, hfinite, hresult]
+        simp [dispatch, hfixed, hpair, NativePair.fmaFinite_eq hpair.1, hfinite, hresult]
   · simp [dispatch, hfixed, hpair, word_eq_spec]
 
 end FmaBackend

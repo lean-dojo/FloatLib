@@ -21,11 +21,11 @@ square root with `fracWidth + 1` base-four digits is computed, and the result is
 remainder information. `sqrtNormal_refines` identifies each accepted result with the public
 format-level square-root specification.
 
-Only eligible layouts with `fracWidth ≤ 124` and `fracWidth + 1 ≤ bias` are accepted. The first
-bound keeps the doubled remainder inside the two-word restoring state, and the second is the
-hypothesis under which `SqrtArithmetic.target_exponent` identifies the model's target exponent with
-the kernel's affine exponent formula. Exceptional, subnormal, and unsupported inputs are left to the
-operation dispatcher.
+Only `SqrtEligible` layouts, two-word layouts with `fracWidth ≤ 124` and `fracWidth + 1 ≤ bias`,
+are accepted. The first bound keeps the doubled remainder inside the two-word restoring state,
+and the second is the hypothesis under which `SqrtArithmetic.target_exponent` identifies the
+model's target exponent with the kernel's affine exponent formula. Exceptional, subnormal, and
+unsupported inputs are left to the operation dispatcher.
 -/
 
 @[expose] public section
@@ -179,24 +179,21 @@ private theorem exponentShift_eq_modelShift
 
 /--
 The guards of an accepted two-word square root: a positive operand with a normal exponent field,
-in a format whose bias and fraction width fit the kernel.
+in a `SqrtEligible` format.
 -/
 private theorem sqrtNormal?_guard (x result : Model fmt) (hfast : sqrtNormal? x = some result) :
-    x.bits.msb = false ∧ fmt.fracWidth + 1 ≤ fmt.bias ∧ fmt.fracWidth ≤ 124 ∧
+    x.bits.msb = false ∧ SqrtEligible fmt ∧
       expField fmt (toWords x).hi ≠ 0 ∧ expField fmt (toWords x).hi ≠ expAllOnes fmt := by
   have hsignFalse : x.bits.msb = false := by
     by_cases hsign : x.bits.msb = true
     · simp [sqrtNormal?, hsign] at hfast
     · exact Bool.eq_false_of_not_eq_true hsign
-  have hnotBias : ¬fmt.bias < fmt.fracWidth + 1 := by
-    intro hlt
-    simp [sqrtNormal?, hsignFalse, hlt] at hfast
-  have hnotFrac : ¬124 < fmt.fracWidth := by
-    intro hlt
-    simp [sqrtNormal?, hsignFalse, hlt] at hfast
-  refine ⟨hsignFalse, not_lt.mp hnotBias, not_lt.mp hnotFrac, fun hzero => ?_, fun hall => ?_⟩
-  · simp [sqrtNormal?, hsignFalse, hnotBias, hnotFrac, hzero] at hfast
-  · simp [sqrtNormal?, hsignFalse, hnotBias, hnotFrac, hall] at hfast
+  have hlayout : SqrtEligible fmt := by
+    by_contra hlayout
+    simp [sqrtNormal?, hsignFalse, hlayout] at hfast
+  refine ⟨hsignFalse, hlayout, fun hzero => ?_, fun hall => ?_⟩
+  · simp [sqrtNormal?, hsignFalse, hlayout, hzero] at hfast
+  · simp [sqrtNormal?, hsignFalse, hlayout, hall] at hfast
 
 private theorem sqrtNormal?_eq_sqrtNormalSpec (h : Eligible fmt)
     (hbiasGe : fmt.fracWidth + 1 ≤ fmt.bias) (hfracLe : fmt.fracWidth ≤ 124)
@@ -209,8 +206,6 @@ private theorem sqrtNormal?_eq_sqrtNormalSpec (h : Eligible fmt)
   have hallOnes := fmt.expAllOnesNat_eq_two_mul_bias_add_one
   have hbias := h.bias_lt
   have hexpWidth := fmt.two_pow_expWidth_eq_two_mul_bias_add_two
-  have hnotBias : ¬fmt.bias < fmt.fracWidth + 1 := not_lt.mpr hbiasGe
-  have hnotFrac : ¬124 < fmt.fracWidth := not_lt.mpr hfracLe
   let words := toWords x
   let exponent := expField fmt words.hi
   let mantissa := normalMantissa fmt (fracHigh fmt words.hi) words.lo
@@ -222,9 +217,9 @@ private theorem sqrtNormal?_eq_sqrtNormalSpec (h : Eligible fmt)
   let normalized := normalizeCarry fmt carry rounded
   let resultExponent := (exponent + UInt64.ofNat fmt.bias) / 2 + if carry then 1 else 0
   change result = sqrtNormalSpec fmt exponent.toNat mantissa.toNat
-  obtain ⟨hsignFalse, -, -, hexponentZero, hexponentAll⟩ := sqrtNormal?_guard x result hfast
+  obtain ⟨hsignFalse, hlayout, hexponentZero, hexponentAll⟩ := sqrtNormal?_guard x result hfast
   have hresult : result = packNormal fmt false resultExponent normalized := by
-    simpa [sqrtNormal?, hsignFalse, hnotBias, hnotFrac, words, exponent, hexponentZero,
+    simpa [sqrtNormal?, hsignFalse, hlayout, words, exponent, hexponentZero,
       hexponentAll, mantissa, shift, radicand, state, rounded, carry, normalized,
       resultExponent, FloatLib.Numerics.FixedWord.CheckedSquareRoot.rootAndRemainder_eq]
       using hfast.symm
@@ -371,7 +366,7 @@ theorem sqrtNormal_refines (h : Eligible fmt)
     result = Model.Spec.sqrt x := by
   let exponent := expField fmt (toWords x).hi
   let mantissa := normalMantissa fmt (fracHigh fmt (toWords x).hi) (toWords x).lo
-  obtain ⟨hsignFalse, hbiasGe, hfracLe, hexponentZero, hexponentFinite⟩ :=
+  obtain ⟨hsignFalse, ⟨-, hbiasGe, hfracLe⟩, hexponentZero, hexponentFinite⟩ :=
     sqrtNormal?_guard x result hfast
   have hsignNative : signBit fmt (toWords x).hi = false := by
     rw [signBit_eq h x, Model.signBit_eq_msb]

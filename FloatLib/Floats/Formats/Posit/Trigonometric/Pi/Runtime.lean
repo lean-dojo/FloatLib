@@ -16,7 +16,13 @@ In these functions the argument is multiplied by pi exactly, before the final po
 rational special values and tangent poles are classified exactly. In the inverse functions, the
 exact principal angle is divided by pi and never rounded to a posit first.
 
-These functions follow the Posit Standard (2022), §5.5.
+These functions follow the Posit Standard (2022), §5.5: each result is one §4.1 rounding of the
+exact value. The §5.5 table also prints `abs(arcSinPi) ≤ 1/2` and `abs(arcTanPi) ≤ 1/2`, without
+the word "rounded" that it gives the radian bounds. Below five bits one half is not a posit, so
+the two rules can disagree, and these functions follow §4.1: `arcSinPi` of `±1` is `±1` at widths
+2 to 4, and `arcTanPi` returns `±1` for some inputs at widths 2 and 3. An evaluation of every word
+at widths 2 to 8 finds no other case. From five bits on one half is a posit, and the monotone
+rounding keeps both bounds.
 -/
 
 @[expose] public section

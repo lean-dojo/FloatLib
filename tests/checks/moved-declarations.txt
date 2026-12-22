@@ -33,6 +33,12 @@ FloatLib.Floats.Formats.BinaryInterchange.KernelPath.OperationStatus
 FloatLib.Floats.Formats.BinaryInterchange.KernelPath.Root
   FloatLib.Floats.Formats.BinaryInterchange.KernelPath.reduced_of_ratio
 
+FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Proof
+  FloatLib.Floats.Formats.BinaryInterchange.Model.Policy.ieeeRoundingMode?_toRoundingMode
+
+FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.StochasticRuntime
+  FloatLib.Floats.Formats.BinaryInterchange.Model.Policy.alignedRatio
+
 FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Directed.Proof
   FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.Directed.eval_expExpr
   FloatLib.Floats.Formats.BinaryInterchange.Model.Transcendentals.Directed.expHint_signed
@@ -101,6 +107,12 @@ FloatLib.Floats.Formats.Flocq.Calculation.Round
 FloatLib.Floats.Formats.Flocq.Theory.Rounding.Generic
   FloatLib.Floats.Formats.Flocq.negRound
 
+FloatLib.Floats.Formats.IEEE754.Native.Roundoff
+  FloatLib.Floats.ExecFloat.Binary.isFinite_ofFloat
+  FloatLib.Floats.ExecFloat.Binary.isFinite_ofFloat32
+  FloatLib.Floats.ExecFloat.Binary.toModel_ofFloat32_neg
+  FloatLib.Floats.ExecFloat.Binary.toModel_ofFloat_neg
+
 FloatLib.Floats.Formats.P3109.Arithmetic.Queries.Proof
   FloatLib.Floats.Formats.P3109.Format.decodePositiveFinite_subnormal_iff
   FloatLib.Floats.Formats.P3109.Format.decodePositiveFinite_toRat_pos_iff
@@ -165,6 +177,13 @@ FloatLib.Floats.Formats.Posit.Configured.Backend.FixedWords.Word64.Proof
   FloatLib.Floats.Formats.Posit.Model.NativeWordArithmetic.addWordsCodeFlatValid.congr_simp
   FloatLib.Floats.Formats.Posit.Model.NativeWordArithmetic.fmaWordsCodeFlatValid.congr_simp
   FloatLib.Floats.Formats.Posit.Model.NativeWordArithmetic.subWordsCodeFlatValid.congr_simp
+
+FloatLib.Floats.Formats.Posit.Semantics.Positive.BitRuns
+  FloatLib.Floats.Formats.Posit.Model.countLeadingRun_false_eq_log2
+  FloatLib.Floats.Formats.Posit.Model.countLeadingRun_mod_twoPow
+  FloatLib.Floats.Formats.Posit.Model.countLeadingRun_true_eq_false_of_testBit_flip
+  FloatLib.Floats.Formats.Posit.Model.countLeadingRun_true_eq_fixedComplement
+  FloatLib.Floats.Formats.Posit.Model.countLeadingRun_zero_false
 
 FloatLib.Numerics.Enclosure.Elementary.Proof
   FloatLib.Numerics.Enclosure.abs_log_argument_lt_one
@@ -236,3 +255,9 @@ FloatLib.Numerics.ErrorBound.RelationLoop
 
 FloatLib.Numerics.Exact.Dyadic.Order
   FloatLib.Numerics.Dyadic.Internal.compareScalable_eq_compare
+
+FloatLib.Numerics.Exact.Product.Angle
+  FloatLib.Numerics.bitsBelowOne
+
+FloatLib.Numerics.Exact.RationalRoot.Proof
+  cmp.congr_simp

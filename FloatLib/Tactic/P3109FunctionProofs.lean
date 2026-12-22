@@ -26,9 +26,12 @@ open FloatLib.Numerics
 open Formats.P3109
 
 set_option hygiene false in
-/-- Expand `prove_unary` into its checked family declarations. -/
-macro (name := proveUnary) "prove_unary " operation:ident " via " selection:term
-    " as " name:ident : command =>
+/--
+`prove_unary operation via selection theorem name` proves, under `name`, that the P3109 function
+`operation` refines the exact real function `selection`.
+-/
+macro (name := proveUnary) "prove_unary " operation:ident &" via " selection:term
+    " theorem " name:ident : command =>
   `(/-- P3109 interim report v4.1 §§4.10.9–4.10.13: the named function refines its exact real
     reference
     for independent source and target formats and every projection policy. -/
@@ -41,9 +44,12 @@ macro (name := proveUnary) "prove_unary " operation:ident " via " selection:term
 
 
 set_option hygiene false in
-/-- Expand `prove_angle` into its checked family declarations. -/
-macro (name := proveAngle) "prove_angle " operation:ident " via " piScaled:term
-    " as " name:ident : command =>
+/--
+`prove_angle operation via piScaled theorem name` proves, under `name`, that the P3109 function
+`operation` of two operands refines the exact angle, divided by `π` when `piScaled` is `true`.
+-/
+macro (name := proveAngle) "prove_angle " operation:ident &" via " piScaled:term
+    " theorem " name:ident : command =>
   `(/-- P3109 interim report v4.1 §§4.10.15–4.10.16: independent source formats reach the real
     argument
     reference before a single destination projection. -/

@@ -18,16 +18,20 @@ public meta import FloatLib.Floats.Formats.BinaryInterchange.Format.Catalog
 /-!
 # `exp`, `expm1`, `log`, `logp1`, `rSqrt`, `hypot`, `rootn` and `pown` with flags
 
-Special cases of the functions of `Model.Transcendentals.Directed` and
-`Model.Algebraic.Directed` on binary16, as IEEE 754-2019 §9.2.1 and ISO/IEC 9899:2024 F.10.3
-state them: the results at zeros, infinities and NaNs, the domain errors with `invalid`, the
-poles with `divideByZero`, the exact results that raise no flag, and results in several
-rounding directions. `cases` holds every case once, and compiled evaluation checks it when this
-module is elaborated. `agreementCases` compare the values to nearest-even with `Model.rSqrt`,
-`hypot`, `rootn` and `pown` on every 97th encoding of binary16. `smallCases` are results on the
-two formats of the OCP 8-bit specification, E4M3 and E5M2, and on the ONNX format E4M3FNUZ. The
-results at ordinary operands are compared with `mpmath` by `tests/oracles/ieee2019.sh`, on
-every encoding of the eight-bit formats.
+Special cases of the functions of `Model.Transcendentals.Directed` and `Model.Algebraic.Directed` on
+binary16, as IEEE 754-2019 §9.2.1 and ISO/IEC 9899:2024 F.10.3 and F.10.4 state them: the results
+at zeros, infinities and NaNs, the domain errors with `invalid` (`rootn` of degree zero at a NaN
+included), the poles with `divideByZero`, the exact results that raise no flag, and results in
+several rounding directions. `pown` and `rootn` are also checked at an exponent and a degree of
+`3000`, decided from exact powers, at exponents and degrees up to `2 ^ 40`, which the comparisons
+decide without forming the power, and at degree 1000 on binary64 and binary128, where the
+candidates' powers are formed.
+`cases` holds every case once, and compiled evaluation checks it when this module is elaborated.
+`agreementCases` compare the values to nearest-even with `Model.rSqrt`, `hypot`, `rootn` and `pown`
+on every 97th encoding of binary16, and `largeDegreeCases` those of `rootn` at degrees up to
+`2 ^ 40` on binary64. `smallCases` are results on the two formats of the OCP 8-bit
+specification, E4M3 and E5M2, and on the ONNX format E4M3FNUZ. The results at ordinary operands are
+compared with `mpmath` by `tests/oracles/ieee2019.sh`, on every encoding of the eight-bit formats.
 
 The second half applies the theorems to binary32, E5M2, E4M3, E2M1 and the ONNX formats
 E4M3FNUZ and E5M2FNUZ in every rounding direction: the theorems have no premise on the format.
@@ -68,7 +72,10 @@ def result {fmt : FloatFormat} (outcome : IEEEOutcome fmt) : Nat × Nat :=
       (if outcome.status.inexact then 16 else 0))
 
 open Transcendentals Algebraic in
-/-- The special cases: a name and whether the case holds, on binary16. -/
+/--
+The special cases: a name and whether the case holds, on binary16 but for `rootn 3 1000` on
+binary64 and binary128.
+-/
 def cases : List (String × Bool) :=
   [ ("exp (+0) is 1", result (Directed.exp (b16 0x0000)) == (0x3C00, 0)),
     ("exp (-inf) is +0", result (Directed.exp (b16 0xFC00)) == (0x0000, 0)),
@@ -113,7 +120,19 @@ def cases : List (String × Bool) :=
     ("rootn (-0) 3 is -0", result (Directed.rootn (b16 0x8000) 3) == (0x8000, 0)),
     ("rootn (-4) 2 is invalid", result (Directed.rootn (b16 0xC400) 2) == (0x7E00, 1)),
     ("rootn 4 0 is invalid", result (Directed.rootn (b16 0x4400) 0) == (0x7E00, 1)),
+    ("rootn of a quiet NaN and 0 is that NaN, invalid",
+      result (Directed.rootn (b16 0x7E01) 0) == (0x7E01, 1)),
+    ("rootn of a quiet NaN and 3 is that NaN",
+      result (Directed.rootn (b16 0x7E01) 3) == (0x7E01, 0)),
+    ("rootn (+inf) 0 is invalid", result (Directed.rootn (b16 0x7C00) 0) == (0x7E00, 1)),
     ("rootn 4 (-2) is 0.5", result (Directed.rootn (b16 0x4400) (-2)) == (0x3800, 0)),
+    ("rootn 2 (2^40) is one to nearest and the next value upward, both inexact",
+      (result (Directed.rootn (b16 0x4000) (2 ^ 40)),
+        result (Directed.rootn (b16 0x4000) (2 ^ 40) .up)) == ((0x3C00, 16), (0x3C01, 16))),
+    ("rootn 3 1000 on binary64 and binary128 is 3 ^ (1 / 1000) rounded, both inexact",
+      (result (Directed.rootn (value FloatFormat.binary64 0x4008000000000000) 1000),
+        result (Directed.rootn (value FloatFormat.binary128 0x40008000000000000000000000000000)
+          1000)) == ((0x3FF004809C8B411D, 16), (0x3FFF004809C8B411D10D4D9BFDAB8C45, 16))),
     ("rootn (-inf) 3 is -inf", result (Directed.rootn (b16 0xFC00) 3) == (0xFC00, 0)),
     ("rootn (-inf) (-3) is -0", result (Directed.rootn (b16 0xFC00) (-3)) == (0x8000, 0)),
     ("pown 2 10 is 1024", result (Directed.pown (b16 0x4000) 10) == (0x6400, 0)),
@@ -128,7 +147,22 @@ def cases : List (String × Bool) :=
     ("pown (-2) 3 is -8", result (Directed.pown (b16 0xC000) 3) == (0xC800, 0)),
     ("pown 3 (-1) toward negative and toward positive are neighbours",
       (result (Directed.pown (b16 0x4200) (-1) .down),
-        result (Directed.pown (b16 0x4200) (-1) .up)) == ((0x3555, 16), (0x3556, 16))) ]
+        result (Directed.pown (b16 0x4200) (-1) .up)) == ((0x3555, 16), (0x3556, 16))),
+    ("pown 2 (2 ^ 40) toward negative is the largest value, with overflow",
+      result (Directed.pown (b16 0x4000) (2 ^ 40) .down) == (0x7BFF, 20)),
+    ("pown 2 (-(2 ^ 40)) toward positive is the least positive value, with underflow",
+      result (Directed.pown (b16 0x4000) (-(2 ^ 40)) .up) == (0x0001, 24)),
+    ("pown (-2) (2 ^ 40 + 1) overflows to -inf",
+      result (Directed.pown (b16 0xC000) (2 ^ 40 + 1)) == (0xFC00, 20)),
+    ("pown (1 + 2 ^ -10) (10 ^ 7) overflows to +inf",
+      result (Directed.pown (b16 0x3C01) (10 ^ 7)) == (0x7C00, 20)),
+    ("pown (1 + 2 ^ -10) 3000 is the exact power rounded to nearest",
+      result (Directed.pown (b16 0x3C01) 3000) == (0x4CAC, 16)),
+    ("rootn 2 3000 is 1, inexact", result (Directed.rootn (b16 0x4000) 3000) == (0x3C00, 16)),
+    ("rootn 1 (2 ^ 31 - 1) is 1, exactly",
+      result (Directed.rootn (b16 0x3C00) (2 ^ 31 - 1)) == (0x3C00, 0)),
+    ("rootn 2 (-(10 ^ 6)) toward negative is the predecessor of 1",
+      result (Directed.rootn (b16 0x4000) (-(10 ^ 6)) .down) == (0x3BFF, 16)) ]
 
 open Algebraic in
 /--
@@ -150,6 +184,21 @@ def agreementCases : List (String × Bool) :=
       (s!"pown 3 of the encoding {97 * index}", same (Directed.pown x 3).value (Model.pown x 3)),
       (s!"pown -2 of the encoding {97 * index}",
         same (Directed.pown x (-2)).value (Model.pown x (-2)))]
+
+open Algebraic in
+/--
+The nearest-even `Model.rootn` and `Directed.rootn` agree at degrees on both sides of the bound
+`AlgebraicRounding.shortRoot`, up to `2 ^ 40`, on operands across the range of binary64.
+-/
+def largeDegreeCases : List (String × Bool) :=
+  let operands : List Nat := [1, 0x000FFFFFFFFFFFFF, 0x3FEFFFFFFFFFFFFF, 0x4000000000000000,
+    0x4008000000000000, 0x7FEFFFFFFFFFFFFF, 0xC008000000000000]
+  let degrees : List Int := [257, 19065, 19067, -19067, 1000001, 2 ^ 31 + 1, 2 ^ 33, -(2 ^ 40),
+    2 ^ 40 + 1]
+  operands.flatMap fun bits => degrees.map fun degree =>
+    let x := value FloatFormat.binary64 bits
+    (s!"rootn {degree} of the encoding {bits}",
+      (Directed.rootn x degree).value.toNatBits == (Model.rootn x degree).toNatBits)
 
 open Transcendentals Algebraic in
 /--
@@ -183,13 +232,21 @@ def smallCases : List (String × Bool) :=
       result (Directed.pown (fnuz 0x48) 8) == (0x80, 20)) ]
 
 #eval show IO Unit from do
-  let failures := (cases ++ agreementCases ++ smallCases).filter fun entry => !entry.2
+  let failures := (cases ++ agreementCases ++ largeDegreeCases ++ smallCases).filter
+    fun entry => !entry.2
   unless failures.isEmpty do
     throw <| IO.userError s!"cases that fail: {failures.map (·.1)}"
-  IO.println <| s!"{cases.length} special cases hold, {agreementCases.length} values agree with " ++
+  let agreements := agreementCases.length + largeDegreeCases.length
+  IO.println <| s!"{cases.length} special cases hold, {agreements} values agree with " ++
     s!"the nearest-even functions, and {smallCases.length} results on eight-bit formats hold"
 
 /-! ## The theorems on binary32 and on the eight-bit formats -/
+
+/-- Degree zero is invalid for every operand (ISO/IEC 9899:2024 F.10.4.8): in every format and
+every direction a NaN gives that NaN quieted, with `invalid`. -/
+example {fmt : FloatFormat} {x : Model fmt} (hx : isNaN x = true) (mode : IEEERoundingMode) :
+    Algebraic.Directed.rootn x 0 mode = outcomeWithInvalid (quietNaN x) true := by
+  simpa [hx] using Algebraic.Directed.rootn_degree_zero x mode
 
 section Contracts
 

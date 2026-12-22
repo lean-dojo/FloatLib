@@ -13,7 +13,8 @@ samples of triples, `sqrt`, `neg` and `abs` on every encoding of both formats, t
 8 to 16, 16 to 8, 16 to 32 and 32 to 16 bits, and the conversions to signed and unsigned
 integers of 32 and 64 bits on the encodings where the 2018 draft that SoftPosit follows and
 the 2022 standard agree (every encoding but NaR, and for an unsigned integer the encodings
-below the sign bit).
+below the sign bit and the negative encodings of magnitude at most one half, which round to
+zero).
 
 It needs the `softposit` package and the `oracle` executable of the test workspace.
 """
@@ -147,16 +148,20 @@ def main():
                 if len(count["first"]) < 10:
                     count["first"].append({"operands": [word], "expected": want, "actual": got})
         cases.append({"format": f"{source} bits to {target} bits", "operation": "cast", **count})
-    # Conversions to integers. SoftPosit follows the 2018 draft, in which NaR and a negative
+    # Conversions to integers. SoftPosit follows the 2018 draft, in which NaR and every negative
     # value converted to an unsigned integer give zero. The Posit Standard (2022), which
-    # FloatLib follows, gives the word with only its most significant bit set. So NaR is left
-    # out, and the unsigned conversions are compared on the encodings below the sign bit.
+    # FloatLib follows, tests the range after rounding (section 6.4): NaR and a value that is out
+    # of range once rounded give the word with only its most significant bit set, and a negative
+    # value of magnitude at most one half rounds to zero, which is in range. So NaR is left out,
+    # and the unsigned conversions are compared on the encodings below the sign bit and on the
+    # negative encodings whose magnitude code is at most the code of one half.
     for width in (8, 16):
         top = 1 << (width - 1)
+        half = FORMATS[width][2](0.5).v.v
         for bits in (32, 64):
             for signed in (True, False):
                 words = [word for word in range(1 << width)
-                         if word != top and (signed or word < top)]
+                         if word != top and (signed or word < top or (1 << width) - word <= half)]
                 name = ("tosigned" if signed else "tounsigned")
                 lines = [f"{name} {bits:x} {word:x}" for word in words]
                 answers = run(args.oracle, width, lines)

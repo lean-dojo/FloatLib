@@ -74,18 +74,6 @@ theorem root_of_neg {degree : Int} (hodd : degree % 2 ≠ 0) {x : Rat} (hnegativ
       ↓reduceDIte]
   · simp [FunctionExpr.toReal]
 
-/-- At a nonzero finite operand the integer power is `x ^ exponent`. -/
-theorem integerPower_of_ne_zero (exponent : Int) {x : Rat} (hx : x ≠ 0) :
-    ∃ expression, integerPower exponent (.finite x) = .finite expression ∧
-      expression.toReal = (x : ℝ) ^ exponent := by
-  by_cases hexponent : exponent = 0
-  · refine ⟨.rational 1, ?_, ?_⟩
-    · simp only [integerPower, hexponent, ↓reduceIte]
-    · simp [FunctionExpr.toReal, hexponent]
-  · refine ⟨.rational (x ^ exponent), ?_, ?_⟩
-    · simp only [integerPower, hexponent, hx, ↓reduceIte]
-    · simp [FunctionExpr.toReal]
-
 /-- At a positive base and a finite exponent the power is `x ^ y`. -/
 theorem power_of_pos {x : Rat} (hpositive : 0 < x) (y : Rat) :
     ∃ expression, power (.finite x) (.finite y) = .finite expression ∧
@@ -124,6 +112,16 @@ theorem power_of_neg {x : Rat} (hnegative : x < 0) (n : Int) :
         push_cast
         ring
 
+/-- At a nonzero finite operand the integer power is `x ^ exponent`. -/
+theorem integerPower_of_ne_zero (exponent : Int) {x : Rat} (hx : x ≠ 0) :
+    ∃ expression, integerPower exponent (.finite x) = .finite expression ∧
+      expression.toReal = (x : ℝ) ^ exponent := by
+  rcases lt_or_gt_of_ne hx with hnegative | hpositive
+  · exact power_of_neg hnegative exponent
+  · obtain ⟨expression, hpower, hreal⟩ := power_of_pos hpositive exponent
+    refine ⟨expression, hpower, ?_⟩
+    rw [hreal, Rat.cast_intCast, Real.rpow_intCast]
+
 /-- At a positive base and a finite exponent `powr` is `x ^ y`. -/
 theorem positivePower_of_pos {x : Rat} (hpositive : 0 < x) (y : Rat) :
     ∃ expression, positivePower (.finite x) (.finite y) = .finite expression ∧
@@ -136,9 +134,11 @@ theorem positivePower_of_pos {x : Rat} (hpositive : 0 < x) (y : Rat) :
 theorem compound_of_gt (exponent : Int) {x : Rat} (hx : -1 < x) :
     ∃ expression, compound exponent (.finite x) = .finite expression ∧
       expression.toReal = (1 + (x : ℝ)) ^ exponent := by
-  refine ⟨.rational ((1 + x) ^ exponent), ?_, ?_⟩
-  · simp only [compound, not_lt.mpr hx.le, hx.ne', ↓reduceIte]
-  · simp [FunctionExpr.toReal]
+  refine ⟨.power (1 + x) exponent (by linarith), ?_, ?_⟩
+  · simp only [compound, not_lt.mpr hx.le, hx.ne', ↓reduceIte, ↓reduceDIte]
+  · simp only [FunctionExpr.toReal]
+    push_cast
+    exact Real.rpow_intCast _ _
 
 end FloatLib.Floats.Formats.P3109.Functions
 

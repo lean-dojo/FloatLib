@@ -98,6 +98,22 @@ theorem roundRatPower_eq_roundRat_of_neg (base exponent : Rat) (hbase : base < 0
       simpa using he.neg_zpow (-base)
     rw [hpower, roundRat_neg]
 
+/--
+A nonzero base with an integer exponent rounds the exact rational integer power once, for either
+sign of the base and every exponent, however long the power.
+-/
+theorem roundRatPower_intCast (base : Rat) (exponent : Int) (hbase : base ≠ 0) :
+    roundRatPower format base exponent = roundRat format (base ^ exponent) := by
+  rcases lt_or_gt_of_ne hbase with hneg | hpos
+  · simpa using roundRatPower_eq_roundRat_of_neg (format := format) base (exponent : ℚ) hneg
+      (Rat.den_intCast exponent)
+  · by_cases hone : base = 1
+    · subst hone
+      simp [roundRatPower]
+    · simp only [roundRatPower, hbase, hone, not_lt.mpr hpos.le, ite_false]
+      simpa using roundPositiveRatPower_eq_roundRat (format := format) base exponent hpos
+        (Rat.den_intCast exponent)
+
 /-- A negative base with a nonintegral exponent produces NaR. -/
 theorem roundRatPower_eq_nar_of_neg_nonintegral (base exponent : Rat) (hbase : base < 0)
     (hinteger : exponent.den ≠ 1) :

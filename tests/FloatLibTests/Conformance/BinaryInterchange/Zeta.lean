@@ -133,9 +133,13 @@ example :
 
 /-- Special values: `+∞` at the pole `s = 1` and where `ζ (2, 2 ^ -149)` overflows, the default
 NaN at `s < 1`, `q = 0` and `q < 0`, `ζ (s, +∞) = +0`, `ζ (+∞, q)` is `+0`, `1` and `+∞` at
-`q = 2`, `1` and `1 / 2`, and a NaN operand gives that NaN quieted. -/
+`q = 2`, `1` and `1 / 2`, `ζ (1, +∞) = +∞` and `ζ (+∞, +∞) = +0`, and a NaN operand gives that
+NaN quieted. -/
 example :
-    zeta (single 0x3F800000) (single 0x3F800000) = single 0x7F800000 ∧
+    zeta (single 0x3F800000) (single 0x7F800000) = single 0x7F800000 ∧
+      zeta (single 0x7F800000) (single 0x7F800000) = single 0x00000000 ∧
+      zeta (single 0xFF800000) (single 0x7F800000) = single 0x7FC00000 ∧
+      zeta (single 0x3F800000) (single 0x3F800000) = single 0x7F800000 ∧
       zeta (single 0x40000000) (single 0x00000001) = single 0x7F800000 ∧
       zeta (single 0x3F000000) (single 0x3F800000) = single 0x7FC00000 ∧
       zeta (single 0x40000000) (single 0x00000000) = single 0x7FC00000 ∧

@@ -16,12 +16,19 @@
 
 #include <mpfr.h>
 
+#include "coverage.h"
 #include "ieee_flags.h"
 
 enum operation {
   OP_SUM,
   OP_DOT,
 };
+
+/* The destinations of the producer: exponent and fraction widths. */
+static const unsigned long destinations[][2] = {
+    {5, 10}, {8, 7}, {8, 23}, {11, 52}, {15, 112}, {19, 236}};
+enum { OPERATIONS = 2, FORMATS = 6 };
+static size_t vectors[OPERATIONS * FORMATS * COVERAGE_DIRECTIONS];
 
 struct exact_value {
   int negative;
@@ -350,6 +357,16 @@ static void check_line(size_t line_number, char *line,
       (operation == OP_DOT && count > SIZE_MAX / 2)) {
     fail_line(line_number, "unsupported descriptor or input count");
   }
+  size_t destination = 0;
+  while (destination < FORMATS &&
+         (destinations[destination][0] != exponent_bits ||
+          destinations[destination][1] != fraction_bits)) {
+    ++destination;
+  }
+  if (destination == FORMATS) {
+    fail_line(line_number, "destination is outside the documented corpus");
+  }
+  ++vectors[coverage_cell(operation, FORMATS, destination, rounding_text)];
 
   size_t value_count = operation == OP_SUM ? count : 2 * count;
   struct exact_value *exact =
@@ -582,8 +599,7 @@ int main(void) {
     return EXIT_FAILURE;
   }
   free(line);
-  if (cases == 0) {
-    fprintf(stderr, "reduction MPFR oracle received no cases\n");
+  if (!coverage_complete(vectors, OPERATIONS, FORMATS)) {
     return EXIT_FAILURE;
   }
   fprintf(stderr, "reduction MPFR oracle passed: %zu cases\n", cases);

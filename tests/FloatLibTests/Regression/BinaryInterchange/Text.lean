@@ -13,12 +13,15 @@ public import FloatLibTests.Accounting
 /-!
 # Decimal notation and bounded input regressions
 
-Known binary64 words check parsing independently of output formatting. Decimal goldens exercise
+Known binary64 words check parsing independently of output formatting, white space at either end
+included, and zero text in a wide-exponent format needs no power of ten. Decimal goldens exercise
 ties, a carry into the next decade, trailing zeros, signed zero, and special values. Small-format
 enumeration checks exact fixed output for every finite word, and binary64 cases check native
 adapters. The display reads back as every binary16, bfloat16 and 8-bit word and sampled binary32 and
-binary64 words, and when it isn't the exact value no decimal with fewer digits reads back. A NaN
-only has to read back as some NaN.
+binary64 words, and when it isn't the exact value no decimal with fewer digits reads back. The
+largest finite value in a direction that truncates overflow displays with one digit. The search
+for the shortest decimal starts no coarser than the read-back interval in formats with exponents
+up to `±2 ^ 25`. A NaN only has to read back as some NaN.
 -/
 
 @[expose] public section
@@ -44,10 +47,28 @@ def parsingBits : Nat :=
     [ ("0.1", 0x3fb999999999999a), ("1.25", 0x3ff4000000000000)
     , (" 1 ", 0x3ff0000000000000), ("-0", 0x8000000000000000)
     , ("0x1.8p+2", 0x4018000000000000), ("1e309", 0x7ff0000000000000)
-    , ("1e-400", 0), ("-1e-400", 0x8000000000000000) ] fun (input, bits) =>
+    , ("1e-400", 0), ("-1e-400", 0x8000000000000000)
+    , ("\x0b1\x0c", 0x3ff0000000000000), ("\t\n\r\x0b\x0c2.5 \x0c", 0x4004000000000000) ]
+    fun (input, bits) =>
       match Model.parse FloatFormat.binary64 input (limits := some {}) with
       | .error _ => false
       | .ok value => Model.toNatBits value == bits
+
+/--
+Zero text with an exponent inside the decimal range of a wide-exponent format is the zero of its
+sign, without forming a power of ten: `FloatFormat.ieee 35 1` has a decimal range beyond
+`10 ^ 4294967296`.
+-/
+def wideExponentZeros : Nat :=
+  let wide := FloatFormat.ieee 35 1
+  let custom := FloatFormat.custom 60 1 300000000000000000 .ieee
+  countFailures
+    [ (Model.parse wide "0e4294967296").map Model.toNatBits ==
+        .ok (Model.zero wide false).toNatBits
+    , (Model.parse wide "-0e-4294967296" (mode := .down)).map Model.toNatBits ==
+        .ok (Model.zero wide true).toNatBits
+    , (Model.parse custom "-0e100000000000000000").map Model.toNatBits ==
+        .ok (Model.zero custom true).toNatBits ]
 
 def notationGoldens : Nat :=
   countFailures
@@ -406,6 +427,62 @@ def styleTable : Nat :=
         , reprStr (FloatLib.Numerics.DecimalText.Precision.significant 3) ==
             "FloatLib.Numerics.DecimalText.Precision.significant 3" ]
 
+/--
+The display of a value that every larger magnitude reads back as: the largest finite value in a
+direction that truncates overflow, and in a fully finite format at nearest-even. It has one
+significant digit and reads back in its direction.
+-/
+def topDisplays : Nat :=
+  let check {fmt : FloatFormat} (value : Model fmt) (mode : Model.IEEERoundingMode)
+      (text : String) : Bool :=
+    Model.format value (mode := mode) == text &&
+      (Model.parse fmt text (mode := mode)).map Model.toNatBits == .ok value.toNatBits
+  let b64 := Model.maxFinite FloatFormat.binary64 false
+  countFailures
+    [ check b64 .towardZero "2e308", check b64 .down "2e308"
+    , check (Model.maxFinite FloatFormat.binary64 true) .up "-2e308"
+    , check (Model.maxFinite FloatFormat.binary64 true) .towardZero "-2e308"
+    , check b64 .nearest "1.7976931348623157e308", check b64 .up "1.7976931348623157e308"
+    , check (Model.maxFinite FloatFormat.binary32 false) .towardZero "4e38"
+    , check (Model.maxFinite FloatFormat.bfloat16 false) .down "4e38"
+    , check (Model.maxFinite FloatFormat.binary128 false) .towardZero "2e4932"
+    , check (Model.maxFinite (FloatFormat.finite 5 2) false) .nearest "2e5"
+    , check (Model.maxFinite (FloatFormat.finite 4 2) false) .nearest "5e2" ]
+
+/--
+The first decimal grid of the shortest search is no coarser than the read-back interval, so the
+search descends at most two grids from it, at every scale. `Model.Shortest.searchWith` gets a
+logarithm here that is exact below `2 ^ 256` and zero above: descent then has a budget of two
+grids on the powers of ten of a wide format, and climbing keeps its full budget while its
+integers stay below `2 ^ 256`. On the least subnormal and the largest value of binary16,
+binary64, binary128, `ieee 20 1`, `ieee 24 1` and `ieee 26 1`, whose binary exponents reach
+`±2 ^ 25`, this search finds the decimal of `search`. The least subnormal and the largest value
+of `ieee 24 1` display with one digit and read back.
+-/
+def wideExponentDisplays : Nat :=
+  let small (n : Nat) : Nat := if n < 2 ^ 256 then n.log2 else 0
+  let agrees {fmt : FloatFormat} (value : Model fmt) : Bool :=
+    match Model.toDyadic? value with
+    | none => false
+    | some exact =>
+        let range := Model.Shortest.range .nearest exact.negative exact.significand
+          exact.exponent (Model.fracField value == 0 && 1 < Model.expField value) false
+        let target := 4 * exact.significand
+        Model.Shortest.searchWith small range target exact.negative ==
+          Model.Shortest.search range target exact.negative
+  let extremes (fmt : FloatFormat) : List Bool :=
+    [agrees (Model.ofNatBits 1 : Model fmt), agrees (Model.maxFinite fmt false)]
+  let readsBack {fmt : FloatFormat} (value : Model fmt) (text : String) : Bool :=
+    Model.format value == text &&
+      (Model.parse fmt text).map Model.toNatBits == .ok value.toNatBits
+  let wide := FloatFormat.ieee 24 1
+  countFailures
+    (extremes FloatFormat.binary16 ++ extremes FloatFormat.binary64 ++
+      extremes FloatFormat.binary128 ++ extremes (FloatFormat.ieee 20 1) ++ extremes wide ++
+      extremes (FloatFormat.ieee 26 1) ++
+      [ readsBack (Model.ofNatBits 1 : Model wide) "5e-2525223"
+      , readsBack (Model.maxFinite wide false) "3e2525222" ])
+
 /-- Infinities and NaNs raise inexact in no style, and the display writes every NaN as `nan`. -/
 def specialStatus : Nat :=
   let word (bits : Nat) : Model FloatFormat.binary32 := Model.ofNatBits bits
@@ -423,6 +500,7 @@ def specialStatus : Nat :=
 def report : Thunk ReportSection := ⟨fun _ =>
   ReportSection.ofRows "text conversion"
     #[ ("known binary64 words", parsingBits)
+     , ("zero text in wide-exponent formats", wideExponentZeros)
      , ("fixed and scientific notation", notationGoldens)
      , ("byte and exponent limits", boundedErrors)
      , ("unrepresentable NaN payloads", unrepresentableNaNErrors)
@@ -437,6 +515,8 @@ def report : Thunk ReportSection := ⟨fun _ =>
      , ("native binary64 adapters", nativeAdapters)
      , ("shortest display round trips", shortestDisplays)
      , ("display goldens", displayGoldens)
+     , ("display of the top of a read-back range", topDisplays)
+     , ("first grid of the shortest search", wideExponentDisplays)
      , ("format style goldens", styleGoldens)
      , ("text style table", styleTable)
      , ("special-value status", specialStatus) ]⟩

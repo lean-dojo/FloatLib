@@ -588,8 +588,11 @@ def deriveFinite (r : Recursor) (goal : MVarId) (fuel : Nat) : AnalyzeM Bool := 
     let changed ← pure (normalized.expr != value) <&&>
       withNewMCtxDepth (return !(← withReducible (isDefEq normalized.expr value)))
     if changed || loop then
-      if let some estimate ← speculate? (r.analyze (← mkAppM ``ExecFloat.Binary.toReal
-          #[normalized.expr]) fuel) then
+      -- A loop over model words is decoded by the model's own real value.
+      let decoded := if observed.isAppOf ``Model.isFinite then ``Model.toReal
+        else ``ExecFloat.Binary.toReal
+      if let some estimate ← speculate? (do
+          r.analyze (← mkAppM decoded #[normalized.expr]) fuel) then
         let next ← mkFreshExprMVar (← finitenessOf observed normalized.expr (mkConst ``Bool.true))
         if ← estimate.closeFinite next.mvarId! <||>
             (pure changed <&&> r.proveFinite next.mvarId! fuel) then

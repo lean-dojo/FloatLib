@@ -13,7 +13,7 @@ public import Mathlib.Data.Rat.Defs
 public import Mathlib.Algebra.Order.Ring.Rat
 
 /-!
-# Arithmetic contracts for any format
+# Arithmetic contracts
 
 A standard, an instruction set or a library documents what its arithmetic may return. IEEE 754
 asks for the correctly rounded result; a flush-to-zero mode reads subnormal operands as zeros
@@ -24,20 +24,41 @@ correct result. A `Contract` states such a promise as data, for one operation:
 * `flushInputs`: whether a subnormal operand is read as the zero of its sign (DAZ);
 * `steps`: how many words of the format the result may lie from the result `policy` gives.
 
-A contract means something in a format, given as an `Arithmetic`: the value of each word, its
-zeros, the rounding of an exact value under a policy, and the successor of each word. Every format
-has one. `Table.arithmetic` builds it from a list of the values of the words, so a new format,
-designed by hand or by a program, needs nothing else; a family with its own exact rounding supplies
-it directly, as the binary formats do (`BinaryInterchange.Model.arithmetic`).
+A contract means something in a format, given as an `Arithmetic`: the value of each word (a
+rational, an infinity or an exceptional value), its zeros, the rounding of an exact value under a
+policy, the entropies at which a stochastic rounding takes each of its outcomes, and the successor
+of each word. `Table.arithmetic` builds it from a list of the values of the words and rounds by
+value, so a new format whose standard rounds that way, designed by hand or by a program, needs
+nothing else. A family with its own rounding rule needs an `Arithmetic` of its own, as the binary
+formats have (`BinaryInterchange.Model.arithmetic`). Posits and takums are such families: they
+round in the bit string and never to zero, which a table of their values does not, and FloatLib
+gives no `Arithmetic` for them.
 
 `Contract.Allows S A c op` is the meaning, a `Spec` from operands in format `S` to results in format
 `A`: when the operands, as `c` reads them, are finite and the exact result of `op` is defined and
 rounded by `A`, the result is within `c.steps` steps of that rounding (for stochastic rounding, of
-one of its outcomes). An exact zero result takes the sign of IEEE 754-2019 §6.3. Otherwise the
-result is unconstrained: the contracts compare the arithmetic of finite values, not the
-special-value rules. A step is one word, which is not one ulp everywhere: one step past the
-largest finite value reaches infinity, and the two zeros are no steps apart from anything but
-themselves.
+one of its outcomes). For an exact zero result that rounding is the zero of the sign of
+IEEE 754-2019 §6.3. Otherwise the result is unconstrained: the contracts compare the arithmetic of
+finite values, not the special-value rules. The exact result is undefined for a zero divisor and for
+the square root of a negative number, so every contract allows any result of `x / 0` and of `√x` for
+`x < 0`, where IEEE 754 gives an infinity or a NaN (§7.2, §7.3).
+
+A step is one application of the format's `next`, which in the binary formats and in a `Table` is
+IEEE 754-2019 §5.3.1 `nextUp`, so a step is one word, not one ulp everywhere. Being within `k` steps
+is symmetric (`Arithmetic.Within.symm`). Within no steps a word is only itself
+(`Arithmetic.within_zero_steps`), so the two zeros are apart: a contract without steps, such as
+`Profile.ieee754`, allows the result `policy` gives alone, at an exact zero result the zero of the
+sign of §6.3. From one step on the two zeros count as one word (`Arithmetic.point`): they are one
+step apart, and the same words are within `k ≥ 1` steps of either (`Arithmetic.within_zero_iff`),
+in the binary formats and in a `Table` both zeros and the values up to `k` places below zero and up
+to `k` places above it. A contract with steps allows both zeros wherever it allows one, and around a
+zero result the same words whichever zero it is: it does not constrain the sign of a zero result.
+Past the largest finite value a step reaches the infinity when the format has one; in a format
+without, `next` stays at the largest finite value, so no finite word is within steps of a NaN
+overflow result. A signaling NaN steps to the quiet NaN of its payload and sign (`Table.next`, and
+`nextUp` in the binary formats), so a contract with steps allows at a NaN overflow result that NaN
+and the NaNs it steps to or that step to it: in a table that lists a quiet NaN and its signaling
+twin, both of them, and otherwise only that NaN.
 
 `Contract.Refines S A op c₁ c₂` is `Refines Eq Eq` between the two specs: every result `c₁`
 allows, `c₂` allows too, so every property of the results of `c₂` holds for those of `c₁`. Two
@@ -49,12 +70,14 @@ computations settle it in many cases, and neither settles it in the others:
   the first contract allows is one the second forbids.
 
 For one observed output, `Contract.not_allows_of_violates` proves from `violates S A c op x r` that
-`r` is not a result `c` allows at `x`, and `Contract.allows_of_allows?` proves from `allows?` that
-it is.
+`r` is not a result `c` allows at `x`, and `Contract.allows?_iff` says that `allows?` decides
+whether it is one: it reads a stochastic contract at the entropies the format gives, which reach
+every outcome (`Arithmetic.round_mem`).
 
 The operations are those of IEEE 754-2019 §5.4.1 with an exact result that a rational or the
-square root of a rational gives: addition, subtraction, multiplication, division, fused
-multiply-add, square root, and conversion from the operand format to the result format.
+square root of a rational gives (addition, subtraction, multiplication, division, fused
+multiply-add, square root) and the conversion of §5.4.2 from the operand format to the result
+format.
 -/
 
 @[expose] public section
@@ -99,6 +122,11 @@ structure Arithmetic where
   round_entropy : ∀ p e v, p.rounding ≠ .stochastic → round p e v = round p 0 v
   /-- Whether a rounding is defined does not depend on the entropy. -/
   round_isSome : ∀ p e v, (round p e v).isSome = (round p 0 v).isSome
+  /-- Entropies at which the rounding of an exact value takes each of its outcomes, which
+  `Contract.allows?` and the searches read. -/
+  entropies : Exact → List ℕ
+  /-- The rounding at any entropy is the rounding at one of `entropies`. -/
+  round_mem : ∀ p e v, round p e v ∈ (entropies v).map fun e' => round p e' v
   /-- The next word up. -/
   next : Word → Word
   /-- The next word down. -/
@@ -114,36 +142,92 @@ namespace Arithmetic
 
 variable (A : Arithmetic)
 
-/-- `x` and `y` are at most `k` words apart: one is reached from the other by at most `k`
-applications of `next`. -/
-def Within (k : ℕ) (x y : A.Word) : Prop :=
-  ∃ j ≤ k, A.next^[j] x = y ∨ A.next^[j] y = x
+/-- The word that stands for `w` when steps are counted: `zero false` for both zeros, which are one
+point, and `w` itself for every other word. In a format with one zero it is `w` itself. -/
+def point (w : A.Word) : A.Word :=
+  if w = A.zero true then A.zero false else w
 
-/-- `Within`, computed by trying every number of steps up to `k`. -/
+/-- One step up from `w`: `next` of its point, so that both zeros step to the same word. -/
+def step (w : A.Word) : A.Word :=
+  A.next (A.point w)
+
+/-- `x` and `y` are at most `k` words apart: the same word, or, from one step on, words whose points
+are at most `k` steps apart, the point of one reached from the other by at most `k` applications of
+`step`. So within no steps a word is only itself, and from one step on the two zeros count as one
+word. -/
+def Within (k : ℕ) (x y : A.Word) : Prop :=
+  x = y ∨ 0 < k ∧ ∃ j ≤ k, A.point (A.step^[j] x) = A.point y ∨ A.point (A.step^[j] y) = A.point x
+
+/-- `Within`, computed by comparing the words and then trying every number of steps up to `k`,
+with the zeros read once. -/
 def within? (k : ℕ) (x y : A.Word) : Bool :=
-  (List.range (k + 1)).any fun j => A.next^[j] x == y || A.next^[j] y == x
+  x == y || k != 0 &&
+    (let zero := A.zero true
+     let zero' := A.zero false
+     let point (w : A.Word) : A.Word := if w = zero then zero' else w
+     let step (w : A.Word) : A.Word := A.next (point w)
+     let px := point x
+     let py := point y
+     (List.range (k + 1)).any fun j => point (step^[j] x) == py || point (step^[j] y) == px)
 
 variable {A}
 
 /-- `within?` computes `Within`. -/
 theorem within?_iff {k : ℕ} {x y : A.Word} : A.within? k x y = true ↔ A.Within k x y := by
-  simp [within?, Within, List.any_eq_true, Nat.lt_succ_iff]
+  change (x == y || k != 0 && (List.range (k + 1)).any fun j =>
+    A.point (A.step^[j] x) == A.point y || A.point (A.step^[j] y) == A.point x) = true ↔ _
+  simp [Within, List.any_eq_true, Nat.lt_succ_iff, Nat.pos_iff_ne_zero]
 
 /-- Every word is within `k` steps of itself. -/
 theorem Within.refl (k : ℕ) (x : A.Word) : A.Within k x x :=
-  ⟨0, Nat.zero_le k, Or.inl rfl⟩
+  Or.inl rfl
 
 /-- Being within `k` steps is monotone in `k`. -/
 theorem Within.mono {k k' : ℕ} {x y : A.Word} (h : A.Within k x y) (hk : k ≤ k') :
     A.Within k' x y :=
-  let ⟨j, hj, h⟩ := h; ⟨j, hj.trans hk, h⟩
+  h.imp_right fun ⟨hk₀, j, hj, h⟩ => ⟨hk₀.trans_le hk, j, hj.trans hk, h⟩
 
-/-- The words the searches try as results within `k` steps of `a`: its iterates of `next` and
-`prev`. Some of them may not be within `k` steps (`prev` of `+0` is the negative least
-subnormal, which no `next` step from `+0` reaches), so a search keeps only those `within?`
-accepts. -/
+/-- Being within `k` steps is symmetric. -/
+theorem Within.symm {k : ℕ} {x y : A.Word} (h : A.Within k x y) : A.Within k y x :=
+  h.imp Eq.symm fun ⟨hk, j, hj, h⟩ => ⟨hk, j, hj, h.symm⟩
+
+/-- **Within no steps a word is only itself.** In a format with two zeros each is within no steps
+of itself alone, so a contract without steps allows the zero of one sign at a zero result. -/
+@[simp] theorem within_zero_steps {x y : A.Word} : A.Within 0 x y ↔ x = y :=
+  ⟨fun h => h.resolve_right fun h => (Nat.lt_irrefl 0) h.1, Or.inl⟩
+
+/-- Both zeros have the point `zero false`. -/
+@[simp] theorem point_zero (b : Bool) : A.point (A.zero b) = A.zero false := by
+  cases b <;> simp [point]
+
+/-- **From one step on the two zeros are one point.** In every format, for `k ≥ 1`, each zero is
+within `k` steps of the same words as the other, so of the other zero too (`Within.refl`). By
+`Within.symm` the same holds with the zero as the second word, where `Contract.Allows` puts the
+reference result: the words a contract with steps allows around a zero result do not depend on the
+sign of that zero. With no steps the zeros are apart (`within_zero_steps`). -/
+theorem within_zero_iff {k : ℕ} (hk : 0 < k) {y : A.Word} (b b' : Bool) :
+    A.Within k (A.zero b) y ↔ A.Within k (A.zero b') y := by
+  -- From either zero, every iterate of `step` has the same point.
+  have h (j : ℕ) : A.point (A.step^[j] (A.zero b)) = A.point (A.step^[j] (A.zero b')) := by
+    cases j with
+    | zero => simp
+    | succ j => simp [Function.iterate_succ_apply, step]
+  -- From one step on, a word is within `k` steps of `y` exactly when their points are.
+  have hpoint (x : A.Word) : A.Within k x y ↔
+      ∃ j ≤ k, A.point (A.step^[j] x) = A.point y ∨ A.point (A.step^[j] y) = A.point x :=
+    ⟨fun h => h.elim (fun h => ⟨0, Nat.zero_le k, Or.inl (h ▸ rfl)⟩) (·.2),
+      fun h => Or.inr ⟨hk, h⟩⟩
+  simp only [hpoint, h, point_zero]
+
+/-- The words the searches try as results within `k` steps of `a`: its iterates of `step` and of
+`prev`, and the two zeros, which from one step on are within the steps of the same words while in
+the binary formats and in a `Table` the iterates reach at most one of them. The iterates of `step`
+are within `k` steps of `a`, but an iterate of `prev` or a zero need not be (in a `Table` with two
+words of one nonzero value above another value, `prev` of the second reaches a word whose `step` is
+the first), so a search keeps only those `within?` accepts. -/
 def candidates (A : Arithmetic) (k : ℕ) (a : A.Word) : List A.Word :=
-  (List.range (k + 1)).flatMap fun j => [A.next^[j] a, A.prev^[j] a]
+  (List.range (k + 1)).flatMap (fun j => [A.step^[j] a, A.prev^[j] a]) ++
+    [A.zero true, A.zero false]
 
 end Arithmetic
 
@@ -231,7 +315,9 @@ structure Contract where
   policy : QuantizationPolicy := {}
   /-- Read a subnormal operand as the zero of its sign. -/
   flushInputs : Bool := false
-  /-- The allowed distance, in words, from the result that `policy` gives. -/
+  /-- The allowed distance, in words, from the result that `policy` gives: at most this many steps
+  of the result format (`Arithmetic.Within`). With none it is that result itself; from one step on
+  the two zeros count as one word. -/
   steps : ℕ := 0
   deriving DecidableEq, Repr
 
@@ -335,21 +421,57 @@ def violates (S A : Arithmetic) (c : Contract) (op : Op) (x : Fin op.arity → S
     | some a => !A.within? c.steps r a
     | none => false
 
+/-- The entropies at which `allows?` and the searches read `c` for `op` at `x`: under stochastic
+rounding those that `A` gives for the exact result, and otherwise `0`, since the reference result
+then does not depend on the entropy. -/
+def entropies (S A : Arithmetic) (c : Contract) (op : Op) (x : Fin op.arity → S.Word) : List ℕ :=
+  if c.policy.rounding = .stochastic then
+    (op.exact fun i => ((S.value (operand S c (x i))).finite?).getD 0).elim [0] A.entropies
+  else [0]
+
+/-- The reference result at any entropy is the one at an entropy of `entropies`. -/
+theorem exists_entropy (c : Contract) (op : Op) (x : Fin op.arity → S.Word) (e : ℕ) :
+    ∃ e' ∈ entropies S A c op x, reference S A c op x e' = reference S A c op x e := by
+  -- Every list of entropies has an element, since the rounding at `0` is reached from one.
+  have hne (v : Exact) : ∃ e', e' ∈ A.entropies v := by
+    obtain ⟨e', he', -⟩ := List.mem_map.mp (A.round_mem {} 0 v)
+    exact ⟨e', he'⟩
+  by_cases hs : c.policy.rounding = .stochastic
+  · simp only [entropies, hs, ↓reduceIte]
+    unfold reference
+    dsimp only
+    cases hv : op.exact fun i => ((S.value (operand S c (x i))).finite?).getD 0 with
+    | none => exact ⟨0, by simp, by simp⟩
+    | some v =>
+        simp only [Option.elim]
+        by_cases hz : v.isZero
+        · obtain ⟨e', he'⟩ := hne v
+          exact ⟨e', he', by simp [hz]⟩
+        · obtain ⟨e', he', heq⟩ := List.mem_map.mp (A.round_mem c.policy e v)
+          exact ⟨e', he', by simp [hz, heq]⟩
+  · exact ⟨0, by simp [entropies, hs], (reference_entropy hs op x e).symm⟩
+
 /-- The result `r` of `op` at `x` is one `c` allows: within `c.steps` steps of the reference result
-with entropy `0`, or anything where the reference result is undefined. -/
+at one of the entropies of `entropies`, or anything where the reference result is undefined. -/
 def allows? (S A : Arithmetic) (c : Contract) (op : Op) (x : Fin op.arity → S.Word) (r : A.Word) :
     Bool :=
-  match reference S A c op x 0 with
-  | some a => A.within? c.steps r a
-  | none => true
+  (entropies S A c op x).any fun e => (reference S A c op x e).all (A.within? c.steps r)
 
-/-- A result that `allows?` accepts is one the contract allows. -/
-theorem allows_of_allows? {c : Contract} {op : Op} {x : Fin op.arity → S.Word} {r : A.Word}
-    (h : allows? S A c op x r = true) : Allows S A c op x r := by
-  unfold allows? at h
-  split at h
-  next a ha => exact Or.inr ⟨0, a, ha, Arithmetic.within?_iff.mp h⟩
-  next ha => exact Or.inl fun _ => reference_eq_none_iff.mpr ha
+/-- `allows?` decides whether a result is one the contract allows, also for stochastic rounding:
+its entropies reach every reference result (`exists_entropy`). -/
+theorem allows?_iff {c : Contract} {op : Op} {x : Fin op.arity → S.Word} {r : A.Word} :
+    allows? S A c op x r = true ↔ Allows S A c op x r := by
+  simp only [allows?, List.any_eq_true]
+  constructor
+  · rintro ⟨e, -, he⟩
+    cases hr : reference S A c op x e with
+    | none => exact Or.inl fun _ => reference_eq_none_iff.mpr (reference_eq_none_iff.mp hr)
+    | some a => exact Or.inr ⟨e, a, hr, Arithmetic.within?_iff.mp (by simpa [hr] using he)⟩
+  · rintro (hnone | ⟨e, a, ha, hw⟩)
+    · obtain ⟨e', he', -⟩ := exists_entropy (A := A) c op x 0
+      exact ⟨e', he', by simp [hnone e']⟩
+    · obtain ⟨e', he', heq⟩ := exists_entropy (A := A) c op x e
+      exact ⟨e', he', by simp [heq, ha, Arithmetic.within?_iff.mpr hw]⟩
 
 /-- A result that `violates` the contract is not one it allows. -/
 theorem not_allows_of_violates {c : Contract} {op : Op} {x : Fin op.arity → S.Word}

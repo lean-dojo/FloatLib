@@ -38,17 +38,18 @@ variable {format : Format}
 Add an exact dyadic increment to an ordinary quire.
 
 Posit addition and fused product accumulation share this total integer kernel. It returns quire
-NaR when the accumulator is NaR, when the increment's stored exponent is below the quire scale, or
-when the exact coefficient sum isn't an ordinary quire coefficient. The exponent check suffices
-for alignment but can reject an aligned dyadic whose significand ends in zeros. Decoded ordinary
-posits and their exact products always pass it, so only direct callers notice.
+NaR when the accumulator is NaR, when the increment is not an integer multiple of the quire's least
+significant bit (`Aligned`), or when the exact coefficient sum isn't an ordinary quire coefficient.
+Alignment depends on the value alone, not on how the increment is written: a stored exponent below
+the quire scale is aligned when the significand's trailing zeros make up the difference. Decoded
+ordinary posits and their exact products are always aligned.
 -/
 @[inline] def addDyadic
     (accumulator : Model format)
     (increment : FloatLib.Numerics.Dyadic) : Model format :=
   if accumulator.isNaR then
     nar format
-  else if increment.exponent < scaleExponent format then
+  else if !isAligned format increment then
     nar format
   else
     ofCoefficient format
@@ -154,8 +155,11 @@ outside the ordinary quire range.
 Round a quire once to its associated posit.
 
 The ordinary path turns the fixed-point coefficient into a shared dyadic and applies the
-Posit Standard (2022) rounder, without constructing a `Rat`: nearest posit, ties to an even code,
-saturating at `maxPos` and never underflowing a nonzero value to zero. Quire NaR becomes posit NaR.
+Posit Standard (2022) §4.1 rounder, without constructing a `Rat`: the boundary between two
+neighbouring posits is the posit one bit wider that appends a one to the lower code, ties go to
+the even code, and the result saturates at `maxPos` and `minPos` without underflowing a nonzero
+value to zero. That boundary is the midpoint only when the appended bit is a fraction bit, so the
+result need not be the nearer neighbour. Quire NaR becomes posit NaR.
 -/
 @[inline] def qToP (value : Model format) :
     FloatLib.Floats.Formats.Posit.Model format :=

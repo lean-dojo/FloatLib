@@ -21,11 +21,15 @@ payload bits and every number `es` of exponent bits:
   magnitude code is the nearest integer of its value, ties to even.
 * `toSigned_of_lt`, `toSigned_of_gt`: a positive encoding gives that integer `n` when it is
   below `2 ^ (w - 1)`, and a negative one the two's complement of `n` in `w` bits when `n` is at
-  most `2 ^ (w - 1)`. Outside the range the result is the word with only its most significant
-  bit set, as for NaR (`toSigned_nar`), and zero gives zero (`toSigned_zero`).
+  most `2 ^ (w - 1)`. Outside the range the result is `2 ^ (w - 1)`, as for NaR (`toSigned_nar`),
+  and zero gives zero (`toSigned_zero`).
 * `toUnsigned_of_lt`, `toUnsigned_of_gt`, `toUnsigned_nar`, `toUnsigned_zero`: the same for an
   unsigned integer, where a positive encoding gives `n` below `2 ^ w` and a negative one gives
   zero only when it rounds to zero.
+
+These theorems hold at every width `w`, zero included. For `0 < w` the word `2 ^ (w - 1)` is the
+one with only its most significant bit set, the sentinel of §6.4. At `w = 0` it is one, which is
+not a zero-bit word; the conversions of the standard formats take a positive width.
 
 The conversion from an integer is the rounding of a ratio with the denominator one
 (`ofRatio_isRoundedTo`).
@@ -44,8 +48,8 @@ theorem nearestNat_fields {p es m : ℕ} (hp : 0 < p) (hm0 : 0 < m) (hm : m < 2 
         (bias p es) = (roundRatEven (value p es m)).toNat := by
   rw [value_eq_fields hp hm0 hm, nearestNat_eq, Int.toNat_natCast]
 
-/-- The conversion of NaR to a signed integer is the word with only its most significant bit
-set. -/
+/-- The conversion of NaR to a signed integer is `2 ^ (w - 1)`, the word with only its most
+significant bit set when `0 < w`. -/
 theorem toSigned_nar (p es w : ℕ) : toSigned p es w (2 ^ p) = 2 ^ (w - 1) := by
   unfold toSigned nar
   kernel_notation
@@ -60,7 +64,7 @@ theorem toSigned_zero (p es w : ℕ) : toSigned p es w 0 = 0 := by
 /--
 Posit Standard (2022), §6.4, for every number of exponent bits: a positive encoding converts to
 the nearest integer of its value, ties to even, when that integer is below `2 ^ (w - 1)`, and to
-the word with only its most significant bit set otherwise.
+`2 ^ (w - 1)`, the word with only its most significant bit set when `0 < w`, otherwise.
 -/
 theorem toSigned_of_lt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha0 : 0 < a) (ha : a < 2 ^ p) :
     toSigned p es w a =
@@ -68,7 +72,8 @@ theorem toSigned_of_lt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha0 : 0 < a) (ha :
         (roundRatEven (value p es a)).toNat
       else 2 ^ (w - 1) := by
   have hm : magnitude p a = a := by rw [magnitude_eq_ite, ite_eq_right (Nat.not_le.mpr ha)]
-  unfold toSigned nar
+  rw [toSigned_eq_nearest]
+  unfold nar
   kernel_notation
   rw [ite_eq_right (Nat.ne_of_lt ha), ite_eq_right ha0.ne', ite_eq_right (Nat.not_le.mpr ha), hm,
     nearestNat_fields hp ha0 ha]
@@ -76,7 +81,7 @@ theorem toSigned_of_lt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha0 : 0 < a) (ha :
 /--
 Posit Standard (2022), §6.4, for every number of exponent bits: a negative encoding converts to
 the two's complement in `w` bits of the nearest integer `n` of its magnitude, ties to even, when
-`n` is at most `2 ^ (w - 1)`, and to the word with only its most significant bit set otherwise.
+`n` is at most `2 ^ (w - 1)`, and to `2 ^ (w - 1)` otherwise.
 -/
 theorem toSigned_of_gt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha : 2 ^ p < a)
     (ha' : a < 2 ^ (p + 1)) :
@@ -86,13 +91,14 @@ theorem toSigned_of_gt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha : 2 ^ p < a)
       else 2 ^ (w - 1) := by
   have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hm : magnitude p a = 2 ^ (p + 1) - a := by rw [magnitude_eq_ite, ite_eq_left ha.le]
-  unfold toSigned nar
+  rw [toSigned_eq_nearest]
+  unfold nar
   kernel_notation
   rw [ite_eq_right (Nat.ne_of_gt ha), ite_eq_right (by omega), ite_eq_left ha.le, hm,
     nearestNat_fields hp (by omega) (by omega)]
 
-/-- The conversion of NaR to an unsigned integer is the word with only its most significant bit
-set. -/
+/-- The conversion of NaR to an unsigned integer is `2 ^ (w - 1)`, the word with only its most
+significant bit set when `0 < w`. -/
 theorem toUnsigned_nar (p es w : ℕ) : toUnsigned p es w (2 ^ p) = 2 ^ (w - 1) := by
   unfold toUnsigned nar
   kernel_notation
@@ -106,8 +112,8 @@ theorem toUnsigned_zero (p es w : ℕ) : toUnsigned p es w 0 = 0 := by
 
 /--
 Posit Standard (2022), §6.4, for every number of exponent bits: a positive encoding converts to
-the nearest integer of its value, ties to even, when that integer is below `2 ^ w`, and to the
-word with only its most significant bit set otherwise.
+the nearest integer of its value, ties to even, when that integer is below `2 ^ w`, and to
+`2 ^ (w - 1)` otherwise.
 -/
 theorem toUnsigned_of_lt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha0 : 0 < a) (ha : a < 2 ^ p) :
     toUnsigned p es w a =
@@ -115,15 +121,15 @@ theorem toUnsigned_of_lt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha0 : 0 < a) (ha
         (roundRatEven (value p es a)).toNat
       else 2 ^ (w - 1) := by
   have hm : magnitude p a = a := by rw [magnitude_eq_ite, ite_eq_right (Nat.not_le.mpr ha)]
-  unfold toUnsigned nar
+  rw [toUnsigned_eq_nearest]
+  unfold nar
   kernel_notation
   rw [ite_eq_right (Nat.ne_of_lt ha), ite_eq_right ha0.ne', ite_eq_right (Nat.not_le.mpr ha), hm,
     nearestNat_fields hp ha0 ha]
 
 /--
 Posit Standard (2022), §6.4, for every number of exponent bits: a negative encoding converts to
-zero when the nearest integer of its magnitude is zero, and to the word with only its most
-significant bit set otherwise.
+zero when the nearest integer of its magnitude is zero, and to `2 ^ (w - 1)` otherwise.
 -/
 theorem toUnsigned_of_gt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha : 2 ^ p < a)
     (ha' : a < 2 ^ (p + 1)) :
@@ -131,7 +137,8 @@ theorem toUnsigned_of_gt {p es a : ℕ} (w : ℕ) (hp : 0 < p) (ha : 2 ^ p < a)
       if (roundRatEven (value p es (2 ^ (p + 1) - a))).toNat = 0 then 0 else 2 ^ (w - 1) := by
   have : 2 ^ (p + 1) = 2 * 2 ^ p := pow_succ' 2 p
   have hm : magnitude p a = 2 ^ (p + 1) - a := by rw [magnitude_eq_ite, ite_eq_left ha.le]
-  unfold toUnsigned nar
+  rw [toUnsigned_eq_nearest]
+  unfold nar
   kernel_notation
   rw [ite_eq_right (Nat.ne_of_gt ha), ite_eq_right (by omega), ite_eq_left ha.le, hm,
     nearestNat_fields hp (by omega) (by omega)]

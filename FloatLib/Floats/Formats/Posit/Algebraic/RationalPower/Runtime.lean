@@ -13,13 +13,17 @@ public import FloatLib.Numerics.Exact.RationalPower.Runtime
 /-!
 # Once-rounded powers with rational exponents
 
-To round a power with a rational exponent, `RationalPower.compare` places it against the
-rational posit boundaries. Equality with a boundary is decided exactly, from the exact-root
-classification of the power and capped exponentiation, and every other boundary is separated by
-logarithm enclosures of increasing degree. We never raise a boundary to a power. Capped
-exponentiation alone raises the base's root to the exponent's numerator, and it stops once a
-partial power exceeds the boundary's numerator or denominator, so large exponent numerators and
-denominators create no large integers.
+To round a power with a rational exponent `n / d`, `RationalPower.compare` places it against the
+rational posit boundaries. When `base ^ n` and `boundary ^ d` are both short, at most 65,536 bits
+by `RationalPower.powerBits`, it forms and compares them, so a square root squares each boundary.
+Beyond that bound no boundary is raised to a power: equality with a boundary is decided exactly,
+from the exact-root classification of the power and capped exponentiation, and every other
+boundary is separated by enclosures of the logarithm difference: first on binary grids of doubling
+precision, whose series do not grow with the length of the base or the boundary; then, for a
+rational power short enough to form, by one enclosure from that exact power; and then by exact
+enclosures of increasing degree. Capped exponentiation alone raises the base's root to the
+exponent's numerator, and it stops once a partial power exceeds the boundary's numerator or
+denominator, so large exponent numerators and denominators create no large integers.
 
 Some cases take a shorter path. A negative base with an integral exponent uses the same magnitude
 comparison and takes its sign from the exponent's parity. Integer exponents of magnitude at most

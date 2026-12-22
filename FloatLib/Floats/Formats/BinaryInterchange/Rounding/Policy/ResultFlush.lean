@@ -86,12 +86,13 @@ smallest normal magnitude `2 ^ minNormalExponent`, in every rounding mode.
 The bit is computed for the engine's result under gradual underflow. At or above the smallest
 normal magnitude that result is a normal value or an overflow value, so it is not tiny. Then the
 bit is the IEEE 754-2019 classifier of the direction, and the boundary of each direction is at
-most the smallest normal magnitude. Stochastic rounding reads the gradual result alone.
+most the smallest normal magnitude. Stochastic rounding uses the classifier of the direction that
+its draw took, rounding away from zero or toward zero.
 -/
 theorem lt_two_zpow_of_tinyAfterRounding (fmt : FloatFormat) (rounding : RoundingMode)
     (overflow : OverflowMode) (entropy : Nat) (sign : Bool) (numerator denominator : Nat)
     (hdenominator : denominator ≠ 0)
-    (htiny : tinyAfterRounding fmt rounding sign numerator denominator
+    (htiny : tinyAfterRounding fmt rounding sign entropy numerator denominator
       (roundRatGeneralOfDenNeZero fmt
         { rounding := rounding, overflow := overflow, underflow := .gradual }
         entropy sign numerator denominator hdenominator) = true) :
@@ -134,21 +135,25 @@ theorem lt_two_zpow_of_tinyAfterRounding (fmt : FloatFormat) (rounding : Roundin
     simp [scaledRatToReal, bpow, FloatLib.Floats.Formats.Flocq.bpow, Numerics.binaryRadix,
       Numerics.Radix.toReal]
   obtain ⟨hmidpoint, hpredecessor, hminimum⟩ := toReal_tininessBoundaries fmt
+  have hclassifier : ∀ mode : IEEERoundingMode,
+      rationalIsTinyAfterRoundingScaled fmt mode sign numerator denominator 0
+        (roundRatGeneralOfDenNeZero fmt
+          { rounding := rounding, overflow := overflow, underflow := .gradual }
+          entropy sign numerator denominator hdenominator) = true → False := by
+    intro mode htiny
+    rw [rationalIsTinyAfterRoundingScaled_eq_true_iff fmt mode sign numerator denominator 0 _
+      hdenominator, hgradual] at htiny
+    simp only [Bool.false_eq_true, false_or, true_and] at htiny
+    cases mode <;> dsimp only at htiny <;> (try split_ifs at htiny) <;>
+      rw [hscaled] at htiny <;> linarith
   unfold tinyAfterRounding at htiny
   cases hmode : ieeeRoundingMode? rounding with
   | none =>
       rw [hmode] at htiny
-      dsimp only at htiny
-      rw [hgradual] at htiny
-      exact Bool.false_ne_true htiny
+      exact hclassifier _ htiny
   | some mode =>
       rw [hmode] at htiny
-      dsimp only at htiny
-      rw [rationalIsTinyAfterRoundingScaled_eq_true_iff fmt mode sign numerator denominator 0 _
-        hdenominator, hgradual] at htiny
-      simp only [Bool.false_eq_true, false_or, true_and] at htiny
-      cases mode <;> dsimp only at htiny <;> (try split_ifs at htiny) <;>
-        rw [hscaled] at htiny <;> linarith
+      exact hclassifier mode htiny
 
 /--
 Flushing by tininess after rounding adds at most the smallest normal magnitude to the error of a
@@ -180,10 +185,10 @@ theorem abs_toReal_roundRatGeneralOfDenNeZero_flushTinyAfterRounding_sub_le (fmt
       { rounding := rounding, overflow := overflow, underflow := .flushTinyAfterRounding }
       entropy sign numerator denominator hdenominator =
         applyUnderflow fmt .flushTinyAfterRounding gradual
-          (tinyAfterRounding fmt rounding sign numerator denominator gradual) :=
+          (tinyAfterRounding fmt rounding sign entropy numerator denominator gradual) :=
     rfl
   rw [hflush]
-  cases htiny : tinyAfterRounding fmt rounding sign numerator denominator gradual with
+  cases htiny : tinyAfterRounding fmt rounding sign entropy numerator denominator gradual with
   | false =>
       exact le_max_left _ _
   | true =>

@@ -47,7 +47,7 @@ elab "native_carrier " name:ident " := " format:term : command => do
   elabCommand (← `(/-- Non-NaN interchange words are preserved. -/
     theorem $bits (word : UInt16) (h : word &&& 0x7FFF ≤ ($format).infinity) :
         ($ofBits word).toBits = word := Carrier.toBits_ofBits word h))
-  elabCommand (← `(/-- The format's quiet NaN word is preserved. -/
+  elabCommand (← `(/-- The format's designated NaN word is preserved. -/
     theorem $nan : ($ofBits ($format).nan).toBits = ($format).nan :=
       Carrier.toBits_ofBits_nan))
   for (method, type, src, common) in

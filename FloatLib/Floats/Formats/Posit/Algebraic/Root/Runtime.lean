@@ -14,8 +14,10 @@ public import FloatLib.Numerics.Exact.RationalRoot.Runtime
 # Exactly rounded integer roots of posits
 
 Even an irrational root gets rounded correctly here. For positive degree, raising a nonnegative
-candidate to that degree preserves order, so exact rational powers decide which side of each posit
-rounding boundary the root lies on. Everything else comes from the shared comparator rounder: the
+candidate to that degree preserves order, so `compareRoot` decides which side of each posit
+rounding boundary the root lies on: by the exact power while `RationalPower.short` allows it, and
+otherwise through the rational-power comparator, which never forms it, so a degree such as
+`2 ^ 40` costs no huge integer. Everything else comes from the shared comparator rounder: the
 bisection, saturation, and the appended-bit tie rule. A negative degree inverts the exact radicand
 before the search starts.
 

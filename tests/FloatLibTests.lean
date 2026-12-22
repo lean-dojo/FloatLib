@@ -9,10 +9,12 @@ module
 import FloatLibTests.Conformance
 import FloatLibTests.Numerics.Affine
 import FloatLibTests.Numerics.AffineExpr
+import FloatLibTests.Numerics.Angle
 import FloatLibTests.Numerics.Diagnose
 import FloatLibTests.Numerics.DyadicComparison
 import FloatLibTests.Numerics.ElementaryTable
 import FloatLibTests.Numerics.Exact
+import FloatLibTests.Numerics.FlocqCalculation
 import FloatLibTests.Numerics.Refine
 import FloatLibTests.Numerics.Rounding
 import FloatLibTests.Numerics.Roundings

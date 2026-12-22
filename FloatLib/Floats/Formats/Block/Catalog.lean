@@ -18,8 +18,10 @@ of the general ones.
 
 * `mx element emax k`: OCP MX 1.0. Blocks of `k` consecutive elements of a row, one power-of-two
   scale per block, selected by the rule of section 6.3: the block's largest magnitude lands in
-  the binade of `2 ^ emax`, the element format's largest power of two. MXFP8, MXFP6, MXFP4 and
-  MXINT8 are `mx` at their element format (`OCP.MX.Standard.Profile.format`).
+  the binade of `2 ^ emax`, the element format's largest power of two, when the scale exponent is
+  inside E8M0's range `[-127, 127]`. Outside it the scale is clamped to `2 ^ -127` or `2 ^ 127`.
+  MXFP8, MXFP6, MXFP4 and MXINT8 are `mx` at their element format
+  (`OCP.MX.Standard.format`).
 * `twoLevel`: an element format with largest magnitude `M`, a block scale format with largest
   magnitude `N` and an outer scale format. The outer level stores `amax / (M * N)` and the block
   level stores `amax / M` of the data divided by the outer scale.
@@ -39,9 +41,10 @@ of the general ones.
 
 ## Main results
 
-* `mx_scale`, `mx_scaled_max`: the stored scale and the position of the block maximum,
-  `2 ^ emax ≤ amax / scale < 2 ^ (emax + 1)`. A maximum above the largest element magnitude
-  saturates.
+* `mx_scale`, `mx_scaled_max`: the stored scale of a nonzero block and the position of the block
+  maximum, `2 ^ emax ≤ amax / scale < 2 ^ (emax + 1)` when the scale exponent is inside E8M0's
+  range. What happens to a scaled maximum above the largest element magnitude is the element
+  rounding's: the saturating conversion of §6.3 clamps it, and E5M2 under OVF gives an infinity.
 * `twoLevel_scale`: the effective block scale is one rounding of `amax / M` in the block scale
   format scaled by the stored outer scale.
 * `nvfp4_abs_scale_sub_le`: what storing the scale in E4M3 does. The effective block scale
@@ -51,8 +54,9 @@ of the general ones.
   block saturates.
 * `nvfp4_reconstruct_max_of_scale_le`: if it is below, the block maximum saturates and is
   reconstructed as `6` times the stored scale, with error `amax - 6 * scale`.
-* `nvfp4_reconstruct_eq_zero_iff`: an element is flushed to zero exactly when its magnitude is at
-  most a quarter of its effective block scale, which is `amax / 24` for an exact scale.
+* `nvfp4_reconstruct_eq_zero_iff`: at a positive effective block scale, an element is flushed to
+  zero exactly when its magnitude is at most a quarter of that scale, which is `amax / 24` for an
+  exact scale.
 * `e2m1_budget`, `e4m3_budget`, `e2m1_round_eq_zero_iff`: the constants of the two formats.
 -/
 
@@ -70,8 +74,11 @@ variable [Field K] [LinearOrder K] [IsStrictOrderedRing K]
 
 /--
 OCP MX: blocks of `k` consecutive elements of a row, with one power-of-two scale per block that
-puts the block's largest magnitude in the binade of `2 ^ emax`. An all-zero block gets the
-scale `2 ^ 0`.
+puts the block's largest magnitude in the binade of `2 ^ emax` when the scale exponent
+`⌊log₂ (amax / 2 ^ emax)⌋` is inside E8M0's range `[-127, 127]` (`mx_scaled_max`). Below that
+range the scale is clamped to `2 ^ -127`. Above it the scale is clamped to `2 ^ 127`, where the
+executable format `OCP.MX.Standard.format` stores the NaN scale. An all-zero block gets the scale
+`2 ^ 0`.
 
 Reference: OCP Microscaling Formats (MX) Specification v1.0, §§6.3.
 -/
@@ -101,7 +108,13 @@ theorem mx_scale [FloorRing K] {m n : ℕ} (element : Rounding K) (emax : ℤ) (
 /--
 OCP MX places the largest magnitude of a block in the binade of `2 ^ emax`:
 `2 ^ emax ≤ amax / scale < 2 ^ (emax + 1)`, when the selected exponent is inside E8M0's range.
-A scaled maximum above the element format's largest magnitude saturates.
+
+The binade reaches past the element format's largest magnitude, and the theorem says nothing of
+what the element rounding `element` does there. The saturating conversion that §6.3 recommends
+clamps a scaled maximum above that magnitude to it, as `OCP.MX.Standard.Element.quantize` does in
+its default `.saturate` mode. Under `.native`, the FP8 OVF mode, overflow is tested after
+nearest-even rounding to the element precision: in E5M2 the scaled maximum `57345` rounds to the
+largest magnitude `57344`, and from `61440`, still inside the binade of `2 ^ 15`, it becomes `+∞`.
 
 Reference: OCP Microscaling Formats (MX) Specification v1.0, §§6.3.
 -/
@@ -292,7 +305,8 @@ The combine format: blocks of `k` signed fixed-point elements with one scale per
 `scale` and selected so that the block's largest magnitude maps to `target`.
 `combine 2 6 32 (Rounding.pow2Ceil (-127) 127) (127 / 64)` is S2F6 in blocks of 32 with a
 power-of-two scale that has the exponent range of E8M0, the scale rounded up so that no element
-saturates.
+saturates when the rounded-up exponent of `amax / (127 / 64)` is at most `127`
+(`combine_abs_reconstruct_sub_le_of_ceil`).
 
 Thinking Machines' description (2026-11-13) fixes the element format (S2F6, from `-128 / 64` to
 `127 / 64`), the block size 32 and the scale format (UE8M0, in the conversion instructions it
@@ -500,8 +514,8 @@ theorem nvfp4_reconstruct_max_of_scale_le (hσ : 0 < (nvfp4 outer block).scale x
     (by rw [hmax]; simpa only [mul_comm] using (le_div_iff₀ (Nat.ofNat_pos)).mp hs)
 
 /--
-Flush to zero in NVFP4: an element is reconstructed as zero exactly when its magnitude is at most
-a quarter of its effective block scale. The tie at a quarter goes to zero.
+Flush to zero in NVFP4 at a positive effective block scale: an element is reconstructed as zero
+exactly when its magnitude is at most a quarter of that scale. The tie at a quarter goes to zero.
 -/
 theorem nvfp4_reconstruct_eq_zero_iff (hσ : 0 < (nvfp4 outer block).scale x i) :
     (nvfp4 outer block).reconstruct x i = 0 ↔ |x i| ≤ 1 / 4 * (nvfp4 outer block).scale x i :=

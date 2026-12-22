@@ -151,11 +151,11 @@ theorem quantize_quantizesWith (profile : Profile) (overflow : OverflowMode)
     (input : SignedRat) :
     QuantizesWith overflow input (quantize profile (.finite input) overflow) := by
   unfold quantize quantizeWith QuantizesWith
-  by_cases h : overflow = .native ∧ roundsOut profile input.value = true
-  · simp [h.1, h.2]
+  by_cases h : overflow = .native ∧ profile.isFP8 = true ∧ roundsOut profile input.value = true
+  · simp [h.1, h.2.1, h.2.2]
   · have hbool :
-        (decide (overflow = .native) && roundsOut profile input.value) = false :=
-      Bool.eq_false_iff.mpr (by simpa using h)
+        (decide (overflow = .native) && profile.isFP8 && roundsOut profile input.value) = false :=
+      Bool.eq_false_iff.mpr (by simpa [Bool.and_assoc] using h)
     simp only [hbool, Bool.false_eq_true, ↓reduceIte, ite_eq_right h]
     exact quantizeFinite_quantizes profile input
 

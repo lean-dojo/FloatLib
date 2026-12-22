@@ -158,7 +158,7 @@ Reference: P3109 Interim Report v4.1 (unapproved draft), §§3.1 and 4.7.2.
 
 Reference: P3109 Interim Report v4.1 (unapproved draft), §§3.1 and 4.7.2.
 -/
-@[inline] def signed
+@[inline, instance_reducible] def signed
     (bitWidth precision : Nat)
     (domain : Domain)
     (bitWidth_gt_two : 2 < bitWidth := by decide)
@@ -177,7 +177,7 @@ Reference: P3109 Interim Report v4.1 (unapproved draft), §§3.1 and 4.7.2.
 
 Reference: P3109 Interim Report v4.1 (unapproved draft), §§3.1 and 4.7.2.
 -/
-@[inline] def unsigned
+@[inline, instance_reducible] def unsigned
     (bitWidth precision : Nat)
     (domain : Domain)
     (bitWidth_gt_two : 2 < bitWidth := by decide)
@@ -225,10 +225,10 @@ Reference: P3109 Interim Report v4.1 (unapproved draft), §§3.1 and 4.7.2.
     none
 
 /-- The report's Binary8p3se: eight bits, precision three, signed, extended with infinities. -/
-@[inline] def binary8p3se : Format := signed 8 3 .extended
+@[inline, instance_reducible] def binary8p3se : Format := signed 8 3 .extended
 
 /-- The report's Binary8p4se: eight bits, precision four, signed, extended with infinities. -/
-@[inline] def binary8p4se : Format := signed 8 4 .extended
+@[inline, instance_reducible] def binary8p4se : Format := signed 8 4 .extended
 
 /--
 Exact positive finite value decoded from one in-range magnitude.

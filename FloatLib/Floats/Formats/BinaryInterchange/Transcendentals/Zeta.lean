@@ -20,7 +20,7 @@ public import FloatLib.Tactic.Roundoff.Extension
 `Model.zeta s q mode` is the Hurwitz zeta function `Numerics.zeta s q = ∑ (i + q) ^ (-s)`, which
 is the real part of Mathlib's `riemannZeta` at `q = 1`, for every binary `FloatFormat` and every
 rounding direction. It is a function of two operands of `LimitRounding`: the real result is
-known by the convergent enclosures `Enclosure.zeta`, from the Euler–Maclaurin formula, and it is
+known by the convergent enclosures `Enclosure.zeta`, from the Euler-Maclaurin formula, and it is
 rounded once when an enclosure decides the rounding.
 
 For an IEEE descriptor, a finite `s > 1` and a finite `q > 0`:
@@ -36,10 +36,17 @@ For an IEEE descriptor, a finite `s > 1` and a finite `q > 0`:
   `MixedError.zeta` carry the errors of both arguments through the real function: that of `s`
   times `zetaExponentSlope`, and that of `q` times `s₀ ζ (s₀ + 1, min q q₀)`.
 
-Special values: `ζ (1, q) = +∞` for `q > 0`, `ζ (s, +∞) = +0` for `s > 1`, and
-`ζ (+∞, q)` is `+0` for `q > 1`, `1` at `q = 1` and `+∞` for `0 < q < 1`. The result is the
-default NaN at `s < 1`, where the series diverges, at `q ≤ 0`, and at `s = -∞`, and a NaN
-operand gives that NaN quieted. The divide-by-zero flag of the pole is not modelled.
+The enclosures add Euler-Maclaurin terms whose number grows with `s`, so a call takes seconds:
+about four for a binary64 `zeta 10 1` and seventeen for `zeta 100 1`.
+
+Special values: `ζ (s, +∞) = +0` for `s > 1`, `s = +∞` included, and `ζ (+∞, q)` is `+0` for
+`q > 1`, `1` at `q = 1` and `+∞` for `0 < q < 1`: the limits of the function in one argument at a
+fixed value of the other, since `0 < ζ (s, q) ≤ q ^ (-s) + q ^ (1 - s) / (s - 1)` for `s > 1`.
+`ζ (1, q) = +∞` for `q > 0` is the pole, and `ζ (1, +∞) = +∞` is a convention that takes the pole
+first: it is the limit of `ζ (1, q)` as `q` grows, while `ζ (s, +∞) = +0` for every `s > 1`, and
+`ζ (s, q)` has no limit as `s` tends to `1` and `q` to `+∞` together. The result is the default
+NaN at `s < 1`, where the series diverges, at `q ≤ 0`, and at `s = -∞`, and a NaN operand gives
+that NaN quieted. The divide-by-zero flag of the pole is not modelled.
 -/
 
 @[expose] public section
@@ -87,10 +94,11 @@ variable {fmt : FloatFormat}
 
 /--
 The rules of `ζ (s, q)`: at finite `q > 0`, the enclosures `Enclosure.zeta` of `ζ (s, q)`, a
-positive real, for `s > 1`, and `+∞` at the pole `s = 1`. `ζ (s, +∞) = +0` for finite `s > 1`, and
-`ζ (+∞, q)` is `+0`, `1` or `+∞` as `q` is above, at or below one. Every other pair is invalid. From
-enclosures the result is the real result rounded once where it is certified, and within the bound of
-a limit rounding otherwise.
+positive real, for `s > 1`, and `+∞` at the pole `s = 1`. `ζ (s, +∞)` is `+0` for `s > 1` and
+`+∞` at `s = 1`, the pole taken first, and `ζ (+∞, q)` is `+0`, `1` or `+∞` as `q` is above, at
+or below one, with `ζ (+∞, +∞) = +0`. Every other pair is invalid. From enclosures the result is
+the real result rounded once where it is certified, and within the bound of a limit rounding
+otherwise.
 -/
 def zetaRule : Operand → Operand → Rule
   | .finite _ s, .finite _ q =>
@@ -100,14 +108,19 @@ def zetaRule : Operand → Operand → Rule
         else if s = 1 then .infinity false
         else .invalid
       else .invalid
-  | .finite _ s, .infinite negative => if 1 < s ∧ negative = false then .zero false else .invalid
+  | .finite _ s, .infinite negative =>
+      if negative then .invalid
+      else if 1 < s then .zero false
+      else if s = 1 then .infinity false
+      else .invalid
   | .infinite negative, .finite _ q =>
       if negative then .invalid
       else if 1 < q then .zero false
       else if q = 1 then .rational 1
       else if 0 < q then .infinity false
       else .invalid
-  | .infinite _, .infinite _ => .invalid
+  | .infinite negativeS, .infinite negativeQ =>
+      if negativeS || negativeQ then .invalid else .zero false
 
 /--
 `ζ (s, q)` with its certificate: the value and a flag. For an IEEE descriptor and finite arguments

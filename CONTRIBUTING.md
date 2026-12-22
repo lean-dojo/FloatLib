@@ -44,7 +44,7 @@ should have no `sorry`, `admit`, or new project-local axioms.
 
 The kernel number types under `FloatLib/Numerics/Kernel`, the packed rows, the core kernel
 paths of posits and P3109 and a few tactic modules import nothing beyond Lean itself, so a
-file that checks a certificate with them loads in a fraction of a second. Please keep Mathlib
+certificate that uses only these modules loads without importing Mathlib. Please keep Mathlib
 out of their imports (`python3 tests/checks/core-only.py` prints these modules), and put a
 proof that needs Mathlib in a module beside them, as `FracProof` is to `Frac`.
 
@@ -54,6 +54,16 @@ rounding and exceptional values included, and the
 a kernel to execution. If your change is a speedup, include measurements of the public
 calls it affects (the [benchmark guide](benchmarks/README.md) has the commands).
 
+### Words in commands
+
+A string in a `syntax`, `macro`, `elab` or `notation` declaration becomes a keyword of every file
+that imports it, and nothing there can have that word as its name. A command keeps its first
+word. Write a word inside it as `&"word"`, which reserves nothing. After a term this does not
+parse, because the term takes the word as an argument, so use a word that Lean reserves already,
+as `ieee_by_predicate ... => body hiding unordered` and
+`declare_execfloat_capability spec for op at family using policy` do.
+[Words.lean](tests/FloatLibTests/Plain/Words.lean) fails on a new keyword that is a plain word.
+
 ### Linters
 
 We build FloatLib with Mathlib's standard set of linters and the options of `linterOptions`,
@@ -61,8 +71,9 @@ and a change is ready when none of them has anything to say. Beyond the standard
 options ask for: a docstring on every definition, constructor and structure field, no name that
 nothing refers to (also inside tactic proofs), no redundant `private` or `public`, no `omit`
 (declare a `variable` where the theorems that need it begin), no `admit`, no file over 1,500
-lines, and Lean's extra linters. The list is `linterOptions` in [lakefile.lean](lakefile.lean).
-The tests use the same list without the four linters a test module cannot meet, as
+lines, Lean's extra linters, the MIT license line of our file headers, and a docstring on every
+declaration whose name ends in a prime. The list is `linterOptions` in [lakefile.lean](lakefile.lean).
+The tests use the same list without the five linters a test module cannot meet, as
 [tests/lakefile.lean](tests/lakefile.lean) explains. To check your change, run
 
 ```bash

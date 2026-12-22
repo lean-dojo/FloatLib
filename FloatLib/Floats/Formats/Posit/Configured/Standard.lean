@@ -51,30 +51,30 @@ open FloatLib.Floats.Formats.Posit
 
 
 /-- Posit Standard (2022), §5.4: exact addition, rounded once; NaR propagates. -/
-standard_arithmetic addition (left right) for .add using ExecFloat.add spec Configured.Spec.addition
+standard_arithmetic addition (left right) for .add using ExecFloat.add with Configured.Spec.addition
   /-- Posit Standard (2022), §5.4: every certified addition capability implements the
   configured addition specification as a function. -/
   theorem addition_eq_spec
 /-- Posit Standard (2022), §5.4: exact subtraction, rounded once; NaR propagates. -/
 standard_arithmetic subtraction (left right) for .sub using ExecFloat.sub
-  spec Configured.Spec.subtraction
+  with Configured.Spec.subtraction
   /-- Posit Standard (2022), §5.4: every certified subtraction capability implements the
   configured subtraction specification as a function. -/
   theorem subtraction_eq_spec
 /-- Posit Standard (2022), §5.4: exact multiplication, rounded once; NaR propagates. -/
 standard_arithmetic multiplication (left right) for .mul using ExecFloat.mul
-  spec Configured.Spec.multiplication
+  with Configured.Spec.multiplication
   /-- Posit Standard (2022), §5.4: every certified multiplication capability implements the
   configured multiplication specification as a function. -/
   theorem multiplication_eq_spec
 /-- Posit Standard (2022), §5.4: exact division, rounded once; NaR or zero divisor gives NaR. -/
-standard_arithmetic division (left right) for .div using ExecFloat.div spec Configured.Spec.division
+standard_arithmetic division (left right) for .div using ExecFloat.div with Configured.Spec.division
   /-- Posit Standard (2022), §5.4: every certified division capability implements the
   configured division specification as a function. -/
   theorem division_eq_spec
 
 /-- Posit Standard (2022), §5.5: square root, rounded once; NaR or negative input gives NaR. -/
-standard_arithmetic sqrt (value) for .sqrt using ExecFloat.sqrt spec Configured.Spec.sqrt
+standard_arithmetic sqrt (value) for .sqrt using ExecFloat.sqrt with Configured.Spec.sqrt
   /-- Posit Standard (2022), §5.5: every certified square-root capability implements the
   configured square-root specification as a function. -/
   theorem sqrt_eq_spec

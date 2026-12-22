@@ -30,12 +30,12 @@ theorem dispatch_eq_spec {fmt : FloatFormat} (x : Model fmt) :
     dispatch x = Spec.sqrt x := by
   by_cases hfixed : FloatFormat.IsBinary32 fmt ∨ FloatFormat.IsBinary64 fmt
   · simp [dispatch, hfixed, word_eq_spec]
-  by_cases hpair : NativePair.Eligible fmt
+  by_cases hpair : NativePair.SqrtEligible fmt
   · cases hfast : NativePair.sqrtNormal? x with
     | none =>
         simp [dispatch, hfixed, hpair, hfast, word_eq_spec]
     | some result =>
-        have hrefines := NativePair.sqrtNormal_refines hpair x result hfast
+        have hrefines := NativePair.sqrtNormal_refines hpair.1 x result hfast
         simp [dispatch, hfixed, hpair, hfast, hrefines]
   · simp [dispatch, hfixed, hpair, word_eq_spec]
 

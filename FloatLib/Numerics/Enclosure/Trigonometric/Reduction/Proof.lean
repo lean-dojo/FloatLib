@@ -9,15 +9,17 @@ module
 public import FloatLib.Numerics.Enclosure.Trigonometric.Proof -- shake: keep (public reexport)
 public import FloatLib.Numerics.Enclosure.Trigonometric.Reduction.Runtime
 
+import FloatLib.Numerics.Enclosure.Interval.RoundingProof
 import FloatLib.Numerics.ErrorBound.Algebra
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
 # Correctness of rational trigonometric period reduction
 
-Whatever the input, the approximate remainder stays bounded, and its distance from a true period
-translate is bounded by the rational reduction error. Periodicity and the Lipschitz estimates then
-carry the Taylor enclosure back to the original argument.
+Whatever the input, the approximate remainder stays bounded, and its distance from a true
+period translate is bounded by the rational reduction error. The quarter period lies below π/4,
+since it is the lower end of Machin's enclosure rounded down. Periodicity and the Lipschitz
+estimates then carry the Taylor enclosure back to the original argument.
 -/
 
 public section
@@ -36,10 +38,13 @@ theorem trigQuarter_le_one (degree : Nat) : trigQuarter degree ≤ 1 := by
 theorem trigQuarter_le_pi_quarter (degree : Nat) :
     (trigQuarter degree : ℝ) ≤ Real.pi / 4 := by
   have hlo := (contains_piQuarter degree).1
+  have hdown : ((Interval.dyadicDown (trigQuarterBits degree) (piQuarter degree).lo : ℚ) : ℝ) ≤
+      ((piQuarter degree).lo : ℝ) :=
+    Rat.cast_le.mpr (Interval.dyadicDown_le _ _)
   have hpi := Real.pi_gt_three
   simp only [trigQuarter, Rat.cast_max, Rat.cast_min, Rat.cast_div, Rat.cast_ofNat,
     Rat.cast_one]
-  exact max_le (by linarith) ((min_le_right _ _).trans hlo)
+  exact max_le (by linarith) ((min_le_right _ _).trans (hdown.trans hlo))
 
 /-- The upper quarter-period endpoint lies above the clamped lower approximation. -/
 theorem trigQuarter_le_hi (degree : Nat) : trigQuarter degree ≤ (piQuarter degree).hi := by
@@ -47,9 +52,9 @@ theorem trigQuarter_le_hi (degree : Nat) : trigQuarter degree ≤ (piQuarter deg
 
 /-- Rounding to the nearest integer leaves at most half a period. -/
 theorem abs_trig_turns_residual_le (x : ℚ) (degree : Nat) :
-    |x / (8 * trigQuarter degree) - (trigTurns x degree : ℚ)| ≤ 1 / 2 := by
-  have hlo := Int.floor_le (x / (8 * trigQuarter degree) + 1 / 2)
-  have hhi := Int.lt_floor_add_one (x / (8 * trigQuarter degree) + 1 / 2)
+    |x / (8 * trigQuarter (trigPiDegree x degree)) - (trigTurns x degree : ℚ)| ≤ 1 / 2 := by
+  have hlo := Int.floor_le (x / (8 * trigQuarter (trigPiDegree x degree)) + 1 / 2)
+  have hhi := Int.lt_floor_add_one (x / (8 * trigQuarter (trigPiDegree x degree)) + 1 / 2)
   rw [abs_le]
   dsimp [trigTurns]
   constructor <;> linarith
@@ -57,60 +62,64 @@ theorem abs_trig_turns_residual_le (x : ℚ) (degree : Nat) :
 /-- Every reduced rational argument lies in `[-4, 4]`, regardless of input magnitude. -/
 theorem abs_trigReducedArgument_le (x : ℚ) (degree : Nat) :
     |trigReducedArgument x degree| ≤ 4 := by
-  have hc := half_le_trigQuarter degree
-  have hcone := trigQuarter_le_one degree
-  have hpos : 0 < 8 * trigQuarter degree := by positivity
+  have hc := half_le_trigQuarter (trigPiDegree x degree)
+  have hcone := trigQuarter_le_one (trigPiDegree x degree)
+  have hpos : 0 < 8 * trigQuarter (trigPiDegree x degree) := by positivity
   have hid : trigReducedArgument x degree =
-      (x / (8 * trigQuarter degree) - (trigTurns x degree : ℚ)) *
-        (8 * trigQuarter degree) := by
+      (x / (8 * trigQuarter (trigPiDegree x degree)) - (trigTurns x degree : ℚ)) *
+        (8 * trigQuarter (trigPiDegree x degree)) := by
     dsimp [trigReducedArgument]
     field_simp
   rw [hid, abs_mul, abs_of_pos hpos]
   calc
-    _ ≤ (1 / 2) * (8 * trigQuarter degree) :=
+    _ ≤ (1 / 2) * (8 * trigQuarter (trigPiDegree x degree)) :=
       mul_le_mul_of_nonneg_right (abs_trig_turns_residual_le x degree) hpos.le
     _ ≤ 4 := by linarith
 
 /-- The number of removed periods has a uniform bound as the degree varies. -/
 theorem abs_trigTurns_le (x : ℚ) (degree : Nat) :
     |(trigTurns x degree : ℚ)| ≤ |x| + 1 := by
-  have hc := half_le_trigQuarter degree
-  have hp : 0 < 8 * trigQuarter degree := by positivity
-  have hdiv : |x / (8 * trigQuarter degree)| ≤ |x| := by
+  have hc := half_le_trigQuarter (trigPiDegree x degree)
+  have hp : 0 < 8 * trigQuarter (trigPiDegree x degree) := by positivity
+  have hdiv : |x / (8 * trigQuarter (trigPiDegree x degree))| ≤ |x| := by
     rw [abs_div, abs_of_pos hp]
     exact (div_le_iff₀ hp).mpr (by nlinarith [abs_nonneg x])
   calc
     |(trigTurns x degree : ℚ)| =
-        |x / (8 * trigQuarter degree) -
-          (x / (8 * trigQuarter degree) - (trigTurns x degree : ℚ))| := by ring_nf
-    _ ≤ |x / (8 * trigQuarter degree)| +
-        |x / (8 * trigQuarter degree) - (trigTurns x degree : ℚ)| := abs_sub _ _
+        |x / (8 * trigQuarter (trigPiDegree x degree)) -
+          (x / (8 * trigQuarter (trigPiDegree x degree)) - (trigTurns x degree : ℚ))| := by
+          ring_nf
+    _ ≤ |x / (8 * trigQuarter (trigPiDegree x degree))| +
+        |x / (8 * trigQuarter (trigPiDegree x degree)) - (trigTurns x degree : ℚ)| :=
+          abs_sub _ _
     _ ≤ |x| + 1 := by linarith [abs_trig_turns_residual_le x degree]
 
 /-- The accumulated rational period error is nonnegative. -/
 theorem trigReductionError_nonneg (x : ℚ) (degree : Nat) :
     0 ≤ trigReductionError x degree := by
   exact mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _))
-    (sub_nonneg.mpr (trigQuarter_le_hi degree))
+    (sub_nonneg.mpr (trigQuarter_le_hi (trigPiDegree x degree)))
 
 /-- An input-dependent constant times the quarter-period width bounds the reduction error. -/
 theorem trigReductionError_le (x : ℚ) (degree : Nat) :
     trigReductionError x degree ≤
-      8 * (|x| + 1) * ((piQuarter degree).hi - trigQuarter degree) := by
+      8 * (|x| + 1) *
+        ((piQuarter (trigPiDegree x degree)).hi - trigQuarter (trigPiDegree x degree)) := by
   exact mul_le_mul_of_nonneg_right
     (mul_le_mul_of_nonneg_left (abs_trigTurns_le x degree) (by decide))
-    (sub_nonneg.mpr (trigQuarter_le_hi degree))
+    (sub_nonneg.mpr (trigQuarter_le_hi (trigPiDegree x degree)))
 
 /-- The approximate remainder is close to an exact integer translate by `2π`. -/
 theorem abs_trigReducedArgument_sub_period_le (x : ℚ) (degree : Nat) :
     |(trigReducedArgument x degree : ℝ) -
       ((x : ℝ) - (trigTurns x degree : ℝ) * (2 * Real.pi))| ≤
         (trigReductionError x degree : ℝ) := by
-  have hlo := trigQuarter_le_pi_quarter degree
-  have hhi := (contains_piQuarter degree).2
+  have hlo := trigQuarter_le_pi_quarter (trigPiDegree x degree)
+  have hhi := (contains_piQuarter (trigPiDegree x degree)).2
   have hid : (trigReducedArgument x degree : ℝ) -
       ((x : ℝ) - (trigTurns x degree : ℝ) * (2 * Real.pi)) =
-      8 * (trigTurns x degree : ℝ) * (Real.pi / 4 - (trigQuarter degree : ℝ)) := by
+      8 * (trigTurns x degree : ℝ) *
+        (Real.pi / 4 - (trigQuarter (trigPiDegree x degree) : ℝ)) := by
     push_cast [trigReducedArgument]
     ring
   rw [hid, abs_mul, abs_mul, abs_of_nonneg (sub_nonneg.mpr hlo)]

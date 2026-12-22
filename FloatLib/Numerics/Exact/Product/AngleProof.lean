@@ -17,8 +17,9 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 Every enclosure that `trigBounds?` returns for an interval contains the cosine or the sine of
 every real in the interval (`contains_trigBounds?`). The proof subtracts `k` quarter turns with
-the enclosure of `π / 2` and applies `eval_add_quarterTurns`: `cos` and `sin` of `r + k π / 2`
-are `±cos r` or `±sin r` by `k` modulo four.
+the enclosure of `π / 2`, at whatever number of bits the repeated reduction ends with
+(`contains_adaptiveReduction`), and applies `eval_add_quarterTurns`: `cos` and `sin` of
+`r + k π / 2` are `±cos r` or `±sin r` by `k` modulo four.
 
 The sequence `Trig.intervals` contains the cosine or the sine and converges to it
 (`Trig.converges_intervals`), so the comparison of an admissible product terminates at every
@@ -192,6 +193,27 @@ theorem contains_reducedTrigBounds? {trig : Trig} {reduced : RationalInterval} {
     cases trig <;>
       simpa [Trig.op, Trig.eval, Interval.Expr.eval, Interval.UnaryOp.eval] using hvalue
 
+/-- The reduced interval contains every member of the angle minus the subtracted quarter turns. -/
+theorem contains_quarterReduction {angle : RationalInterval} {x : ℝ} (hx : angle.Contains x)
+    (bits : Nat) :
+    (quarterReduction angle bits).2.Contains
+      (x - (((quarterReduction angle bits).1 : ℚ) : ℝ) * (Real.pi / 2)) :=
+  RationalInterval.contains_sub hx
+    (RationalInterval.contains_scale (contains_halfPiBounds bits) _)
+
+/-- Every repetition of the reduction keeps the reduced interval sound. -/
+theorem contains_adaptiveReduction {angle : RationalInterval} {x : ℝ} (hx : angle.Contains x)
+    (bits : Nat) : ∀ extra rounds : Nat,
+    (adaptiveReduction angle bits extra rounds).2.Contains
+      (x - (((adaptiveReduction angle bits extra rounds).1 : ℚ) : ℝ) * (Real.pi / 2))
+  | extra, 0 => contains_quarterReduction hx (bits + extra)
+  | extra, rounds + 1 => by
+    unfold adaptiveReduction
+    dsimp only
+    split
+    · exact contains_adaptiveReduction hx bits _ rounds
+    · exact contains_quarterReduction hx (bits + extra)
+
 /-- Every enclosure that `trigBounds?` returns contains the cosine or the sine. -/
 theorem contains_trigBounds? {trig : Trig} {angle : RationalInterval} {x : ℝ}
     {precision : Nat} {interval : RationalInterval} (hx : angle.Contains x)
@@ -201,10 +223,12 @@ theorem contains_trigBounds? {trig : Trig} {angle : RationalInterval} {x : ℝ}
   split at h
   · exact contains_reducedTrigBounds? hx h
   obtain ⟨bounds, hbounds, rfl⟩ := Option.map_eq_some_iff.mp h
-  generalize quarterTurns angle
-    (halfPiBounds (precision + ⌈max |angle.lo| |angle.hi|⌉₊.log2 + 8)) = k at hbounds ⊢
-  have hreduced := RationalInterval.contains_sub hx (RationalInterval.contains_scale
-    (contains_halfPiBounds (precision + ⌈max |angle.lo| |angle.hi|⌉₊.log2 + 8)) k)
+  have hreduced := contains_adaptiveReduction hx
+    (precision + ⌈max |angle.lo| |angle.hi|⌉₊.log2 + 8) 0 reductionRounds
+  generalize adaptiveReduction angle
+    (precision + ⌈max |angle.lo| |angle.hi|⌉₊.log2 + 8) 0 reductionRounds = reduction
+    at hbounds hreduced ⊢
+  obtain ⟨k, reduced⟩ := reduction
   have hvalue := contains_reducedTrigBounds? hreduced hbounds
   have hturn := eval_add_quarterTurns trig (x - ((k : ℚ) : ℝ) * (Real.pi / 2)) k
   rw [show x - ((k : ℚ) : ℝ) * (Real.pi / 2) + (k : ℝ) * (Real.pi / 2) = x by push_cast; ring]

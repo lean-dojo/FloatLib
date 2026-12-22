@@ -30,7 +30,8 @@ namespace Model
 open FloatLib.Numerics
 open FloatLib.Floats.Formats.Flocq
 
-/-- The real value of a finite integral rounding is the integer selected by `roundDyadicToInt`. -/
+/-- The real value of a finite integral rounding is the integer selected by `roundDyadicToInt`,
+in an IEEE format with `fracWidth ≤ maxNormalExponent`. -/
 theorem toReal_roundToIntegral
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)
@@ -41,8 +42,8 @@ theorem toReal_roundToIntegral
     (exactValue_eq_finite_of_toDyadic?_eq_some hd)).2.1
 
 /--
-On a finite input, the result of integral rounding denotes an integer whenever the format's
-integers are representable, `fracWidth ≤ maxNormalExponent`.
+On a finite input, the result of integral rounding denotes an integer in an IEEE format whose
+rounded integers are representable, `fracWidth ≤ maxNormalExponent`.
 -/
 theorem exists_int_toReal_roundToIntegral
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
@@ -62,7 +63,8 @@ private theorem exists_toReal_roundToIntegral_of_isFinite
   obtain ⟨exact, hd⟩ := exists_toDyadic?_of_isFinite hfinite
   exact ⟨exact, by simp [toReal_eq, hd], toReal_roundToIntegral hfmt hrange value mode exact hd⟩
 
-/-- On a finite input, rounding toward negative infinity computes the floor of the real value. -/
+/-- On a finite input, rounding toward negative infinity computes the floor of the real value,
+in an IEEE format with `fracWidth ≤ maxNormalExponent`. -/
 theorem toReal_roundToIntegral_down
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)
@@ -72,7 +74,8 @@ theorem toReal_roundToIntegral_down
     exists_toReal_roundToIntegral_of_isFinite hfmt hrange value _ hfinite
   rw [hround, roundDyadicToInt_down, hx]
 
-/-- On a finite input, rounding toward positive infinity computes the ceiling of the real value. -/
+/-- On a finite input, rounding toward positive infinity computes the ceiling of the real value,
+in an IEEE format with `fracWidth ≤ maxNormalExponent`. -/
 theorem toReal_roundToIntegral_up
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)
@@ -84,7 +87,8 @@ theorem toReal_roundToIntegral_up
 
 /--
 On a finite input, rounding toward zero truncates the real value: floor when nonnegative, ceiling
-otherwise. Truncation cannot increase the magnitude, so no exponent-range restriction is needed.
+otherwise, in every IEEE format. Truncation cannot increase the magnitude, so no exponent-range
+restriction is needed.
 -/
 theorem toReal_roundToIntegral_towardZero
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
@@ -96,7 +100,8 @@ theorem toReal_roundToIntegral_towardZero
 /--
 On a finite input, rounding to nearest with ties away from zero computes the nearest integer and
 resolves a tie toward the integer of larger magnitude, roundToIntegralTiesToAway of IEEE 754-2019.
-This is Flocq's `nearestChoice nearestAwayChoice`.
+This is Flocq's `nearestChoice nearestAwayChoice`. The format is IEEE with
+`fracWidth ≤ maxNormalExponent`.
 -/
 theorem toReal_roundToIntegral_nearestAway
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
@@ -110,7 +115,8 @@ theorem toReal_roundToIntegral_nearestAway
 
 /--
 On a finite input, rounding away from zero computes the ceiling of a nonnegative value and the floor
-of a negative one, as MPFR's `mpfr_rint` does under `MPFR_RNDA`.
+of a negative one, as MPFR's `mpfr_rint` does under `MPFR_RNDA`. The format is IEEE with
+`fracWidth ≤ maxNormalExponent`.
 -/
 theorem toReal_roundToIntegral_away
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
@@ -125,7 +131,8 @@ theorem toReal_roundToIntegral_away
 
 /--
 On a finite input, rounding to nearest computes the nearest integer with ties to even, `nearestEven`
-from the Flocq theory. Mathlib's `round` resolves ties toward positive infinity.
+from the Flocq theory. Mathlib's `round` resolves ties toward positive infinity. The format is
+IEEE with `fracWidth ≤ maxNormalExponent`.
 -/
 theorem toReal_roundToIntegral_nearest
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
@@ -136,8 +143,9 @@ theorem toReal_roundToIntegral_nearest
     exists_toReal_roundToIntegral_of_isFinite hfmt hrange value _ hfinite
   rw [hround, roundDyadicToInt_nearest, hx]
 
-/-- On a finite input, rounding to an integral value to nearest with ties to even moves the real
-value by at most one half. -/
+/-- On a finite input of an IEEE descriptor whose exponent range reaches its precision
+(`fracWidth ≤ maxNormalExponent`), rounding to an integral value to nearest with ties to even moves
+the real value by at most one half. -/
 theorem abs_toReal_roundToIntegral_nearest_sub_le
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)
@@ -148,8 +156,9 @@ theorem abs_toReal_roundToIntegral_nearest_sub_le
   norm_num at this ⊢
   exact this
 
-/-- On a finite input, rounding to an integral value to nearest with ties away from zero moves the
-real value by at most one half. -/
+/-- On a finite input of an IEEE descriptor whose exponent range reaches its precision
+(`fracWidth ≤ maxNormalExponent`), rounding to an integral value to nearest with ties away from zero
+moves the real value by at most one half. -/
 theorem abs_toReal_roundToIntegral_nearestAway_sub_le
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)
@@ -158,8 +167,8 @@ theorem abs_toReal_roundToIntegral_nearestAway_sub_le
   rw [toReal_roundToIntegral_nearestAway hfmt hrange value hfinite]
   exact nearestChoice_abs_sub_le_half nearestAwayChoice _
 
-/-- On a finite input, rounding to an integral value toward zero moves the real value by at most
-one. Truncation needs no exponent-range restriction. -/
+/-- On a finite input of an IEEE descriptor, rounding to an integral value toward zero moves the
+real value by at most one. Truncation needs no exponent-range restriction. -/
 theorem abs_toReal_roundToIntegral_towardZero_sub_le
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (value : Model fmt) (hfinite : isFinite value = true) :
@@ -171,8 +180,9 @@ theorem abs_toReal_roundToIntegral_towardZero_sub_le
   have ceil' := Int.ceil_lt_add_one (toReal value)
   split_ifs <;> rw [abs_le] <;> constructor <;> linarith
 
-/-- On a finite input, rounding to an integral value in any direction moves the real value by at
-most one. -/
+/-- On a finite input of an IEEE descriptor whose exponent range reaches its precision
+(`fracWidth ≤ maxNormalExponent`), rounding to an integral value in any direction moves the real
+value by at most one. -/
 theorem abs_toReal_roundToIntegral_sub_le
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)
@@ -200,8 +210,8 @@ theorem abs_toReal_roundToIntegral_sub_le
       rw [toReal_roundToIntegral_away hfmt hrange value hfinite]
       split_ifs <;> rw [abs_le] <;> constructor <;> linarith
 
-/-- On a finite input, rounding to an integral value upward moves the real value by at most
-one. -/
+/-- On a finite input of an IEEE descriptor whose exponent range reaches its precision, rounding
+to an integral value upward moves the real value by at most one. -/
 theorem abs_toReal_roundToIntegral_up_sub_le
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)
@@ -209,8 +219,8 @@ theorem abs_toReal_roundToIntegral_up_sub_le
     |toReal (roundToIntegral value .up) - toReal value| ≤ 1 :=
   abs_toReal_roundToIntegral_sub_le hfmt hrange value _ hfinite
 
-/-- On a finite input, rounding to an integral value downward moves the real value by at most
-one. -/
+/-- On a finite input of an IEEE descriptor whose exponent range reaches its precision, rounding
+to an integral value downward moves the real value by at most one. -/
 theorem abs_toReal_roundToIntegral_down_sub_le
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)
@@ -218,8 +228,8 @@ theorem abs_toReal_roundToIntegral_down_sub_le
     |toReal (roundToIntegral value .down) - toReal value| ≤ 1 :=
   abs_toReal_roundToIntegral_sub_le hfmt hrange value _ hfinite
 
-/-- On a finite input, rounding to an integral value away from zero moves the real value by at
-most one. -/
+/-- On a finite input of an IEEE descriptor whose exponent range reaches its precision, rounding
+to an integral value away from zero moves the real value by at most one. -/
 theorem abs_toReal_roundToIntegral_away_sub_le
     {fmt : FloatFormat} (hfmt : fmt.isIEEE = true)
     (hrange : (fmt.fracWidth : Int) ≤ fmt.maxNormalExponent)

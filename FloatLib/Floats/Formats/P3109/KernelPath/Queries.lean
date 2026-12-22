@@ -20,7 +20,8 @@ queries of the report read a code and its descriptor:
   descriptor and every code;
 * `isOne_eq`: `IsOne` is `isOne`, which compares the numerator and the denominator of the code;
 * `nextGreaterThan_eq`, `nextLessThan_eq`: the neighbours store `nextUp` and `nextDown`;
-* `compare_eq`: the order behind `==` and `<` on P3109 values, from `less` and `equal`.
+* `compare_eq`: `ExecFloat.P3109.compare`, the order behind `==` on P3109 values, from `less`
+  and `equal`.
 -/
 
 @[expose] public section
@@ -156,8 +157,8 @@ theorem nextLessThan_eq (x : ExecFloat.P3109 format) :
 
 /-! ## The order of two encodings -/
 
-/-- The order behind `==` and `<` on P3109 values (§4.12), from `less` and `equal` on the
-encodings: `none` when either value is NaN. -/
+/-- `ExecFloat.P3109.compare`, the order behind `==` on P3109 values (§4.12), from `less` and
+`equal` on the encodings: `none` when either value is NaN. P3109 values have no `<` instance. -/
 theorem compare_eq (x : ExecFloat.P3109 leftFormat) (y : ExecFloat.P3109 rightFormat) :
     ExecFloat.P3109.compare x y =
       Bool.casesOn (motive := fun _ => Option Ordering)

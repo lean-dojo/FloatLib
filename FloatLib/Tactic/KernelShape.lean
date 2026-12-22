@@ -83,7 +83,7 @@ elab "kernel_shape_type% " c:ident : term => do
 Unfold listed or tagged definitions in the value of `c`, substitute registered copies, and
 apply the tagged kernel rules before computing its shape. If unchanged, use `c` itself.
 -/
-syntax (name := kernelShapeValue) "kernel_shape_value% " ident (" inlining " "[" ident,* "]")? :
+syntax (name := kernelShapeValue) "kernel_shape_value% " ident (&" inlining " "[" ident,* "]")? :
   term
 
 @[inherit_doc kernelShapeValue]
@@ -97,7 +97,7 @@ elab_rules : term
 The proof of `@c = @c.kernel`: the proof of the rewriting of the body of `c` with the tagged
 kernel rules. The kernel compares the rewritten body with its shape by reduction.
 -/
-syntax (name := kernelShapeProof) "kernel_shape_proof% " ident (" inlining " "[" ident,* "]")? :
+syntax (name := kernelShapeProof) "kernel_shape_proof% " ident (&" inlining " "[" ident,* "]")? :
   term
 
 @[inherit_doc kernelShapeProof]
@@ -117,7 +117,7 @@ exposure; a private source has a private equation and a locally registered rule.
 `kernel_shape f inlining [g, h]` unfolds the listed definitions first when their bodies are
 available; otherwise the calls remain. `f.kernel` is `noncomputable`: compiled code runs `f`.
 -/
-syntax (name := kernelShapeCommand) "kernel_shape " ident (" inlining " "[" ident,* "]")? : command
+syntax (name := kernelShapeCommand) "kernel_shape " ident (&" inlining " "[" ident,* "]")? : command
 
 @[inherit_doc kernelShapeCommand]
 elab_rules : command

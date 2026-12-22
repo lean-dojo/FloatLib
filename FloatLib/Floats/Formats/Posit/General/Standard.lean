@@ -26,7 +26,7 @@ operands. This module identifies the instance
 `es = 2` with the standard's model:
 
 * `toRat?_eq_value`: the rational value of a word that is neither zero nor NaR (Posit Standard
-  (2022), §3.2.2) is, up to its sign, `General.value` of its magnitude at `es = 2`, for every
+  (2022), §3.3) is, up to its sign, `General.value` of its magnitude at `es = 2`, for every
   standard width. `toRat?_toNatBits`: `General.toRat?` at `es = 2` on the encoding of a word is
   the value of the word, for every word.
 * `roundRat_isRoundedTo`: the standard's rounding `Model.roundRat` of a rational (§4.1) satisfies
@@ -51,7 +51,7 @@ open FloatLib.Floats.Formats.Posit.KernelPath FloatLib.Floats.Formats.Posit.Mode
 variable {format : Format}
 
 /--
-Posit Standard (2022), §3.2.2: the rational value of a word that is neither zero nor NaR is, up
+Posit Standard (2022), §3.3: the rational value of a word that is neither zero nor NaR is, up
 to its sign, the general value of its magnitude with two exponent bits, for every standard width.
 -/
 theorem toRat?_eq_value (x : Model format) (hnar : x ≠ Model.nar format)

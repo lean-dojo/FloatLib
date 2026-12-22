@@ -715,6 +715,8 @@ def failAlgebraicOperations : Thunk Nat := ⟨fun _ =>
   let negativeInfinity := Model.negInf fmt
   let quietNaN := Model.canonicalNaN fmt
   let signalingNaN := Model.ofFields fmt false (FloatFormat.expAllOnesNat fmt) 1
+  let payloadNaN :=
+    Model.ofFields fmt false (FloatFormat.expAllOnesNat fmt) (Model.pow2 (fmt.fracWidth - 1) + 7)
   let specials := countFailures
     [ sameBits (Model.rSqrt positiveZero) positiveInfinity
     , sameBits (Model.rSqrt negativeZero) negativeInfinity
@@ -734,6 +736,10 @@ def failAlgebraicOperations : Thunk Nat := ⟨fun _ =>
     , sameBits (Model.rootn negativeZero (-3)) negativeInfinity
     , Model.isNaN (Model.rootn (Model.negOne fmt) 2)
     , Model.isNaN (Model.rootn (Model.posOne fmt) 0)
+      -- Degree zero is invalid for every input (ISO/IEC 9899:2024 F.10.4.8): a quiet NaN gives
+      -- that NaN, payload included, and a signaling NaN gives it quieted.
+    , sameBits (Model.rootn payloadNaN 0) payloadNaN
+    , sameBits (Model.rootn signalingNaN 0) (Model.quietNaN signalingNaN)
     ]
   specials + ([FloatFormat.binary16, .binary32, .binary64, .binary128,
     FloatFormat.custom 5 7 12 .ieee, .e4m3, .e4m3fnuz].map

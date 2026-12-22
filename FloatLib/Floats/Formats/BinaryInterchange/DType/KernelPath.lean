@@ -20,8 +20,9 @@ format: `convertFromInt`, the five `convertToInteger…` and the five `convertTo
 checked result. This module gives them their kernel forms on encodings:
 
 * `KernelPath.convertToIntegerExact fmt width mode a` is `ExecDType.convertToIntegerExact` on
-  the word `a`: the integer is `KernelPath.intMagnitude` of the word with its sign bit, and the
-  range test is one comparison of natural numbers (`convertToIntegerExact_eq_spec`,
+  the word `a`: a nonzero word whose exponent exceeds the width fails before its integer is
+  formed (`beyondCode_eq`), the integer is `KernelPath.intMagnitude` of the word with its sign
+  bit, and the range test is one comparison of natural numbers (`convertToIntegerExact_eq_spec`,
   `inRangeCode_eq`). `Configured.convertToIntegerExact_eq` rewrites
   the conversion of a decoded configured value with it, in every storage plan, and
   `ExecDType.convertToInteger` and the ten members under the names of the standard are
@@ -56,10 +57,32 @@ def inRangeCode (width : Nat) (negative : Bool) (magnitude : Nat) : Bool :=
     (Nat.pow 2 (Nat.sub width 1))
 
 /--
+Whether the dyadic `d` is nonzero with an exponent above `width` (`beyondCode_eq`), the test that
+puts a finite value out of the signed range of `width` bits before its integer is formed
+(`ExecDType.not_inRange_roundDyadicToInt_of_lt_exponent`).
+-/
+def beyondCode (width : Nat) (d : Numerics.Dyadic) : Bool :=
+  Bool.and (Bool.not (Nat.beq d.significand 0)) (Nat.blt width d.exponent.toNat)
+
+/-- `beyondCode` decides the exponent test of `ExecDType.convertToIntegerExact`. -/
+theorem beyondCode_eq (width : Nat) (d : Numerics.Dyadic) :
+    beyondCode width d = decide (d.significand ≠ 0 ∧ (width : Int) < d.exponent) := by
+  have hsignificand : (!Nat.beq d.significand 0) = true ↔ d.significand ≠ 0 := by
+    rw [Bool.not_eq_true']
+    exact ⟨Nat.ne_of_beq_eq_false,
+      fun h => Bool.eq_false_iff.mpr fun hbeq => h (Nat.eq_of_beq_eq_true hbeq)⟩
+  have hexponent : Nat.blt width d.exponent.toNat = true ↔ (width : Int) < d.exponent := by
+    rw [Nat.blt_eq]
+    omega
+  unfold beyondCode
+  rw [Bool.eq_iff_iff, decide_eq_true_eq, Bool.and_eq_true, hsignificand, hexponent]
+
+/--
 `ExecDType.convertToIntegerExact` on the word `a` (`convertToIntegerExact_eq_spec`): a finite
 word is rounded to an integer in the direction `mode`, which is delivered when it fits `width`
 signed bits, with `inexact` when the value was not integral; an infinity and a NaN fail with
-their classification. The integer is `intMagnitude` of the word with its sign bit.
+their classification. A nonzero word whose exponent exceeds `width` fails before its integer is
+formed (`beyondCode`). Otherwise the integer is `intMagnitude` of the word with its sign bit.
 -/
 def convertToIntegerExact (fmt : FloatFormat) (width : Nat) (mode : Model.IEEERoundingMode)
     (a : Nat) : FloatLib.Floats.ExecFloat.ConversionOutcome (FixedInt width) :=
@@ -72,14 +95,18 @@ def convertToIntegerExact (fmt : FloatFormat) (width : Nat) (mode : Model.IEEERo
         (.nan (some (Model.payloadOfNaNField (Nat.beq (signalingCode fmt a) 1) (fracCode fmt a)
           fmt.encoding)) (Nat.beq (signCode fmt a) 1) (Nat.beq (signalingCode fmt a) 1))))
       (.failure (.infinity .source (Nat.beq (signCode fmt a) 1))))
-    ((fun negative magnitude =>
-        Bool.casesOn
-          (motive := fun _ => FloatLib.Floats.ExecFloat.ConversionOutcome (FixedInt width))
-          (inRangeCode width negative magnitude)
-          (.failure .outOfRange)
-          (.success (FixedInt.ofInt (signedInt negative magnitude))
-            { inexact := !Model.dyadicIsIntegral (decode fmt a) }))
-      (Nat.beq (signCode fmt a) 1) (intMagnitude fmt mode a))
+    (Bool.casesOn
+      (motive := fun _ => FloatLib.Floats.ExecFloat.ConversionOutcome (FixedInt width))
+      (beyondCode width (decode fmt a))
+      ((fun negative magnitude =>
+          Bool.casesOn
+            (motive := fun _ => FloatLib.Floats.ExecFloat.ConversionOutcome (FixedInt width))
+            (inRangeCode width negative magnitude)
+            (.failure .outOfRange)
+            (.success (FixedInt.ofInt (signedInt negative magnitude))
+              { inexact := !Model.dyadicIsIntegral (decode fmt a) }))
+        (Nat.beq (signCode fmt a) 1) (intMagnitude fmt mode a))
+      (.failure .outOfRange))
 
 /-- `inRangeCode` decides the signed range of `width` bits. -/
 theorem inRangeCode_eq (width : Nat) (negative : Bool) (magnitude : Nat) :
@@ -118,9 +145,15 @@ theorem convertToIntegerExact_eq_spec {fmt : FloatFormat} {width : Nat}
   · have hd := toDyadic?_eq_decode x hfinite
     rw [hd, ← intMagnitude_eq mode x _ hd]
     dsimp only
-    by_cases hrange : FixedInt.InRange width (Model.roundDyadicToInt mode (decode fmt x.toNatBits))
-    · rw [decide_eq_true hrange, ite_eq_left hrange]
-    · rw [decide_eq_false hrange, ite_eq_right hrange]
+    rw [beyondCode_eq]
+    by_cases hbeyond : (decode fmt x.toNatBits).significand ≠ 0 ∧
+        (width : Int) < (decode fmt x.toNatBits).exponent
+    · rw [decide_eq_true hbeyond, ite_eq_left hbeyond]
+    · rw [decide_eq_false hbeyond, ite_eq_right hbeyond]
+      by_cases hrange :
+          FixedInt.InRange width (Model.roundDyadicToInt mode (decode fmt x.toNatBits))
+      · rw [decide_eq_true hrange, ite_eq_left hrange]
+      · rw [decide_eq_false hrange, ite_eq_right hrange]
 
 /-- Whether an integer is negative, by its constructor. -/
 def isNegative (z : Int) : Bool :=

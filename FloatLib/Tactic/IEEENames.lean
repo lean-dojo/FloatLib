@@ -28,7 +28,7 @@ each as the family at one argument:
   of another name.
 * `ieee_by_predicate "clause" family binders : type := fun predicate => body` declares
   `family<Predicate>` for every constructor of `IEEEComparison.Predicate`, with its name
-  capitalized: `Equal`, `NotEqual`, `Greater` and so on. `without unordered ordered` leaves out
+  capitalized: `Equal`, `NotEqual`, `Greater` and so on. `hiding unordered ordered` leaves out
   the two predicates that have no signaling form in the standard.
 
 * `ieee_extrema source binders : type := fun larger magnitude number => body` declares the
@@ -108,7 +108,7 @@ operations `family<Suffix>` of IEEE 754-2019, one for each rounding-direction at
 Reference: ISO/IEC 9899:2024 (WG14 N3220), Annex F, Table F.2 (operation names bound to IEEE
 754-2019).
 -/
-syntax (name := ieeeByDirection) "ieee_by_direction " str ident (" of " ident)?
+syntax (name := ieeeByDirection) "ieee_by_direction " str ident (&" of " ident)?
   bracketedBinder* " : " term " := " "fun " ident " => " term : command
 
 elab_rules : command
@@ -123,18 +123,18 @@ elab_rules : command
 /--
 `ieee_by_predicate "clause" family binders : type := fun predicate => body` declares the
 operations `family<Predicate>` of IEEE 754-2019, one for each constructor of
-`IEEEComparison.Predicate` that is not listed after `without`, as `body` with `predicate`
+`IEEEComparison.Predicate` that is not listed after `hiding`, as `body` with `predicate`
 replaced by the constructor.
 
 Reference: ISO/IEC 9899:2024 (WG14 N3220), Annex F, Table F.2 (operation names bound to IEEE
 754-2019).
 -/
 syntax (name := ieeeByPredicate) "ieee_by_predicate " str ident bracketedBinder* " : " term
-  " := " "fun " ident " => " term (" without " ident+)? : command
+  " := " "fun " ident " => " term (" hiding " ident+)? : command
 
 elab_rules : command
   | `(ieee_by_predicate $clause:str $family:ident $binders* : $type :=
-      fun $parameter:ident => $body $[without $excluded*]?) => do
+      fun $parameter:ident => $body $[hiding $excluded*]?) => do
     let excluded := (excluded.getD #[]).map (·.getId)
     let info ← getConstInfoInduct ``FloatLib.Numerics.IEEEComparison.Predicate
     for predicate in info.ctors do
@@ -196,16 +196,16 @@ elab_rules : command
 `ieee_tag_members [attributes] family by direction` adds the attributes to the five members
 `family<Suffix>` that `ieee_by_direction` declares; `... by predicate` to the members
 `family<Predicate>` that `ieee_by_predicate` declares, except the predicates listed after
-`without`; and `... by extremum` to the eight operations of §9.6 in the namespace `family`.
+`hiding`; and `... by extremum` to the eight operations of §9.6 in the namespace `family`.
 A later module uses it to register the members with an attribute that is not yet available
 where they are declared.
 -/
 syntax (name := ieeeTagMembers) "ieee_tag_members " "[" Lean.Parser.Term.attrInstance,* "] "
-  ident " by " ident (" without " ident+)? : command
+  ident " by " ident (" hiding " ident+)? : command
 
 elab_rules : command
   | `(ieee_tag_members [$attributes,*] $family:ident by $kind:ident
-      $[without $excluded*]?) => do
+      $[hiding $excluded*]?) => do
     let excluded := (excluded.getD #[]).map (·.getId)
     let members : List Name ←
       match kind.getId with

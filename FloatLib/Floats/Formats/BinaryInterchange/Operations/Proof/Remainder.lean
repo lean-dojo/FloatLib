@@ -22,10 +22,10 @@ quotient. So the remainder of 5 by 2 is 1 (quotient 2), and the remainder of 7 b
 the quotient parity that a tie needs.
 
 We prove that the finite kernel has this exact rational semantics. For finite inputs and a nonzero
-divisor in an IEEE encoding, the resulting dyadic is representable, so its final encoding loses no
-precision. Zero divisors and infinities have their own value and status equations. For finite
-operands and a nonzero divisor, the remainder is the dividend minus an integer multiple of the
-divisor and at most half the divisor in magnitude.
+divisor in a conventional IEEE descriptor (`fmt.isIEEE`), the resulting dyadic is representable, so
+its final encoding loses no precision. Zero divisors and infinities have their own value and status
+equations. For finite operands and a nonzero divisor, the remainder is the dividend minus an
+integer multiple of the divisor and at most half the divisor in magnitude.
 
 If a nonzero remainder and the dividend have opposite signs, C's `fmod` adds the divisor with the
 dividend's sign, and `remainder_add_copySign_exact` proves that this addition is finite and exact.
@@ -338,7 +338,7 @@ theorem remainder_status_of_finite
       { value, status := .clear, ternary := .eq } := by
   simp [remainder, Internal.Status.remainder, hdividend, hdivisor, hnonzero, outcomeWithInvalid]
 
-/-- A finite zero divisor makes IEEE remainder invalid. -/
+/-- A finite dividend and a finite zero divisor make IEEE remainder invalid. -/
 theorem remainder_status_of_zero_divisor
     {fmt : FloatFormat} (dividend divisor : Model fmt)
     (exactDividend exactDivisor : Numerics.Dyadic)

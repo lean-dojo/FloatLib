@@ -4,14 +4,16 @@ public meta import Lean.Elab.Command
 public meta import Lean.Compiler.ExternAttr
 public meta import Lean.OriginalConstKind
 import FloatLib.Floats.Formats.BinaryInterchange.Configured
-import FloatLib.Floats.Formats.IEEE754.Native.Compare
-import FloatLib.Floats.Formats.IEEE754.Native.Roundoff
+import FloatLib.Floats.Formats.IEEE754
 
 /-!
 # The native bridge table, at both widths
 
-These examples read the same native computation on either side of the adapter. For an unsigned
-destination only the intermediate integer has a FloatLib specification: the final clamp is Lean's.
+These examples read the same native computation on either side of the adapter. They import only
+`FloatLib.Floats.Formats.IEEE754`, the entry point that THEOREMS.md names for the native bridge, so
+every theorem of the table is available there and not only with the `roundoff` rules. For an
+unsigned destination only the intermediate integer has a FloatLib specification: the final clamp
+is Lean's.
 For each opaque call we check the declaration and input round trip, not a software result.
 The descriptor-level examples distinguish word equality from equality after canonicalizing NaNs.
 A wide-fraction example shows that scientific conversion can disagree outside the proved bound.

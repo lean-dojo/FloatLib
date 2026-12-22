@@ -15,9 +15,16 @@ public import FloatLib.Numerics.Exact.HexText.Runtime
 
 This is the text parser for binary formats. Decimal integers, fractions and e/E exponents go
 through the shared exact scanner, and hexadecimal input follows IEEE 754 §5.12.3, including its
-mandatory p/P exponent. ASCII whitespace at either end is ignored. Finite conversion rounds once
-and reports the binary exception policy, including tininess after rounding, together with the
-ternary value of that rounding. Syntax errors are `ParseError`s.
+mandatory p/P exponent. White space at either end is ignored: space, tab, line feed, vertical tab,
+form feed and carriage return, the characters for which C's `isspace` holds and which `strtod`
+skips (`DecimalText.isSpace`). Finite conversion rounds once and reports the binary exception
+policy, including tininess after rounding, together with the ternary value of that rounding.
+Syntax errors are `ParseError`s.
+
+Decimal text is converted from its exact value, with its exponent clamped to the decimal range of
+the format, so the power of ten it forms grows with the written exponent up to that range. A
+format whose decimal range reaches `2 ^ 32`, with `(exponentBias + fracWidth) / 3 + 8 ≥ 2 ^ 32`
+such as `FloatFormat.ieee 35 1`, stops Lean on text with an exponent that large.
 
 The spellings Inf, Infinity, NaN and sNaN accept either case and an optional sign. A NaN's decimal
 suffix denotes its complete fraction field, including the quiet bit, and zero or an absent suffix
@@ -32,7 +39,7 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model
 
 /-- Why exact character input could not produce a value in the requested format. -/
 inductive ParseError where
-  /-- The input contains no non-whitespace characters. -/
+  /-- The input is empty or white space (`DecimalText.isSpace`) alone. -/
   | emptyInput
   /--
   The original input is not a supported decimal, radix-two, infinity, or NaN spelling, or it
@@ -63,6 +70,12 @@ def ParseError.message : ParseError → String
 
 instance : ToString ParseError where
   toString := ParseError.message
+
+/-- The characters without the white space of the C locale (`DecimalText.isSpace`) at either end.
+A list, which Lean's kernel evaluates, where the slices of a `String` do not reduce. -/
+def trimCharacters (characters : List Char) : List Char :=
+  ((characters.dropWhile Numerics.DecimalText.isSpace).reverse.dropWhile
+    Numerics.DecimalText.isSpace).reverse
 
 /-- Unrounded external text, retaining a decimal scale or binary scale and signed zero. -/
 inductive TextValue where
@@ -155,13 +168,18 @@ One exact decimal-to-binary rounding, paired with the shared binary status and t
 calculations.
 
 An exponent beyond the decimal range of the format is first clamped by `clampDecimalExponent`, so
-inputs such as `1e99999999999` finish at once. Exponents inside that range skip the clamp, which
-would cost more than the conversion itself. The outcome, ternary value included, equals
-`convertDecimalTextExact` for every input.
+in binary64 inputs such as `1e99999999999` finish at once, and a zero significand is converted
+with the exponent zero, so `0e4294967296` needs no power of ten either. A nonzero significand with
+an exponent inside that range skips the clamp, which would cost more than the conversion itself,
+and forms the exact power of ten, so its cost grows with the written exponent, and a clamped
+exponent is about the end of that range. In a format whose decimal range is beyond `2 ^ 32`, such
+as `FloatFormat.ieee 36 10`, the power of ten stops Lean. The outcome, ternary value included,
+equals `convertDecimalTextExact` for every input.
 -/
 def convertDecimalText (fmt : FloatFormat) (mode : IEEERoundingMode)
     (exact : Numerics.DecimalText.Decimal) : IEEEOutcome fmt :=
-  if exact.exponent.natAbs ≤ (fmt.exponentBias + fmt.fracWidth) / 3 + 8 then
+  if exact.significand ≠ 0 ∧
+      exact.exponent.natAbs ≤ (fmt.exponentBias + fmt.fracWidth) / 3 + 8 then
     inline (convertDecimalTextExact fmt mode exact)
   else
     inline (convertDecimalTextExact fmt mode (clampDecimalExponent fmt exact))
@@ -248,17 +266,22 @@ namespace TextParser
 Implementation core for character input, reporting all five IEEE exceptions.
 
 Finite input is converted from its complete exact value. Exponents far outside the format's
-range are clamped first, which leaves the outcome unchanged, so no input length or exponent limit
-is needed for termination. The caller-facing entrypoint is `Model.parse` in `BoundedParsing`.
+range are clamped first and a zero needs no power of ten, which leaves the outcome unchanged, so
+the cost of decimal text is bounded by the decimal range of the format and the length of the
+significand. A format with `(exponentBias + fracWidth) / 3 + 8 ≥ 2 ^ 32`, such as
+`FloatFormat.ieee 35 1`, admits nonzero decimal text with an exponent for which Lean's runtime
+cannot form the exact power of ten and stops the process; `limits` in `Model.parse` bounds the
+exponent of such input. The caller-facing entrypoint is `Model.parse` in `BoundedParsing`.
 -/
 def run (fmt : FloatFormat) (mode : IEEERoundingMode) (input : String) :
     Except ParseError (IEEEOutcome fmt) :=
   match readText input with
   | some value => convertText fmt mode input value
   | none =>
-      let trimmed := input.trimAscii.toString
-      if trimmed.isEmpty then .error .emptyInput
-      else match readText trimmed with
+      match trimCharacters input.toList with
+      | [] => .error .emptyInput
+      | first :: rest =>
+        match readText (String.ofList (first :: rest)) with
         | some value => convertText fmt mode input value
         | none => .error (.invalidSyntax input)
 

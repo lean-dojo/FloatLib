@@ -8,6 +8,7 @@ module
 
 
 public import FloatLib.Floats.Formats.IEEE754.Native.AddSub
+public import FloatLib.Floats.Formats.IEEE754.Native.Compare
 public import FloatLib.Floats.Formats.IEEE754.Native.Integer -- shake: keep (public reexport)
 public import FloatLib.Floats.Formats.IEEE754.Native.Literal
 public import FloatLib.Floats.Formats.IEEE754.Native.MulDiv
@@ -29,7 +30,7 @@ operations.
 outside `import FloatLib`.
 
 * An input of a native type is a stored value: its import is exact data, and its finiteness is a
-  condition on the input (`isFinite_ofFloat32`: the native finiteness test).
+  condition on the input (`isFinite_ofFloat32` of `Native.Compare`: the native finiteness test).
 * Addition, multiplication and division agree with the configured operations on every native
   input (`ofFloat32_add`, `ofFloat32_mul`, `ofFloat32_div` and their `ofFloat` counterparts).
   Subtraction can change the sign of a NaN, so word agreement on arbitrary inputs needs
@@ -45,7 +46,8 @@ outside `import FloatLib`.
   real value (`toReal_ofFloat32_fma`).
 * The import of a native square root has the real value and the finiteness of the configured
   square root of the import, for every input (`toReal_ofFloat32_sqrt`).
-* The import of a native negation is the negation of the import (`toReal_ofFloat32_neg`), and a
+* The import of a native negation is the negation of the import (`toReal_ofFloat32_neg`, from
+  `toModel_ofFloat32_neg` of `Native.AddSub`), and a
   native numeral or conversion of an integer is the conversion of that number (`ofFloat32_ofNat`,
   `ofFloat32_ofInt`), which `roundoff` reads as a nearest-even conversion. A scientific literal
   such as `0.5` is the configured literal, the decimal rounded once (`ofFloat32_ofScientific`).
@@ -79,15 +81,6 @@ end FloatLib.Floats.Formats.BinaryInterchange.Model
 namespace FloatLib.Floats.ExecFloat.Binary
 
 open Formats.BinaryInterchange
-
-native_width_pair
-  /-- The import of a native binary32 value is finite exactly when Lean's test says the value is. -/
-  isFinite_ofFloat32 and
-  /-- The import of a native binary64 value is finite exactly when Lean's test says the value is. -/
-  isFinite_ofFloat where
-theorem nativeLaw (x : NativeFloat) : isFinite (ofNativeFloat x : ConfiguredBinary) = x.isFinite :=
-  (Model.isFinite_toModel (fmt := FloatFormat.nativeFormat) (by decide)
-    (Model.ofNativeFloatModel x.toModel)).symm
 
 /- These eight direct calls preserve the binder names of the registered rules. Nesting them in
 a width macro changes the scope printed into the names by `native_rule`. -/
@@ -165,24 +158,6 @@ import is. -/
   unfold isFinite at hresult ⊢
   rwa [toModel_ofNativeFloat_sqrt, Model.isFinite_canonicalizeModel (by decide),
     ← toModel_execFloat_sqrt]
-
-native_width_pair
-  /-- Native binary32 negation agrees with FloatLib's negation through the import adapter, for
-every input. Canonicalization discards only NaN signs and payloads. -/
-  toModel_ofFloat32_neg and
-  /-- Native binary64 negation agrees with FloatLib's negation through the import adapter, for
-every input, after canonicalizing the result word. -/
-  toModel_ofFloat_neg where
-theorem nativeLaw (x : NativeFloat) :
-    toModel (ofNativeFloat (-x) : ConfiguredBinary) =
-      Model.canonicalizeModel (Model.neg (toModel (ofNativeFloat x : ConfiguredBinary))) := by
-  rw [toModel_ofNativeFloat, toModel_ofNativeFloat]
-  change Model.ofNativeFloatModel (NativeFloat.Model.neg x.toModel) = _
-  rw [NativeFloat.Model.neg, Model.ofNativeFloatModel_pack]
-  have h := congrArg (Model.ofModel FloatFormat.nativeFormat) (Model.toModel_neg
-    (fmt := FloatFormat.nativeFormat) (by decide) (Model.ofNativeFloatModel x.toModel))
-  rw [Model.toModel_ofNativeFloatModel] at h
-  exact h.symm
 
 native_width_pair
   /-- The import of a native binary32 negation has the real value of the negated import. -/

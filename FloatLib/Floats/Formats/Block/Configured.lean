@@ -25,7 +25,7 @@ The richer `HasExactSemantics` observation retains all stored element and scale 
 
 Conversion into a block format quantizes a finite vector with `CodedFormat.quantize`. Its context
 is the scale-selection policy, and there is no default policy. A source that is not finite is
-rejected.
+rejected. The flags come from the exact decoding of the stored positions (`Conversion.status`).
 
 `sharedScale ι` is the block whose elements are unbounded integers and whose one scale is a power
 of two, and `sharedExponent ι exponent` is the policy that stores the exponent the caller supplies.
@@ -241,11 +241,25 @@ namespace Conversion
 
 variable [Fintype ι]
 
-/-- Conversion flags: `inexact` when some position does not decode to its input, and `underflow`
-when a nonzero input is stored as zero. -/
+/--
+Conversion flags, read from the exact decoding of each position:
+
+* `inexact`: some position does not decode to the rational value of its input. As in the binary
+  conversions, a zero stored as the other zero, or as the only zero of a format such as MXINT8,
+  is exact;
+* `overflow`: some position decodes to an infinity or NaN. With FloatLib's codecs a finite input
+  reaches one only through an element or a scale that overflowed;
+* `underflow`: some nonzero input decodes to a finite zero.
+
+A codec does not mark the codes it clamps to, so an element or a scale that the codec clamps to
+its largest finite value raises neither `overflow` nor `saturated` here. That covers the SAT FP8
+elements, the FP6, FP4 and INT8 elements in both modes, and the E4M3 block scale of NVFP4.
+`OCP.MX.Standard.Conversion.status` reports both flags for OCP MX.
+-/
 def status (x : ι → SignedRat) (rounded : ExecFloat.Block F) : ConversionStatus where
-  inexact := decide (∃ i, rounded.decode i ≠ .finite (x i))
-  underflow := decide (∃ i, (x i).value ≠ 0 ∧ rounded.value i = 0)
+  inexact := decide (∃ i, (rounded.decode i).map SignedRat.value ≠ .finite (x i).value)
+  overflow := decide (∃ i, (rounded.decode i).isFinite = false)
+  underflow := decide (∃ i, (x i).value ≠ 0 ∧ (rounded.decode i).map SignedRat.value = .finite 0)
 
 /-- Quantize a finite vector with the policy of the context, and reject a source that is not
 finite. -/

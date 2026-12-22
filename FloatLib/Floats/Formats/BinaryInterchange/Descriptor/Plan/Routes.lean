@@ -6,7 +6,8 @@ Authors: FloatLib Team
 
 module
 
-public import FloatLib.Floats.ExecFloat.Backends.Compiled.FixedLimb.Pair.Core.Runtime
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.FixedLimb.Pair.Fma.Runtime
+public import FloatLib.Floats.ExecFloat.Backends.Compiled.FixedLimb.Pair.Sqrt.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.Small.Mul.Runtime
 public import FloatLib.Floats.ExecFloat.Backends.Compiled.Word.TwoWordMul.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Descriptor.Plan.Estimates
@@ -69,7 +70,10 @@ def pairKernelEligible (format : FloatFormat) : Bool :=
 Select the single structural route entered by the executable dispatcher.
 
 The branch order mirrors the corresponding `Model.*Backend` implementation. Returning `none`
-means that the operation goes straight to its width-generic kernel.
+means that the operation goes straight to its width-generic kernel. Square root and fused
+multiply-add take the two-word route only on the layouts their two-word kernels serve
+(`NativePair.SqrtEligible`, `NativePair.FmaEligible`). On the other two-word layouts those kernels
+decline every operand, so their dispatchers run the width-generic kernel and the route is `none`.
 -/
 def structuralRoute? (format : FloatFormat) : Operation → Option StructuralRoute
   | .add | .sub =>
@@ -101,8 +105,17 @@ def structuralRoute? (format : FloatFormat) : Operation → Option StructuralRou
         some .nativeWord
       else
         none
-  | .sqrt | .fma =>
-      if pairKernelEligible format then
+  | .sqrt =>
+      if decide (Model.NativePair.SqrtEligible format) then
+        some .fixedLimbs
+      else if isFixedFormat format then
+        some .fixedFormat
+      else if decide (Model.NativeSmallWord.StorageEligible format) then
+        some .nativeWord
+      else
+        none
+  | .fma =>
+      if decide (Model.NativePair.FmaEligible format) then
         some .fixedLimbs
       else if isFixedFormat format then
         some .fixedFormat

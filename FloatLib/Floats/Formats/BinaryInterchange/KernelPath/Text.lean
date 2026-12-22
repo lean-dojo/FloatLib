@@ -62,13 +62,15 @@ def decimalWordExact (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
 /--
 Encoding of the decimal record `d` rounded in the direction `mode` (`decimalWord_eq`):
 `decimalWordExact`, after the exponent clamp of the reference for a record whose exponent is
-beyond the decimal range of the format.
+beyond the decimal range of the format or whose significand is zero.
 -/
 def decimalWord (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
     (d : DecimalText.Decimal) : Nat :=
   decimalWordExact fmt mode
     (Bool.casesOn (motive := fun _ => DecimalText.Decimal)
-      (Nat.ble d.exponent.natAbs (Nat.add (Nat.div (Nat.add fmt.exponentBias fmt.fracWidth) 3) 8))
+      (Bool.and (!Nat.beq d.significand 0)
+        (Nat.ble d.exponent.natAbs
+          (Nat.add (Nat.div (Nat.add fmt.exponentBias fmt.fracWidth) 3) 8)))
       (Model.clampDecimalExponent fmt d) d)
 
 /-- The magnitude of a decimal record as a quotient of natural numbers. -/
@@ -114,17 +116,30 @@ theorem decimalWord_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
     decimalWord fmt mode d = (Model.convertDecimalText fmt mode d).value.toNatBits := by
   unfold decimalWord Model.convertDecimalText
   rw [decimalWordExact_eq]
-  by_cases h : d.exponent.natAbs ≤ (fmt.exponentBias + fmt.fracWidth) / 3 + 8
-  · have hble : Nat.ble d.exponent.natAbs
+  by_cases h : d.significand ≠ 0 ∧
+      d.exponent.natAbs ≤ (fmt.exponentBias + fmt.fracWidth) / 3 + 8
+  · have hzero : Nat.beq d.significand 0 = false := by
+      cases hb : Nat.beq d.significand 0
+      · rfl
+      · exact absurd (Nat.beq_eq.mp hb) h.1
+    have hle : Nat.ble d.exponent.natAbs
         (Nat.add (Nat.div (Nat.add fmt.exponentBias fmt.fracWidth) 3) 8) = true :=
-      Nat.ble_eq.mpr h
-    rw [hble, ite_eq_left h]
+      Nat.ble_eq.mpr h.2
+    have hbranch : (!Nat.beq d.significand 0 && Nat.ble d.exponent.natAbs
+        (Nat.add (Nat.div (Nat.add fmt.exponentBias fmt.fracWidth) 3) 8)) = true := by
+      rw [hzero, hle]
+      rfl
+    rw [hbranch, ite_eq_left h]
     rfl
-  · have hble : Nat.ble d.exponent.natAbs
-        (Nat.add (Nat.div (Nat.add fmt.exponentBias fmt.fracWidth) 3) 8) = false := by
-      rw [Bool.eq_false_iff]
-      exact fun hb => h (Nat.ble_eq.mp hb)
-    rw [hble, ite_eq_right h]
+  · have hbranch : (!Nat.beq d.significand 0 && Nat.ble d.exponent.natAbs
+        (Nat.add (Nat.div (Nat.add fmt.exponentBias fmt.fracWidth) 3) 8)) = false := by
+      cases hzero : Nat.beq d.significand 0
+      · cases hle : Nat.ble d.exponent.natAbs
+            (Nat.add (Nat.div (Nat.add fmt.exponentBias fmt.fracWidth) 3) 8)
+        · rfl
+        · exact absurd ⟨Nat.ne_of_beq_eq_false hzero, Nat.ble_eq.mp hle⟩ h
+      · rfl
+    rw [hbranch, ite_eq_right h]
     rfl
 
 /-! ## Characters of a value -/
@@ -196,7 +211,9 @@ def verified (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (a : Nat)
     (exact : Numerics.Dyadic) : DecimalText.Decimal :=
   match Model.Shortest.searchWith Kernel.log2
       (Model.Shortest.range mode exact.negative exact.significand exact.exponent
-        (Nat.beq (fracCode fmt a) 0 && Nat.blt 1 (expCode fmt a)))
+        (Nat.beq (fracCode fmt a) 0 && Nat.blt 1 (expCode fmt a))
+        (Nat.beq (Model.directedOverflow fmt exact.negative
+          (mode.overflowRoundsMagnitudeUp exact.negative)).toNatBits a))
       (4 * exact.significand) exact.negative with
   | some candidate =>
       Bool.casesOn (motive := fun _ => DecimalText.Decimal)
@@ -284,13 +301,18 @@ theorem verified_eq {fmt : FloatFormat} (mode : Model.IEEERoundingMode) (x : Mod
       (Model.fracField x == 0 && decide (1 < Model.expField x)) := by
     rw [Bool.eq_iff_iff]
     simp [Nat.beq_eq, Nat.blt_eq]
+  have htop : Nat.beq (Model.directedOverflow fmt exact.negative
+        (mode.overflowRoundsMagnitudeUp exact.negative)).toNatBits x.toNatBits =
+      Model.Shortest.overflowTop mode exact.negative x := by
+    rw [Bool.eq_iff_iff, Nat.beq_eq, Model.Shortest.overflowTop, decide_eq_true_iff]
+    exact toNatBits_eq_iff _ _
   have hsearch : ∀ (range : Model.Shortest.Range) (target : Nat) (negative : Bool),
       Model.Shortest.searchWith Kernel.log2 range target negative =
         Model.Shortest.search range target negative := fun range target negative =>
     congrArg (fun log2 => Model.Shortest.searchWith log2 range target negative)
       (funext Kernel.log2_eq)
   unfold verified Model.Shortest.verified
-  rw [fracCode_eq, expCode_eq, hbottom, hsearch, Kernel.Text.compact_eq]
+  rw [fracCode_eq, expCode_eq, hbottom, htop, hsearch, Kernel.Text.compact_eq]
   dsimp only
   generalize Model.Shortest.search _ _ _ = found
   cases found with
@@ -400,31 +422,77 @@ def readCharacters (characters : List Char) : Option Model.TextValue :=
           SpecialText.parseSpecial Model.TextValue.infinity Model.TextValue.nan negative rest
 
 /--
+Encoding of the value that a scanned text denotes in the direction `mode`, or its error.
+Decimal and hexadecimal text is rounded on encodings, and an infinity or a NaN is the value of
+the reference for the scanned sign, signaling state and payload. `characters` is the whole
+input, which an error names.
+-/
+def textWord (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (characters : List Char) :
+    Model.TextValue → Except Model.ParseError Nat
+  | .decimal value => .ok (decimalWord fmt mode value)
+  | .dyadic value => .ok (roundDyadic fmt mode value)
+  | .infinity negative =>
+      match Model.infinity? fmt negative with
+      | some value => .ok value.toNatBits
+      | none => .error (.unsupportedInfinity negative)
+  | .nan negative signaling payload =>
+      (Model.convertNaNText fmt (String.ofList characters) negative signaling payload).map
+        (·.value.toNatBits)
+
+/--
 Encoding of the value that `Model.parse` reads from `characters` in the direction `mode`, or its
-error (`parseCharacters_eq`). Decimal and hexadecimal text is rounded on encodings, and an
-infinity or a NaN is the value of the reference for the scanned sign, signaling state and
-payload. Only text that does not scan as it stands, text with spaces around it or text that is
-not a number, goes to the reference parser on the string.
+error (`parseCharacters_eq`). Text that does not scan as it stands is scanned again without the
+white space at its ends, as by the reference.
 -/
 def parseCharacters (fmt : FloatFormat) (mode : Model.IEEERoundingMode)
     (characters : List Char) : Except Model.ParseError Nat :=
   match readCharacters characters with
-  | some (.decimal value) => .ok (decimalWord fmt mode value)
-  | some (.dyadic value) => .ok (roundDyadic fmt mode value)
-  | some (.infinity negative) =>
-      match Model.infinity? fmt negative with
-      | some value => .ok value.toNatBits
-      | none => .error (.unsupportedInfinity negative)
-  | some (.nan negative signaling payload) =>
-      (Model.convertNaNText fmt (String.ofList characters) negative signaling payload).map
-        (·.value.toNatBits)
-  | none => (Model.parse fmt (String.ofList characters) mode).map Model.toNatBits
+  | some value => textWord fmt mode characters value
+  | none =>
+      match Model.trimCharacters characters with
+      | [] => .error .emptyInput
+      | first :: rest =>
+        match readCharacters (first :: rest) with
+        | some value => textWord fmt mode characters value
+        | none => .error (.invalidSyntax (String.ofList characters))
 
 /-- The reference scan of a string is `readCharacters` on its characters. -/
 theorem readText_eq (text : String) : Model.readText text = readCharacters text.toList := by
   unfold readCharacters
   rw [Kernel.Text.parseDecimal_eq, Kernel.Text.parseHex_eq]
   rfl
+
+/-- `textWord` is the encoding of the value that the reference converts a scanned text to. -/
+theorem textWord_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (text : String)
+    (value : Model.TextValue) :
+    textWord fmt mode text.toList value =
+      (Model.Internal.Value.convertText fmt mode text value).map Model.toNatBits := by
+  cases value with
+  | decimal value =>
+      change Except.ok (decimalWord fmt mode value) =
+        Except.ok (Model.convertDecimalText fmt mode value).value.toNatBits
+      rw [decimalWord_eq]
+  | dyadic value =>
+      change Except.ok (roundDyadic fmt mode value) =
+        Except.ok (Model.Internal.Directed.roundDyadic fmt mode value).toNatBits
+      rw [roundDyadic_eq]
+  | infinity negative =>
+      change (match Model.infinity? fmt negative with
+          | some value => Except.ok value.toNatBits
+          | none => Except.error (Model.ParseError.unsupportedInfinity negative)) =
+        Except.map Model.toNatBits
+          (match Model.infinity? fmt negative with
+            | some value => Except.ok value
+            | none => Except.error (Model.ParseError.unsupportedInfinity negative))
+      cases Model.infinity? fmt negative <;> rfl
+  | nan negative signaling payload =>
+      unfold textWord
+      rw [String.ofList_toList]
+      change (Model.convertNaNText fmt text negative signaling payload).map
+          (·.value.toNatBits) =
+        Except.map Model.toNatBits
+          ((Model.convertNaNText fmt text negative signaling payload).map (·.value))
+      cases Model.convertNaNText fmt text negative signaling payload <;> rfl
 
 /--
 `parseCharacters` computes the encoding of the value that `Model.parse` reads, with the same
@@ -435,41 +503,20 @@ theorem parseCharacters_eq (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (
       (Model.parse fmt text mode).map Model.toNatBits := by
   have hparse : Model.parse fmt text mode =
       (Model.readTextInput text).bind (Model.Internal.Value.convertText fmt mode text) := rfl
-  unfold parseCharacters
-  rw [← readText_eq, String.ofList_toList]
-  cases hread : Model.readText text with
-  | none => rfl
-  | some value =>
-      have hinput : Model.readTextInput text = .ok value := by
-        unfold Model.readTextInput
-        rw [hread]
-      cases value with
-      | decimal value =>
-          rw [hparse, hinput]
-          change Except.ok (decimalWord fmt mode value) =
-            Except.ok (Model.convertDecimalText fmt mode value).value.toNatBits
-          rw [decimalWord_eq]
-      | dyadic value =>
-          rw [hparse, hinput]
-          change Except.ok (roundDyadic fmt mode value) =
-            Except.ok (Model.Internal.Directed.roundDyadic fmt mode value).toNatBits
-          rw [roundDyadic_eq]
-      | infinity negative =>
-          rw [hparse, hinput]
-          change (match Model.infinity? fmt negative with
-              | some value => Except.ok value.toNatBits
-              | none => Except.error (Model.ParseError.unsupportedInfinity negative)) =
-            Except.map Model.toNatBits
-              (match Model.infinity? fmt negative with
-                | some value => Except.ok value
-                | none => Except.error (Model.ParseError.unsupportedInfinity negative))
-          cases Model.infinity? fmt negative <;> rfl
-      | nan negative signaling payload =>
-          rw [hparse, hinput]
-          change (Model.convertNaNText fmt text negative signaling payload).map
-              (·.value.toNatBits) =
-            Except.map Model.toNatBits
-              ((Model.convertNaNText fmt text negative signaling payload).map (·.value))
-          cases Model.convertNaNText fmt text negative signaling payload <;> rfl
+  rw [hparse]
+  unfold parseCharacters Model.readTextInput
+  rw [← readText_eq]
+  cases Model.readText text with
+  | some value => exact textWord_eq fmt mode text value
+  | none =>
+      dsimp only
+      cases Model.trimCharacters text.toList with
+      | nil => rfl
+      | cons first rest =>
+          dsimp only
+          rw [readText_eq, String.toList_ofList]
+          cases readCharacters (first :: rest) with
+          | some value => exact textWord_eq fmt mode text value
+          | none => rw [String.ofList_toList]; rfl
 
 end FloatLib.Floats.Formats.BinaryInterchange.KernelPath

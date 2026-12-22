@@ -44,6 +44,24 @@ def remainderFinite (sx : Bool) (cx : Nat) (qx : Int) (cy : Nat) (qy : Int) : Da
   let b := cy * 10 ^ (qy - q).toNat
   .finite (if remainderRoundUp a b then !sx else sx) (remainderCoefficient a b) q
 
+/-- `remainderFinite` with the zero of a zero dividend delivered at the smaller quantum exponent
+without aligning the operands. -/
+def Internal.remainderFinite (sx : Bool) (cx : Nat) (qx : Int) (cy : Nat) (qy : Int) :
+    Datum :=
+  if cx = 0 then .finite sx 0 (min qx qy) else Arithmetic.remainderFinite sx cx qx cy qy
+
+/-- The compiler evaluates `remainderFinite` with the shortcut for a zero dividend: the two
+definitions are equal. -/
+@[csimp] theorem remainderFinite_eq_internal :
+    @remainderFinite = @Internal.remainderFinite := by
+  funext sx cx qx cy qy
+  by_cases hx : cx = 0
+  · have hround : ∀ b, remainderRoundUp 0 b = false := fun b => by
+      simp only [remainderRoundUp, Nat.zero_mod, Nat.zero_div, decide_eq_false_iff_not]
+      omega
+    simp [remainderFinite, Internal.remainderFinite, hx, hround, remainderCoefficient]
+  · simp [Internal.remainderFinite, hx]
+
 /-- IEEE remainder, independent of the rounding direction.
 Finite dividend/infinite divisor returns the dividend, including its cohort. -/
 def remainder (f : Format) : Datum → Datum → Outcome

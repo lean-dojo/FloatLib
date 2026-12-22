@@ -127,8 +127,9 @@ variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
 
 /--
 Error budget of a format: relative error `u`, absolute error `η`, and the loss of saturating at
-magnitude `M`. For a binary format with precision `p`, least exponent `emin` and largest finite
-value `M`, nearest rounding has `u = 2 ^ (-p)` and `η = 2 ^ (emin - 1)`.
+magnitude `M`. For a binary format with precision `p`, largest finite value `M` and least
+positive value `2 ^ emin` (the exponent of its subnormal quantum, not the IEEE `emin` of its least
+normal value), nearest rounding has `u = 2 ^ (-p)` and `η = 2 ^ (emin - 1)`.
 -/
 def Budget (E : Rounding K) (u η M : K) : Prop :=
   ∀ x, |E.round x - x| ≤ u * |x| + η + max 0 (|x| - M)

@@ -18,8 +18,8 @@ and at the default configuration those are the default settings `{}`. On the inp
 tactic's examples the kernel compares it with the enclosure of each function at that degree and
 precision. The other settings sharpen sine on a monotone panel, accept the logarithm, the square
 root and the inverse sine and cosine where Mathlib's functions are total and `elementaryBounds?`
-refuses, and run the exponential and the logarithm on the binary grid. The kernel decides every
-check on literals.
+refuses, and run the exponential, the logarithm and the hyperbolic functions on the binary grid.
+The kernel decides every check on literals.
 -/
 
 @[expose] public section
@@ -129,6 +129,19 @@ example : (Backend.elementaryWith { gridExpLog := some 64 } .exp ⟨0, 1⟩).map
     Backend.elementaryWith { gridExpLog := some 64, total := true } .log (point 0) = none := by
   decide +kernel
 
+-- On the binary grid, the hyperbolic functions take the grid exponential: at one, each enclosure
+-- holds the value to seven digits and is at most `10 ^ -15` wide.
+example : (Backend.elementaryWith { gridExpLog := some 64 } .sinh (point 1)).map
+      (fun J => decide (J.lo ≤ 11752012 / 10 ^ 7 ∧ 11752011 / 10 ^ 7 ≤ J.hi ∧
+        J.hi - J.lo ≤ 1 / 10 ^ 15)) = some true ∧
+    (Backend.elementaryWith { gridExpLog := some 64 } .cosh (point 1)).map
+      (fun J => decide (J.lo ≤ 15430807 / 10 ^ 7 ∧ 15430806 / 10 ^ 7 ≤ J.hi ∧
+        J.hi - J.lo ≤ 1 / 10 ^ 15)) = some true ∧
+    (Backend.elementaryWith { gridExpLog := some 64 } .tanh (point 1)).map
+      (fun J => decide (J.lo ≤ 7615942 / 10 ^ 7 ∧ 7615941 / 10 ^ 7 ≤ J.hi ∧
+        J.hi - J.lo ≤ 1 / 10 ^ 15)) = some true := by
+  decide +kernel
+
 /-- An upper end of an enclosure of the table, checked against `c`, bounds the value of the
 operation at every real member of the input interval. -/
 theorem lt_of_check {s : ElementarySettings} {op : UnaryOp} {I : Interval ℚ} {x : ℝ} {c : ℚ}
@@ -146,6 +159,12 @@ theorem lt_of_check {s : ElementarySettings} {op : UnaryOp} {I : Interval ℚ} {
 example : Real.log (-2) < 7 / 10 := by
   have h := lt_of_check (s := { total := true }) (op := .log) (I := point (-2)) (x := -2)
     (c := 7 / 10) (by simp [point]) (by decide +kernel)
+  simpa [UnaryOp.eval] using h
+
+-- A real fact from the binary-grid tangent: `tanh 1 < 0.7616`.
+example : Real.tanh 1 < 7616 / 10000 := by
+  have h := lt_of_check (s := { gridExpLog := some 64 }) (op := .tanh) (I := point 1) (x := 1)
+    (c := 7616 / 10000) (by simp [point]) (by decide +kernel)
   simpa [UnaryOp.eval] using h
 
 end FloatLibTests.Numerics.ElementaryTable

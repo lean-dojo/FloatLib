@@ -31,8 +31,10 @@ degree for each family of functions, a precision for square roots, and three swi
   refuses an interval that contains zero and another point, since it's unbounded there.
 - `gridExpLog := some bits` encloses the exponential and the logarithm at the two ends of the
   interval with the binary-grid kernels `Enclosure.BinaryGrid.exp` and `Enclosure.BinaryGrid.log`,
-  on the grid of `bits` fractional bits (`gridExpBounds`, `gridLogBounds?`). That logarithm needs a
-  positive interval, whatever `total` says.
+  on the grid of `bits` fractional bits (`gridExpBounds`, `gridLogBounds?`), and the hyperbolic
+  sine, cosine and tangent from that exponential (`sinhWith`, `coshWith`, `tanhWith`). Their cost
+  then follows `bits` and the size of the result, not the exact squarings of the Taylor
+  exponential. That logarithm needs a positive interval, whatever `total` says.
 
 `Backend.elementaryBounds? config`, the table of `Backend.ofRounding` and `Backend.binaryGrid` and
 so of the `interval` tactic, is this table with the three switches off, every degree
@@ -77,7 +79,8 @@ structure ElementarySettings where
   `[0, 0]` and strictly negative intervals only when `gridExpLog := none`. -/
   total : Bool := false
   /-- With `some bits`, the exponential and the logarithm use the binary-grid kernels at the ends
-  of the interval, on the grid of `bits` fractional bits. -/
+  of the interval, on the grid of `bits` fractional bits, and the hyperbolic sine, cosine and
+  tangent use that exponential. -/
   gridExpLog : Option Nat := none
   deriving DecidableEq, Repr, Inhabited
 
@@ -144,9 +147,18 @@ def elementaryWith (s : ElementarySettings) : UnaryOp → Interval ℚ → Optio
     if s.total then some (Total.acos I s.inverseTrigDegree)
     else acosBounds? I s.inverseTrigDegree s.precision
   | .atan, I => some (atanBounds I s.atanDegree)
-  | .sinh, I => some (sinhBounds I s.hyperbolicDegree)
-  | .cosh, I => some (coshBounds I s.hyperbolicDegree)
-  | .tanh, I => some (tanhBounds I s.hyperbolicDegree)
+  | .sinh, I =>
+    some (match s.gridExpLog with
+      | some bits => sinhWith (fun x => Enclosure.BinaryGrid.exp x s.hyperbolicDegree bits) I
+      | none => sinhBounds I s.hyperbolicDegree)
+  | .cosh, I =>
+    some (match s.gridExpLog with
+      | some bits => coshWith (fun x => Enclosure.BinaryGrid.exp x s.hyperbolicDegree bits) I
+      | none => coshBounds I s.hyperbolicDegree)
+  | .tanh, I =>
+    some (match s.gridExpLog with
+      | some bits => tanhWith (fun J => gridExpBounds J s.hyperbolicDegree bits) I
+      | none => tanhBounds I s.hyperbolicDegree)
   | .sqrt, I =>
     if s.total then some (Total.sqrt I s.precision) else sqrtBounds? I s.precision
   | _, _ => none

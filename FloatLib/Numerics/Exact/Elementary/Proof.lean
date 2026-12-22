@@ -7,18 +7,28 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Numerics.Enclosure.Elementary.BinaryGridProof
+public import FloatLib.Numerics.Enclosure.Elementary.Convergence
+public import FloatLib.Numerics.Enclosure.Rational.Converges
 public import FloatLib.Numerics.Exact.Elementary.Runtime
 
 /-!
 # Real semantics of exact elementary comparisons
 
 These comparisons with the mathematical exponential and natural logarithm are total. Equality is
-included, because `exp 0 = 1` and `log 1 = 0` are handled exactly before refinement.
+included, because `exp 0 = 1` and `log 1 = 0` are handled exactly before refinement. The
+exponential ladder converges to the exponential at every bit count (`converges_expLadder`).
 -/
 
 public section
 
 namespace FloatLib.Numerics.ElementaryComparison
+
+/-- The exponential ladder converges to the exponential, at every bit count. -/
+theorem converges_expLadder (bits : Nat) (x : ℚ) :
+    RationalInterval.Converges (expLadder bits x) (Real.exp (x : ℝ)) :=
+  (RationalInterval.Converges.comp_two_pow
+    ⟨Enclosure.contains_exp x, Enclosure.tendsto_exp_lo x, Enclosure.tendsto_exp_hi x⟩).prefixed
+    fun _ _ => Enclosure.BinaryGrid.contains_exp x _ _
 
 /-- The executable logarithm comparison agrees with the real ordering. -/
 theorem compareLog_eq_real (argument boundary : ℚ) (hpositive : 0 < argument) :
@@ -28,22 +38,9 @@ theorem compareLog_eq_real (argument boundary : ℚ) (hpositive : 0 < argument) 
   · subst argument
     simp [compareLog, cmp, cmpUsing]
   · rw [compareLog, dite_eq_right hone]
-    dsimp only
-    let bits := boundary.den.log2 + 32
-    have hcontains := Enclosure.BinaryGrid.contains_log argument bits
-      (Enclosure.BinaryGrid.logPrecision bits argument bits) hpositive
-    split
-    · rename_i hlt
-      have hreal : Real.log (argument : ℝ) < (boundary : ℝ) :=
-        hcontains.2.trans_lt (by exact_mod_cast hlt)
-      simp [cmp, cmpUsing, hreal]
-    · split
-      · rename_i hgt
-        have hreal : (boundary : ℝ) < Real.log (argument : ℝ) :=
-          (show (boundary : ℝ) < _ by exact_mod_cast hgt).trans_le hcontains.1
-        simp [cmp, cmpUsing, hreal, not_lt_of_ge hreal.le]
-      · exact Enclosure.Comparison.compare_eq_real _ _ _ _
-          (fun n => Enclosure.contains_log argument (2 ^ n) hpositive)
+    exact Enclosure.Comparison.compare_eq_real _ _ _ _ fun n => by
+      rw [Enclosure.Comparison.cacheIntervals_apply]
+      exact (Enclosure.converges_logLadder _ argument hpositive).contains n
 
 /-- The executable exponential comparison agrees with the real ordering. -/
 theorem compareExp_eq_real (argument boundary : ℚ) :
@@ -71,7 +68,7 @@ theorem prepareLog_eq_real (argument : ℚ) (levels : Nat) (hpositive : 0 < argu
     simp [prepareLog, Enclosure.Comparison.Prepared.compare, cmp, cmpUsing]
   · rw [prepareLog, dite_eq_right hone]
     exact Enclosure.Comparison.Prepared.compare_enclosed_cacheIntervals _ _ _ _ _
-      fun n => Enclosure.contains_log argument (2 ^ n) hpositive
+      (Enclosure.converges_logLadder _ argument hpositive).contains
 
 /-- Both prepared exponential algorithms implement the same exact real comparison. -/
 theorem prepareExp_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ) :

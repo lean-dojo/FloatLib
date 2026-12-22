@@ -19,8 +19,9 @@ of that format, and rounds the result back. The result is rounded twice. It is t
 rounded once whenever no rounding boundary of the narrow format lies between the exact value and
 the wide result, and that can be checked on the wide result alone.
 
-* `roundsAlike wide narrow lo hi` is the check for two wide words: they round to the same word
-  of the narrow format, or to two zeros. Then every real between them rounds as every wide word
+* `roundsAlike wide narrow lo hi` is the check for two wide words: they round to two zeros, or to
+  the same word of the narrow format, which for a word that is not finite needs `lo` and `hi` of
+  one sign. Then every real between them rounds as every wide word
   between them does (`cast_roundsTo_of_roundsAlike`), whatever produced that word: a correctly
   rounded function, or one with a proven error bound, with `lo` and `hi` the ends of its bound.
 * `roundsOnce wide narrow y` is the check for a correctly rounded wide result `y`: its two

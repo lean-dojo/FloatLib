@@ -288,7 +288,7 @@ The upper neighbour is half as far away, so nearest-even picks it without needin
 
 ### Observing exception flags
 
-With `(status := true)`, an operation returns an [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEEOutcome]] containing the result, an [[FloatLib.Numerics.IEEEStatus]] with five exception flags, and a ternary value. The ternary value records whether the result was rounded upward, downward or was exact, as described in the [rounding chapter](#/chapter/the-mathematics-of-rounding):
+With `(status := true)`, an operation returns an `ExecFloat.Binary.IEEEOutcome` containing the result, an [[FloatLib.Numerics.IEEEStatus]] with five exception flags, and a ternary value; its `toModel` is the [[FloatLib.Floats.Formats.BinaryInterchange.Model.IEEEOutcome]] of the descriptor model. The ternary value records whether the result was rounded upward, downward or was exact, as described in the [rounding chapter](#/chapter/the-mathematics-of-rounding):
 
 ```lean
 #eval (1 : Float32) / 0
@@ -462,3 +462,5 @@ The width bound for scientific literals is sufficient, not a characterization. O
 ## Choosing an execution model
 
 Reach for `Float` or `Float32` when their formats and runtime assumptions fit, and for `ExecFloat.Binary` when we need a refinement theorem, a chosen rounding direction, returned status, payload-preserving words or another layout. If we accept the remaining runtime assumptions, the unchecked module lets us call host operations on FloatLib values. To estimate their cost we need timings from our own application, since the [native C measurements](#/chapter/performance/host-arithmetic-as-a-reference) use a different calling interface.
+
+If you're curious, FloatLib also connects directly to Kim Morrison's [lean-hardware-float](https://github.com/kim-em/lean-hardware-float), a bit-exact Lean model of x86 and ARM floating point, through an optional adapter in [`third_party/HardwareFloat`](https://github.com/lean-dojo/FloatLib/tree/main/third_party/HardwareFloat).

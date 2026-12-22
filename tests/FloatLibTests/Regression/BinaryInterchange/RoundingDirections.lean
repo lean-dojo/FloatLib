@@ -10,7 +10,11 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Cast.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.DType.Cast
 public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Status
+public import FloatLib.Floats.Formats.IEEE754.Native.Integer.ToInt
 public import FloatLibTests.Regression.BinaryInterchange.Harness
+
+meta import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Runtime
+meta import FloatLib.Floats.Formats.BinaryInterchange.Operations.Runtime
 
 /-!
 # Every rounding direction against an exact reference
@@ -33,9 +37,13 @@ The checks cover, under all six directions:
 * 4,096 fused multiply-add triples per direction from a fixed seed;
 * narrowing casts of every binary16 encoding to `ieee 4 3` and to E5M2, and the exact widening
   casts of every encoding of those two formats to binary16;
-* named vectors for rounding away from zero, ties away from zero, integral rounding, integer
-  conversion, and the sign of exactly cancelling sums, and boundary vectors at the tininess
+* named vectors for rounding away from zero, ties away from zero, integral rounding, checked and
+  saturating integer conversion (also of a value far beyond the integer range of a wide-exponent
+  format), and the sign of exactly cancelling sums, and boundary vectors at the tininess
   thresholds, an exact subnormal, the overflow midpoint of E4M3, and saturation in E2M1.
+* status addition, subtraction and fused multiply-add, and integral rounding, in a layout with a
+  40-bit exponent field, on operands whose exact sums and integers would be about `2 ^ 39` bits
+  wide.
 
 Compile-time checks confirm that `(mode := .up)` names the upward direction of every mode type a
 call expects, that `open FloatLib.Rounding` names the type `IEEERoundingMode` and no direction, so
@@ -666,6 +674,21 @@ def namedFailures : Thunk Nat := ⟨fun _ =>
     , match ExecDType.convertToIntegerExact (width := 8) twoAndHalf .nearest with
       | .success value _ => FloatLib.Numerics.Representations.FixedInt.toInt value == 2
       | .failure _ => false
+      -- A value whose exponent exceeds the width is out of range without forming its integer:
+      -- the largest value of `ieee 35 1` is `1.5 * 2 ^ (2 ^ 34 - 1)`.
+    , match ExecDType.convertToIntegerExact (width := 64)
+          (Model.maxFinite (FloatFormat.ieee 35 1) false) .nearest with
+      | .failure .outOfRange => true
+      | _ => false
+    , match ExecDType.convertToInteger (width := 8)
+          (Model.maxFinite (FloatFormat.ieee 35 1) true) .towardZero with
+      | .failure .outOfRange => true
+      | _ => false
+      -- Native saturation of the same values gives the endpoint of their sign.
+    , (ExecDType.convertToIntegerExactSaturating 64
+          (Model.maxFinite (FloatFormat.ieee 35 1) false)).toInt == 2 ^ 63 - 1
+    , (ExecDType.convertToIntegerExactSaturating 64
+          (Model.maxFinite (FloatFormat.ieee 35 1) true)).toInt == -2 ^ 63
     ]⟩
 
 /--
@@ -780,6 +803,62 @@ example (x y : Model FloatFormat.binary32) (status : Bool) :
       | true => Model.add x y (mode := .down) (status := true)
       | false => Model.add x y (mode := .down) := by
   cases status <;> rfl
+
+/-! ## A layout with a 40-bit exponent field
+
+In `wide`, the exact sum of one and the least subnormal `2 ^ (-2 ^ 39 - 8)` would be an integer of
+about `2 ^ 39` bits, and the largest finite value an integer of as many. Status arithmetic
+classifies the folded sum and integral rounding keeps the exponent apart from the significand, so
+each check below takes microseconds. The expected outcomes follow from the grid of `wide`: the
+spacing is `2 ^ -10` above one and `2 ^ -11` below it, and a product of two least subnormals lies
+far below the subnormal spacing.
+-/
+
+/-- `FloatFormat.ieee 40 10`, whose exponents reach about `±2 ^ 39`. -/
+meta def wide : FloatFormat := .ieee 40 10
+
+/-- One in `wide`. -/
+meta def wideOne : Model wide := Model.ofNatBits 0x1FFFFFFFFFC00
+
+/-- The least subnormal value of `wide`. -/
+meta def wideTiny : Model wide := Model.ofNatBits 1
+
+/-- The least normal value of `wide`. -/
+meta def wideMinNormal : Model wide := Model.ofNatBits 0x400
+
+/-- The largest finite value of `wide`. -/
+meta def wideMax : Model wide := Model.maxFinite wide false
+
+/-- Whether an outcome has the encoding `bits`, the status `status` and the ternary value. -/
+meta def wideDelivers (outcome : Model.IEEEOutcome wide) (bits : Nat)
+    (status : FloatLib.Numerics.IEEEStatus) (ternary : Ordering) : Bool :=
+  outcome.value.toNatBits == bits && outcome.status == status && outcome.ternary == ternary
+
+#guard wideDelivers (Model.add wideOne wideTiny (status := true)) 0x1FFFFFFFFFC00
+  { inexact := true } .lt
+#guard wideDelivers (Model.add wideOne wideTiny (mode := .up) (status := true)) 0x1FFFFFFFFFC01
+  { inexact := true } .gt
+#guard wideDelivers (Model.sub wideOne wideTiny (mode := .down) (status := true))
+  0x1FFFFFFFFFBFF { inexact := true } .lt
+#guard wideDelivers (Model.add (Model.neg wideOne) wideTiny (mode := .down) (status := true))
+  0x5FFFFFFFFFC00 { inexact := true } .lt
+#guard wideDelivers (Model.add (Model.neg wideOne) wideTiny (mode := .towardZero) (status := true))
+  0x5FFFFFFFFFBFF { inexact := true } .gt
+#guard wideDelivers (Model.fma wideTiny wideTiny wideOne (mode := .up) (status := true))
+  0x1FFFFFFFFFC01 { inexact := true } .gt
+#guard wideDelivers (Model.fma wideMax wideOne wideTiny (mode := .towardZero) (status := true))
+  wideMax.toNatBits { inexact := true } .lt
+-- Just below the least normal value: truncation delivers the largest subnormal and is tiny, and
+-- rounding the magnitude up delivers the least normal value and is not tiny.
+#guard wideDelivers
+  (Model.fma wideTiny wideTiny (Model.neg wideMinNormal) (mode := .towardZero) (status := true))
+  0x40000000003FF { underflow := true, inexact := true } .gt
+#guard wideDelivers
+  (Model.fma wideTiny wideTiny (Model.neg wideMinNormal) (mode := .down) (status := true))
+  0x4000000000400 { inexact := true } .lt
+#guard wideDelivers (Model.roundToIntegral wideMax (mode := .up) (status := true))
+  wideMax.toNatBits {} .eq
+#guard (Model.roundToIntegral wideMax).toNatBits == wideMax.toNatBits
 
 /-! ## Report -/
 

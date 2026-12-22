@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Compare N1169 text parsing with independent regular expressions and Fraction."""
+"""Compare N1169 text parsing with independent regular expressions and Fraction.
+
+The observations must be the corpus that EmbeddedText.lean prints, row by row and in order: a scan
+of every input and its conversion into every layout through the selected width under three
+rounders. A missing, extra or reordered row fails the check.
+"""
 import argparse
 from fractions import Fraction
 import hashlib
@@ -9,6 +14,8 @@ from pathlib import Path
 import random
 import re
 import subprocess
+
+from embedded_fixed_point import layouts
 
 DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 HEX = re.compile(
@@ -58,6 +65,14 @@ def corpus():
     return sorted(inputs)
 
 
+def rows(inputs, maximum):
+    """The rows that EmbeddedText.lean prints, each as its kind and its inputs."""
+    choices = [(*layout, mode) for layout in layouts(maximum) for mode in range(3)]
+    for index in range(inputs):
+        yield ("A", index)
+        yield from (("R", index, *choice) for choice in choices)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
@@ -68,6 +83,8 @@ def main():
     inputs = corpus()
     args.corpus.write_text(json.dumps(inputs, ensure_ascii=True, separators=(",", ":")) + "\n")
     subjects = [parse(text) for text in inputs]
+    expected_rows = rows(len(inputs), args.width)
+    coverage_complete = True
     process = subprocess.Popen(
         [str(args.executable.resolve()), str(args.corpus.resolve()), str(args.width)],
         stdout=subprocess.PIPE, text=True)
@@ -78,6 +95,8 @@ def main():
     for line in process.stdout:
         digest.update(line.encode())
         fields = line.strip().split(",")
+        coverage_complete &= next(expected_rows, None) == (
+            fields[0], *map(int, fields[1:6 if fields[0] == "R" else 2]))
         index = int(fields[1])
         value, endptr = subjects[index]
         if fields[0] == "A":
@@ -113,10 +132,12 @@ def main():
                                  "actual": actual, "expected": expected})
     if process.wait():
         raise SystemExit("Lean producer failed")
+    coverage_complete &= next(expected_rows, None) is None
     report = {
         "source": "WG14 N1169, ISO/IEC TR 18037:2006(E), C 7.18a.6.8",
         "oracle": "Python re maximal numeric-prefix matches, fractions.Fraction",
         "inputs": len(inputs), "maximum_width": args.width, "comparisons": counts,
+        "coverage_complete": coverage_complete,
         "total_comparisons": sum(counts.values()), "failure_count": failure_count,
         "failures": failures, "corpus_sha256": hashlib.sha256(args.corpus.read_bytes()).hexdigest(),
         "lean_output_sha256": digest.hexdigest(),
@@ -132,7 +153,7 @@ def main():
     }
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
-    if failure_count:
+    if failure_count or not coverage_complete:
         raise SystemExit(1)
 
 

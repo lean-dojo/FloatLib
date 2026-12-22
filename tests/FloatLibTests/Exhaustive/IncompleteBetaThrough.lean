@@ -22,8 +22,10 @@ statement for a whole block is more than the kernel's budget for one declaration
 An 8-bit format has `2 ^ 24` triples, too many for the kernel. Integer parameters are left out
 of the block: there the function is algebraic in `x`, and its value can be exactly halfway
 between two words of the narrow format, where the check does not hold although the result is
-right. The statement at one triple, `through_betainc_roundsTo`, holds at every triple that
-passes the check.
+right. At whole-number parameters with `x ^ (a + b - 1)` of at most `betaincExactBits` bits, as
+at every whole-number triple of E4M3, `betainc` of the narrow format rounds the exact value
+itself (`betaincChecked_natCast`). The statement at one triple, `through_betainc_roundsTo`, holds
+at every triple that passes the check.
 
 This module is in the exhaustive tier of the tests (`FloatLibTests.Exhaustive`), outside the
 default target. The default suite checks twelve triples of E4M3 in

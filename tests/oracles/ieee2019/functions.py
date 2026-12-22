@@ -338,10 +338,11 @@ def rsqrt(fmt, operand):
 
 
 def rootn(fmt, operand, degree):
-    if operand[0] == "nan":
-        return nan(), INVALID if operand[1] else 0
+    # Degree zero is invalid for every operand, a quiet NaN included (F.10.4.8).
     if degree == 0:
         return nan(), INVALID
+    if operand[0] == "nan":
+        return nan(), INVALID if operand[1] else 0
     odd = degree % 2 == 1
     negative = operand[1] and odd
     if operand[0] == "inf":
@@ -499,7 +500,10 @@ def angle(fmt, half_turns, y, x):
 
 def powr(fmt, x, y):
     if x[0] == "nan" or y[0] == "nan":
-        return nan(), INVALID if (x[0] == "nan" and x[1]) or (y[0] == "nan" and y[1]) else 0
+        # A base below zero is invalid with every exponent, a quiet NaN included (F.10.4.7).
+        below_zero = (x[0] == "inf" and sign_of(x)) or (x[0] == "fin" and x[2] < 0)
+        signaling = (x[0] == "nan" and x[1]) or (y[0] == "nan" and y[1])
+        return nan(), INVALID if signaling or below_zero else 0
     y_negative = sign_of(y) if (y[0] == "inf" or is_zero(y)) else y[2] < 0
     if x[0] == "inf":
         if sign_of(x) or is_zero(y):

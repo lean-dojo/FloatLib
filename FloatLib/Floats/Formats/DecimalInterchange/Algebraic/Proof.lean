@@ -39,8 +39,8 @@ theorem pown_valid (f : Format) (mode : RoundingMode) (x : Datum) (n : Int) :
   cases x <;> simp only [pown]
   all_goals repeat first
     | exact project_valid ..
-    | exact projectMagnitude_valid f mode _ (by rfl) _
     | exact nanResult_valid ..
+    | exact Datum.valid_minZero f _
     | trivial
     | split
 
@@ -54,7 +54,7 @@ theorem rSqrt_valid (f : Format) (mode : RoundingMode) (x : Datum) :
     simp only [rSqrt]
     split
     · exact invalidResult_valid f
-    · exact projectMagnitude_valid f mode false (by rfl) _
+    · exact Datum.valid_minZero f false
   | finite s c q =>
     simp only [rSqrt]
     split

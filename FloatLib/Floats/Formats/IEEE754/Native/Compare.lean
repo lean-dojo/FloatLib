@@ -18,8 +18,8 @@ FloatLib's on the imports for every input, NaNs, infinities and both zeros inclu
 
 * `ofFloat32_lt_iff`, `ofFloat32_le_iff`, `ofFloat32_beq`: `<`, `≤` and `==` of two `Float32`
   values are `<`, `≤` and `==` of their binary32 imports;
-* `isNaN_ofFloat32`, `isInfinite_ofFloat32`: `Float32.isNaN` and `Float32.isInf` are the tests of
-  the import (finiteness is `isFinite_ofFloat32`);
+* `isNaN_ofFloat32`, `isInfinite_ofFloat32`, `isFinite_ofFloat32`: `Float32.isNaN`,
+  `Float32.isInf` and `Float32.isFinite` are the tests of the import;
 * the same for `Float` and binary64, with `ofFloat` for `ofFloat32`.
 
 One command, `native_comparisons`, states and proves both sets.
@@ -44,7 +44,8 @@ set_option hygiene false in
 `carrier` that `conversion` imports into the configured type `target` of the descriptor `format`,
 that Lean's comparisons and tests of native values are those of the imports:
 `compare_conversion`, `conversion_lt_iff`, `conversion_le_iff`, `conversion_beq`,
-`isNaN_conversion` and `isInfinite_conversion`. `model` is the word of a value of Lean's model.
+`isNaN_conversion`, `isInfinite_conversion` and `isFinite_conversion`. `model` is the word of a
+value of Lean's model.
 -/
 local macro "native_comparisons " carrier:ident conversion:ident target:ident format:ident
     model:ident : command => do
@@ -55,6 +56,7 @@ local macro "native_comparisons " carrier:ident conversion:ident target:ident fo
   let beq := named s!"{conversion.getId}_beq"
   let nan := named s!"isNaN_{conversion.getId}"
   let infinite := named s!"isInfinite_{conversion.getId}"
+  let finite := named s!"isFinite_{conversion.getId}"
   let read := named s!"toModel_{conversion.getId}"
   let word := Lean.mkIdent (`Model ++ model.getId)
   `(/-- The comparison of two imports is Lean's comparison of the native values. -/
@@ -90,7 +92,10 @@ local macro "native_comparisons " carrier:ident conversion:ident target:ident fo
       (Model.isNaN_toModel (fmt := $format) (by decide) ($word x.toModel)).symm
     /-- The import of a native value is infinite exactly when Lean's test says the value is. -/
     theorem $infinite (x : $carrier) : isInfinite ($conversion x : $target) = x.isInf :=
-      (Model.isInf_toModel (fmt := $format) (by decide) ($word x.toModel)).symm)
+      (Model.isInf_toModel (fmt := $format) (by decide) ($word x.toModel)).symm
+    /-- The import of a native value is finite exactly when Lean's test says the value is. -/
+    theorem $finite (x : $carrier) : isFinite ($conversion x : $target) = x.isFinite :=
+      (Model.isFinite_toModel (fmt := $format) (by decide) ($word x.toModel)).symm)
 
 native_comparisons Float32 ofFloat32 Binary32 FloatFormat.binary32 ofFloat32Model
 

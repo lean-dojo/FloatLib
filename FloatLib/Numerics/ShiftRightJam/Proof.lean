@@ -30,6 +30,8 @@ Below we show how far that compression may go and how it interacts with alignmen
 * `shiftRightJam_add_mul_two_pow` and `shiftRightJam_mul_two_pow_sub` describe the jammed quotient
   of an aligned sum or difference in terms of the two operands, and `log2_shiftRightJam` locates its
   leading bit.
+* `compare_shiftRightJam` shows that jamming changes no comparison with an even multiple of the
+  jammed unit, which is what lets exact comparisons read the jammed value.
 
 These statements are about natural numbers, whatever their storage. Fixed-word and limb-array
 kernels use them to justify their rounding steps.
@@ -103,6 +105,45 @@ theorem shiftRightJam_ne_zero_iff (value shift : Nat) :
 /-- Jamming a value with a set bit at or above the jam position gives a nonzero result. -/
 theorem shiftRightJam_ne_zero (x j : Nat) (hx : 2 ^ j ≤ x) : shiftRightJam x j ≠ 0 :=
   (shiftRightJam_ne_zero_iff x j).2 ((Nat.two_pow_pos _).trans_le hx).ne'
+
+/--
+A jammed quotient compares with an even number as the value compares with that number scaled
+back: `2 * k` against `shiftRightJam x j` is `2 * k * 2 ^ j` against `x`. An inexact jam is odd
+and lies strictly between the two even neighbours of the exact quotient.
+-/
+theorem compare_shiftRightJam (k x j : Nat) :
+    compare (2 * k) (shiftRightJam x j) = compare (2 * k * 2 ^ j) x := by
+  have hpos : 0 < 2 ^ j := Nat.two_pow_pos j
+  have hdecompose := Nat.div_add_mod x (2 ^ j)
+  have := Nat.mod_lt x hpos
+  by_cases hexact : x % 2 ^ j = 0
+  · rw [shiftRightJam_eq_of_mod_eq_zero x j hexact]
+    have hx : x = x / 2 ^ j * 2 ^ j := by rw [Nat.mul_comm]; omega
+    conv_rhs => rw [hx]
+    rcases lt_trichotomy (2 * k) (x / 2 ^ j) with h | h | h
+    · rw [compare_lt_iff_lt.mpr h, compare_lt_iff_lt.mpr (Nat.mul_lt_mul_of_pos_right h hpos)]
+    · rw [h, compare_eq_iff_eq.mpr rfl, compare_eq_iff_eq.mpr rfl]
+    · rw [compare_gt_iff_gt.mpr h, compare_gt_iff_gt.mpr (Nat.mul_lt_mul_of_pos_right h hpos)]
+  · have hodd := shiftRightJam_mod_two_eq_one x j hexact
+    have hlow := div_two_pow_le_shiftRightJam x j
+    have hhigh : shiftRightJam x j ≤ x / 2 ^ j + 1 := by
+      unfold shiftRightJam
+      dsimp only
+      rw [ite_eq_right (by simpa only [beq_iff_eq] using hexact), or_one_eq]
+      split <;> omega
+    by_cases hle : 2 * k ≤ x / 2 ^ j
+    · have hlt : 2 * k < shiftRightJam x j := by omega
+      have hlt' : 2 * k * 2 ^ j < x := by
+        have := Nat.mul_le_mul_right (2 ^ j) hle
+        rw [Nat.mul_comm (x / 2 ^ j)] at this
+        omega
+      rw [compare_lt_iff_lt.mpr hlt, compare_lt_iff_lt.mpr hlt']
+    · have hgt : shiftRightJam x j < 2 * k := by omega
+      have hgt' : x < 2 * k * 2 ^ j := by
+        have := Nat.mul_le_mul_right (2 ^ j) (show x / 2 ^ j + 1 ≤ 2 * k by omega)
+        rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm (x / 2 ^ j)] at this
+        omega
+      rw [compare_gt_iff_gt.mpr hgt, compare_gt_iff_gt.mpr hgt']
 
 /-- Suppose `width + gap > 0`, `high ≥ 2 ^ width` and `low ≤ 2 ^ (width + gap - 1)`.
 Then `low` is strictly below the aligned operand `high * 2 ^ gap`, and adding or subtracting

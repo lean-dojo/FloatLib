@@ -29,8 +29,8 @@ give `1/2 - 3/2 = -1`.
   `f : ℕ → R` of a division ring, such as `cos (k u)` and `sin (k u)` on the circle, `xᵏ` on an
   interval, `T k (y)` for a Chebyshev series or `zᵏ` on the unit circle of `ℂ`.
 * `rowCheck w g n d A xs`: the kernel check that the packed row `A` holds the `n` rationals `xs`
-  at the denominator `d`, with entries in `[-2 ^ g, 2 ^ g)`, at two integer products per entry and
-  one masked addition for the range.
+  at the positive denominator `d`, with entries in `[-2 ^ g, 2 ^ g)` and `g + 1 < w`, at two
+  integer products per entry and one masked addition for the range.
 
 ## Main statements
 
@@ -44,9 +44,9 @@ give `1/2 - 3/2 = -1`.
   `‖∑ aₖ zᵏ + i ∑ bₖ zᵏ‖²` of a polynomial with Gaussian rational coefficients at every `z` of the
   unit circle, with `K = d ^ 2`; and `power_sos` for `∑ aₖ xᵏ` at every `x` of `[lo, hi]`, through
   Horner's rule in the kernel, with `K = d (2 D) ^ (n - 1)`.
-* `bound_le_of_sos`, `bound_lt_of_sos`, `le_bound_of_sos` and `lt_bound_of_sos`: from there,
-  `lo ≤ F`, `lo < F`, `F ≤ hi` and `F < hi`, with `kT K lo + kc ≤ 0` (or `< 0`) decided on
-  rationals.
+* `bound_le_of_sos`, `bound_lt_of_sos`, `le_bound_of_sos` and `lt_bound_of_sos`: from there and
+  `0 < K`, `lo ≤ F`, `lo < F`, `F ≤ hi` and `F < hi`, with `kT K lo + kc ≤ 0` (or `< 0`) decided
+  on rationals.
 
 A Chebyshev series at a point of `[-1, 1]` is the cosine case through `forall_Icc_chebyshev`.
 
@@ -145,7 +145,8 @@ end Series
 /-! ### Links between rationals and packed rows -/
 
 /-- The packed row `A` of width `w` holds the `n` rationals `xs` at the common denominator `d`:
-entry `k` is `xs[k] * d`, and every entry lies in `[-2 ^ g, 2 ^ g)`. -/
+`xs` has `n` members, `d` is positive, entry `k` is `xs[k] * d`, and every entry lies in
+`[-2 ^ g, 2 ^ g)` with `g + 1 < w` (`guard`). -/
 def rowCheck (w g n d A : ℕ) (xs : List ℚ) : Bool :=
   Nat.beq xs.length n && Nat.blt 0 d && guard w g n A && linked w d A 0 xs
 
@@ -179,7 +180,7 @@ private theorem series_of_rowCheck {R : Type*} [Field R] [CharZero R] {w g n d A
 
 /-! ### From a check to a bound -/
 
-/-- `lo ≤ F` from `0 ≤ kT (K F) + kc` with `kT > 0` and `kT K lo + kc ≤ 0`. -/
+/-- `lo ≤ F` from `0 ≤ kT (K F) + kc` with `K > 0`, `kT > 0` and `kT K lo + kc ≤ 0`. -/
 theorem bound_le_of_sos {F lo' : ℝ} {kT kc : ℤ} {K : ℕ} {lo : ℚ}
     (h : 0 ≤ (kT : ℝ) * (K * F) + kc) (hK : 0 < K) (hkT : 0 < kT)
     (hlo : (kT : ℚ) * K * lo + kc ≤ 0) (hlo' : lo' = lo) : lo' ≤ F := by
@@ -188,7 +189,7 @@ theorem bound_le_of_sos {F lo' : ℝ} {kT kc : ℤ} {K : ℕ} {lo : ℚ}
   subst hlo'
   nlinarith
 
-/-- `lo < F` from `0 ≤ kT (K F) + kc` with `kT > 0` and `kT K lo + kc < 0`. -/
+/-- `lo < F` from `0 ≤ kT (K F) + kc` with `K > 0`, `kT > 0` and `kT K lo + kc < 0`. -/
 theorem bound_lt_of_sos {F lo' : ℝ} {kT kc : ℤ} {K : ℕ} {lo : ℚ}
     (h : 0 ≤ (kT : ℝ) * (K * F) + kc) (hK : 0 < K) (hkT : 0 < kT)
     (hlo : (kT : ℚ) * K * lo + kc < 0) (hlo' : lo' = lo) : lo' < F := by
@@ -197,7 +198,7 @@ theorem bound_lt_of_sos {F lo' : ℝ} {kT kc : ℤ} {K : ℕ} {lo : ℚ}
   subst hlo'
   nlinarith
 
-/-- `F ≤ hi` from `0 ≤ kT (K F) + kc` with `kT < 0` and `kT K hi + kc ≤ 0`. -/
+/-- `F ≤ hi` from `0 ≤ kT (K F) + kc` with `K > 0`, `kT < 0` and `kT K hi + kc ≤ 0`. -/
 theorem le_bound_of_sos {F hi' : ℝ} {kT kc : ℤ} {K : ℕ} {hi : ℚ}
     (h : 0 ≤ (kT : ℝ) * (K * F) + kc) (hK : 0 < K) (hkT : kT < 0)
     (hhi : (kT : ℚ) * K * hi + kc ≤ 0) (hhi' : hi' = hi) : F ≤ hi' := by
@@ -209,7 +210,7 @@ theorem le_bound_of_sos {F hi' : ℝ} {kT kc : ℤ} {K : ℕ} {hi : ℚ}
   subst hhi'
   nlinarith
 
-/-- `F < hi` from `0 ≤ kT (K F) + kc` with `kT < 0` and `kT K hi + kc < 0`. -/
+/-- `F < hi` from `0 ≤ kT (K F) + kc` with `K > 0`, `kT < 0` and `kT K hi + kc < 0`. -/
 theorem lt_bound_of_sos {F hi' : ℝ} {kT kc : ℤ} {K : ℕ} {hi : ℚ}
     (h : 0 ≤ (kT : ℝ) * (K * F) + kc) (hK : 0 < K) (hkT : kT < 0)
     (hhi : (kT : ℚ) * K * hi + kc < 0) (hhi' : hi' = hi) : F < hi' := by

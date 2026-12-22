@@ -208,6 +208,13 @@ have, with `unary_sound` and `binary_sound` lifting containment proofs that cove
 of the input intervals. Other arities (numbers of arguments) need an `Extension` record and your own
 proof of `Extension.Sound`, and parameters of other types can be fixed in named wrappers.
 
+Registered constants and functions work in a goal that is one inequality, on the box as a whole and
+on its subdivisions. The search behind the other goals, a conjunction, a membership, a negation, a
+disequality or a call with `(boxes := n)`, runs as compiled code and knows only the functions that
+FloatLib registers itself, so on a constraint with one of ours `interval` stops with a message that
+says so. There we prove each inequality by itself and combine them, or give the bounds of the new
+term to `interval` as hypotheses about a variable.
+
 ## Bounds for special and transcendental functions
 
 Suppose a calculation uses the digamma function $\psi$, the logarithmic derivative of the gamma function. At a rational argument $x$ away from its poles, FloatLib computes rational endpoints satisfying
@@ -255,7 +262,7 @@ where $u_m$ and $\eta_m$ are the unit roundoff and underflow allowance for round
 | Normal distribution | `ndtr`, `ndtri` | The cumulative distribution accepts any finite $x$. Its inverse requires $0<p<1$. |
 | Gamma and its logarithmic derivatives | `lgamma`, `digamma`, `polygamma` | Exclude zero and the negative integers. Polygamma order is a natural number, with order zero equal to digamma. |
 | Regularized incomplete gamma and its derivatives | `igamma`, `igammac`, `igammaGradA`, `randomGammaGrad` | $a>0$, $x\geq0$. The first two give the lower and upper tails. The last two give the shape derivative of the lower tail and the corresponding gamma-sample derivative. |
-| Regularized incomplete beta | `betainc` | $a,b>0$, $0\leq x\leq1$. |
+| Regularized incomplete beta | `betainc` | $a,b>0$, $0\leq x\leq1$. At whole-number $a$ and $b$ the value is a polynomial in $x$; while $x^{a+b-1}$ has at most $2^{16}$ bits, its exact rational value is rounded once, with a certificate. $I_{1/2}(a,a)=1/2$ at every $a>0$, by the reflection $I_x(a,b)+I_{1-x}(b,a)=1$, and it is rounded once with a certificate too. |
 | Hurwitz zeta | `zeta` | $s>1$, $q>0$. At $q=1$ this is the Riemann zeta function on this domain. |
 | Bessel functions | `besselJ`, `besselI`, `besselIe` | Natural order and finite $x$. The scaled function is $e^{-\lvert x\rvert}I_n(x)$. |
 | Logarithm of a sum of exponentials | `logAddExp` | Finite $x,y$. The enclosure uses $\max(x,y)+\log(1+e^{-\lvert x-y\rvert})$. |
@@ -279,7 +286,7 @@ When an enclosure decides the output word, the function can also return a roundi
 
 ### Elementary functions
 
-A proof of *correct rounding* gives a more direct route to an error bound. If a finite nearest-even result is the rounding of $v$, its absolute error is at most half a local ulp. Directed rounding gives one-sided bounds. The table lists rounding theorems in the binary descriptor model. Their domain conditions differ. For example, the unary theorem identifies the rounded value for finite inputs in the domain with nonzero real result, including overflow; when the real result is zero, a separate theorem proves that the word represents a zero.
+A proof of *correct rounding* gives a more direct route to an error bound. If a finite nearest-even result is the rounding of $v$ and does not overflow, its absolute error is at most half a local ulp; a format in which every encoding is finite delivers its largest finite value, with the sign of $v$, for an overflow, and that error has no such bound. A finite result rounded up is at least $v$ and one rounded down is at most $v$, again without overflow: in every direction a fully finite format delivers its largest finite value for a positive overflow and the negative of that value for a negative one. The table lists rounding theorems in the binary descriptor model. Their domain conditions differ. For example, the unary theorem identifies the rounded value for finite inputs in the domain with nonzero real result, including overflow; when the real result is zero, a separate theorem proves that the word represents a zero.
 
 | Family | Functions |
 | --- | --- |
@@ -365,18 +372,23 @@ example (x y : ℝ) (hx : -1 ≤ x) (hx' : x ≤ 1) (hy : -1 ≤ y) (hy' : y ≤
   interval
 ```
 
-When the search stops at a small box, `interval` writes each undecided comparison $a \le b$ as a quadratic form around the simplest rational point $c$ of that box,
+When the search stops at a small box, `interval` writes each undecided comparison $a \le b$ as a quadratic form around a rational point $c$ near that box,
 
 $$a - b = \sum_k M_{kk}(x)\,d_k^2 + 2\sum_{k<l} M_{kl}(x)\,d_k d_l,\qquad d_k = x_k - c_k,$$
 
 where the entries of the matrix $M(x)$ are whatever is left of each term: numbers, other variables, function values. `ring` proves the identity. If $M(x)$ is positive definite for every $x$ in a box around $c$, the form is positive there except at $c$, so $a \le b$ leaves only the point $c$, and the other constraints are checked at that point. The kernel checks definiteness with intervals, in any dimension, by eliminating one coordinate at a time ([[FloatLib.Numerics.Interval.Form.definiteOn]], with [[FloatLib.Numerics.Interval.Form.vanishes_of_definiteOn]] as the theorem behind it). In the example the matrix has the entries $2 + y^2/5$, $0$ and $2$.
 
-The same idea decides a strict comparison whose form is only semidefinite, a sum of nonnegative terms that a comparison bounds by zero, two comparisons that touch at a point when one combination $a - b + \mu\,(c - d)$ with a rational $\mu > 0$ is definite, a quotient whose comparison holds with equality at a point, and values of the sine, the cosine, the hyperbolic tangent and the arctangent that vanish at the point. When a level is given with $\pi$, as for a disc of radius $\pi/4$ against a half-plane, the multiplier is a rational times $\pi$: the tactic then multiplies the comparisons by $\pi$ and takes $\pi$ for one more coordinate, so the matrix is rational again. It doesn't decide two sets that touch when the multiplier is irrational in another way, as for the unit disc and the half-plane $x + y > \sqrt 2$, a zero margin that needs three or more constraints at once unless products of pairs decide it, or one where an exponential, a logarithm or a square root vanishes with the form.
+Which point is $c$? Where a comparison holds with equality, the search gets close to the point but never reaches it, so the box where it stops is near the point, not at it. So the tactic takes boxes around the stop that are twice, four times, eight times as wide, and so on up to the box the search started from, and tries each of them, the largest first, with the form around its simplest rational point, the one with the least denominator. The first box on which the matrix is definite wins. Boxes next to each other often have the same simplest point, and then its form is tried on each of them in turn, because the intervals lose less on a smaller box. Take $x^3 - 3x \ge -2$ on $[0, 2]$. The two sides meet at $x = 1$, where $x^3 - 3x + 2 = (x - 1)^2 (x + 2)$, and the simplest point of $[0, 2]$ is $0$. But a box around the stop that reaches $1$ and not $0$ has $1$ as its simplest point, and around $1$ the matrix is $x + 2$, positive on the whole box.
 
-An inequality goal still goes to the boxes of the first section. When they don't prove it, the tactic tries the constraint that the inequality fails, which is how $x(1-x) \le 1/4$ on $[0,1]$ is proved: the bound is attained at $x = 1/2$, and the form $(x - 1/2)^2$ decides it.
+The same idea decides a strict comparison whose form is only semidefinite, a sum of nonnegative terms that a comparison bounds by zero, two comparisons that touch at a point when one combination $a - b + \mu\,(c - d)$ with a rational $\mu > 0$ is definite, a quotient whose comparison holds with equality at a point, and values of the sine, the cosine, the hyperbolic tangent and the arctangent that vanish at the point. When a level is given with $\pi$, as for a disc of radius $\pi/4$ against a half-plane, the multiplier is a rational times $\pi$: the tactic then multiplies the comparisons by $\pi$ and takes $\pi$ for one more coordinate, so the matrix is rational again. It doesn't decide two sets that touch when the multiplier is irrational in another way, as for the unit disc and the half-plane $x + y > \sqrt 2$, a comparison that holds with equality at an irrational point, as $x^4 - 4x^2 + 4 \ge 0$, which is $(x^2 - 2)^2 \ge 0$ multiplied out, does at $\sqrt 2$, a zero margin that needs three or more constraints at once unless products of pairs decide it, or one where an exponential, a logarithm or a square root vanishes with the form.
+
+An inequality goal still goes to the boxes of the first section. When they don't prove it, the tactic tries the constraint that the inequality fails, which is how $x(1-x) \le 1/4$ on $[0,1]$ is proved: the bound is attained at $x = 1/2$, and the form $(x - 1/2)^2$ decides it. The cubic above goes the same way.
 
 ```lean
 example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 1) : x * (1 - x) ≤ 1 / 4 := by
+  interval
+
+example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 2) : -2 ≤ x ^ 3 - 3 * x := by
   interval
 ```
 
@@ -440,11 +452,11 @@ example : ∃ x y : ℝ, y + Real.log x < Real.log y := by
   interval
 ```
 
-The first witness is $16$, and the second is the pair $(1/4, 1)$. A statement whose witnesses all lie outside the list, such as $\tan x > 651800$, isn't proved this way. We can supply a witness and let `interval` prove the rest.
+The first witness is $16$, and the second is the pair $(1/4, 1)$. A statement whose witnesses all lie outside the list, such as $\tan x > 651800$, isn't proved this way. With two or more variables the search goes through the tuples of these values, and it stops after 10,000 values, or earlier when less than an eighth of the declaration's heartbeats is left. The error then says how many values were tried. We can supply a witness and let `interval` prove the rest.
 
 ### Hints for the solver
 
-Every hint is checked by the kernel like the rest, so a wrong one costs time and nothing else. `(cut := [(x, 0), (y, 1 / 2)])` cuts the box at these points first. `(ball := [(x, 0, 1 / 4)])` names a box around a point, which is decided by the forms around its center, and `(form := …)` states the upper triangle of the matrix explicitly. `(box := [(x, -2, 2)])` states bounds that follow from the constraints, and `(facts := [sq_nonneg (x - y)])` gives terms to every step that calls `linarith` or `nlinarith`. `(depth := 60)` and `(boxes := 100000)` raise the limits of the search, which are 40 cuts along a branch and 20000 boxes, and `(maxHeartbeats := 400000)` the limit of the kernel check, which is 20000 and 200 more for each box of the certificate.
+Every hint is checked by the kernel like the rest, so a wrong one never proves a false statement. A cut or a ball that does not help costs time and can also prevent a proof: a `cut` sends an inequality straight to the constraint search, without the first route above, and with a `ball`, a `form` or a `box` the step by the sign of a derivative is not tried. A `form` that is not the matrix of the goal or a `box` that does not follow from the constraints is an error, also for a goal that `interval` proves without the hint. `(cut := [(x, 0), (y, 1 / 2)])` cuts the box at these points first. `(ball := [(x, 0, 1 / 4)])` names a box around a point, which is decided by the forms around its center, and `(form := …)` states the upper triangle of the matrix explicitly. `(box := [(x, -2, 2)])` states bounds that follow from the constraints, and `(facts := [sq_nonneg (x - y)])` gives terms to every step that calls `linarith` or `nlinarith`. `(depth := 60)` and `(boxes := 100000)` raise the limits of the search, which are 40 cuts along a branch and 20000 boxes, and `(maxHeartbeats := 400000)` the limit of the kernel check, which is 20000 and 200 more for each box of the certificate.
 
 ```lean
 example (x y : ℝ) (hx : -1 ≤ x) (hx' : x ≤ 1) (hy : -1 ≤ y) (hy' : y ≤ 1)
@@ -455,7 +467,7 @@ example (x y : ℝ) (h : x ^ 2 + y ^ 2 + Real.cos x ≤ 2) (h' : x * y > 4) : Fa
   interval (box := [(x, -2, 2), (y, -2, 2)]) (facts := [sq_nonneg x, sq_nonneg y])
 ```
 
-When the tactic fails, the message names the box where the search stopped, the constraints that are undecided there with the enclosures that fail to exclude them, and the limit that stopped it. We get the same report when the declaration is about to run out of heartbeats: the tactic stops while there is still time to say where it stands. If every constraint holds on a whole box, it says so: the set isn't empty and the goal is false as stated, unless some hypothesis was not read as a constraint, in which case the message lists those. A failed call leaves the goal as it was, and `set_option trace.interval.constraints true` lists the steps it took.
+When the tactic fails, the message names the box where the search stopped, the constraints that are undecided there with the enclosures that fail to exclude them, and the limit that stopped it. We get the same report when the declaration is about to run out of heartbeats: the tactic stops while there is still time to say where it stands. If every constraint holds on a whole box, it says so and prints that box with exact endpoints. It calls the goal false only when it read every hypothesis in full (it doesn't read one hidden as an implementation detail, so such a hypothesis rules the verdict out), read no value of a function as a variable of its own, and finds a `Nonempty` instance, without the local instances, for the type of every variable that isn't a proof, hidden ones included. Each atom must be a real variable that is no local definition and that no other such variable's type mentions, or a closed term such as $\pi$ whose enclosure needs no hypothesis and lies wholly in the box. The declaration being defined, which the context holds for recursive calls, isn't a hypothesis. Otherwise the message says that the constraints as read have a common point and why that need not be a counterexample, for instance when a cast `(n : ℝ)` of a natural number or a value such as `Real.Gamma 1` is read as a real of its own, and it lists the hypotheses that weren't read as constraints. A message shows at most eight coordinates of a box, four unread hypotheses, six undecided comparisons and three undecided quadratic forms. The other boxes and enclosures in a message are rounded outward to six significant digits, lower ends down and upper ends up, so the printed interval contains the computed one. A failed call leaves the goal as it was, and `set_option trace.interval.constraints true` lists the steps it took.
 
 ### Counting discharged goals
 
@@ -649,12 +661,12 @@ roundoff mixed theorem stored_dot_error :=
 
 Here only the additions round. Widening a bfloat16 value to binary32 introduces no error when the result is finite. And the product is exact too: bfloat16 has eight bits of precision, so the product of two of its significands needs at most sixteen, and binary32 has twenty-four. It's like multiplying two two-digit numbers on a calculator with eight digits, where nothing can be cut off. So the generated bound drops the product's allowance, and the factor that repeats in the accumulation is $1+2^{-24}$ where the all-bfloat16 program has $1+2^{-8}$.
 
-There are four rules behind this, each stated once for all descriptors:
+There are four rules behind this, each stated once for all descriptors. They come with the import `FloatLib.Floats.Formats.BinaryInterchange.Analysis.MixedError.Rounding` at the top of the example; without it `roundoff` has no rule for a scaling or for a cast into a destination that isn't IEEE, such as E4M3, and refuses both with a message that names the import:
 
 - **Widening casts are exact** when the destination's grid contains the source's and the result is finite.
 - **A product is exact** when the two source precisions sum to at most the destination's, the destination's subnormal grid contains both source grids, the product is finite, and the exact product is zero or in the destination's normal range ([[FloatLib.Floats.Formats.BinaryInterchange.Model.toReal_mul_cast_exact]]). For binary32 products the precision and grid conditions hold with two bfloat16, binary16, E4M3, E5M2, E2M1, E2M3 or E3M2 values.
 - **Narrowing casts round once**, with the destination's budget $(u,\eta)$, plus a term for saturation where the destination saturates ([[FloatLib.Floats.Formats.BinaryInterchange.Model.cast_rounding_policy]]). The bound is written out below.
-- **Scaling by a power of two is exact** when the input and output are finite and either the shift is nonnegative, the input is zero, or the scaled value stays normal.
+- **Scaling by a power of two is exact** when the input and output are finite and either the shift is nonnegative, the input is zero, or the scaled value stays normal. A configured `ExecFloat.Binary.scale` is read as the `Model.scale` it computes and gets the same rule. In the closed and backward modes below, the power of two of a shift that is an input or a literal is exact data, like a literal.
 
 With $M$ for the destination's largest finite magnitude, the narrowing bound is
 
@@ -669,7 +681,10 @@ Two things to keep in mind when we read a generated bound. If a hidden activatio
 ## Expressions covered by the roundoff analysis
 
 Literals go through the same analysis, exact when the format represents them, and so do integer
-conversions, rounding to integral values and the C maximum loop `if m < x then x else m`. FloatLib's
+conversions, rounding to integral values and the C maximum loop `if m < x then x else m`. (The
+backward and closed theorems below read a literal as the number the format stores.) The
+format-generic calls `ExecFloat.add` through `ExecFloat.fma` and the default-attribute calls such
+as `ExecFloat.Binary.div x y` are the operations that `+`, `-`, `*`, `/` and `fma` run. FloatLib's
 correctly rounded exponential, logarithm, `expm1`, `logp1`, `expMul` and `expm1x` each
 contribute one rounding at their real result on an IEEE descriptor, while sine, cosine and the
 hyperbolic functions use FloatLib's rational enclosures. A `match`, a program on Lean's native
@@ -834,7 +849,7 @@ The last term is there because a product can underflow. A product in the subnorm
 
 By default every input may carry a perturbation, and a product gives its rounding to its left factor. `(perturb := [y])` names the inputs that may be perturbed, and `(factor := right)` gives the rounding of every product to its right factor. Repeated occurrences of an input can constrain that choice. In Horner's rule `(a * x + b) * x + c` the point `x` is read twice, and the two reads would need different perturbations. So the analysis leaves `x` alone and moves every rounding onto the coefficients, which is the classical result: `a` takes four roundings, `b` three and `c` one. `roundoff (backward := true) mixed theorem` states the forward mixed bound and the backward statement together.
 
-What does the mode read? Loops over lists, arrays, vectors, `Fin n` and matrices, squares, branches, a maximum or minimum of finite values, the mixed-precision rules and the fused multiply-add. It refuses when a rounding has nowhere to go, and the message names the subterm and the reason. It never states a weaker theorem instead. A literal in a rounded sum (`x + 1`), an input read with roundings that differ (`x * x + x`), cancellation between computed intermediates, a compensated sum and a function such as the exponential are refused, and each message suggests `roundoff mixed theorem`, which gives a forward bound for all of these.
+What does the mode read? Loops over lists, arrays, vectors, `Fin n` and matrices, squares, branches, a maximum or minimum of finite values, the mixed-precision rules and the fused multiply-add. It refuses when a rounding has nowhere to go, and the message names the subterm and the reason. It never states a weaker theorem instead. A literal in a rounded sum (`x + 1`), an input read with roundings that differ (`x * x + x`), cancellation between computed intermediates, a compensated sum and a function such as the exponential are refused, and each message suggests `roundoff mixed theorem`, which gives a forward bound for all of these. Where the forward analysis has no rule either, as for a quotient or a square root in a rounding attribute other than the default, the message says so instead, and suggests stating the bound as a hypothesis of `roundoff mixed theorem`.
 
 ### A closed-form forward bound
 
@@ -845,7 +860,9 @@ $$
 +\eta(1+u)\sum_{k<n}(1+u)^k .
 $$
 
-Each product is weighted by the bound of its own perturbation, not by the largest one. For four products of magnitude at most one, that is about $(5+4+3+2)u=14u$, where the closed form of the recurrence gives $20u$. Each read is bounded by itself here, so `x * x + x`, `x + 1` and a softmax weight all have closed forward bounds although none has a backward-error form.
+Each product is weighted by the bound of its own perturbation, not by the largest one. For four products of magnitude at most one, that is about $(5+4+3+2)u=14u$, where the closed form of the recurrence gives $20u$. Each read is bounded by itself here, so `x * x + x`, `x + 1` and a softmax weight all have closed forward bounds although none has a backward-error form. A square root of an operand that the perturbations move by at most $a$ from its exact value $r$ moves by at most $a/\sqrt{\max(r,a)}$, so the bound of `sqrt (x * y)` stays first order in $u$.
+
+Literals need one more word. The backward and the closed theorems read a literal as an input, so a literal that the format doesn't represent, such as `0.1` in binary64, stays in their reference as the number the format stores, `Model.roundAt FloatFormat.binary64 0.1`, and its conversion error isn't in their bound. They bound the distance to the computation on the stored literals. The mixed and absolute theorems keep the literal as written, `0.1`, and charge its conversion error. For `x * 0.1` at `x = 3` the difference shows: the error against $3/10$ is about $4.4\cdot10^{-17}$, which the mixed bound covers, while the closed bound, about $3.3\cdot10^{-17}$, bounds the distance to `3` times the stored literal, about $2.8\cdot10^{-17}$, and not the error against $3/10$.
 
 Which forward theorem should we use? The recurrence of `roundoff mixed theorem` follows the partial sums, so it sees cancellation, and it can be relative. By contrast, the closed form reads only the magnitudes of the terms. For positive terms the two agree. For 4,096 random terms of mixed signs in binary32, our benchmark script measured a recurrence bound of 120 times the actual error and a closed form of 9,470 times it. These numbers are the script's, not Lean's. `#roundoff_shape name` reads the mixed bound of a generated theorem and says whether it is relative, which is a reading of the statement, not a theorem about it.
 
@@ -879,7 +896,7 @@ What do these theorems rest on? Each law is a theorem about Lean's logical model
 
 ## Assessing a bound
 
-A proved bound can still be useless. If it is larger than the value it bounds, it doesn't even tell us the sign of the result, and that is what cancellation does to a bound. `#roundoff_check` runs the program at inputs, evaluates the reference and the bound of a generated theorem there, and warns when the bound is at least the magnitude of the reference. Here is the gradient of cross-entropy with respect to the target logit, written two ways:
+A proved bound can still be useless. If it is larger than the value it bounds, it doesn't even tell us the sign of the result, and that is what cancellation does to a bound. `#roundoff_check` runs the program at inputs, evaluates the reference and the bound of a generated theorem there, and warns when the bound is at least the magnitude of the reference and isn't zero. Here is the gradient of cross-entropy with respect to the target logit, written two ways:
 
 ```lean standalone
 import FloatLib
@@ -908,9 +925,9 @@ warning: evaluated at 1 input
   computed value  0
   reference       -5.9604641e-8 (exact)
   error           5.960e-8
-  bound           1.192e-7 (bound / error = 2.00)
+  bound           1.193e-7 (bound / error = 2.00)
   premises        3 hold, 0 do not, 0 not evaluated
-  The bound is at least the magnitude 5.960e-8 of the reference: there the theorem does not fix the sign of the result. The computation cancels, or the bound is not relative to its result.
+  The bound is at least the magnitude 5.960e-8 of the reference: there the theorem does not fix the sign of the result.
   This is a report at the inputs above, not a proof.
 -/
 #guard_msgs (whitespace := lax) in
@@ -921,19 +938,25 @@ warning: evaluated at 1 input
 --   computed value  -5.9604645e-8
 --   reference       -5.9604641e-8 (exact)
 --   error           3.553e-15
---   bound           7.105e-15 (bound / error = 2.00)
+--   bound           7.106e-15 (bound / error = 2.00)
 --   premises        3 hold, 0 do not, 0 not evaluated
 --   bound / |reference| = 1.19e-7: the bound fixes the sign of the result.
 --   This is a report at the inputs above, not a proof.
 ```
 
-At $s=2^{-24}$ in binary32 the sum `1 + s` rounds to one, and the first form computes zero. We give the inputs as arguments of the theorem, and whatever we leave out is sampled. This command reports and nothing more: it proves nothing, no theorem depends on it, and a sample that looks fine says nothing about the inputs we did not try. It runs the compiled program, so in a file that begins with `module` the functions our program calls need a `meta import` too.
+At $s=2^{-24}$ in binary32 the sum `1 + s` rounds to one, and the first form computes zero. We give the inputs as arguments of the theorem, and whatever we leave out is sampled. This command reports and nothing more: it proves nothing, no theorem depends on it, and a sample that looks fine says nothing about the inputs we did not try. The line of the premises counts those that hold, those that fail and those that the command does not evaluate, as the range condition at every step of a loop. A sampled input at which a premise fails is left out. One with a premise that was not evaluated stays in the report, and the theorem speaks about it only if that premise holds. It runs the compiled program, so in a file that begins with `module` the functions our program calls need a `meta import` too.
 
 ### Supported theorems and inputs
 
 `#roundoff_check` reads the three kinds of generated theorems: a mixed bound, a closed one and an absolute one, whose budget is a sum of half ulps that it evaluates through the spacing of the format's grid. It reads a theorem about a program on Lean's native floats as well, at `Float32` or `Float` arguments.
 
-An input we leave out is sampled when its type is one the command knows: a type with decimal literals, a natural number, an integer, a Boolean, an index of `Fin n`, and pairs, options, lists, arrays, functions on `Fin n` and records of these. A floating-point input is a seven-digit decimal between `1e-4` and `1e3` in magnitude, of either sign. `(samples := k)` sets the number of sampled inputs, twenty by default, `(seed := s)` the seed, `(size := n)` the value of a natural number such as a length, four by default, and `(carrier := T)` the format in which a statement about every format is checked, binary32 by default. For any other type, such as a tensor or a record with a proof among its fields, we register a function that builds a value from arguments the command can sample, in the `samples` of a `@[roundoff_extension]`, or we give the argument explicitly.
+A theorem that concludes a conjunction of bounds gets one report for each, headed "part 1 of 2 of the conclusion" and so on, each at the input where that bound is largest against its reference. The two cases of an `if` that binds the proof of its condition count as one bound, since each input selects one of them. When the enclosures can't settle the condition, a case is ruled out only by a bound that the computed value misses while the other premises of that bound hold. A conjunct that states no bound on the result, as the perturbations of a backward-error theorem beside its mixed bound, isn't read, and the reports count it; the finiteness of the output is passed over.
+
+The ratio of the bound to the magnitude of the reference is printed to three digits. A ratio below one that would round to one is printed as between `9.99e-1` and 1, and a ratio whose enclosure is wide, as when the enclosures can't settle the condition of an `if` in the bound, is printed as that enclosure, rounded outward. A bound is printed rounded up, so the printed bound is never below the value.
+
+The values in a report are exact rationals while they stay short, and a decoded binary value is short at any magnitude, so a binary64 or binary128 report far below $2^{-320}$ still shows exact values. A longer value is rounded outward to 320 significant bits, so its precision is relative to its size, and a square root and an exponential are enclosed to the same relative precision, a logarithm on a grid of 320 fractional bits. Where those enclosures don't decide the warning, the printed digits or a premise, or are too wide to go on, as for an integer rounding they don't determine or a divisor they don't separate from zero, the command evaluates the statement again with 1280 and then 5120 bits. It reports an error only when no precision gets through the evaluation. A value whose enclosure is still wide is printed as the enclosure, its lower end rounded down and its upper end up, and an error that is only bounded is printed as "at most" its upper end rounded up. If the enclosures can't decide whether the bound is below the magnitude of the reference, the report says that instead of guessing. A rounding of a real in the statement, such as the stored literal `Model.roundAt FloatFormat.binary64 0.1` of a closed theorem, is evaluated from the enclosure of its argument. A zero bound fixes the result itself, and the report says so rather than warning. A decoded value that isn't finite counts as zero, as `toReal` reads it, so at an input where an intermediate overflows the report names the premise that fails.
+
+An input we leave out is sampled when its type is one the command knows: a type with decimal literals, a natural number, an integer, a Boolean, an index of `Fin n`, and pairs, options, lists, arrays, functions on `Fin n` and records of these. An option is `none` or `some` of a sampled value, and `none` where no value of its payload type is sampled, as for `Option (Fin 0)`. A floating-point input with decimal literals, such as a `Binary32` or a `Float`, is a seven-digit decimal between `1e-4` and `1e3` in magnitude, of either sign. A `Model` word has no such literals and is sampled as the record of its bits, over the whole encoding, so infinities, NaNs, subnormals and values near both ends of the range come up too. `(samples := k)` sets the number of sampled inputs, twenty by default, `(seed := s)` the seed, `(size := n)` the value of a natural number such as a length, four by default, and `(carrier := T)` the format in which a statement about every format is checked, binary32 by default. For any other type, such as a tensor or a record with a proof among its fields, we register a function that builds a value from arguments the command can sample, in the `samples` of a `@[roundoff_extension]`, or we give the argument explicitly. The premises such a function takes are evaluated at its sampled arguments before the program runs, and an input where one doesn't hold is left out.
 
 ```lean standalone
 import FloatLib
@@ -960,7 +983,7 @@ roundoff theorem select_error :=
 --   computed value  3.7500000
 --   reference       3.7500000 (exact)
 --   error           0
---   bound           1.192e-7
+--   bound           1.193e-7
 --   premises        2 hold, 0 do not, 0 not evaluated
 --   bound / |reference| = 3.18e-8: the bound fixes the sign of the result.
 --   This is a report at the inputs above, not a proof.
@@ -975,7 +998,7 @@ roundoff theorem select_error :=
 --   error           1.094e-11
 --   bound           5.821e-11 (bound / error = 5.32)
 --   premises        2 hold, 0 do not, 0 not evaluated
---   bound / |reference| = 5.87e-8: the bound fixes the sign of the result at every input.
+--   bound / |reference| = 5.87e-8: the bound fixes the sign of the result at every evaluated input satisfying the premises.
 --   This is a report at the inputs above, not a proof.
 
 /-- `a * x + y` on Lean's native binary32 values. -/
@@ -1005,7 +1028,7 @@ roundoff mixed theorem total_mixedError :=
 #roundoff_check (samples := 5) total_mixedError
 ```
 
-The first report is at the inputs we supplied. In the second the Boolean and the two values were drawn, and the report shows the input where the bound is largest against the reference. The third runs the native program, and the last one draws the three entries of each triple and builds it with the registered function. The premises of the theorem are evaluated at each input and counted. A sampled input that misses a premise is left out, and at inputs we give, a premise that does not hold is named: the theorem says nothing there. When the report says “at every input,” it means the inputs it evaluated in that run.
+The first report is at the inputs we supplied. In the second the Boolean and the two values were drawn, and the report shows the input where the bound is largest against the reference. The third runs the native program, and the last one draws the three entries of each triple and builds it with the registered function. The premises of the theorem are evaluated at each input and counted. A sampled input that misses a premise is left out, and at inputs we give, a premise that does not hold is named: the theorem says nothing there. When the report says “at every evaluated input satisfying the premises,” it means the inputs of that run that it evaluated; an input whose evaluation fails is counted apart.
 
 ## Sources of overestimation
 
@@ -1061,7 +1084,7 @@ A rounding to nearest misses by at most half a unit in the last place and a dire
 
 A mixed theorem gives us the computed value in an interval centered at the reference, $x_0\pm(r|x_0|+a)$. It also gives the exact value in an interval centered at the computed one, $x\pm(r|x|+a)/(1-r)$ (`MixedError.mem_Icc_computed`), which reads only quantities our program has.
 
-And for long loops in short formats there are sharper constants than the classical $(1+u)^{n-1}-1$. Rump proved that $(n-1)u$ alone is enough for a sum of $n$ terms [@rump2012], and Jeannerod and Rump that $nu$ is enough for an inner product when no exact product is subnormal [@jeannerodRump2013] [@jeannerodRump2018]. FloatLib's `Model.abs_toReal_foldl_add_sub_le` and `Model.abs_toReal_foldl_add_mul_sub_le` cover left-to-right accumulation of any length in an IEEE format. Both require a seed of real value zero and a finite final result. The inner-product bound also requires each exact product to be zero or in the normal range. The same theorem names under `ExecFloat.Binary` apply to configured values. For 1,024 terms at eight bits of precision the linear constant is 13 times tighter than the power.
+And for long loops in short formats there are sharper constants than the classical $(1+u)^{n-1}-1$. Rump proved that $(n-1)u$ alone is enough for a sum of $n$ terms [@rump2012], and Jeannerod and Rump that $nu$ is enough for an inner product when no exact product is subnormal [@jeannerodRump2013] [@jeannerodRump2018]. FloatLib's `Model.abs_toReal_foldl_add_sub_le` and `Model.abs_toReal_foldl_add_mul_sub_le` cover left-to-right accumulation of any length in an IEEE binary format. Both require a seed of real value zero and a finite final result. The inner-product bound also requires each exact product to be zero or in the normal range. The same theorem names under `ExecFloat.Binary` apply to configured values. For 1,024 terms at eight bits of precision the linear constant is 13 times tighter than the power.
 
 What did the benchmark script measure, as bound over actual error? For a scaled difference of two values within a factor of two, the mixed bound is 3.05 times the error. For the lower endpoint of `x * y + z` with both operations rounded downward, the bound is 3.4 times the error in the median, and the computed endpoint was below the exact value in every trial. One thing isn't done: the first addition of a loop, to an exact zero, is still charged a rounding, which costs up to a third at length 4 and nothing visible from length 256 on. These numbers are the script's, not Lean's.
 
@@ -1163,7 +1186,7 @@ Consider first a single stochastic rounding. In bfloat16, $257/256$ sits between
 
 ### Assumptions on random words
 
-That rounder compares `entropy % denominator` with a remainder. Uniform words in `0, …, M-1` give the ideal probabilities when the denominator divides `M`, and not otherwise. For a midpoint and three equally likely words, the residues modulo two are `0, 1, 0`, so this implementation chooses the upper endpoint with probability $2/3$, not $1/2$. So divisibility is a premise. `StochasticSafe` checks it together with the finite, unclipped endpoint conditions, and the theorems below carry it. A fixed entropy width need not satisfy it for every rational input: products of bfloat16 numbers need `M = 65536`, and with `M = 256` the runtime is biased.
+That rounder compares `entropy % denominator` with a remainder. The denominator is that of the input written in units of the output spacing without reducing the fraction (`alignedRatio`): the input's own denominator times a power of two. Uniform words in `0, …, M-1` give the ideal probabilities when the denominator divides `M`, and not otherwise. For a midpoint and three equally likely words, the residues modulo two are `0, 1, 0`, so this implementation chooses the upper endpoint with probability $2/3$, not $1/2$. So divisibility is a premise. `StochasticSafe` checks it together with the finite, unclipped endpoint conditions, and the theorems below carry it. A fixed entropy width need not satisfy it for every rational input, and the denominator grows as the input gets smaller. The bfloat16 product $(129/128)^2 = 16641/2^{14}$ has the denominator $2^{14}$, which divides `M = 65536`. The product $(129/1024)^2 = 16641/2^{20}$ has $2^{20}$, and with `M = 65536` the runtime rounds it up with probability $1/8$ where its discarded fraction is $1/128$. With `M` smaller than the denominator, a word rounds up exactly when it is below the remainder, so $(129/128)^2 \cdot 2^{-20}$ rounds up for every one of the 65536 words.
 
 Saturation, flushing, overflow and NaNs have results of their own. An unbiased finite-value theorem needs premises that exclude a changed or exceptional endpoint.
 
@@ -1218,7 +1241,7 @@ example :
 
 We get four theorems about the actual rational output of `roundedSum` under `historyLaw (wordLaw M hM) n`, where each history supplies one independent, uniform word per addition. `fresh_sum_mean` equates the expected output with the exact sum. Its three siblings bound the centered second moment, the tail probability and the confidence radius. All four keep the premise `SumSafe`, which asks for the local admissibility condition at every reachable step and history.
 
-For a concrete loop we need not prove `SumSafe` by hand. `binarySupport` lists the two possible outcomes of each rounding, `Rounder.Support.sum_safe` turns a kernel check of the listed accumulators into `SumSafe` for every history, and `Rounder.Support.sum_certificate` returns the certificate with a rational budget. That is the second half of the example.
+For a concrete loop we need not prove `SumSafe` by hand. `binarySupport` lists two outputs that cover every draw of each rounding, the outputs at entropy zero and at the aligned denominator minus one (with fewer entropy words than that denominator, one of them can be unreachable), `Rounder.Support.sum_safe` turns a kernel check of the listed accumulators into `SumSafe` for every history, and `Rounder.Support.sum_certificate` returns the certificate with a rational budget. That is the second half of the example.
 
 ### Error growth in a long sum
 
@@ -1231,7 +1254,7 @@ $$
 
 for $C>0$ and $\varepsilon\ge0$, so $\sqrt{2C\log(2/\delta)}$ is a confidence radius for $0<\delta<1$. In the example the additions have cells of width at most $1/64$, so $C\le 3/16384$. When $C=0$ the error is zero almost surely.
 
-`roundedDot` spends fresh entropy on each product and each addition, and `roundedAffine` includes the bias addition. One command handles all of these loops and the wrappers around them, matrix entries included, and `Rounder.Support.safe` and `Rounder.Support.affine_certificate` give their certificates.
+`roundedDot` spends fresh entropy on each product and each addition, and `roundedAffine` includes the bias addition. One command handles all of these loops and the wrappers around them, matrix entries and local `let` definitions included, `Rounder.Support.safe` gives the safety premise of `dot_certificate_auto`, and `Rounder.Support.affine_certificate` gives a certificate of a rounded affine map with a rational budget. A law we supply as a hypothesis is used also when its type states it through an abbreviation.
 
 Two limits. What the command proves comes from the loop and the rounder's law, so it doesn't prove that an external random-number generator supplies independent uniform words. And nonlinear layers need further reasoning, because a mean-zero input error does not give a mean-zero error after a ReLU. Our [network results](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Numerics/Quantization/Stochastic/Network.lean) propagate bounds that account for uncertain activation signs instead.
 
@@ -1305,11 +1328,15 @@ So far we have used exact rational endpoints. We can run the same interval evalu
 | --- | --- |
 | `Backend.rational` | Exact rational arithmetic for algebraic operations; certified rational enclosures for elementary functions. |
 | `Backend.binaryGrid` | Integer arithmetic on a chosen binary grid; elementary bounds are rounded outward onto that grid. |
+| `Backend.binaryGridWith` | The same with any table of elementary enclosures that contain their values, such as `gridElementaryBounds?`. |
 | `Backend.ofRounding` | Any endpoint representation with a proved rational outward-rounding contract. |
 | `Backend.ofRoundings` | One such rounding each for the algebraic operations, the quotients and the elementary functions, with a table of elementary enclosures. |
 
-On the binary grid, elementary functions use rational enclosures internally, so the cost depends on
-how algebraic an expression is, how big its endpoints are and the requested degree.
+On the binary grid of `Backend.binaryGrid`, elementary functions use rational enclosures internally,
+so the cost depends on how algebraic an expression is, how big its endpoints are and the requested
+degree. With `gridElementaryBounds?` the exponential, the logarithm and the hyperbolic functions
+run on binary-grid kernels instead, and their cost follows the grid's bits and the size of the
+result.
 
 Here's a function that encloses two rational inputs, adds their intervals and decodes the answer.
 [[FloatLib.Numerics.Interval]] lets us choose the representation `α` of `Interval α` without fixing
@@ -1468,7 +1495,8 @@ On a coarse grid the result can be wider than the unrounded bound: at zero fract
 sine of $[1,1]$ gets $[0,1]$. Tangent tries the quotient of the sharp enclosures and falls back
 to the unrounded bound if the cosine enclosure contains zero. `total := true` selects the total
 functions outside their usual domains, and `gridExpLog := some bits` computes the exponential
-and the logarithm with the binary-grid kernels.
+and the logarithm with the binary-grid kernels, and the hyperbolic sine, cosine and tangent from
+that exponential.
 
 Take sine on $[0,1]$, whose true range is $[0,\sin 1]$, about $[0,0.8415]$. The bound that
 `interval` uses is the value at the midpoint widened by the half-width, $\sin(1/2) \pm 1/2$, or
@@ -1743,23 +1771,28 @@ bound is false, the kernel's check fails and so does the proof.
 ### Floating-point coefficients
 
 Coefficients often come out of a numerical program. FloatLib formats with an exact rational meaning
-decode to that rational exactly, so a list of binary32, binary64, posit or fixed-point values is a
-list of rationals, and `interval` reads the decoded values itself:
+decode to that rational exactly, so a list of finite binary32, binary64, posit or fixed-point
+values is a list of rationals, and `interval` reads the decoded values itself:
 
 ```lean
 open FloatLib.Floats in
 def floatCoefficients : List Binary32 := [0.5, 1, 0.5]
 
 open FloatLib.Floats.ExecFloat.Packed in
-def floatValues : List ℚ := (values floatCoefficients).map (·.getD 0)
+def floatValues : List ℚ := finiteValues floatCoefficients
 
 example : ∀ u : ℝ,
     -1/4 ≤ ∑ k ∈ Finset.range 3, (floatValues.getD k 0 : ℝ) * Real.cos (k * u) := by
   interval (lower := [1, 1, 1])
 ```
 
-`values` lists the exact value of each lane, `none` for an infinity or a NaN, and the kernel
-decodes the values while it checks the link, at about 2 ms per binary64 value. For certificates
+`values` lists the exact value of each lane, `none` for an infinity or a NaN. `finiteValues`
+lists them as rationals and takes a proof that no lane is `none`, which `decide +kernel` finds by
+decoding the values, so a list with an infinity or a NaN, which has no rational value, is refused
+where it is defined. The kernel decodes the values again while it checks the link, at about 2 ms
+per binary64 value. A bound with a tiny power of two is read exactly too, such as $1 - 2^{-1020}$
+next to binary64 data around $2^{-1074}$: `interval` evaluates powers of numerals up to the
+exponent $2^{20}$, past Lean's default `exponentiation.threshold` of 256. For certificates
 written by hand, `packed_values r (width := w) := xs` brings a list of values in as one packed row
 at their common denominator, together with a theorem `r.link` that the kernel checked once. The
 binary32 values $1.5$, $-0.25$ and $3$, for example, become the row $[6, -1, 12]$ over the

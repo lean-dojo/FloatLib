@@ -28,7 +28,8 @@ is unrestricted, so subnormal results, overflow to infinity, `x / 0` and `0 / 0`
 Each operation needs its own argument. A product rounds one exact dyadic in both models. A
 quotient is compared through its value: both results are finite if and only if the exact quotient
 stays below the overflow threshold, and then they're the nearest-even rounding of the same real,
-with the same sign. Otherwise both are the infinity of the quotient's sign. These model
+with the same sign. Otherwise both are the infinity of the quotient's sign, except `0 / 0`,
+which is the NaN in both. These model
 equalities don't verify the machine instructions that compiled native code runs.
 
 As in `Native.AddSub`, the configured operations are the first-order binary32 and binary64

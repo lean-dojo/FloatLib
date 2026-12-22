@@ -27,9 +27,10 @@ public import FloatLib.Floats.Formats.DecimalInterchange.Scaling.Runtime
 
 `scale_eq`, `convertFormat_eq` and `convertFromInt_eq`, tagged `@[kernel_optimize]`, prove them
 equal to the specified operations for every format, rounding direction and operand. The
-specification never builds a power of ten beyond the range of the format. The kernel forms of
-`scale` and `convertFormat` keep that property by leaving an exponent of magnitude above
-`2 ^ 20` to the specification.
+specifications of `scale` and `convertFormat` round through `projectScaled`, which clamps the
+exponent before it forms a power of ten, so they never build one far beyond the range of the
+format. The kernel forms keep that property by leaving an exponent of magnitude above `2 ^ 20` to
+the specification.
 
 `Arithmetic.logB` (§5.3.3) of a nonzero finite datum is its quantum exponent plus its number of
 digits less one. `logB` takes the number of digits from `decimalLength`, two comparisons with
@@ -126,7 +127,8 @@ direction and datum.
     (Conversion.convertFormat target mode (.finite s c q)) (project target mode s c q)
   cases moderate q
   · rfl
-  · exact project_finiteValue target mode s s c q (fun _ => rfl)
+  · change projectScaled target mode s c q q = project target mode s c q
+    rw [projectScaled_eq, project_eq]
 
 /--
 The conversion of an integer to a decimal format is its kernel form, for every destination

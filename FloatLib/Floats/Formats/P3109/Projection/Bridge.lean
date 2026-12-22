@@ -204,23 +204,46 @@ theorem roundAway_eq_rational (format : Format) (mode : RoundingMode)
     rw [scaleFractionNearestEven_eq,
       RationalRounding.scaleRationalFractionNearestEven_eq _ _ _ (Nat.two_pow_pos _)]
     norm_cast
-  have hle : 2 ^ discarded ≤ 2 * remainder ↔ 2 ^ (discarded - 1) ≤ remainder := by
-    rw [hp]
-    omega
-  have hlt : 2 ^ discarded < 2 * remainder ↔ 2 ^ (discarded - 1) < remainder := by
-    rw [hp]
-    omega
-  have heq : 2 ^ discarded = 2 * remainder ↔ remainder = 2 ^ (discarded - 1) := by
-    rw [hp]
-    omega
+  have hpos : 0 < 2 ^ (discarded - 1) := Nat.two_pow_pos _
+  have hbelow : remainder < 2 * 2 ^ (discarded - 1) := hp ▸ hrange
+  -- The top discarded bit compares the remainder with half of `2^discarded`.
+  have hhalf : remainder.testBit (discarded - 1) = decide (2 ^ discarded ≤ 2 * remainder) := by
+    rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_decide, hp]
+    generalize 2 ^ (discarded - 1) = p at hpos hbelow ⊢
+    constructor
+    · intro h
+      by_contra hc
+      have : remainder / p = 0 := Nat.div_eq_of_lt (by omega)
+      omega
+    · intro h
+      have : remainder / p = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
+      omega
+  -- Above the top bit, a nonzero rest makes the remainder exceed that half.
+  have habove : (decide (2 ^ discarded ≤ 2 * remainder) &&
+      Numerics.shiftRightRemainder remainder (discarded - 1) != 0) =
+        decide (2 ^ discarded < 2 * remainder) := by
+    rw [shiftRightRemainder_eq_mod, hp]
+    generalize 2 ^ (discarded - 1) = p at hpos hbelow ⊢
+    have hmod : p ≤ remainder → remainder % p = remainder - p := fun hle => by
+      rw [Nat.mod_eq_sub_mod hle, Nat.mod_eq_of_lt (by omega)]
+    apply Bool.eq_iff_iff.mpr
+    simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq]
+    constructor
+    · rintro ⟨hle, hne⟩
+      have := hmod (by omega)
+      omega
+    · intro hlt
+      exact ⟨by omega, by rw [hmod (by omega)]; omega⟩
   cases mode <;>
     simp only [roundAway, roundRationalAwayWithParity, beq_iff_eq, hr, ite_false,
-      Nat.shiftLeft_eq', Nat.shiftLeft_eq, one_mul, scaleFractionFloor_eq_rational, heven,
-      hle, hlt]
-  have hb : (2 ^ discarded == 2 * remainder) = (remainder == 2 ^ (discarded - 1)) := by
-    apply Bool.eq_iff_iff.mpr
-    simpa only [beq_iff_eq] using heq
-  rw [hb]
+      scaleFractionFloor_eq_rational, heven, hhalf, habove]
+  -- Only `nearest` is left: its tie `2^discarded = 2 * remainder` is `≤` without `<`.
+  by_cases hlt : 2 ^ discarded < 2 * remainder
+  · simp [hlt]
+  · by_cases htie : 2 ^ discarded = 2 * remainder
+    · simp [htie]
+    · have hle : ¬ 2 ^ discarded ≤ 2 * remainder := by omega
+      simp [hlt, hle, beq_false_of_ne htie]
 
 end Internal
 

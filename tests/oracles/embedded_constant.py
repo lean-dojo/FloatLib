@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Check N1169 constants using full regex matches and exact Fraction arithmetic."""
+"""Check N1169 constants using full regex matches and exact Fraction arithmetic.
+
+The observations must be the corpus that EmbeddedConstant.lean prints, row by row and in order: a
+parse of every input, and for every accepted one its translations into 18 layouts under three
+policies. A missing, extra or reordered row fails the check.
+"""
 import argparse
 from fractions import Fraction
 import hashlib
@@ -71,6 +76,15 @@ def coefficient(value, fractional, mode, hexadecimal):
     return nearest + (0 if hexadecimal or mode == 0 else -1 if mode == 1 else 1)
 
 
+def rows(literals):
+    """The rows that EmbeddedConstant.lean prints, each as its kind and its inputs."""
+    for index, literal in enumerate(literals):
+        yield ("A", index)
+        if literal is not None:
+            yield from (("R", index, *choice)
+                        for choice in itertools.product(range(6), range(3), range(3)))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=Path)
@@ -80,6 +94,8 @@ def main():
     inputs = corpus()
     args.corpus.write_text(json.dumps(inputs, ensure_ascii=True, separators=(",", ":")) + "\n")
     literals = [parse(text) for text in inputs]
+    expected_rows = rows(literals)
+    coverage_complete = True
     process = subprocess.Popen(
         [str(args.executable.resolve()), str(args.corpus.resolve())],
         stdout=subprocess.PIPE, text=True)
@@ -89,6 +105,8 @@ def main():
     for line in process.stdout:
         digest.update(line.encode())
         fields = line.strip().split(",")
+        coverage_complete &= next(expected_rows, None) == (
+            fields[0], *map(int, fields[1:5 if fields[0] == "R" else 2]))
         index = int(fields[1])
         literal = literals[index]
         actual = [None if value == "NA" else int(value) for value in fields[2:]]
@@ -122,10 +140,12 @@ def main():
                 failures.append({"input": inputs[index], "actual": actual, "expected": expected})
     if process.wait():
         raise SystemExit("Lean producer failed")
+    coverage_complete &= next(expected_rows, None) is None
     report = {
         "source": "N1169 C 6.4.4.2a; N1256 C99 6.4.4.2 paragraph 3",
         "oracle": "Independent full-match regex grammar and fractions.Fraction",
         "inputs": len(inputs), "comparisons": counts, "total_comparisons": sum(counts.values()),
+        "coverage_complete": coverage_complete,
         "failure_count": failure_count, "failures": failures,
         "corpus_sha256": hashlib.sha256(args.corpus.read_bytes()).hexdigest(),
         "lean_output_sha256": digest.hexdigest(),
@@ -139,7 +159,7 @@ def main():
     }
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
-    if failure_count:
+    if failure_count or not coverage_complete:
         raise SystemExit(1)
 
 

@@ -19,7 +19,16 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Correctl
 `catan z = -i catanh (i z)` (G.6.1), and `ExecComplex.log1p` is `clog (1 + z)` with the exact sum.
 For an IEEE descriptor and a finite argument away from a pole, each exact part is rounded once
 in the requested direction (`log1p` returns a zero unchanged). The poles are zero for `log`,
-`-1` for `log1p`, `±1` for `atanh` and `±i` for `atan`; separate theorems give their results.
+`-1` for `log1p`, `±1` for `atanh` and `±i` for `atan`; separate theorems give their results. A
+pole is the infinity of its sign where the format has one, and otherwise the overflow result of
+the format, `Model.nativeOverflow`, as for the real logarithm: the NaN of OCP E4M3 or of ONNX
+E4M3FNUZ, or the largest finite value of a format in which every encoding is finite.
+
+The sign of a zero part of the argument selects the side of a branch cut. In a format without a
+signed zero each cut takes the side from which a counterclockwise turn around its endpoint
+reaches it (C23 7.3.3): from above for `log` and `log1p`, and for `atanh` from above left of `-1`
+and from below right of `1` (`Parts.realCuts`). The rotation in `catan z = -i catanh (i z)`
+keeps that sense, so `atan` takes the side from the right above `i` and from the left below `-i`.
 
 The parts of these functions are logarithms and arguments of rationals:
 
@@ -78,8 +87,9 @@ def coarseLog (q : Rat) (precision : Nat) : RationalInterval :=
 
 /--
 The degree of the arctangent series at `slope` for `precision` bits: half the precision, and
-less for a slope below a quarter, whose series gains twice the bits that the slope lies below
-one with each term.
+less for a slope with `3 ≤ bitsBelowOne |slope|`, which holds for every nonzero slope of magnitude
+below a quarter and for none of magnitude at least one half, whose series gains twice the bits that
+the slope lies below one with each term.
 -/
 def atanDegree (slope : Rat) (precision : Nat) : Nat :=
   if 3 ≤ bitsBelowOne |slope| then
@@ -166,11 +176,13 @@ def logCore (z : ExecComplex fmt) : Parts fmt :=
   match Model.toRat? z.re, Model.toRat? z.im with
   | some x, some y =>
       if x = 0 ∧ y = 0 then
-        ⟨.exact (Model.negInf fmt), argPart fmt (if Model.signBit z.re then -1 else 1) 0 1⟩
+        ⟨.exact (Model.nativeOverflow fmt true), argPart fmt (if Model.signBit z.re then -1 else 1)
+          0 1⟩
       else logRat fmt x y
   | _, _ => logNonfinite z
 
-/-- `clog` before rounding, on every input: `clog (conj z) = conj (clog z)`. -/
+/-- `clog` before rounding, on every input, by conjugation: in a format with signed zeros
+`clog (conj z) = conj (clog z)`. -/
 def logParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf logCore
 
 /--
@@ -182,21 +194,23 @@ exact sum of squares, and the principal argument, each rounded once in the direc
 zero imaginary part selects the side of the cut by its sign: `log (-1 ± 0 i) = 0 ± π i` before
 rounding. Special values follow G.6.4.2: `log (-0 + 0 i) = -∞ + π i`, `log (+0 + 0 i) = -∞ + 0 i`,
 `log (1 + ∞ i) = ∞ + (π / 2) i`, `log (-∞ + ∞ i) = ∞ + (3 π / 4) i`, with the angles rounded in
-the direction `mode`.
+the direction `mode`. In a format without an infinity the real part at a zero is the negative
+overflow result `Model.nativeOverflow fmt true`.
 -/
 def log (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (logParts z).round mode
 
 /--
 `clog (1 + z)` where the imaginary sign bit is clear, before rounding. The sum `1 + z` is exact.
-A zero argument is returned unchanged, and `z = -1` is the pole `-∞ + 0 i`.
+A zero argument is returned unchanged, and `z = -1` is the pole `-∞ + 0 i`, with the negative
+overflow result of the format for `-∞`.
 -/
 def log1pCore (z : ExecComplex fmt) : Parts fmt :=
   match Model.toRat? z.re, Model.toRat? z.im with
   | some x, some y =>
       if x = 0 ∧ y = 0 then ⟨.exact z.re, .exact z.im⟩
       else if 1 + x = 0 ∧ y = 0 then
-        ⟨.exact (Model.negInf fmt), .exact (Model.zero fmt false)⟩
+        ⟨.exact (Model.nativeOverflow fmt true), .exact (Model.zero fmt false)⟩
       else logRat fmt (1 + x) y
   | _, _ => logNonfinite z
 
@@ -208,8 +222,9 @@ def log1pParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf log1pCore
 argument other than `0` and `-1`, `log1p_eq` gives each exact part of the principal logarithm
 rounded once in the direction `mode`, however small `z` is.
 
-A zero argument is returned unchanged, `log1p (-1 ± 0 i) = -∞ ± 0 i`, and an argument with a NaN
-or an infinite part takes the special values of `clog` (C23 G.6.4.2).
+A zero argument is returned unchanged, `log1p (-1 ± 0 i) = -∞ ± 0 i`, with the negative overflow
+result `Model.nativeOverflow fmt true` for `-∞` in a format without an infinity, and an argument
+with a NaN or an infinite part takes the special values of `clog` (C23 G.6.4.2).
 -/
 def log1p (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (log1pParts z).round mode
@@ -223,7 +238,7 @@ def atanhCore (z : ExecComplex fmt) : Parts fmt :=
   let zero := Model.zero fmt false
   match Model.toRat? z.re, Model.toRat? z.im with
   | some x, some y =>
-      if x = 1 ∧ y = 0 then ⟨.exact (Model.posInf fmt), .exact zero⟩
+      if x = 1 ∧ y = 0 then ⟨.exact (Model.nativeOverflow fmt false), .exact zero⟩
       else
         ⟨logPart fmt (((1 + x) * (1 + x) + y * y) / ((1 - x) * (1 - x) + y * y)) 4,
           argPart fmt ((1 - x) * (1 + x) - y * y) (2 * y) 2⟩
@@ -235,8 +250,10 @@ def atanhCore (z : ExecComplex fmt) : Parts fmt :=
         else ⟨.exact nan, .exact nan⟩
       else ⟨.exact zero, argPart fmt 0 1 1⟩
 
-/-- `catanh` before rounding, on every input: odd, and `catanh (conj z) = conj (catanh z)`. -/
-def atanhParts : ExecComplex fmt → Parts fmt := Parts.ofQuadrant true atanhCore
+/-- `catanh` before rounding, on every input, by parity and conjugation: in a format with signed
+zeros it is odd and `catanh (conj z) = conj (catanh z)`. In a format without one the cut right of
+`1` takes the side from below (`Parts.realCuts`). -/
+def atanhParts : ExecComplex fmt → Parts fmt := Parts.realCuts (Parts.ofQuadrant true atanhCore)
 
 /--
 The complex inverse hyperbolic tangent `catanh` (C23 7.3.6.3 and G.6.3.3), with branch cuts
@@ -244,9 +261,13 @@ outside `[-1, 1]` along the real axis and imaginary part in `[-π / 2, π / 2]`.
 
 For an IEEE descriptor and a finite argument other than `±1`, `atanh_eq` gives each exact part
 rounded once in the direction `mode`. The sign of a zero imaginary part selects the side of a cut:
-`atanh (2 ± 0 i)` has imaginary part `± π / 2` before rounding. Special values follow G.6.3.3:
+`atanh (2 ± 0 i)` has imaginary part `± π / 2` before rounding. A format without a signed zero
+takes the side of C23 7.3.3, from above left of `-1` and from below right of `1`: `atanh (2 + 0 i)`
+has imaginary part `-π / 2`. Special values follow G.6.3.3:
 `atanh (1 + 0 i) = ∞ + 0 i`, `atanh (1 + ∞ i) = +0 + (π / 2) i`, and
-`atanh (∞ + i) = +0 + (π / 2) i`, with the angle rounded in the direction `mode`.
+`atanh (∞ + i) = +0 + (π / 2) i`, with the angle rounded in the direction `mode`. In a format
+without an infinity the real part at `±1` is the overflow result `Model.nativeOverflow` of its
+sign.
 -/
 def atanh (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (atanhParts z).round mode
@@ -259,7 +280,8 @@ The complex inverse tangent `catan` (C23 7.3.5.3), with branch cuts outside `[-i
 imaginary axis and real part in `[-π / 2, π / 2]`. It is `-i catanh (i z)`, as C23 G.6.1
 specifies, with both multiplications by `i` exact. For an IEEE descriptor and a finite argument
 other than `±i`, `atan_eq` gives each exact part rounded once in the direction `mode`. The
-special values come from `catanh`.
+special values come from `catanh`. In a format without a signed zero the cuts take the sides of
+C23 7.3.3 from those of `catanh`, from the right above `i` and from the left below `-i`.
 -/
 def atan (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (atanParts z).round mode

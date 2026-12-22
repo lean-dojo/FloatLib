@@ -106,9 +106,23 @@ theorem ofScaledInt_signedSignificand (value : Dyadic) (h : value.significand �
   cases negative <;>
     simp [ofScaledInt, signedSignificand, Nat.pos_of_ne_zero h]
 
-/-- Exact rational denotation of a dyadic value. -/
+/--
+Exact rational denotation of a dyadic value. Compiled code gives zero for a zero significand
+without forming the power of two (`Dyadic.toRat_eq_compiled`).
+-/
 @[inline] def toRat (value : Dyadic) : Rat :=
   Rat.ofInt value.signedSignificand * (2 : Rat) ^ value.exponent
+
+/-- `Dyadic.toRat` as compiled code runs it: zero for a zero significand, at every exponent. -/
+@[inline] def Compiled.toRat (value : Dyadic) : Rat :=
+  if value.significand = 0 then 0 else value.toRat
+
+/-- Compiled calls of `Dyadic.toRat` run `Compiled.toRat`: the two functions are equal. -/
+@[csimp] theorem toRat_eq_compiled : @toRat = @Compiled.toRat := by
+  funext value
+  by_cases hzero : value.significand = 0
+  · simp [toRat, Compiled.toRat, signedSignificand, hzero]
+  · simp [Compiled.toRat, hzero]
 
 /-- Normalize into Lean's dyadic carrier, identifying the two representations of zero. -/
 def toCore (value : Dyadic) : _root_.Dyadic :=

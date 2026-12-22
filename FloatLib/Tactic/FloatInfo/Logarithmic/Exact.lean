@@ -54,8 +54,11 @@ meta def profile (base : Nat) : FormatProfile where
   rounding :=
     [ ⟨"multiplication", "exact; signs xor and exponents add"⟩
     , ⟨"overflow/underflow", "none; the exponent is unbounded"⟩
-    , ⟨"addition and division",
+    , ⟨"addition",
         "not supplied; the sum of two integral powers of the radix is in general not one"⟩
+    , ⟨"division",
+        "not implemented, though a quotient by a nonzero value would be exact: the exponents \
+          subtract"⟩
     , ⟨"conversion", "not supplied by this exact core"⟩
     ]
   execution :=

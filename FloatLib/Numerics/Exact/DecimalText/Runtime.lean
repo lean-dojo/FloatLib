@@ -15,7 +15,8 @@ public import FloatLib.Numerics.Exact.RadixText.Runtime
 The decimal carrier here, which every format can reuse, denotes an integer times an integral power
 of ten. Parsing accepts ASCII decimal integers, fractions, and `e`/`E` exponents with optional
 signs, and each successful parse denotes an exact rational with no host floating-point conversion
-along the way.
+along the way. `parse` forms that rational, so its cost grows with the decimal exponent unless the
+significand is zero, while `parseCharacters` returns the record and builds no power.
 
 Every dyadic has a terminating decimal expansion, because `m / 2^k = (m * 5^k) / 10^k`, and the
 formatter uses that identity, with decimal exponent notation for fractional values. Output size and
@@ -36,16 +37,39 @@ structure Decimal where
   exponent : Int
   deriving DecidableEq, Repr
 
-/-- Exact rational meaning of a decimal record. -/
+/--
+Exact rational meaning of a decimal record. Compiled code gives zero for a zero significand
+without forming the power of ten (`Decimal.toRat_eq_compiled`).
+-/
 def Decimal.toRat (value : Decimal) : Rat :=
   (if value.negative then -(value.significand : Rat) else value.significand) *
     (10 : Rat) ^ value.exponent
+
+/-- `Decimal.toRat` as compiled code runs it: zero for a zero significand, at every exponent. -/
+def Compiled.toRat (value : Decimal) : Rat :=
+  if value.significand = 0 then 0 else value.toRat
+
+/-- Compiled calls of `Decimal.toRat` run `Compiled.toRat`: the two functions are equal. -/
+@[csimp] theorem Decimal.toRat_eq_compiled : @Decimal.toRat = @Compiled.toRat := by
+  funext value
+  by_cases hzero : value.significand = 0
+  · simp [Decimal.toRat, Compiled.toRat, hzero]
+  · simp [Compiled.toRat, hzero]
 
 /-- An integer coefficient and decimal scale, with an optional sign for coefficient zero. -/
 def Decimal.ofScaledInt (coefficient exponent : Int) (negativeZero : Bool := false) : Decimal :=
   { negative := coefficient < 0 || coefficient == 0 && negativeZero
     significand := coefficient.natAbs
     exponent := exponent }
+
+/--
+The six white-space characters of the C locale: space, horizontal tab, line feed, vertical tab,
+form feed and carriage return, those for which `isspace` holds (ISO/IEC 9899:2024 7.4.1.10) and
+which `strtod` skips before a number.
+-/
+def isSpace (character : Char) : Bool :=
+  character == ' ' || character == '\t' || character == '\n' ||
+    character == '\r' || character == '\x0b' || character == '\x0c'
 
 /-- Recognize the ten ASCII decimal digits and nothing else. -/
 def digitValue? (character : Char) : Option Nat :=
@@ -76,7 +100,14 @@ def parseCharacters (characters : List Char) : Option Decimal := do
   let (significand, exponent) ← RadixText.parseMagnitude rest 10 digitValue? parseExponent 1
   some { negative, significand, exponent }
 
-/-- Parse an exact decimal rational. Whitespace and nondecimal notation are rejected. -/
+/--
+Parse an exact decimal rational. Whitespace and nondecimal notation are rejected.
+
+A zero significand gives zero at every exponent. Any other text is turned into its exact rational,
+so time and memory grow with the size of the exponent: `1eN` has about `3.32 N` bits, and Lean's
+`Nat.pow` stops the process with a panic at an exponent of magnitude `2 ^ 32` or more.
+`parseCharacters` reads such text into a `Decimal` record without forming the rational.
+-/
 def parse (text : String) : Option Rat :=
   (parseCharacters text.toList).map Decimal.toRat
 

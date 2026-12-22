@@ -27,8 +27,9 @@ The cases are:
 
 * `mx PROFILE POLICY`: one OCP MX block per line. `PROFILE` is one of the six element profiles and
   `POLICY` is `floor` (the rule of §6.3 with FloatLib's all-zero convention), `floor0` (an all-zero
-  block gets `2 ^ -127`), `ceil` (scale rounded up), or `rceil` (the least power-of-two scale
-  without saturation).
+  block gets `2 ^ -127`), `ceil` (scale rounded up), or `rceil` (`mxMaxCeil`: the least power-of-two
+  scale under which every scaled magnitude is at most the target of the element format, when it is
+  inside E8M0's range `[2 ^ -127, 2 ^ 127]`).
 * `dot LEFT RIGHT`: MX blocks with independent operand profiles. Each block is 66 words:
   two scale codes followed by 32 pairs of element codes. Returns the binary32 words of
   `Dot` and `DotGeneral`, each with exact intermediates and one final rounding.

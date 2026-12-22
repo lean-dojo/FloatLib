@@ -120,7 +120,8 @@ structure CompiledBackend where
   role : Role
   /-- The rank that orders collected alternatives. -/
   rank : Nat
-  /-- The head constant of the specification: the family's reference operation. -/
+  /-- The head constant of the specification, the family's reference operation, and for a
+  specification written as a function the head constant of its body (`specificationHead`). -/
   specification : Name
   deriving Inhabited
 
@@ -150,6 +151,15 @@ def nextRank : CoreM Nat := do
   let count := taggedCountExt.getState env
   modifyEnv fun env => taggedCountExt.setState env (count + 1)
   return (env.mainModule.hash.toNat % 1099511627776) * 1048576 + (1048575 - count % 1048576)
+
+/--
+The head constant of the specification `spec`, through the binders of a specification written as
+a function: `ExecFloat.cast` for `fun value => value.cast`. `.anonymous` when the body has no
+head constant.
+-/
+def specificationHead : Expr → Name
+  | .lam _ _ body _ | .mdata _ body => specificationHead body
+  | spec => spec.getAppFn.constName?.getD .anonymous
 
 /--
 Read the type of a candidate applied to its arguments: the `Certified spec` it offers, and the
@@ -215,7 +225,7 @@ def addTaggedInstance (declName : Name) (rank : Nat) (kind : AttributeKind) : Me
           let binders := arguments ++ #[gap, lower, collected]
           let type ← mkForallFVars binders conclusion
           let value ← mkLambdaFVars binders proof
-          return (type, value, spec.getAppFn.constName?.getD .anonymous)
+          return (type, value, specificationHead spec)
   -- Explicit arguments of the candidate are found by unification, like the implicit ones.
   let type := type.inferImplicit info.type.getForallBinderNames.length false
   withExporting (isExporting := !isPrivateName declName) do
@@ -230,13 +240,14 @@ def addTaggedInstance (declName : Name) (rank : Nat) (kind : AttributeKind) : Me
   addInstance instanceName kind (rank + 1)
   return specification
 
-/-- The head constant of the specification of a candidate that its family names. -/
+/-- The head constant of the specification of a candidate that its family names
+(`specificationHead`). -/
 def specificationOf (declName : Name) : MetaM Name := do
   let info ← getConstInfo declName
   forallTelescope info.type fun arguments body => do
     let levels := info.levelParams.map mkLevelParam
     let (certified, _) ← offer declName body (mkAppN (mkConst declName levels) arguments)
-    return (certified.getArg! 1).getAppFn.constName?.getD .anonymous
+    return specificationHead (certified.getArg! 1)
 
 /-- Register `declName` with the role of the attribute syntax `stx`. -/
 def addCompiledBackend (declName : Name) (stx : Syntax) (kind : AttributeKind) :

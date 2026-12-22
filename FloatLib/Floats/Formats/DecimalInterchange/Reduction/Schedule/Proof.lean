@@ -212,6 +212,7 @@ theorem abs_reduceAlong_sub_le (acc out : Format) (mode : RoundingMode) (term : 
       obtain rfl : total = Datum.finiteValue negative coefficient quantum := by
         rw [hexact] at htotal
         exact (Option.some.inj htotal).symm
+      simp only [Conversion.convertFormat_finite_eq_project] at hconvert ⊢
       obtain ⟨value, hvalue, herror⟩ := project_error_lt_one out mode _ quantum negative hconvert
       refine ⟨_, value, hexact, hvalue, ?_⟩
       rw [toReal_of_toRat?_eq_some hexact] at hbound

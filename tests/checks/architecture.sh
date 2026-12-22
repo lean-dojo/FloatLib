@@ -57,8 +57,10 @@ fi
 
 # Plain grep here: one short-lived process per file, with no thread pool to exhaust on a loaded
 # machine, where ripgrep has reported spurious misses.
+# `Plain/Words.lean` tests what a file without a `module` line gets from its imports.
 missing_module_declarations="$(
   for source in "${floatlib_sources[@]}"; do
+    [[ "$source" == tests/FloatLibTests/Plain/Words.lean ]] && continue
     grep -qE '^module( -- shake: [a-z-]+)?$' "$source" ||
       printf '%s\n' "$source"
   done
@@ -400,6 +402,7 @@ maintained_roots=(
   FloatLib
   FloatLib.Examples
   FloatLibTests
+  FloatLibTests.Plain.Words
   "${standalone_oracle_entrypoints[@]}"
 )
 # These named public imports are deliberately absent from FloatLib. They remain supported entry

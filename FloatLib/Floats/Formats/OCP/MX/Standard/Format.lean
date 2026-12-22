@@ -92,9 +92,11 @@ theorem Element.finiteValue_decode {profile : Profile} {word : Element profile} 
   | infinity s => simp [hd] at h
   | exceptional e => simp [hd] at h
 
-private theorem Element.finiteValue_quantize_zero (profile : Profile) (overflow : OverflowMode)
+/-- A zero input of either sign is stored as an element word that decodes to a finite zero. -/
+private theorem Element.map_decode_quantize_zero (profile : Profile) (overflow : OverflowMode)
     (s : SignedRat) (hs : s.value = 0) :
-    Block.finiteValue (Element.decode (Element.quantize profile (.finite s) overflow)) = 0 := by
+    (Element.decode (Element.quantize profile (.finite s) overflow)).map SignedRat.value =
+      .finite 0 := by
   have hq := Element.quantize_quantizesWith profile overflow s
   have hround : Element.roundsOut profile s.value = false := by
     rw [hs]
@@ -103,7 +105,13 @@ private theorem Element.finiteValue_quantize_zero (profile : Profile) (overflow 
   obtain ⟨value, hvalue, -⟩ := id hq
   have hzero : value = s.value :=
     Element.Quantizes.exact hq hvalue (other := 0) (by rw [hs]; exact Element.toRat?_zero profile)
-  rw [Element.finiteValue_decode hvalue, hzero, hs]
+  unfold Element.toRat? at hvalue
+  cases hd : Element.decode (Element.quantize profile (.finite s) overflow) with
+  | finite v =>
+    simp only [hd, NumericalValue.finite?_finite, Option.map_some, Option.some.injEq] at hvalue
+    simp [hvalue, hzero, hs]
+  | infinity _ => simp [hd] at hvalue
+  | exceptional _ => simp [hd] at hvalue
 
 /--
 Element codec of a profile. `overflow := .saturate` is the SAT conversion of §5.3.1 and `.native`
@@ -116,8 +124,8 @@ the OVF conversion, which only the FP8 elements distinguish.
   encode s := Element.quantize profile (.finite s) overflow
   value_encode s := by
     by_cases h : s.value = 0
-    · rw [Element.finiteValue_quantize_zero profile overflow s h,
-        Element.finiteValue_quantize_zero profile overflow (SignedRat.ofRat s.value) (by simp [h])]
+    · rw [Element.map_decode_quantize_zero profile overflow s h,
+        Element.map_decode_quantize_zero profile overflow (SignedRat.ofRat s.value) (by simp [h])]
     · rw [SignedRat.ofRat_value_of_ne_zero h]
 
 /--
@@ -133,7 +141,9 @@ Reference: OCP Microscaling Formats (MX) Specification v1.0, §§5.1–5.4 and 6
 
 /--
 The scale selection of OCP MX 1.0, section 6.3: the largest magnitude of each block lands in the
-binade of the element format's largest power of two, and an all-zero block gets `2 ^ 0`.
+binade of the element format's largest power of two when the scale exponent it asks for is inside
+E8M0's range `[-127, 127]`, and an all-zero block gets `2 ^ 0`. Below that range the scale is
+clamped to `2 ^ -127`, and above it the stored scale is the NaN scale.
 -/
 def policy {ι γ : Type} [Fintype ι] [DecidableEq γ] (group : ι → γ) (profile : Profile) :
     Block.Policy ι γ :=

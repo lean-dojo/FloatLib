@@ -30,9 +30,10 @@ public import FloatLib.Tactic.FloatInfo
 # Inspection profiles for binary-interchange formats
 
 This module assembles what `#float_info` reports about a binary-interchange format: its
-representation, exceptional values, rounding rules and theorem groups. `Info.Command` resolves
-the carrier, its storage plan, and its installed operations. Complex and interval profiles also
-use `inspectSummary` and `standardName` to read their component descriptor.
+representation, exceptional values, rounding rules and theorem groups.
+`BinaryInterchange.Command` resolves the carrier, its storage plan, and its installed operations.
+Complex and interval profiles also use `inspectSummary` and `standardName` to read their component
+descriptor.
 
 Which theorems a report lists depends on the carrier. A configured, static-byte, or descriptor
 value gets the theorems stated about its own type first, chosen by its installed operations, and
@@ -210,15 +211,18 @@ meta def ieeeApplicability
       "the theorem requires `format.isIEEE = true`, but this descriptor reduces it to `false`"
 
 /--
-Applicability of a cross-format IEEE theorem when the inspected descriptor may occupy either side.
+Applicability of the mixed-precision reduction theorems of a `Model.SitePolicy`: the storage
+descriptor may be any, and the product, accumulator and output descriptors satisfy
+`isIEEE = true` where a theorem asks it.
 -/
-meta def ieeeCrossFormatApplicability
+meta def sitePolicyApplicability
     (summary : Summary) : FloatLib.Floats.ExecFloat.TheoremApplicability :=
   if summary.isIEEE then
-    .conditional "the other source or destination descriptor must also satisfy `isIEEE = true`"
+    .conditional "the product, accumulator, and output descriptors of the policy must satisfy \
+      `isIEEE = true` where a theorem asks it; the storage descriptor may be any"
   else
-    .unavailable
-      "the theorem requires both source and destination descriptors to satisfy `isIEEE = true`"
+    .conditional "as the storage descriptor, with product, accumulator, and output descriptors \
+      that satisfy `isIEEE = true` where a theorem asks it"
 
 /-- Applicability of the all-words-finite range-limited enclosure theorems. -/
 meta def finiteOnlyApplicability
@@ -535,6 +539,7 @@ private meta def roundoffSurfaces (summary : Summary) : List TheoremSurface :=
         [ ``Model.abs_roundAt_sub_le
         , ``Model.roundAt_mem_Icc
         , ``Model.relativeError_roundAt_le_of_normal
+        , ``Model.mixedError_roundAt
         ]
       applicability := .verifiedForType
       scope :=
@@ -546,7 +551,8 @@ private meta def roundoffSurfaces (summary : Summary) : List TheoremSurface :=
         statement :=
           "The real-valued roundAt grid has absolute error at most 1/2 ULP; " ++
           "for nonzero normal-range inputs, relative error is at most " ++
-          s!"2^-{summary.fracWidth + 1}."
+          s!"2^-{summary.fracWidth + 1}, and at every real the error is at most " ++
+          s!"u * |x| + eta with u = 2^-{summary.fracWidth + 1} and eta half the least subnormal."
       } }
   , { topic := "exact compatible widening"
       declarations := [``Model.cast_exact_of_compatibleWidening]
@@ -569,7 +575,7 @@ private meta def roundoffSurfaces (summary : Summary) : List TheoremSurface :=
         , ``Model.matmul_entry_abs_error_le_budget
         ]
       definitions := [``Model.SitePolicy, ``Model.MatmulRefines]
-      applicability := ieeeCrossFormatApplicability summary
+      applicability := sitePolicyApplicability summary
       scope :=
         "arbitrary storage, product, accumulator, and output descriptors under the IEEE, \
           finiteness, length, shape, and per-site premises stated by each theorem"
@@ -632,8 +638,7 @@ private meta def roundoffSurfaces (summary : Summary) : List TheoremSurface :=
           "by a value of magnitude one." } }
   , { topic := "mixed relative and absolute error"
       declarations :=
-        [ ``Model.mixedError_roundAt
-        , ``Model.mixedError_toReal_add
+        [ ``Model.mixedError_toReal_add
         , ``Model.mixedError_toReal_add_of_mul_nonneg
         , ``Model.mixedError_toReal_sub
         , ``Model.mixedError_toReal_sub_of_mul_nonpos
@@ -641,7 +646,6 @@ private meta def roundoffSurfaces (summary : Summary) : List TheoremSurface :=
         , ``Model.mixedError_toReal_div
         , ``Model.mixedError_toReal_fma
         , ``Model.mixedError_toReal_sqrt
-        , ``Model.mixedError_toReal_cast
         , ``Model.mixedError_toReal_foldl_add
         , ``Model.mixedError_toReal_foldl_add_weighted
         , ``Model.mixedError_toReal_foldl_add_absolute
@@ -651,7 +655,7 @@ private meta def roundoffSurfaces (summary : Summary) : List TheoremSurface :=
       applicability := ieeeApplicability summary
       scope :=
         "finite results and the operand errors, signs, and partial-sum finiteness stated by " ++
-        "each theorem; a cast needs only an IEEE destination"
+        "each theorem"
       numericalGuarantee? := some {
         kinds := [.relativeError, .absoluteError, .exactness]
         statement :=
@@ -675,6 +679,7 @@ private meta def roundingSurfaces (summary : Summary) : List TheoremSurface :=
         [ ``Model.cast_eq_roundAt
         , ``Model.cast_exact_of_gridExtension
         , ``Model.abs_toReal_cast_sub_le
+        , ``Model.mixedError_toReal_cast
         ]
       applicability := .conditional
         "the destination must satisfy `isIEEE = true`; the source may use any descriptor"
@@ -682,11 +687,12 @@ private meta def roundingSurfaces (summary : Summary) : List TheoremSurface :=
         "finite result, which forces a finite source; grid exactness also requires destination \
           grid inclusion"
       numericalGuarantee? := some {
-        kinds := [.rounding, .absoluteError, .exactness]
+        kinds := [.rounding, .absoluteError, .relativeError, .exactness]
         statement :=
           "Casting performs one destination rounding with at most 1/2 destination ULP error, " ++
-          "including finite-only and custom-bias sources; a finer destination grid preserves " ++
-          "the source real value." } }
+          "including finite-only and custom-bias sources, and carries a mixed error of its " ++
+          "source with one more rounding; a finer destination grid preserves the source real " ++
+          "value." } }
   , { topic := "IEEE rational conversion enclosures"
       declarations :=
         [ ``Model.toEReal_ofRat_down_le
@@ -747,9 +753,10 @@ meta def modelSurfaces (summary : Summary) : List TheoremSurface :=
 private meta def configuredSurfaces (summary : Summary) (operations : CoreOperationCoverage) :
     List TheoremSurface :=
   let premises :=
-    "a finite result, which forces finite operands and a nonzero divisor; a finite divisor for " ++
-    "division and a zero or positive operand for square root; and the capability's `HasSpec` " ++
-    "instance, which instance search proves for the capabilities the library declares"
+    "a finite result, which forces finite operands other than a divisor, which may be an " ++
+    "infinity, and a nonzero divisor; a finite divisor for division and a zero or positive " ++
+    "operand for square root; and the capability's `HasSpec` instance, which instance search " ++
+    "proves for the capabilities the library declares"
   let groups : List TheoremSurface :=
     [ { topic := "a finite result is one nearest-even rounding of the exact result"
         declarations := operations.installed fun

@@ -36,7 +36,12 @@ and one enclosure of the part answers the comparisons away from it: the table-re
 the correctly rounded real `log` for the inverse hyperbolic cosine, and the binary-grid inverse
 sine and cosine. The sign of a zero
 part of the argument selects the side of a branch cut: the cuts of `asinh` are the imaginary axis
-outside `[-i, i]`, and those of `acosh` and `acos` lie on the real axis.
+outside `[-i, i]`, and those of `acosh` and `acos` lie on the real axis. In a format without a
+signed zero each cut takes the side from which a counterclockwise turn around its endpoint
+reaches it (C23 7.3.3): `asinh` from the right above `i` and from the left below `-i`
+(`Parts.imagCuts`), `acos` from above left of `-1` and from below right of `1`
+(`Parts.realCuts`), and `acosh` from above. The rotation in `casin z = -i casinh (i z)` keeps
+that sense, so `asin` takes the sides of `acos`.
 
 At a small argument each part of `asinh` and `asin` lies next to a part of the argument, a
 representable number. The inverse hyperbolic cosine then works with twice more bits, and the
@@ -91,11 +96,13 @@ def arcoshEnclosure (p q : Rat) (precision : Nat) : RationalInterval :=
   ⟨arcoshLower bounds.1 precision, arcoshUpper bounds.2 precision⟩
 
 /--
-A rational lower bound of the distance of the half difference of the distances to `±1`:
-`max 0 (1 - |q|) + p² / (4 (|p| + |q| + 1)²)`.
+A rational lower bound of the distance of the half difference of the distances to `±1` from
+`±1`: the larger of `1 - |q|` and `p² / (4 (|p| + |q| + 1)²)`, and at least zero. The half
+difference is at most `|q|` in magnitude, and its distance from `±1` is at least `p² / (2 (|p| +
+|q| + 1)²)`.
 -/
 def minorGap (p q : Rat) : Rat :=
-  max 0 (1 - |q|) + p ^ 2 / (4 * (|p| + |q| + 1) ^ 2)
+  max (max 0 (1 - |q|)) (p ^ 2 / (4 * (|p| + |q| + 1) ^ 2))
 
 /--
 `2 arctan √((1 - m) / (1 + m))` as a closed expression: the inverse cosine of `m` in `[0, 1]`
@@ -230,8 +237,10 @@ def asinhCore (z : ExecComplex fmt) : Parts fmt :=
       else if Model.isNaN z.im then ⟨.exact inf, .exact nan⟩
       else ⟨.exact inf, argPart fmt 1 1 1⟩
 
-/-- `casinh` before rounding, on every input: odd, and `casinh (conj z) = conj (casinh z)`. -/
-def asinhParts : ExecComplex fmt → Parts fmt := Parts.ofQuadrant true asinhCore
+/-- `casinh` before rounding: in a format with signed zeros it is odd and
+`casinh (conj z) = conj (casinh z)` on every input. In a format without one the cut below `-i`
+takes the side from the left (`Parts.imagCuts`). -/
+def asinhParts : ExecComplex fmt → Parts fmt := Parts.imagCuts (Parts.ofQuadrant true asinhCore)
 
 /--
 The complex inverse hyperbolic sine `casinh` (C23 7.3.6.2 and G.6.3.2), with branch cuts along
@@ -239,7 +248,9 @@ the imaginary axis outside `[-i, i]` and imaginary part in `[-π / 2, π / 2]`.
 
 For an IEEE descriptor and a finite argument, `asinh_eq` gives each exact part rounded once in
 the direction `mode`. The sign of a zero real part selects the side of a cut:
-`asinh (±0 + 2 i) = ±arcosh 2 + (π / 2) i` before rounding. In these examples from G.6.3.2,
+`asinh (±0 + 2 i) = ±arcosh 2 + (π / 2) i` before rounding. A format without a signed zero takes
+the side of C23 7.3.3, from the right above `i` and from the left below `-i`:
+`asinh (0 - 2 i) = -arcosh 2 - (π / 2) i`. In these examples from G.6.3.2,
 any input NaN has its sign bit clear:
 `asinh (+0 + 0 i) = +0 + 0 i`, `asinh (1 + ∞ i) = ∞ + (π / 2) i`, `asinh (∞ + i) = ∞ + 0 i`,
 `asinh (∞ + ∞ i) = ∞ + (π / 4) i`, `asinh (NaN + 0 i) = NaN + 0 i`, and
@@ -256,6 +267,8 @@ The complex inverse sine `casin` (C23 7.3.5.2), with branch cuts along the real 
 `[-1, 1]` and real part in `[-π / 2, π / 2]`. It is `-i casinh (i z)`, as C23 G.6.1 specifies,
 with both multiplications by `i` exact. For an IEEE descriptor and a finite argument, `asin_eq`
 gives each exact part rounded once in the direction `mode`. The special values come from `casinh`.
+In a format without a signed zero the cuts take the sides of C23 7.3.3 from those of `casinh`,
+from above left of `-1` and from below right of `1`, the sides that `acos` takes.
 -/
 def asin (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : ExecComplex fmt :=
   (asinParts z).round mode
@@ -279,7 +292,8 @@ def acoshCore (z : ExecComplex fmt) : Parts fmt :=
       else if Model.isNaN z.im then ⟨.exact inf, .exact nan⟩
       else ⟨.exact inf, argPart fmt (boxed z.re) 1 1⟩
 
-/-- `cacosh` before rounding, on every input: `cacosh (conj z) = conj (cacosh z)`. -/
+/-- `cacosh` before rounding, on every input, by conjugation: in a format with signed zeros
+`cacosh (conj z) = conj (cacosh z)`. -/
 def acoshParts : ExecComplex fmt → Parts fmt := Parts.ofUpperHalf acoshCore
 
 /--
@@ -299,12 +313,14 @@ def acosh (z : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest) : Ex
   (acoshParts z).round mode
 
 /--
-`cacos` before rounding, on every input: `cacos (conj z) = conj (cacos z)`, and
+`cacos` before rounding, on every input: in a format with signed zeros
+`cacos (conj z) = conj (cacos z)`, and
 `cacos z = -i cacosh z` where the imaginary sign bit is clear, special values included (compare
-C23 G.6.2.1 with G.6.3.1).
+C23 G.6.2.1 with G.6.3.1). In a format without a signed zero the cut right of `1` takes the side
+from below (`Parts.realCuts`).
 -/
 def acosParts : ExecComplex fmt → Parts fmt :=
-  Parts.ofUpperHalf fun z => (acoshCore z).mulNegI
+  Parts.realCuts (Parts.ofUpperHalf fun z => (acoshCore z).mulNegI)
 
 /--
 The complex inverse cosine `cacos` (C23 7.3.5.1 and G.6.2.1), with branch cuts along the real
@@ -312,7 +328,9 @@ axis outside `[-1, 1]` and real part in `[0, π]`.
 
 For an IEEE descriptor and a finite argument, `acos_eq` gives each exact part rounded once in
 the direction `mode`. The sign of a zero imaginary part selects the side of a cut:
-`acos (2 ± 0 i) = +0 ∓ arcosh 2 i` before rounding. In these examples from G.6.2.1,
+`acos (2 ± 0 i) = +0 ∓ arcosh 2 i` before rounding. A format without a signed zero takes the
+side of C23 7.3.3, from above left of `-1` and from below right of `1`:
+`acos (2 + 0 i) = 0 + arcosh 2 i`. In these examples from G.6.2.1,
 any input NaN has its sign bit clear:
 `acos (±0 + +0 i) = π / 2 - 0 i`, `acos (x + ∞ i) = π / 2 - ∞ i` for finite `x`,
 `acos (-∞ + i) = π - ∞ i`, `acos (∞ + i) = +0 - ∞ i`, `acos (-∞ + ∞ i) = 3 π / 4 - ∞ i`,

@@ -29,8 +29,9 @@ cancellation theorems (`addFinite?_eq_zero_of_toRat_add_eq_zero` and its multipl
 that signed zero at the encoding level.
 
 Division rounds a numerator and denominator whose signed quotient is the exact rational quotient
-(`divValue_eq_quantizedRatValue`). For nearest-even rounding in an IEEE format, a finite quotient
-is the correctly rounded real quotient (`toReal_divFinite?_nearest`). A zero dividend gives the
+(`divValue_eq_quantizedRatValue`). Under `QuantizationPolicy.nearest`, nearest-even rounding with
+native overflow and gradual underflow, a finite quotient in an IEEE format is the correctly rounded
+real quotient (`toReal_divFinite?_nearest`). A zero dividend gives the
 zero signed by the exclusive or of the operand signs under every policy
 (`divFinite?_eq_zero_of_toRat_eq_zero`).
 -/
@@ -282,8 +283,9 @@ theorem divFinite?_eq_zero_of_toRat_eq_zero (fmt : FloatFormat) (policy : Quanti
   exact Policy.roundRat_num_zero fmt policy entropy _ _ (divOperands_spec dx dy hdy').1
 
 /--
-Nearest-even finite division in an IEEE format is the correctly rounded real quotient: a finite
-result of `divFinite?` is `roundAt fmt (toReal x / toReal y)`. A successful division already has
+Under `QuantizationPolicy.nearest` (nearest-even rounding, native overflow, gradual underflow),
+finite division in an IEEE format is the correctly rounded real quotient: a finite result of
+`divFinite?` is `roundAt fmt (toReal x / toReal y)`. A successful division already has
 finite operands and a nonzero divisor.
 -/
 theorem toReal_divFinite?_nearest {fmt : FloatFormat} (hfmt : fmt.isIEEE = true) (entropy : Nat)

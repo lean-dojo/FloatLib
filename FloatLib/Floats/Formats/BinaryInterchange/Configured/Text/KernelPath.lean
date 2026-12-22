@@ -29,9 +29,8 @@ plan, style and rounding direction:
   value is the length of a list, a formatted value is compared with a string as a list of
   characters, and a formatted value that is read back never becomes a string.
 
-Text that does not scan as it stands (spaces around a number, an error) is read by the
-reference parser on the string. Lean's kernel evaluates its string functions in a file that is
-not a `module`, and does not see their definitions in a `module`.
+The white space around a number is removed on the list of characters too, so padded, malformed
+and empty text need no function on strings that Lean's kernel would have to evaluate.
 -/
 
 @[expose] public section

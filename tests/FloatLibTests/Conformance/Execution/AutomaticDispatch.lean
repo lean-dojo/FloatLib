@@ -436,6 +436,52 @@ example :
   rfl
 
 /--
+For every descriptor, the two-word square-root and FMA routes are exactly the layouts those kernels
+serve, and outside them the kernels decline every operand. So the planner never offers, and
+`#float_info` never reports, a two-word kernel that cannot run.
+-/
+example (format : FloatFormat) :
+    (Descriptor.Plan.structuralRoute? format .sqrt = some .fixedLimbs ↔
+        Model.NativePair.SqrtEligible format) ∧
+      (Descriptor.Plan.structuralRoute? format .fma = some .fixedLimbs ↔
+        Model.NativePair.FmaEligible format) := by
+  constructor <;>
+  · unfold Descriptor.Plan.structuralRoute?
+    split_ifs <;> simp_all
+
+example (format : FloatFormat) (x y z : Model format) :
+    (¬Model.NativePair.SqrtEligible format → Model.NativePair.sqrtNormal? x = none) ∧
+      (¬Model.NativePair.FmaEligible format →
+        Model.NativePair.fmaFiniteWords? format (Model.NativePair.toWords x)
+          (Model.NativePair.toWords y) (Model.NativePair.toWords z) = none) := by
+  constructor <;> intro h
+  · simp [Model.NativePair.sqrtNormal?, h]
+  · simp [Model.NativePair.fmaFiniteWords?, h]
+
+/--
+On two-word layouts outside those limits the planner selects the exact baseline: square root of
+`ExecFloat.Binary 6 121` (bias 31, not above 121 fraction bits) and `ExecFloat.Binary 3 124`
+(bias 3), FMA of `ExecFloat.Binary 6 121` (121 fraction bits) and `ExecFloat.Binary 33 90`
+(33 exponent bits). The other operations, and the layouts within the limits, keep the two-word
+kernels.
+-/
+example :
+    [ (ExecFloat.Sqrt.selectedCandidate (F := ExecFloat.Binary.Family 6 121)).kind
+    , (ExecFloat.Sqrt.selectedCandidate (F := ExecFloat.Binary.Family 3 124)).kind
+    , (ExecFloat.Fma.selectedCandidate (F := ExecFloat.Binary.Family 6 121)).kind
+    , (ExecFloat.Fma.selectedCandidate (F := ExecFloat.Binary.Family 33 90)).kind
+    , (ExecFloat.Sqrt.selectedCandidate (F := ExecFloat.Binary.Family 33 90)).kind
+    , (ExecFloat.Fma.selectedCandidate (F := ExecFloat.Binary.Family 7 120)).kind
+    , (ExecFloat.Add.selectedCandidate (F := ExecFloat.Binary.Family 6 121)).kind
+    , (ExecFloat.Mul.selectedCandidate (F := ExecFloat.Binary.Family 33 90)).kind
+    , (ExecFloat.Sqrt.selectedCandidate (F := Binary128Family)).kind
+    , (ExecFloat.Fma.selectedCandidate (F := Binary128Family)).kind
+    ] =
+      [ .generic, .generic, .generic, .generic, .fixedLimbs
+      , .fixedLimbs, .fixedLimbs, .fixedLimbs, .fixedLimbs, .fixedLimbs ] := by
+  rfl
+
+/--
 Balanced OCP FP8 amortizes all admissible direct-byte tables and keeps FMA on the exact baseline.
 -/
 example :

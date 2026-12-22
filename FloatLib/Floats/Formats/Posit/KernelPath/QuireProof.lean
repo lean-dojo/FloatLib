@@ -231,11 +231,14 @@ theorem addDyadic_eq (acc : Quire.Model format) (d : FloatLib.Numerics.Dyadic) (
     (Quire.Model.addDyadic acc d).toNatBits =
       quireAccumulate format.payloadBits acc.toNatBits (if s then 1 else 0) c := by
   unfold Quire.Model.addDyadic
-  rw [ite_eq_right (by simp [hacc]), ite_eq_right (by omega), hcoef,
-    quireAccumulate_eq acc hacc]
+  rw [ite_eq_right (by simp [hacc]),
+    (Quire.Model.isAligned_iff d).mpr (Quire.Model.aligned_of_scaleExponent_le hscale)]
+  rw [Bool.not_true, ite_eq_right (by decide), hcoef, quireAccumulate_eq acc hacc]
 
-/-- The quire coefficient of the dyadic of a posit word, with an optional sign flip. -/
-theorem coefficient_fields (x : Model format) (flip : Bool) :
+/-- The quire coefficient of the dyadic of a posit word at or above the quire scale, with an
+optional sign flip. -/
+theorem coefficient_fields (x : Model format) (flip : Bool)
+    (hscale : Quire.scaleExponent format ≤ (fields x).exponent) :
     Quire.Model.coefficientOfDyadic format (if flip then (fields x).neg else fields x) =
       if (Bool.xor x.signBit flip) then
         -(((significand 2 x.magnitudeBits (tailLength format.payloadBits x.magnitudeBits) *
@@ -255,9 +258,9 @@ theorem coefficient_fields (x : Model format) (flip : Bool) :
         (bias format.payloadBits 2 + 16) := by
     rw [scaleExponent_eq]
     omega
+  rw [Quire.Model.coefficientOfDyadic_of_scaleExponent_le (by cases flip <;> exact hscale)]
   cases flip <;> cases hs : x.signBit <;>
-    simp [Quire.Model.coefficientOfDyadic, FloatLib.Numerics.Dyadic.signedSignificand, fields,
-      hs, hshift]
+    simp [FloatLib.Numerics.Dyadic.signedSignificand, fields, hs, hshift]
 
 /-- The exponent of the dyadic of a posit word is at least the exponent of the smallest positive
 posit. -/
@@ -296,10 +299,13 @@ theorem addDyadic_zero (acc : Quire.Model format) (d : FloatLib.Numerics.Dyadic)
     (hacc : acc.isNaR = false) (hscale : Quire.scaleExponent format ≤ d.exponent)
     (hzero : d.significand = 0) : Quire.Model.addDyadic acc d = acc := by
   have hcoef : Quire.Model.coefficientOfDyadic format d = 0 := by
+    rw [Quire.Model.coefficientOfDyadic_of_scaleExponent_le hscale]
     cases hn : d.negative <;>
-      simp [Quire.Model.coefficientOfDyadic, FloatLib.Numerics.Dyadic.signedSignificand, hn, hzero]
+      simp [FloatLib.Numerics.Dyadic.signedSignificand, hn, hzero]
   unfold Quire.Model.addDyadic
-  rw [ite_eq_right (by simp [hacc]), ite_eq_right (by omega), hcoef, Int.add_zero,
+  rw [ite_eq_right (by simp [hacc]),
+    (Quire.Model.isAligned_iff d).mpr (Quire.Model.aligned_of_scaleExponent_le hscale)]
+  rw [Bool.not_true, ite_eq_right (by decide), hcoef, Int.add_zero,
     ofCoefficient_coefficient acc hacc]
 
 /--
@@ -334,13 +340,15 @@ theorem quireAddPosit_eq (acc : Quire.Model format) (x : Model format) (flip : B
   have hexp : (if flip then (fields x).neg else fields x).exponent = (fields x).exponent := by
     cases flip <;> rfl
   have hmin := minPositive_le_fields x hx hx0
-  rw [addDyadic_eq acc _ (Bool.xor x.signBit flip) _ hacc' (by omega) (coefficient_fields x flip)]
+  rw [addDyadic_eq acc _ (Bool.xor x.signBit flip) _ hacc' (by omega)
+    (coefficient_fields x flip (by omega))]
   simp only [magnitude_eq, sign_eq, xor_sign]
   kernel_notation
 
-/-- The quire coefficient of the product of the dyadics of two posit words, with an optional
-sign flip. -/
-theorem coefficient_mul_fields (x y : Model format) (flip : Bool) :
+/-- The quire coefficient of the product of the dyadics of two posit words at or above the quire
+scale, with an optional sign flip. -/
+theorem coefficient_mul_fields (x y : Model format) (flip : Bool)
+    (hscale : Quire.scaleExponent format ≤ (fields x).exponent + (fields y).exponent) :
     Quire.Model.coefficientOfDyadic format
         (if flip then (FloatLib.Numerics.Dyadic.mul (fields x) (fields y)).neg
           else FloatLib.Numerics.Dyadic.mul (fields x) (fields y)) =
@@ -373,8 +381,9 @@ theorem coefficient_mul_fields (x y : Model format) (flip : Bool) :
         (2 * bias format.payloadBits 2 + 16) := by
     rw [scaleExponent_eq]
     omega
+  rw [Quire.Model.coefficientOfDyadic_of_scaleExponent_le (by cases flip <;> exact hscale)]
   cases flip <;> cases hsx : x.signBit <;> cases hsy : y.signBit <;>
-    simp [Quire.Model.coefficientOfDyadic, FloatLib.Numerics.Dyadic.signedSignificand,
+    simp [FloatLib.Numerics.Dyadic.signedSignificand,
       FloatLib.Numerics.Dyadic.mul, FloatLib.Numerics.Dyadic.mulFields, fields, hsx, hsy, hshift]
 
 /--
@@ -438,7 +447,7 @@ theorem quireAddProduct_eq (acc : Quire.Model format) (x y : Model format) (flip
   obtain rfl := Option.some.inj hdx
   obtain rfl := Option.some.inj hdy
   rw [ite_eq_right h0, addDyadic_eq acc _ (Bool.xor (Bool.xor x.signBit y.signBit) flip) _ hacc'
-    (by omega) (coefficient_mul_fields x y flip)]
+    (by omega) (coefficient_mul_fields x y flip (by omega))]
   simp only [magnitude_eq, sign_eq, xor_sign]
   kernel_notation
 
@@ -567,7 +576,8 @@ theorem pToQ_eq_qAddP (x : Model format) :
       have hm := Quire.Model.minPositive_exponent_le_exponent_of_toDyadic?_eq_some x d hd
       simp only [Quire.Model.addDyadic, Quire.Model.isNaR_zero, Bool.false_eq_true, ite_false,
         Quire.Model.coefficient_zero, Int.zero_add]
-      rw [ite_eq_right (by omega)]
+      rw [(Quire.Model.isAligned_iff d).mpr (Quire.Model.aligned_of_scaleExponent_le (by omega))]
+      rfl
 
 /-- The word of the zero quire is zero. -/
 theorem quire_zero_toNatBits (format : Format) : (Quire.Model.zero format).toNatBits = 0 := by
@@ -575,8 +585,9 @@ theorem quire_zero_toNatBits (format : Format) : (Quire.Model.zero format).toNat
   simp
 
 /--
-Posit Standard (2022), §5.11: `quireRound` on a quire word is the encoding of the posit nearest
-to the quire by §4.1, NaR for NaR, for every width.
+Posit Standard (2022), §5.11: `quireRound` on a quire word is the encoding of the posit that the
+rounding of §4.1 gives the quire, the appended-bit threshold with ties to an even code (not
+nearest-value rounding where the exponent field is cut short), NaR for NaR, for every width.
 -/
 theorem quireRound_eq (q : Quire.Model format) :
     quireRound format.payloadBits q.toNatBits = (Quire.Model.qToP q).toNatBits := by

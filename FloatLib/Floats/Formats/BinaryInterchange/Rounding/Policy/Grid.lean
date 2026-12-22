@@ -19,9 +19,10 @@ import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Exact
 `roundRatScaled fmt sign mantissa 1 exponent` rounds the dyadic number
 `±mantissa * 2 ^ exponent` to nearest-even. When that number is already a value of the grid of
 `fmt` and its magnitude is at most the largest finite one, the result is finite and denotes it
-(`roundRatScaled_of_grid`), and it carries the sign bit `sign` (`signBit_roundRatScaled_of_grid`).
-This holds for every descriptor: the conventional IEEE ones, the formats without an infinity
-such as OCP E4M3, the formats with one zero, and the formats in which every encoding is finite.
+(`roundRatScaled_of_grid`), and a nonzero number carries the sign bit `sign`
+(`signBit_roundRatScaled_of_grid`). This holds for every descriptor: the conventional IEEE ones,
+the formats without an infinity such as OCP E4M3, the formats with one zero, and the formats in
+which every encoding is finite.
 The rounding of a located real number in a chosen direction delivers its result through this
 function, so its contract reaches every descriptor from here.
 
@@ -113,7 +114,7 @@ theorem signBit_eq_true_of_toReal_neg {fmt : FloatFormat} {x : Model fmt}
   | true => rfl
   | false => exact absurd (toReal_nonneg_of_signBit_eq_false hbit) (not_le.mpr hnegative)
 
-/-- A grid value that is delivered exactly carries the sign bit it was given. -/
+/-- A nonzero grid value that is delivered exactly carries the sign bit it was given. -/
 theorem signBit_roundRatScaled_of_grid (fmt : FloatFormat) (sign : Bool) {mantissa : Nat}
     (hmantissa : mantissa ≠ 0) (exponent : Int)
     (hgrid : roundAt fmt (signedScaledRatToReal sign mantissa 1 exponent) =

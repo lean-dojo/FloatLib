@@ -15,10 +15,12 @@ public import FloatLib.Floats.Formats
 A report titles a theorem group "about T values" only when the group is stated about values of
 `T`. A configured posit lists its own theorems, including those of the packed kernels its storage
 uses, then the proof model's and the quire's, each reached by a named function; the proof model's
-report lists no configured theorem. A configured fixed-point value is split from its code in the
-same way. A report whose groups are about several types, such as P3109's or `Float32`'s, uses one
-neutral heading. This module uses the module system, so the reports also check that every theorem
-they list is visible to a module that imports the families.
+report lists no configured theorem. The quire report names the standard's rounding of `qToP`, which
+is not nearest-value rounding, and the logarithmic report says that addition is not supplied and
+division, which would be exact, not implemented. A configured fixed-point value is split from its
+code in the same way. A report whose groups are about several types, such as P3109's or
+`Float32`'s, uses one neutral heading. This module uses the module system, so the reports also
+check that every theorem they list is visible to a module that imports the families.
 -/
 
 public meta section
@@ -71,6 +73,27 @@ run_cmd liftTermElabM do
         lists section_.surfaces ``Quire.Model.toRat?_pToQ &&
         !lists profile.theoremSurfaces ``Quire.Model.toRat?_pToQ do
       throwError "a posit report lists the quire theorems outside the section about the quire"
+  -- `qToP` rounds by the Posit Standard's appended-bit threshold, which is not nearest-value
+  -- rounding: the quire report does not call it nearest.
+  let quire := Quire.FloatInfo.profile 8
+  let some exit := quire.rounding.find? (·.label == "quire to posit")
+    | throwError "the quire report has no rounding entry for the exit to a posit"
+  unless (exit.value.splitOn "appended-bit threshold").length == 2 &&
+      (exit.value.splitOn "nearest with ties").length == 1 do
+    throwError "the quire report calls the rounding of qToP nearest: {exit.value}"
+  -- A sum of two integral powers of the radix is in general not one, and a quotient is: the
+  -- logarithmic report gives addition and division their own reasons.
+  let logarithmic := FloatLib.Floats.Formats.Logarithmic.FloatInfo.Command.profile 2
+  let reason (label : String) : TermElabM String := do
+    let some entry := logarithmic.rounding.find? (·.label == label)
+      | throwError "the logarithmic report has no rounding entry for {label}"
+    return entry.value
+  let addition ← reason "addition"
+  let division ← reason "division"
+  unless (addition.splitOn "not supplied").length == 2 &&
+      (division.splitOn "not implemented").length == 2 &&
+      (division.splitOn "would be exact").length == 2 do
+    throwError "the logarithmic report gives division the reason of addition: {division}"
 
 end
 

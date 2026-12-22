@@ -389,13 +389,25 @@ theorem eval_ifLe (env : Nat → Nat) (x y atMost other : Expr) (a b t f : Nat)
     eval (ifLe x y atMost other) env = Bool.casesOn (motive := fun _ => Nat) (Nat.ble a b) f t := by
   subst hx hy ht hf; rfl
 
-/-- `ifLe` on a successor denotes the case distinction on `Nat.blt`. -/
+/-- `ifLe` with the compared numbers and the branches exchanged denotes the case distinction on
+`Nat.blt`. -/
 theorem eval_ifLt (env : Nat → Nat) (x y below other : Expr) (a b t f : Nat)
     (hx : eval x env = a) (hy : eval y env = b) (ht : eval below env = t)
     (hf : eval other env = f) :
-    eval (ifLe (add x (const 1)) y below other) env =
+    eval (ifLe y x other below) env =
       Bool.casesOn (motive := fun _ => Nat) (Nat.blt a b) f t := by
-  subst hx hy ht hf; rfl
+  subst hx hy ht hf
+  change Bool.casesOn (motive := fun _ => Nat) (Nat.ble (eval y env) (eval x env))
+    (eval below env) (eval other env) = _
+  rcases Nat.lt_or_ge (eval x env) (eval y env) with h | h
+  · have hble : Nat.ble (eval y env) (eval x env) = false :=
+      Bool.eq_false_iff.mpr fun hle => absurd (Nat.le_of_ble_eq_true hle) (by omega)
+    have hblt : Nat.blt (eval x env) (eval y env) = true := Nat.ble_eq_true_of_le h
+    rw [hble, hblt]
+  · have hble : Nat.ble (eval y env) (eval x env) = true := Nat.ble_eq_true_of_le h
+    have hblt : Nat.blt (eval x env) (eval y env) = false :=
+      Bool.eq_false_iff.mpr fun hlt => absurd (Nat.le_of_ble_eq_true hlt) (by omega)
+    rw [hble, hblt]
 
 /-- `bind` denotes the body applied to what the value denotes. -/
 theorem eval_bind (env : Nat → Nat) (value body : Expr) (a : Nat) (f : Nat → Nat)

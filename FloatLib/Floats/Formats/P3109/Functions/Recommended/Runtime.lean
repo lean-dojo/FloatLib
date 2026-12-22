@@ -29,6 +29,10 @@ one zero and one NaN, a NaN operand gives NaN, and a pole at zero gives NaN, as 
 does not have. So `Pown`, `Rootn`, `Pow` and `Powr` of zero with a finite negative exponent or
 degree are NaN, and so is `Compound` of -1 with a negative exponent. The logarithms send the
 zero of their argument to negative infinity, as `Log`, `Log2` and `LogOnePlus` do.
+
+The NaN rule takes precedence over the cases where IEEE 754-2019 returns one at a quiet NaN
+operand: `Pow` of NaN to the power zero and of one to the power NaN, `Pown` of NaN with the
+exponent zero and `Compound` of NaN with the exponent zero are NaN here.
 -/
 
 @[expose] public section
@@ -89,27 +93,15 @@ def root (degree : Int) : NumericalValue Rat → NumericalValue FunctionExpr
   | .exceptional _ => .exceptional .nan
 
 /--
-The integer power `x ^ exponent`: one for the exponent zero, the exact rational power of a
-nonzero finite operand, zero at zero for a positive exponent and NaN for a negative one, and at
-an infinity the infinity of the sign of the power for a positive exponent and zero for a
-negative one.
--/
-def integerPower (exponent : Int) : NumericalValue Rat → NumericalValue FunctionExpr
-  | .finite argument =>
-      if exponent = 0 then .finite (.rational 1)
-      else if argument = 0 then
-        if 0 < exponent then .finite (.rational 0) else .exceptional .nan
-      else .finite (.rational (argument ^ exponent))
-  | .infinity negative =>
-      if exponent = 0 then .finite (.rational 1)
-      else if exponent < 0 then .finite (.rational 0)
-      else .infinity (negative && exponent % 2 != 0)
-  | .exceptional _ => .exceptional .nan
-
-/--
-The power `x ^ y` of IEEE 754-2019 §9.2.1 on closed operands. A finite negative base needs an
-integral exponent. An infinite exponent gives one for a base of magnitude one, and zero or
-positive infinity as the magnitude of the base is below or above one.
+The power `x ^ y` of IEEE 754-2019 §9.2.1 on closed operands, under the report's rule that a NaN
+operand gives NaN: NaN to the power zero and one to the power NaN are NaN, where IEEE `pow`
+returns one. A finite negative base needs an integral exponent. An infinite exponent gives one
+for a finite base of magnitude one. Otherwise positive infinity as exponent gives zero or
+positive infinity as the magnitude of the base is below or above one, and negative infinity the
+reverse. An infinite base gives one at a zero
+exponent, zero at a negative one and an infinity at a positive one, negative only for a negative
+base and an odd integer exponent. An infinite base to the exponent negative infinity gives zero,
+and to positive infinity positive infinity.
 -/
 def power : NumericalValue Rat → NumericalValue Rat → NumericalValue FunctionExpr
   | .exceptional _, _ | _, .exceptional _ => .exceptional .nan
@@ -133,6 +125,18 @@ def power : NumericalValue Rat → NumericalValue Rat → NumericalValue Functio
       else .infinity (negative && decide (exponent.den = 1) && exponent.num % 2 != 0)
   | .infinity _, .infinity negative =>
       if negative then .finite (.rational 0) else .infinity false
+
+/--
+The integer power `x ^ exponent`, `power` at an integral exponent: one for the exponent zero,
+zero at zero for a positive exponent and NaN for a negative one, at an infinity the infinity of
+the sign of the power for a positive exponent and zero for a negative one, and at a nonzero finite
+operand the power of its magnitude, negated for a negative operand and an odd exponent. The
+projection compares that power with each rounding threshold, and a long power by logarithm
+enclosures without forming it (`RationalPower.compare`), so a huge exponent costs about as much as
+a small one. A NaN operand gives NaN, also with the exponent zero, where IEEE `pown` returns one.
+-/
+def integerPower (exponent : Int) (input : NumericalValue Rat) : NumericalValue FunctionExpr :=
+  power input (.finite exponent)
 
 /--
 The power `x ^ y` as `exp (y * log x)` (IEEE 754-2019 `powr`) on closed operands: a negative
@@ -161,16 +165,18 @@ def positivePower : NumericalValue Rat → NumericalValue Rat → NumericalValue
 /--
 The compound interest `(1 + x) ^ exponent` of IEEE 754-2019 §9.2.1 on a closed operand: NaN
 below -1, and at -1 zero for a positive exponent, one for the exponent zero and NaN for a
-negative one.
+negative one. A NaN operand gives NaN, also with the exponent zero, where IEEE `compound` returns
+one. Above -1 it is the power of `1 + x`, which the projection compares with each rounding
+threshold as `integerPower` does, without forming a long power.
 -/
 def compound (exponent : Int) : NumericalValue Rat → NumericalValue FunctionExpr
   | .finite argument =>
-      if argument < -1 then .exceptional .nan
+      if hbelow : argument < -1 then .exceptional .nan
       else if argument = -1 then
         if exponent = 0 then .finite (.rational 1)
         else if 0 < exponent then .finite (.rational 0)
         else .exceptional .nan
-      else .finite (.rational ((1 + argument) ^ exponent))
+      else .finite (.power (1 + argument) exponent (by linarith [not_lt.mp hbelow]))
   | .infinity negative =>
       if negative then .exceptional .nan
       else if exponent = 0 then .finite (.rational 1)
@@ -237,14 +243,16 @@ negative degree, projected once into `target`. -/
   Rootn input 3 target mode saturation
 
 /-- IEEE 754-2019 §9.2 `pown`: the exact integer power `x ^ exponent`, projected once into
-`target`. -/
+`target`. A NaN operand gives NaN, also with the exponent zero, where IEEE `pown` returns one. -/
 @[inline] def Pown (input : ExecFloat.P3109 format) (exponent : Int) (target : Format := format)
     (mode : RoundingMode := .nearest) (saturation : SaturationMode := .none) :
     ExecFloat.P3109 target :=
   projectFunction (Functions.integerPower exponent input.toClosedRat) mode saturation
 
-/-- IEEE 754-2019 §9.2 `pow`: the exact `x ^ y`, with independent formats of the base, the
-exponent and the result, projected once into `target`. -/
+/-- IEEE 754-2019 §9.2 `pow` under the report's rule that a NaN operand gives NaN: the exact
+`x ^ y`, with independent formats of the base, the exponent and the result, projected once into
+`target`. NaN to the power zero and one to the power NaN are NaN, where IEEE `pow` returns
+one. -/
 @[inline] def Pow {exponentFormat : Format} (base : ExecFloat.P3109 format)
     (exponent : ExecFloat.P3109 exponentFormat) (target : Format := format)
     (mode : RoundingMode := .nearest) (saturation : SaturationMode := .none) :
@@ -260,7 +268,8 @@ projected once into `target`. -/
   projectFunction (Functions.positivePower base.toClosedRat exponent.toClosedRat) mode saturation
 
 /-- IEEE 754-2019 §9.2 `compound`: the exact `(1 + x) ^ exponent`, projected once into
-`target`. -/
+`target`. A NaN operand gives NaN, also with the exponent zero, where IEEE `compound` returns
+one. -/
 @[inline] def Compound (input : ExecFloat.P3109 format) (exponent : Int)
     (target : Format := format) (mode : RoundingMode := .nearest)
     (saturation : SaturationMode := .none) : ExecFloat.P3109 target :=

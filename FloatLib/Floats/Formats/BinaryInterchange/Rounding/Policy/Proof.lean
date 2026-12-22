@@ -87,11 +87,6 @@ theorem roundDyadic_nearest_eq_execFloat (fmt : FloatFormat) (entropy : Nat)
       Model.roundDyadic fmt value :=
   rfl
 
-/-- Embedding an IEEE direction into the policy vocabulary and back is the identity. -/
-@[simp] theorem ieeeRoundingMode?_toRoundingMode (mode : IEEERoundingMode) :
-    ieeeRoundingMode? mode.toRoundingMode = some mode := by
-  cases mode <;> rfl
-
 /-- A native-overflow, gradual-underflow policy built from an IEEE direction names that
 direction. -/
 @[simp] theorem policyIEEERoundingMode?_toRoundingMode (mode : IEEERoundingMode) :
@@ -122,33 +117,38 @@ theorem overflowResult_native_eq_directedOverflow (fmt : FloatFormat) (rounding 
       directedOverflow fmt sign (overflowRoundsMagnitudeUp rounding sign) :=
   rfl
 
-/-- Nearest rounding overflows to the format's native overflow value. -/
+/-- With native overflow, nearest rounding overflows to the format's native overflow value. -/
 theorem overflowResult_native_nearest (fmt : FloatFormat) (sign : Bool) :
     overflowResult fmt .native .nearest sign = nativeOverflow fmt sign :=
   rfl
 
-/-- Nearest rounding with ties away from zero overflows to the format's native overflow value. -/
+/-- With native overflow, nearest rounding with ties away from zero overflows to the format's native
+overflow value. -/
 theorem overflowResult_native_nearestAway (fmt : FloatFormat) (sign : Bool) :
     overflowResult fmt .native .nearestAway sign = nativeOverflow fmt sign :=
   rfl
 
-/-- Rounding away from zero overflows to the format's native overflow value of either sign. -/
+/-- With native overflow, rounding away from zero overflows to the format's native overflow value of
+either sign. -/
 theorem overflowResult_native_away (fmt : FloatFormat) (sign : Bool) :
     overflowResult fmt .native .away sign = nativeOverflow fmt sign :=
   rfl
 
-/-- Toward-zero rounding saturates to the largest finite magnitude with the requested sign. -/
+/-- With native overflow, toward-zero rounding saturates to the largest finite magnitude with the
+requested sign. -/
 theorem overflowResult_native_towardZero (fmt : FloatFormat) (sign : Bool) :
     overflowResult fmt .native .towardZero sign = maxFinite fmt sign :=
   rfl
 
-/-- Positive-direction rounding selects native positive overflow and saturates negative overflow. -/
+/-- With native overflow, rounding up overflows to the format's native overflow value for a positive
+result and to the most negative finite value for a negative one. -/
 theorem overflowResult_native_up (fmt : FloatFormat) (sign : Bool) :
     overflowResult fmt .native .up sign =
       if sign then maxFinite fmt true else nativeOverflow fmt false := by
   cases sign <;> rfl
 
-/-- Negative-direction rounding selects native negative overflow and saturates positive overflow. -/
+/-- With native overflow, rounding down overflows to the format's native overflow value for a
+negative result and to the largest finite value for a positive one. -/
 theorem overflowResult_native_down (fmt : FloatFormat) (sign : Bool) :
     overflowResult fmt .native .down sign =
       if sign then nativeOverflow fmt true else maxFinite fmt false := by

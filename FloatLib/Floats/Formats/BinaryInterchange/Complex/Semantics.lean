@@ -372,11 +372,41 @@ structure DivFinite {fmt : FloatFormat} (x y : ExecComplex fmt) : Prop where
       Internal.DivBranchFinite (Internal.swap x) (Internal.swap y)
     else Internal.DivBranchFinite x y
 
+/-- Under the obligations of a branch, its denominator does not overflow. -/
+theorem Internal.denominatorOverflows_eq_false {fmt : FloatFormat} (x y : ExecComplex fmt)
+    (h : Internal.DivBranchFinite x y) : Internal.denominatorOverflows x y = false := by
+  simp [Internal.denominatorOverflows, h.denominator]
+
+/-- Under the obligations of a branch, its numerators do not overflow. -/
+theorem Internal.numeratorOverflows_eq_false {fmt : FloatFormat} (x y : ExecComplex fmt)
+    (h : Internal.DivBranchFinite x y) : Internal.numeratorOverflows x y = false := by
+  simp [Internal.numeratorOverflows, h.re_numerator, h.im_numerator]
+
+/-- Under `DivFinite` no intermediate of the selected branch overflows, so `x / y` is
+`Internal.divRatio x y`, Smith's formula on the operands themselves. -/
+theorem div_eq_divRatio {fmt : FloatFormat} (x y : ExecComplex fmt) (h : DivFinite x y) :
+    x / y = Internal.divRatio x y := by
+  change div x y = _
+  have hbranch := h.branch
+  have hguard : Internal.divDenominatorOverflows x y = false ∧
+      Internal.divNumeratorOverflows x y = false := by
+    unfold Internal.divDenominatorOverflows Internal.divNumeratorOverflows
+    split
+    next hb =>
+      rw [ite_eq_left hb] at hbranch
+      exact ⟨Internal.denominatorOverflows_eq_false _ _ hbranch,
+        Internal.numeratorOverflows_eq_false _ _ hbranch⟩
+    next hb =>
+      rw [ite_eq_right hb] at hbranch
+      exact ⟨Internal.denominatorOverflows_eq_false _ _ hbranch,
+        Internal.numeratorOverflows_eq_false _ _ hbranch⟩
+  simp [div, hguard.1, hguard.2]
+
 /-- The selected division branch produces finite components under `DivFinite`. -/
 theorem isFinite_div {fmt : FloatFormat} (x y : ExecComplex fmt) (h : DivFinite x y) :
     isFinite (x / y) = true := by
-  change isFinite (div x y) = true
-  unfold div
+  rw [div_eq_divRatio x y h]
+  unfold Internal.divRatio
   split
   next hb =>
     have hbranch := h.branch
@@ -391,8 +421,8 @@ theorem isFinite_div {fmt : FloatFormat} (x y : ExecComplex fmt) (h : DivFinite 
 theorem toComplex_div_eq_roundedDiv {fmt : FloatFormat} (x y : ExecComplex fmt)
     (hfmt : fmt.isIEEE = true) (h : DivFinite x y) :
     toComplex (x / y) = roundedDiv fmt (toComplex x) (toComplex y) := by
-  change toComplex (div x y) = _
-  unfold div roundedDiv
+  rw [div_eq_divRatio x y h]
+  unfold Internal.divRatio roundedDiv
   have hbranch := h.branch
   split
   next hb =>

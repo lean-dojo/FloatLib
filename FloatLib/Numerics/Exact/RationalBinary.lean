@@ -188,6 +188,21 @@ abbrev applyScaled {α : Sort*} (observe : Nat → Nat → α) (numerator denomi
       (numerator, Nat.shiftLeft denominator (shift + 1)) :=
   rfl
 
+/--
+Scaling shifts the numerator by the positive part of the exponent and the denominator by its
+negative part, for every exponent.
+-/
+theorem scaleByPowerOfTwo_eq_shifts (numerator denominator : Nat) (exponent : Int) :
+    scaleByPowerOfTwo numerator denominator exponent =
+      (numerator <<< exponent.toNat, denominator <<< (-exponent).toNat) := by
+  cases exponent with
+  | ofNat shift =>
+      have hnegative : (-Int.ofNat shift).toNat = 0 := by
+        cases shift <;> rfl
+      rw [hnegative]
+      rfl
+  | negSucc shift => rfl
+
 /-- Shifting the natural pair multiplies its quotient by `2 ^ exponent` in any semifield. -/
 theorem div_scaleByPowerOfTwo {K : Type*} [Semifield K] (numerator denominator : ℕ) (exponent : ℤ) :
     ((scaleByPowerOfTwo numerator denominator exponent).1 : K) /

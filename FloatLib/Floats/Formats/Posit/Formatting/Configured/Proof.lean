@@ -17,7 +17,8 @@ import FloatLib.Floats.Formats.Posit.Configured.Storage.Family.Proof
 
 A configured posit survives a trip through its decimal string, for every supported storage
 carrier and posit width, because the model preserves values exactly and the codec has an inverse
-law.
+law. A decimal literal is its exact value rounded once (`ofScientific_eq_ofRat`), although the
+instance clamps a far-out decimal exponent before forming the rational.
 -/
 
 @[expose] public section
@@ -49,6 +50,25 @@ theorem toModel_parse (input : String) :
 @[simp] theorem parse_toString (value : Value) :
     parse (toString value) = .ok value :=
   parse_display value
+
+/--
+A decimal literal is its exact rational value rounded once, for every width and carrier. The
+instance clamps the decimal exponent first (`Model.clampDecimal`), and
+`Model.roundRat_clampDecimal` shows that the clamping leaves the rounded posit unchanged.
+-/
+theorem ofScientific_eq_ofRat (mantissa : Nat) (exponentSign : Bool) (decimalExponent : Nat) :
+    (OfScientific.ofScientific mantissa exponentSign decimalExponent : Value) =
+      ofRat (OfScientific.ofScientific mantissa exponentSign decimalExponent : Rat) := by
+  change ofModel (Model.roundRat format _) = ofModel (Model.roundRat format _)
+  rw [Model.roundRat_clampDecimal]
+  congr 2
+  cases exponentSign
+  · rw [show (OfScientific.ofScientific mantissa false decimalExponent : Rat) =
+      ((mantissa * 10 ^ decimalExponent : Nat) : Rat) from Rat.ofScientific_false_def]
+    simp [FloatLib.Numerics.DecimalText.Decimal.toRat]
+  · rw [show (OfScientific.ofScientific mantissa true decimalExponent : Rat) =
+      mkRat mantissa (10 ^ decimalExponent) from Rat.ofScientific_true_def, Rat.mkRat_eq_div]
+    simp [FloatLib.Numerics.DecimalText.Decimal.toRat, zpow_neg, div_eq_mul_inv]
 
 end ExecFloat.Posit
 end FloatLib.Floats

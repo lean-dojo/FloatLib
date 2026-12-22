@@ -30,7 +30,8 @@ expression, and the matrix of a form, with a backend on a box.
 * `Oracle`: what the search asks about one box.
 * `descend`, `cutThenDescend`, `isolateThenDescend`: the search, the search after the cuts that
   the user gave, and the search around a ball that the user gave.
-* `Stuck`, `stuckMessage`: the box where a search stopped and its report.
+* `Stuck`, `stuckMessage`, `valueGap?`: the box where a search stopped, its report, and whether
+  a box where every constraint holds is a counterexample to the goal.
 * `quoteRefutation`: a certificate as a term.
 -/
 
@@ -351,35 +352,87 @@ def compiledExtension? (registration : Name) : Option Extension :=
 
 /-! ## Messages -/
 
-/-- A rational for a message: exact when short, and to six significant digits otherwise. -/
-def ratText (q : ℚ) : String :=
-  if q.den ≤ 100000 ∧ q.num.natAbs ≤ 10000000 then toString q
-  else
-    let value := Float.ofInt q.num / Float.ofNat q.den
-    let exponent := (Float.log10 value.abs).floor
-    let mantissa := value / Float.pow 10 exponent
-    let digits := (mantissa * 100000).round / 100000
-    if exponent.abs < 4 then s!"{(value * 1000000).round / 1000000}"
-    else s!"{digits}e{exponent.toInt64}"
-
-/-- A box for a message, at most eight coordinates. -/
-def boxText (atoms : Array Lean.Expr) (box : Box) : MessageData :=
+/-- A box for a message, at most eight coordinates. A coordinate that is one point is printed
+exactly, and so is each end when `exact`; otherwise the ends are rounded outward (`ratText`), the
+lower end down and the upper end up, so that the printed box contains the box. -/
+def boxText (atoms : Array Lean.Expr) (box : Box) (exact : Bool := false) : MessageData :=
   let entries := box.take 8 |>.zipIdx |>.map fun (I, i) =>
     let atom : MessageData := match atoms[i]? with
       | some atom => m!"{atom}"
       | none => m!"x[{i}]"
-    if I.lo == I.hi then m!"{atom} = {ratText I.lo}"
-    else m!"{atom} ∈ [{ratText I.lo}, {ratText I.hi}]"
+    if I.lo == I.hi then m!"{atom} = {I.lo}"
+    else if exact then m!"{atom} ∈ [{I.lo}, {I.hi}]"
+    else m!"{atom} ∈ [{ratText I.lo (up := some false)}, {ratText I.hi (up := some true)}]"
   let rest := if box.length ≤ 8 then [] else [m!"… ({box.length - 8} more)"]
   MessageData.joinSep (entries ++ rest) ", "
 
-/-- The message for a box that the search could not refute. -/
+/--
+Why the box `box`, on which the constraints hold, need not have a point that the variables of the
+context can take, or `none` when it has one. It has one when the constraints are equivalent to the
+hypotheses (`complete`), no value of a function became a variable (`generalized`), no hypothesis is
+an implementation detail, which the route does not read, each variable of the context that is not a
+proof, an implementation detail too, has a type with a value (`Nonempty`, by the instances of the
+environment), and each atom is either such a variable that is no local definition and that only
+propositions mention in their types, or a closed term with bounds that need no hypothesis
+(`strongestBounds`), as `π` has, between which `box` leaves nothing out. The bounds that a
+hypothesis states for a closed term do not count: `Real.Gamma 1 = 3` gives the box of the one point
+`3`, which is not the value. The declarations being defined (`LocalDecl.isAuxDecl`), which the
+context holds for recursive calls, are not hypotheses of the goal and count for nothing here.
+-/
+def valueGap? (atoms : Array Q(ℝ)) (box : Box) (complete generalized : Bool) :
+    MetaM (Option MessageData) := do
+  unless complete do
+    return some m!"a part of a hypothesis that is not a combination of real comparisons was \
+      left out"
+  if generalized then
+    return some m!"values of functions at arguments without bounds were read as variables of \
+      their own"
+  let context ← getLCtx
+  for decl in context do
+    if decl.isAuxDecl || decl.isLet then continue
+    if ← isProp decl.type then
+      if decl.isImplementationDetail then
+        return some m!"the hypothesis {decl.type} is an implementation detail, which is not read"
+      continue
+    -- without the instances of the context, which are variables with a type of their own
+    let inhabited ← withLCtx context #[] do
+      synthInstance? (← mkAppM ``Nonempty #[← instantiateMVars decl.type])
+    if inhabited.isNone then
+      return some m!"the type {decl.type} of {decl.toExpr} is not known to have a value"
+  for atom in atoms, i in [0:atoms.size] do
+    if let .fvar id := atom then
+      if let some decl := context.find? id then
+        if decl.isLet then
+          return some m!"{atom} is a local definition, and a point of the box need not be its \
+            value"
+        let dependent? ← context.findDeclM? fun other => do
+          if other.fvarId == id || other.isAuxDecl then return none
+          if ← isProp other.type then return none
+          return if (← instantiateMVars other.type).containsFVar id then some other else none
+        if let some other := dependent? then
+          return some m!"the type of {other.toExpr} mentions {atom}, and may rule out some of its \
+            values"
+        continue
+    else if !atom.hasFVar && !atom.hasMVar then
+      if let (some I, some lower, some upper) := (box[i]?, ← strongestBounds #[] atom) then
+        if I.lo ≤ lower.value && upper.value ≤ I.hi then continue
+    return some m!"{atom} is read as a real of its own, and a point of the box need not be a \
+      value of it"
+  return none
+
+/-- The message for a box that the search could not refute. On a box where every constraint
+holds, the box is printed exactly, and the goal is said to be false only when no hypothesis is
+left unread (`unread`) and nothing stands between the points of the box and values of the atoms
+(`gap?`, the reason when something does). -/
 def stuckMessage (atoms : Array Lean.Expr) (stuck : Stuck) (depth boxes : Nat)
-    (unread : Array MessageData := #[]) : MessageData :=
+    (unread : Array MessageData := #[]) (gap? : Option MessageData := none) : MessageData :=
   let reason : MessageData := match stuck.reason with
     | .satisfied =>
-      if unread.isEmpty then m!"Every constraint holds at every point of this box, so the \
-        constraints have a common point and the goal is false as stated."
+      if unread.isEmpty then match gap? with
+        | none => m!"Every constraint holds at every point of this box, so the constraints have \
+            a common point and the goal is false as stated."
+        | some gap => m!"Every constraint holds at every point of this box, so the constraints \
+            as read have a common point. It need not give a counterexample to the goal:\n  {gap}."
       else m!"Every constraint that was read holds at every point of this box. Not read as \
         constraints, since they are not combinations of real comparisons:\n\
         {MessageData.joinSep (unread.toList.take 4 |>.map fun hypothesis => m!"  {hypothesis}")
@@ -397,7 +450,8 @@ def stuckMessage (atoms : Array Lean.Expr) (stuck : Stuck) (depth boxes : Nat)
     let source := MessageData.nestD (MessageData.group m!"{atom.source}")
     match range with
     | some I => m!"  {source}\n    right side minus left side is in \
-        [{ratText I.lo}, {ratText I.hi}]; it fails on the box once the upper end is {needs}"
+        [{ratText I.lo (up := some false)}, {ratText I.hi (up := some true)}]; it fails on the \
+        box once the upper end is {needs}"
     | none => m!"  {source}\n    the backend returned no enclosure on this box \
         (a division by an enclosure that contains zero, or a function outside its domain)"
   let forms := stuck.work.undecidedForms.toList.take 3 |>.map fun source =>
@@ -405,8 +459,8 @@ def stuckMessage (atoms : Array Lean.Expr) (stuck : Stuck) (depth boxes : Nat)
   let undecided := undecided ++ forms
   let list := if undecided.isEmpty then m!"" else
     m!"\nUndecided there:\n{MessageData.joinSep undecided "\n"}"
-  m!"interval could not refute the constraints on the box\n  {boxText atoms stuck.box}\n\
-    {reason}{list}"
+  m!"interval could not refute the constraints on the box\n  \
+    {boxText atoms stuck.box (exact := stuck.reason matches .satisfied)}\n{reason}{list}"
 
 /-! ## Certificates as terms -/
 

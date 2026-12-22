@@ -6,6 +6,7 @@ Authors: FloatLib Team
 
 module
 
+public meta import FloatLib.Util.Digits
 public meta import FloatLib.Util.Packed -- shake: keep (public reexport)
 public meta import Mathlib.Tactic.NormNum.Core
 public meta import Mathlib.Tactic.Ring -- shake: keep (public reexport)
@@ -40,6 +41,7 @@ has to normalize the list itself.
 * `read? dom e`: the reader itself, `none` when `e` is not a linear form in atoms of the domain.
 * `proveBy` and `ratOf`: small tactic steps, shared with the coefficient route in
   `FloatLib.Tactic.Interval.Coeff`.
+* `ratText`: the text of a rational in the messages of `interval`, from exact arithmetic.
 
 ## Implementation notes
 
@@ -58,6 +60,25 @@ condition.
 public meta section
 
 open Lean Elab Tactic Meta Qq
+
+namespace FloatLib.Numerics.Interval.Tactic
+
+/-- A rational for a message: the rational itself when it is short, and otherwise six
+significant digits (`Util.significantDigits`), in fixed notation from `1e-4` to below `1e6` and
+in scientific notation beyond. The digits are rounded to nearest, or down (toward `-∞`) for
+`up := some false` and up (toward `+∞`) for `up := some true`, with exact arithmetic, so every
+rational has a text. -/
+def ratText (q : ℚ) (up : Option Bool := none) : String := Id.run do
+  if q.den ≤ 100000 ∧ q.num.natAbs ≤ 10000000 then return toString q
+  let (digits, e) := Util.significantDigits q 6 up
+  let text := toString digits
+  let sign := if q < 0 then "-" else ""
+  if e < -4 ∨ 6 ≤ e then return s!"{sign}{text.take 1}.{text.drop 1}e{e}"
+  if e < 0 then return s!"{sign}0.{"".pushn '0' (-e - 1).toNat}{text}"
+  let (whole, fraction) := (text.take (e.toNat + 1), text.drop (e.toNat + 1))
+  return if fraction.isEmpty then s!"{sign}{whole}" else s!"{sign}{whole}.{fraction}"
+
+end FloatLib.Numerics.Interval.Tactic
 
 namespace FloatLib.Numerics.Interval.Tactic.Coeff
 

@@ -27,16 +27,20 @@ block by the largest element value, divides by the outer scale, clamps, stores t
 E4M3, forms one reciprocal per block and multiplies each element by it. This module has that
 quantizer on encodings, for every working format, every scale format and every element format:
 
-* `clamp low high x` is `torch.clamp`: a NaN stays, an infinity goes to the bound on its side.
-* `blockMax block` is the largest magnitude of a block.
+* `clamp low high x` is `torch.clamp` for bounds `low ≤ high`: a NaN stays, an infinity goes to
+  the bound on its side.
+* `blockMax block` is the largest magnitude of a block, and a NaN when the block has one, as
+  `torch.amax` of the magnitudes is.
 * `Quantizer work scale element` has the three constants of a quantizer: the `target` that the
   largest magnitude maps to and the `floor` and `ceiling` of a stored scale. `Quantizer.scale`,
   `Quantizer.reciprocal` and `Quantizer.element` are the stored block scale, the reciprocal of
   the total scale and the stored element, `Quantizer.block` quantizes a block and
   `Quantizer.words` gives its encodings as natural numbers.
 
-Every operation is the IEEE operation of `Model work`, so a quotient or a product that exceeds
-the range of the working format is an infinity, as on a machine.
+Every operation is the IEEE operation of `Model work`, so in an IEEE working format a quotient or a
+product at least half a step above the largest finite value is an infinity, as on a machine. In a
+format without infinities it is `Model.nativeOverflow`: the NaN of the format, as in E4M3, or the
+largest finite value with the sign of the result where there is no NaN either, as in E2M1.
 
 ## Main results
 
@@ -45,7 +49,8 @@ operation overflows. `g` is the rounding onto the grid of the working format wit
 exponent range (`roundAt work`).
 
 * `toReal_clamp`, `clamp_posInf`, `clamp_negInf`: what the clamp returns.
-* `toReal_blockMax`: the largest magnitude is exact.
+* `toReal_blockMax`: the largest magnitude is exact. `isNaN_blockMax`: it is a NaN exactly when the
+  block has one, for every working format.
 * `Quantizer.toReal_scaled`: the clamped scale is `max floor (min ceiling (g (g (a / target) /
   outer)))`. When the second quotient overflows the machine has `+∞` and the formula has a number
   above the ceiling: both clamp to the ceiling.
@@ -70,14 +75,18 @@ open FloatLib.Floats.Formats.BinaryInterchange FloatLib.Floats.Formats.BinaryInt
 
 variable {W S E : FloatFormat}
 
-/-- `torch.clamp` on encodings: `low` for a value below it, `high` for a value above it, and the
-value otherwise. A NaN compares with nothing and is returned. -/
+/-- `torch.clamp` on encodings for bounds `low ≤ high`: `low` for a value below it, `high` for a
+value above it, and the value otherwise. A NaN compares with nothing and is returned. With
+`low > high` it returns `low` below `low`, where `torch.clamp` returns `high`. -/
 def clamp (low high x : Model W) : Model W :=
   if compare x low = some .lt then low else if compare high x = some .lt then high else x
 
-/-- The largest magnitude of a block, and `+0` for an empty block. -/
+/-- The largest magnitude of a block, and a NaN for a block with a NaN, as `torch.amax` of the
+magnitudes: a NaN replaces the best value so far, and no number replaces it. An empty block gives
+`+0`, FloatLib's convention; `torch.amax` rejects an empty reduced dimension. -/
 def blockMax (block : List (Model W)) : Model W :=
-  block.foldl (fun best x => if compare best (abs x) = some .lt then abs x else best)
+  block.foldl
+    (fun best x => if isNaN x = true ∨ compare best (abs x) = some .lt then abs x else best)
     (zero W false)
 
 /-! ## The clamp -/
@@ -124,6 +133,34 @@ theorem clamp_negInf (hW : W.isIEEE = true) {low high : Model W} (hlow : isFinit
 
 /-! ## The largest magnitude -/
 
+/-- The largest magnitude of a block is a NaN exactly when the block has a NaN, for every working
+format. -/
+theorem isNaN_blockMax (block : List (Model W)) : isNaN (blockMax block) = block.any isNaN := by
+  unfold blockMax
+  suffices hgen : ∀ (block : List (Model W)) (init : Model W),
+      isNaN (block.foldl
+        (fun best x => if isNaN x = true ∨ compare best (abs x) = some .lt then abs x else best)
+        init) = (isNaN init || block.any isNaN) by
+    rw [hgen, isNaN_eq_false_of_isFinite_eq_true _
+      (isFinite_eq_true_of_isZero_eq_true _ (isZero_zero W false)), Bool.false_or]
+  intro block
+  induction block with
+  | nil => intro init; simp
+  | cons x xs ih =>
+    intro init
+    rw [List.foldl_cons, ih, List.any_cons, ← Bool.or_assoc]
+    congr 1
+    split_ifs with h
+    · rw [isNaN_abs]
+      rcases h with h | h
+      · simp [h]
+      · have hinit : isNaN init = false := by
+          by_contra hn
+          rw [(compare_eq_none_iff _ _).2 (Or.inl (Bool.eq_true_of_not_eq_false hn))] at h
+          cases h
+        simp [hinit]
+    · simp [Bool.eq_false_iff.mpr fun hx => h (Or.inl hx)]
+
 /-- The largest magnitude of a block of finite values is finite. -/
 theorem isFinite_blockMax {block : List (Model W)} (h : ∀ x ∈ block, isFinite x = true) :
     isFinite (blockMax block) = true := by
@@ -131,7 +168,8 @@ theorem isFinite_blockMax {block : List (Model W)} (h : ∀ x ∈ block, isFinit
   suffices hgen : ∀ (block : List (Model W)) (init : Model W), isFinite init = true →
       (∀ x ∈ block, isFinite x = true) →
       isFinite (block.foldl
-        (fun best x => if compare best (abs x) = some .lt then abs x else best) init) = true from
+        (fun best x => if isNaN x = true ∨ compare best (abs x) = some .lt then abs x else best)
+        init) = true from
     hgen block _ (isFinite_eq_true_of_isZero_eq_true _ (isZero_zero W false)) h
   intro block
   induction block with
@@ -139,7 +177,8 @@ theorem isFinite_blockMax {block : List (Model W)} (h : ∀ x ∈ block, isFinit
   | cons x xs ih =>
     intro init hinit hall
     refine ih _ ?_ fun y hy => hall y (List.mem_cons_of_mem _ hy)
-    change isFinite (if compare init (abs x) = some .lt then abs x else init) = true
+    change isFinite (if isNaN x = true ∨ compare init (abs x) = some .lt then abs x
+      else init) = true
     split_ifs
     · rw [isFinite_abs]
       exact hall x List.mem_cons_self
@@ -155,7 +194,8 @@ theorem toReal_blockMax (hW : W.isIEEE = true) {block : List (Model W)}
   suffices hgen : ∀ (block : List (Model W)) (init : Model W), isFinite init = true →
       (∀ x ∈ block, isFinite x = true) →
       toReal (block.foldl
-        (fun best x => if compare best (abs x) = some .lt then abs x else best) init) =
+        (fun best x => if isNaN x = true ∨ compare best (abs x) = some .lt then abs x else best)
+        init) =
         (block.map fun x => |toReal x|).foldl max (toReal init) by
     have h0 := hgen block _ (isFinite_eq_true_of_isZero_eq_true _ (isZero_zero W false)) h
     rwa [toReal_zero] at h0
@@ -166,13 +206,16 @@ theorem toReal_blockMax (hW : W.isIEEE = true) {block : List (Model W)}
     intro init hinit hall
     have hx := hall x List.mem_cons_self
     have hax : isFinite (abs x) = true := by rw [isFinite_abs]; exact hx
-    have hstep : isFinite (if compare init (abs x) = some .lt then abs x else init) = true := by
+    have hstep : isFinite (if isNaN x = true ∨ compare init (abs x) = some .lt then abs x
+        else init) = true := by
       split_ifs <;> assumption
+    have hnan : isNaN x = false := isNaN_eq_false_of_isFinite_eq_true x hx
     have hcmp := compare_eq_some_lt_iff_toReal_lt_of_isFinite init (abs x) hinit hax
     rw [toReal_abs_of_isFinite x hz hx] at hcmp
     rw [List.foldl_cons, List.map_cons, List.foldl_cons,
       ih _ hstep fun y hy => hall y (List.mem_cons_of_mem _ hy)]
     congr 1
+    simp only [hnan, Bool.false_eq_true, false_or]
     split_ifs with hlt
     · rw [toReal_abs_of_isFinite x hz hx]
       exact (max_eq_right (hcmp.mp hlt).le).symm

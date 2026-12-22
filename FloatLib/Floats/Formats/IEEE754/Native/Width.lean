@@ -57,7 +57,7 @@ lower-case spelling, configured type, descriptor, unsigned word type and FloatLi
 `ofBits64` (not Lean's native `ofBits`). These markers may occur in names such as
 `Model.toModel_ofNativeFloatModel`. Numerals, strings and unmarked names are unchanged.
 The attributes, binders, statement and proof are written as an ordinary declaration. -/
-macro "native_width_pair " doc32:docComment name32:ident " and " doc64:docComment name64:ident
+macro "native_width_pair " doc32:docComment name32:ident &" and " doc64:docComment name64:ident
     " where " body:command : command => do
   unless body.raw.getKind == ``Lean.Parser.Command.declaration do
     Macro.throwErrorAt body "expected a definition or theorem named `nativeLaw`"

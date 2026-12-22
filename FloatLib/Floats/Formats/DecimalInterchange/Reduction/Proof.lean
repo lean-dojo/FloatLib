@@ -20,8 +20,9 @@ of their squares for `sumSquare`, and the sum of the products for `dot`
 for `sum`, and hold for the other three reductions by the same one-line argument:
 `sum_error_le_half` (to nearest, the result is within half a unit of the rounding quantum of
 the exact sum, when no overflow is signaled) and `sum_inexact_iff` (`inexact` is raised exactly
-when the result is not the exact sum, in every direction). `sum_valid` and its siblings say that
-every result is a datum of the format, for all operands.
+when a finite result is not the exact sum, in every direction; an overflow to infinity is inexact
+by `project_inexact_of_overflow`). `sum_valid`, `dot_valid` and their siblings say that every
+result is a datum of the format, for all operands.
 
 No intermediate overflow or underflow can occur, because the terms are added as rationals.
 -/
@@ -161,6 +162,15 @@ theorem sumSquare_valid (f : Format) (mode : RoundingMode) (values : Array Datum
     (sumSquare f mode values).value.Valid f :=
   Total.deliverMagnitude_valid f mode _
 
+/-- `dot` returns a datum of the format whenever the lengths agree. -/
+theorem dot_valid (f : Format) (mode : RoundingMode) (left right : Array Datum)
+    {outcome : Outcome} (h : dot f mode left right = .ok outcome) : outcome.value.Valid f := by
+  unfold dot at h
+  split at h
+  · cases h
+    exact Total.deliver_valid f mode _
+  · cases h
+
 /--
 **The decimal `sum` rounds the exact sum once.** For finite operands with the exact values
 `exacts`, it is one `project` of their sum, in every format and rounding direction.
@@ -251,8 +261,9 @@ theorem sum_error_le_half (f : Format) (mode : RoundingMode)
   exact project_error_le_half f mode hm _ _ _ hfinite
 
 /--
-In every rounding direction, the decimal `sum` of finite operands raises `inexact` exactly when
-its result is not the exact sum.
+In every rounding direction, the decimal `sum` of finite operands with a finite result raises
+`inexact` exactly when that result is not the exact sum. A sum that overflows to an infinity is
+inexact by `sum_eq_project` and `project_inexact_of_overflow`.
 -/
 theorem sum_inexact_iff (f : Format) (mode : RoundingMode) (values : Array Datum)
     (exacts : List ℚ) (hexact : values.toList.map Datum.toRat? = exacts.map some) (value : ℚ)

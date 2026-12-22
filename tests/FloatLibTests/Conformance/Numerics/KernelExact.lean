@@ -396,6 +396,16 @@ example : isRoot 3 (10 ^ 10) (10 ^ 30 + 5) = true ∧ isRoot 3 (10 ^ 10) (10 ^ 3
   decide +kernel
 example : IntegerRoot.newton 5 (7 ^ 50 + 3) = 7 ^ 10 ∧ IntegerRoot.newton 0 9 = 1 ∧
     IntegerRoot.newton 1 9 = 9 := by decide +kernel
+/-- A radicand below `2 ^ degree` has the root one, without the power `2 ^ degree` that checking
+the root would form. -/
+example : IntegerRoot.newton (2 ^ 40) 2 = 1 := by decide +kernel
+
+set_option maxHeartbeats 200 in
+-- About three times what the check uses: the build fails when a large degree makes the
+-- iteration slow (a power-of-two seed needs 741).
+/-- A root of degree ten thousand: from the leading bits of the root Newton's iteration takes a
+few steps, where from a seed within a factor of two it takes about seven thousand. -/
+example : IntegerRoot.newton 10000 ((2 ^ 19 + 1) ^ 10000) = 2 ^ 19 + 1 := by decide +kernel
 
 /-! ### Rewrite rules -/
 

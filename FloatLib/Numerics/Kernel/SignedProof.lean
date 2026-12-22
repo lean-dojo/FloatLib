@@ -25,9 +25,6 @@ Every operation of `FloatLib.Numerics.Kernel.Signed` is the integer operation on
   division is `Int` division, which rounds down, and its mirror image.
 * `normal_ofInt`, `normal_norm`, `normal_add`, `normal_sub`, `normal_mul` and their siblings:
   which results are normal.
-
-`FloatLib.Numerics.Kernel.Rules` states the same facts as rewrite rules from `Int` expressions
-to `Signed` ones.
 -/
 
 @[expose] public section

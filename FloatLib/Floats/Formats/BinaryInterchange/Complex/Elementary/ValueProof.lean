@@ -30,7 +30,9 @@ value at every finite argument.
 * Mathlib has no complex inverse sine or cosine. `asinhValue_eq_log` and `acoshValue_eq_log`
   identify the explicit values with the principal expressions of Kahan's Table 1,
   `log (w + √(1 + w²))` and `2 log (√((w + 1) / 2) + √((w - 1) / 2))`, in Mathlib's principal
-  logarithm and square root, in the half-plane where C23 Annex G states each function, and
+  logarithm and square root, in the half-plane where C23 Annex G states each function (for
+  `asinh` off the cut `Re w = 0`, `Im w < -1`, where the principal expression takes the value of
+  the other side), and
   `asinhExact_value`, `asinExact_value`, `acoshExact_value`, `acosExact_value` state it for the
   exact results where the sign bits put the argument there.
 * On both sides of a cut the value solves the equation of the function: `sqrtExact_value_sq`,

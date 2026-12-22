@@ -30,8 +30,12 @@ exponent is correctly rounded whenever its result is finite
 (`Model.Power.toReal_pow_of_eq_intCast`). A finite positive base with any other finite exponent
 goes to `Model.Transcendentals.Certified.pow`, and the result is correctly rounded whenever that
 search settles (`Model.Power.pow_spec_of_certified`). A certified overflow gives the format's
-overflow result. Most exact results on a rounding boundary and an exhausted budget fall back to
-`exp (y * log x)`.
+overflow result. On a descriptor other than IEEE the §9.2 `CorrectlyRounded.pow` decides the
+result. On an IEEE descriptor an exact result on a rounding boundary and an exhausted budget take
+`Model.Power.scaledPow`, which rounds by exact comparisons with the powers of two of the base and
+of the result kept apart. So every finite result at a finite positive base of an IEEE descriptor is
+correctly rounded (`Model.Power.toReal_pow_of_pos`), and a non-integral exponent on the other
+descriptors as well (`Model.Power.pow_roundsTo_of_not_isIEEE`).
 
 The certified kernels `Model.Transcendentals.Certified.exp`, `log`, `expm1`, `logp1` and
 `pow` refine rational enclosures and return `Except Certified.Failure (Model fmt)`. Every
@@ -55,9 +59,12 @@ the same namespace: `exp2`, `exp2m1`, `exp10`, `exp10m1`, `log2`, `log10`, `log2
 the trigonometric functions in radians and in half-turns with their inverses, the hyperbolic
 functions with their inverses, `atan2`, `atan2Pi`, `powr`, `pow` and `compound`. They return the
 value with its exception flags in the rounding direction they are given, and round the exact
-result once by exact comparisons, so they are correctly rounded in every rounding direction for
-every finite operand of an IEEE descriptor (`CorrectlyRounded.Function.apply_roundsTo`, and
-`Function.toReal_apply` to nearest-even). `Transcendentals.Directed` has `exp`, `expm1`, `log`
+result once by exact comparisons. For every descriptor, each rounding direction and a finite
+operand in the function's domain whose real value is not zero, the result is the correctly rounded
+real value when it fits, and the overflow result of the direction otherwise
+(`CorrectlyRounded.Function.apply_roundsTo`). For an IEEE descriptor a finite result to
+nearest-even is the rounded real value at every operand in the domain
+(`Function.toReal_apply`). `Transcendentals.Directed` has `exp`, `expm1`, `log`
 and `logp1` in that form, and `Algebraic.Directed` has `rSqrt`, `hypot`, `rootn`, `cbrt` and
 `pown`. They are slower than the approximation kernels `sin`, `cos`, `sinh`, `cosh` and `tanh`
 of this module, which have no error bound.
@@ -89,7 +96,8 @@ compute their own constants. The exact comparators, among them the fallback of
 Import `Transcendentals.Certified.Proof` alone for the certified model kernels, or
 `Configured.Transcendentals` for the configured elementary functions. `import FloatLib` keeps
 these binary operations opt-in, while the `MathFunctions` class and its host `Float` and real
-instances are available by default. `#float_info` loads only `Contract`, through `Info.Profile`.
+instances are available by default. `#float_info` loads only `Contract`, through
+`FloatInfo.BinaryInterchange.Profile`.
 -/
 
 @[expose] public section

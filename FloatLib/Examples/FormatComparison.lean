@@ -23,8 +23,9 @@ lake -d tests exe check example
 The five evaluations don't rest on the same guarantees. Compiled arithmetic on Lean's builtin
 `Float` and `Float32` uses native runtime primitives, while FloatLib operations have reference
 semantics and refinement proofs. Opt-in calls through `Configured.NativeFPU.Unchecked` also depend
-on the compiler, the host FPU, and the environment. Posit32 uses nearest-even rounding and has no
-selectable IEEE rounding mode.
+on the compiler, the host FPU, and the environment. Posit32 rounds by the rule of Posit Standard
+(2022) §4.1, with appended-bit boundaries and ties to the even code, and has no selectable IEEE
+rounding mode.
 
 References:
 

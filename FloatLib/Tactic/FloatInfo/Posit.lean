@@ -25,8 +25,7 @@ descriptor and the synthesized instances.
 A configured posit's report starts with the theorems about its own values, picked by its installed
 operations and its storage. Then come the theorems about the proof model `Model format` and about
 the associated quire, each reached from a configured value by a named function. For the proof
-model itself, the report lists the model theorems and then the quire theorems. `Quire.Info` uses
-the same list of quire execution theorems.
+model itself, the report lists the model theorems and then the quire theorems.
 -/
 
 @[expose] public section
@@ -839,8 +838,9 @@ elab_rules : command
                   [ ⟨"purpose",
                       "specification, conformance vectors, and width-generic backend refinement"⟩
                   , ⟨"kernels",
-                      "exact dyadic/integer kernels with direct result construction and proved \
-                        nearest-even rounding; no planning policy applies"⟩
+                      "exact dyadic/integer kernels with direct result construction and the \
+                        proved Posit Standard §4.1 rounding (appended-bit boundaries, ties to the \
+                        even code); no planning policy applies"⟩
                   ]
                 specializedOperations := modelOperations }
             logInfoAt tk <| ← Inspection.renderProfile profile typeExpr .none

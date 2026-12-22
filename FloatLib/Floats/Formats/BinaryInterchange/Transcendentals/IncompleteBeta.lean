@@ -11,6 +11,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.StandardModel
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Limit.Proof
 public import FloatLib.Numerics.Enclosure.Special.IncompleteBeta
 public import FloatLib.Numerics.ErrorBound.Algebra
+public import FloatLib.Numerics.Exact.RationalPower.Runtime
 public import FloatLib.Numerics.MixedError.Basic
 public import FloatLib.Tactic.Roundoff.Extension
 
@@ -36,6 +37,22 @@ The three are rules of `roundoff`, and `Numerics.betainc_error` and `MixedError.
 the errors of the three arguments through the real function, for positive parameters and
 `0 < x < 1`: those of `a` and `b` times `betaincShapeSlope`, and that of `x` times a bound of
 the density between the computed and the exact `x`.
+
+At `x = 1 / 2` and `a = b > 0` the value is `1 / 2` by the reflection
+(`Numerics.betainc_half_self`), and the rule delivers that rational before any sum: for every
+binary `FloatFormat` and every direction the result is `I_{1/2} (a, a)` rounded once, with a
+certificate (`betaincChecked_half`).
+
+At whole numbers `a ≥ 1` and `b ≥ 1` and `0 < x < 1` the value is a polynomial in `x`
+(`Numerics.betainc_natCast`), and the rule delivers the rational `Enclosure.betaincNat a b x`
+while `x ^ (a + b - 1)` has at most `betaincExactBits` bits by `RationalPower.powerBits`. That
+rational is rounded once, so for every binary `FloatFormat` and every direction, ties to even
+included, the result is `I_x (a, b)` rounded once, with a certificate
+(`betaincChecked_natCast`), and meets the contract `RoundsTo` (`betainc_roundsTo_natCast`).
+Beyond that size the enclosures give the result, as at other parameters. Their cost grows
+linearly with the parameters at a fixed `x`, since their series adds more than `2 x b / (1 - x)`
+terms (`a` and `1 - x` for `b` and `x` when `x > 1 / 2`): a binary64
+`betainc (2^16) (2^16 + 1) (1/2)` takes about six seconds.
 
 Special values: `I_0 (a, b) = +0` and `I_1 (a, b) = 1`. At `a = +∞` and a finite `b > 0` the
 result is `+0` for `0 ≤ x < 1` and `1` at `x = 1`, and at `b = +∞` and a finite `a > 0` it is
@@ -105,9 +122,23 @@ open LimitRounding (Rule ternary)
 variable {fmt : FloatFormat}
 
 /--
-The rules of `I_x (a, b)`: at finite `a > 0` and `b > 0`, `+0` at `x = 0`, `1` at `x = 1` and the
-enclosures `Enclosure.betainc` of `I_x (a, b)` at `0 < x < 1`. At `a = +∞` and a finite `b > 0`,
-`+0` for `0 ≤ x < 1` and `1` at `x = 1`. At `b = +∞` and a finite `a > 0`, `1` for `0 < x ≤ 1` and
+The largest size, by `RationalPower.powerBits` of `x ^ (a + b - 1)`, at which `betaincRule`
+forms `I_x (a, b)` at whole-number parameters exactly: `2 ^ 16` bits. The value is a polynomial
+of degree `a + b - 1` in `x` with integer coefficients, in `[0, 1]`: its denominator divides that
+of `x ^ (a + b - 1)` and its numerator is at most its denominator. Its sum has `min a b` terms, so
+the bound also bounds the time of a call. In binary64 the longest sums, at `x = 1 / 2` and
+`a + b = 21845`, take about 50 ms in Lean's interpreter, and those at `x = 0.3` and
+`a + b = 607`, or at the least positive `x` and `a + b = 61`, at most about 3 ms.
+-/
+def betaincExactBits : Nat := 2 ^ 16
+
+/--
+The rules of `I_x (a, b)`: at finite `a > 0` and `b > 0`, `+0` at `x = 0` and `1` at `x = 1`. At
+`0 < x < 1`, the rational `1 / 2` at `x = 1 / 2` and `a = b`, the exact rational
+`Enclosure.betaincNat a b x` at other whole numbers `a` and `b` while `x ^ (a + b - 1)` has at
+most `betaincExactBits` bits by `RationalPower.powerBits`, and the enclosures `Enclosure.betainc`
+of `I_x (a, b)` otherwise. At `a = +∞` and a finite `b > 0`, `+0`
+for `0 ≤ x < 1` and `1` at `x = 1`. At `b = +∞` and a finite `a > 0`, `1` for `0 < x ≤ 1` and
 `+0` at `x = 0`. Every other triple is invalid. From enclosures the result is the real result
 rounded once where it is certified, and within the bound of a limit rounding otherwise.
 -/
@@ -116,8 +147,14 @@ def betaincRule : Operand → Operand → Operand → Rule
       if ha : 0 < a then
         if hb : 0 < b then
           if hx : 0 < x ∧ x < 1 then
-            .limit (Enclosure.betainc a b x ha hb hx.1 hx.2)
-              ⟨_, Enclosure.converges_betainc ha hb hx.1 hx.2⟩ (some false)
+            -- `a = b` as two comparisons, which Lean's kernel decides by evaluating `a` and `b`.
+            if x = 1 / 2 ∧ a ≤ b ∧ b ≤ a then .rational (1 / 2)
+            else if a.den = 1 ∧ b.den = 1 ∧
+                RationalPower.powerBits x (a.num.toNat + b.num.toNat - 1) ≤ betaincExactBits then
+              .rational (Enclosure.betaincNat a.num.toNat b.num.toNat x)
+            else
+              .limit (Enclosure.betainc a b x ha hb hx.1 hx.2)
+                ⟨_, Enclosure.converges_betainc ha hb hx.1 hx.2⟩ (some false)
           else if x = 0 then .zero false
           else if x = 1 then .rational 1
           else .invalid
@@ -143,12 +180,16 @@ def betaincChecked (a b x : Model fmt) (mode : IEEERoundingMode := .nearest) :
   ternary betaincRule a b x mode
 
 /--
-The regularized incomplete beta function `I_x (a, b)`, rounded in the direction `mode`.
+The regularized incomplete beta function `I_x (a, b)` in the direction `mode`: rounded once where
+the result is certified, and within the bound of a limit rounding otherwise.
 
 For an IEEE descriptor and finite `a > 0`, `b > 0` and `0 ≤ x ≤ 1`, a certified result is
 `Numerics.betainc a b x = (∫₀ˣ t ^ (a - 1) (1 - t) ^ (b - 1) dt) / B (a, b)` rounded once
 (`betainc_eq_roundReal`), and every result is finite and within `u |v| + 2 η` of it
-(`betainc_finite_rounding`).
+(`betainc_finite_rounding`). At `x = 1 / 2` and `a = b > 0` the result is `1 / 2` rounded once,
+and at whole numbers `a ≥ 1` and `b ≥ 1`, while `x ^ (a + b - 1)` has at most `betaincExactBits`
+bits by `RationalPower.powerBits`, the exact value rounded once, each with a certificate, in every
+binary format and direction (`betaincChecked_half`, `betaincChecked_natCast`).
 -/
 def betainc (a b x : Model fmt) (mode : IEEERoundingMode := .nearest) : Model fmt :=
   (betaincChecked a b x mode).1
@@ -160,6 +201,24 @@ The flag of `betaincChecked`: for an IEEE descriptor and finite arguments `a > 0
 def betaincCertified (a b x : Model fmt) (mode : IEEERoundingMode := .nearest) : Bool :=
   (betaincChecked a b x mode).2
 
+/-- A positive rational with denominator one is the whole number `a.num.toNat`. -/
+private theorem natCast_toNat_num {a : ℚ} (ha : 0 < a) (hden : a.den = 1) :
+    ((a.num.toNat : ℕ) : ℝ) = (a : ℝ) := by
+  have h : ((a.num.toNat : ℕ) : ℚ) = a :=
+    calc ((a.num.toNat : ℕ) : ℚ) = ((a.num.toNat : ℤ) : ℚ) := by norm_cast
+      _ = (a.num : ℚ) := by rw [Int.toNat_of_nonneg (Rat.num_pos.mpr ha).le]
+      _ = a := (Rat.den_eq_one_iff a).mp hden
+  exact_mod_cast h
+
+/-- The exact rule of `betaincRule` at whole numbers `a > 0` and `b > 0` and `0 ≤ x ≤ 1` is
+`Numerics.betainc a b x`. -/
+private theorem betaincNat_toNat_num {a b x : ℚ} (ha : 0 < a) (hb : 0 < b) (hade : a.den = 1)
+    (hbde : b.den = 1) (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+    ((Enclosure.betaincNat a.num.toNat b.num.toNat x : ℚ) : ℝ) = Numerics.betainc a b x := by
+  rw [Enclosure.betaincNat_eq (Int.lt_toNat.mpr (Rat.num_pos.mpr ha))
+    (Int.lt_toNat.mpr (Rat.num_pos.mpr hb)) hx0 hx1, natCast_toNat_num ha hade,
+    natCast_toNat_num hb hbde]
+
 /-- At finite operands `a > 0`, `b > 0` and `0 ≤ x ≤ 1` the rule delivers
 `Numerics.betainc a b x`. -/
 theorem betaincRule_denotes (sa sb sx : Bool) {a b x : ℚ} (ha : 0 < a) (hb : 0 < b)
@@ -169,7 +228,12 @@ theorem betaincRule_denotes (sa sb sx : Bool) {a b x : ℚ} (ha : 0 < a) (hb : 0
   have hareal : (0 : ℝ) < (a : ℝ) := by exact_mod_cast ha
   have hbreal : (0 : ℝ) < (b : ℝ) := by exact_mod_cast hb
   simp only [betaincRule, ha, hb, ↓reduceDIte]
-  split_ifs with hinterior hzero hone
+  split_ifs with hinterior hhalf hexact hzero hone
+  · obtain ⟨rfl, hab, hba⟩ := hhalf
+    obtain rfl := le_antisymm hab hba
+    change Numerics.betainc (a : ℝ) (a : ℝ) ((1 / 2 : ℚ) : ℝ) = ((1 / 2 : ℚ) : ℝ)
+    rw [show ((1 / 2 : ℚ) : ℝ) = 1 / 2 by norm_num, Numerics.betainc_half_self hareal]
+  · exact (betaincNat_toNat_num ha hb hexact.1 hexact.2.1 hx0 hx1).symm
   · have h0 : (0 : ℝ) < (x : ℝ) := by exact_mod_cast hinterior.1
     have h1 : (x : ℝ) ≤ 1 := by exact_mod_cast hinterior.2.le
     exact ⟨Enclosure.converges_betainc ha hb hinterior.1 hinterior.2,
@@ -186,7 +250,21 @@ theorem betaincRule_bounded (sa sb sx : Bool) {a b x : ℚ} (ha : 0 < a) (hb : 0
     (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
     (betaincRule (.finite sa a) (.finite sb b) (.finite sx x)).Bounded 1 := by
   simp only [betaincRule, ha, hb, ↓reduceDIte]
-  split_ifs with hinterior hzero hone
+  split_ifs with hinterior hhalf hexact hzero hone
+  · change |(1 / 2 : ℚ)| ≤ 1
+    norm_num
+  · have hvalue := betaincNat_toNat_num ha hb hexact.1 hexact.2.1 hx0 hx1
+    have hareal : (0 : ℝ) < (a : ℝ) := by exact_mod_cast ha
+    have hbreal : (0 : ℝ) < (b : ℝ) := by exact_mod_cast hb
+    have hx0real : (0 : ℝ) ≤ (x : ℝ) := by exact_mod_cast hx0
+    have hx1real : (x : ℝ) ≤ 1 := by exact_mod_cast hx1
+    have hlower := Numerics.betainc_nonneg hareal hbreal hx0real hx1real
+    have hupper := Numerics.betainc_le_one hareal hbreal hx0real hx1real
+    rw [← hvalue] at hlower hupper
+    change |Enclosure.betaincNat a.num.toNat b.num.toNat x| ≤ 1
+    rw [abs_le]
+    exact ⟨by linarith [(by exact_mod_cast hlower :
+      (0 : ℚ) ≤ Enclosure.betaincNat a.num.toNat b.num.toNat x)], by exact_mod_cast hupper⟩
   · exact fun n =>
       ⟨by linarith [(Enclosure.betainc_bounds a b x ha hb hinterior.1 hinterior.2 n).1],
         (Enclosure.betainc_bounds a b x ha hb hinterior.1 hinterior.2 n).2⟩
@@ -201,11 +279,82 @@ theorem zeroSign_betaincRule (sa sb sx : Bool) {a b x : ℚ} (ha : 0 < a) (hb : 
     (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
     (betaincRule (.finite sa a) (.finite sb b) (.finite sx x)).zeroSign = false := by
   simp only [betaincRule, ha, hb, ↓reduceDIte]
-  split_ifs with hinterior hzero hone
+  split_ifs with hinterior hhalf hexact hzero hone
+  · rfl
+  · rfl
   · rfl
   · rfl
   · rfl
   · exact absurd ⟨lt_of_le_of_ne hx0 (Ne.symm hzero), lt_of_le_of_ne hx1 hone⟩ hinterior
+
+/--
+**`betainc` at whole-number parameters is correctly rounded, in every format.** For every binary
+`FloatFormat`, finite arguments with the exact values `m`, `n` and `0 ≤ r ≤ 1` for whole numbers
+`m ≥ 1` and `n ≥ 1` with `r ^ (m + n - 1)` of at most `betaincExactBits` bits by
+`RationalPower.powerBits`, and every direction: `betaincChecked` is `I_r (m, n)` rounded once,
+with a certificate.
+-/
+theorem betaincChecked_natCast {a b x : Model fmt} {m n : ℕ} {r : ℚ}
+    (ha : toRat? a = some (m : ℚ)) (hb : toRat? b = some (n : ℚ)) (hx : toRat? x = some r)
+    (hm : 0 < m) (hn : 0 < n) (hr0 : 0 ≤ r) (hr1 : r ≤ 1)
+    (hbits : RationalPower.powerBits r (m + n - 1) ≤ betaincExactBits)
+    (mode : IEEERoundingMode := .nearest) :
+    betaincChecked a b x mode = (roundReal fmt mode (Numerics.betainc m n r), true) := by
+  have hmq : (0 : ℚ) < m := by exact_mod_cast hm
+  have hnq : (0 : ℚ) < n := by exact_mod_cast hn
+  have hmreal : (0 : ℝ) < m := by exact_mod_cast hm
+  have hnreal : (0 : ℝ) < n := by exact_mod_cast hn
+  rw [betaincChecked, LimitRounding.ternary_of_toRat? betaincRule ha hb hx mode]
+  simp only [betaincRule, hmq, hnq, ↓reduceDIte, Rat.den_natCast, Rat.num_natCast,
+    Int.toNat_natCast, hbits, and_self, ↓reduceIte]
+  split_ifs with hinterior hhalf hzero hone
+  · obtain ⟨rfl, hmn, hnm⟩ := hhalf
+    obtain rfl : m = n := by exact_mod_cast le_antisymm hmn hnm
+    change (AlgebraicRounding.roundRat fmt mode _, true) = _
+    rw [AlgebraicRounding.roundRat_eq_roundReal, show ((1 / 2 : ℚ) : ℝ) = 1 / 2 by norm_num,
+      Numerics.betainc_half_self hmreal]
+  · change (AlgebraicRounding.roundRat fmt mode _, true) = _
+    rw [AlgebraicRounding.roundRat_eq_roundReal, Enclosure.betaincNat_eq hm hn hr0 hr1]
+  · change (Model.zero fmt false, true) = _
+    rw [hzero, Rat.cast_zero, Numerics.betainc_zero, roundReal_zero]
+  · change (AlgebraicRounding.roundRat fmt mode 1, true) = _
+    rw [AlgebraicRounding.roundRat_eq_roundReal, hone, Rat.cast_one,
+      Numerics.betainc_one hmreal hnreal]
+  · exact absurd ⟨lt_of_le_of_ne hr0 (Ne.symm hzero), lt_of_le_of_ne hr1 hone⟩ hinterior
+
+/-- `betainc` at whole-number parameters meets the contract `RoundsTo` of one rounding of
+`I_r (m, n)` with a clear sign bit, in every binary format and direction, under the premises of
+`betaincChecked_natCast`. -/
+theorem betainc_roundsTo_natCast {a b x : Model fmt} {m n : ℕ} {r : ℚ}
+    (ha : toRat? a = some (m : ℚ)) (hb : toRat? b = some (n : ℚ)) (hx : toRat? x = some r)
+    (hm : 0 < m) (hn : 0 < n) (hr0 : 0 ≤ r) (hr1 : r ≤ 1)
+    (hbits : RationalPower.powerBits r (m + n - 1) ≤ betaincExactBits)
+    (mode : IEEERoundingMode := .nearest) :
+    RoundsTo fmt mode (Numerics.betainc m n r) false (betainc a b x mode) := by
+  have hnonneg := Numerics.betainc_nonneg (a := (m : ℝ)) (b := (n : ℝ)) (x := (r : ℝ))
+    (by exact_mod_cast hm) (by exact_mod_cast hn) (by exact_mod_cast hr0)
+    (by exact_mod_cast hr1)
+  have h := roundReal_roundsTo_positiveZero (fmt := fmt) mode (Numerics.betainc m n r)
+  rw [decide_eq_false (not_lt.mpr hnonneg)] at h
+  rwa [betainc, betaincChecked_natCast ha hb hx hm hn hr0 hr1 hbits mode]
+
+/--
+**`betainc` at `x = 1 / 2` and equal parameters is correctly rounded, in every format.** For every
+binary `FloatFormat`, finite arguments with the exact values `p`, `p` and `1 / 2` for a rational
+`p > 0`, and every direction: `betaincChecked` is `I_{1/2} (p, p) = 1 / 2` rounded once, with a
+certificate.
+-/
+theorem betaincChecked_half {a b x : Model fmt} {p : ℚ} (ha : toRat? a = some p)
+    (hb : toRat? b = some p) (hx : toRat? x = some (1 / 2)) (hp : 0 < p)
+    (mode : IEEERoundingMode := .nearest) :
+    betaincChecked a b x mode = (roundReal fmt mode (Numerics.betainc p p (1 / 2)), true) := by
+  have hpreal : (0 : ℝ) < p := by exact_mod_cast hp
+  rw [betaincChecked, LimitRounding.ternary_of_toRat? betaincRule ha hb hx mode]
+  have hinterior : (0 : ℚ) < 1 / 2 ∧ (1 / 2 : ℚ) < 1 := by norm_num
+  simp only [betaincRule, hp, hinterior, le_refl, and_self, ↓reduceDIte, ↓reduceIte]
+  change (AlgebraicRounding.roundRat fmt mode _, true) = _
+  rw [AlgebraicRounding.roundRat_eq_roundReal, Numerics.betainc_half_self hpreal]
+  norm_num
 
 /--
 **A certified `betainc` is correctly rounded.** For an IEEE descriptor and finite arguments with

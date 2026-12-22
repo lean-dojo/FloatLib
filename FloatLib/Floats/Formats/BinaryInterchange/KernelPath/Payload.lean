@@ -48,8 +48,8 @@ def negOneWord (fmt : FloatFormat) : Nat :=
   (Model.negOne fmt).toNatBits
 
 /--
-Encoding of the payload of the NaN that `a` encodes, as a number of the format, and of `-1`
-when `a` is not a NaN (`getPayload_eq_spec`).
+Encoding of the payload of the NaN that `a` encodes, rounded into the format, and of `-1` when
+`a` is not a NaN (`getPayload_eq_spec`).
 -/
 def getPayload (fmt : FloatFormat) (a : Nat) : Nat :=
   Bool.casesOn (motive := fun _ => Nat) (Nat.beq (nanCode fmt a) 1) (negOneWord fmt)

@@ -33,16 +33,21 @@ as one integer (the stream), keeps the bits that fit after the regime, and round
 with ties to the even code. Regimes that fill the payload give `maxPos` and `minPos`.
 
 `add`, `sub`, `mul`, `div`, `sqrt` and `fma` decode, compute exactly on integers and round once
-with `encode`. Division (`quotient`) and square root keep `p + 1` quotient or root bits and
-record a nonzero remainder in the low bit, and `ofRatio` rounds a ratio of natural numbers the
-same way, which is how a literal is rounded. NaR is `2 ^ p`, and a negative value is the two's
-    complement of its
+with `encode`. `add`, `sub` and `fma` align their operands exactly (`sumFields`): one significand
+is shifted by the difference of the two exponents, which can reach about `2 ^ (es + 1)` times the
+payload width in bits. At an `es` of 20 and 64 bits, `maxPos + minPos` shifts by
+`2 * 62 * 2 ^ 20` bits, about 16 megabytes, and at an `es` of 40 the shift is beyond what Lean's
+runtime can do, so these three are practical only for moderate `es`.
+Division (`quotient`) and square root keep `p + 1` quotient or root bits and record a nonzero
+remainder in the low bit, and `ofRatio` rounds a ratio of natural numbers the same way, which is
+how a literal is rounded. NaR is `2 ^ p`, and a negative value is the two's complement of its
 magnitude in `p + 1` bits. `neg`, `abs`, `next` and `prior` are the negation, the absolute
 value and the neighbouring encodings, `signedKey`, `lt` and `le` the comparison key (the
 encoding plus the sign bit modulo the width, so that keys are ordered like values and NaR is
 the least) and its two tests, and `cast` the change of width. `toSigned` and `toUnsigned` are
 the words of the conversions to a signed and to an unsigned integer of `w` bits (§6.4), with
-`nearestNat` the nearest integer of a decoded value.
+`nearestNat` the nearest integer of a decoded value; both return the out-of-range word when the
+exponent alone puts the value at or above `2 ^ (w + 1)`, before they shift a significand.
 
 `FloatLib.Floats.Formats.Posit.KernelPath.Standard` proves each of them equal to the reference
 operation at `es = 2`, for every width and every operand, and
@@ -356,26 +361,34 @@ def cast (p es q es' a : Nat) : Nat :=
     (nar q)
 
 /--
-The natural number nearest to `M * 2 ^ (E - B)`, ties to even: the significand shifted up when
-the exponent is at least the bias, and otherwise its quotient by the power of two, rounded by
-the remainder.
+The natural number nearest to `M * 2 ^ (E - B)`, ties to even: zero when `E + size M < B`, where
+the value is below one half, the significand shifted up when the exponent is at least the bias,
+and otherwise its quotient by the power of two, rounded by the remainder. The first test keeps a
+tiny value, such as minPos at a large `es`, from building a huge power of two.
 -/
 def nearestNat (M E B : Nat) : Nat :=
-  Bool.casesOn (motive := fun _ => Nat) (Nat.ble B E)
-    ((fun den =>
-      (fun q r =>
-        Nat.add q
-          (Bool.casesOn (motive := fun _ => Nat) (Nat.ble (Nat.succ (Nat.mul 2 r)) den)
-            (Bool.casesOn (motive := fun _ => Nat) (Nat.beq (Nat.mul 2 r) den) 1 (Nat.mod q 2))
-            0))
-        (Nat.div M den) (Nat.mod M den))
-      (Nat.shiftLeft 1 (Nat.sub B E)))
-    (Nat.shiftLeft M (Nat.sub E B))
+  Bool.casesOn (motive := fun _ => Nat) (Nat.ble (Nat.succ (Nat.add E (size M))) B)
+    (Bool.casesOn (motive := fun _ => Nat) (Nat.ble B E)
+      ((fun den =>
+        (fun q r =>
+          Nat.add q
+            (Bool.casesOn (motive := fun _ => Nat) (Nat.ble (Nat.succ (Nat.mul 2 r)) den)
+              (Bool.casesOn (motive := fun _ => Nat) (Nat.beq (Nat.mul 2 r) den) 1
+                (Nat.mod q 2))
+              0))
+          (Nat.div M den) (Nat.mod M den))
+        (Nat.shiftLeft 1 (Nat.sub B E)))
+      (Nat.shiftLeft M (Nat.sub E B)))
+    0
 
 /--
-The word of the signed integer of `w` bits that the value encoded by `a` converts to: the word
-with only its most significant bit set for NaR and for a rounded value outside the range, zero
-for zero, and otherwise the nearest integer of the value, ties to even, in two's complement.
+The word of the signed integer of `w` bits that the value encoded by `a` converts to:
+`2 ^ (w - 1)` for NaR and for a rounded value outside the range, zero for zero, and otherwise the
+nearest integer of the value, ties to even, in two's complement. For `0 < w`, `2 ^ (w - 1)` is the
+word with only its most significant bit set; at `w = 0` it is one. When the biased exponent `E`
+alone puts the value at or above `2 ^ (w + 1)`, that is `E ≥ B + w + 1` for the bias `B`, that
+word is returned before any shift. Otherwise no shift in `nearestNat` exceeds `max w (size M)`
+bits for the significand `M`, so a large `es` never shifts a significand by about `2 ^ es` bits.
 -/
 def toSigned (p es w a : Nat) : Nat :=
   (fun half =>
@@ -383,12 +396,17 @@ def toSigned (p es w a : Nat) : Nat :=
       (Bool.casesOn (motive := fun _ => Nat) (Nat.beq a 0)
         ((fun m =>
           (fun z =>
-            (fun n =>
-              Bool.casesOn (motive := fun _ => Nat) (Nat.ble (nar p) a)
-                (Bool.casesOn (motive := fun _ => Nat) (Nat.ble (Nat.succ n) half) half n)
-                (Bool.casesOn (motive := fun _ => Nat) (Nat.ble n half) half
-                  (Nat.mod (Nat.sub (Nat.shiftLeft 1 w) n) (Nat.shiftLeft 1 w))))
-              (nearestNat (significand es m z) (exponent p es m z) (bias p es)))
+            (fun E =>
+              Bool.casesOn (motive := fun _ => Nat)
+                (Nat.ble (Nat.add (bias p es) (Nat.succ w)) E)
+                ((fun n =>
+                  Bool.casesOn (motive := fun _ => Nat) (Nat.ble (nar p) a)
+                    (Bool.casesOn (motive := fun _ => Nat) (Nat.ble (Nat.succ n) half) half n)
+                    (Bool.casesOn (motive := fun _ => Nat) (Nat.ble n half) half
+                      (Nat.mod (Nat.sub (Nat.shiftLeft 1 w) n) (Nat.shiftLeft 1 w))))
+                  (nearestNat (significand es m z) E (bias p es)))
+                half)
+              (exponent p es m z))
             (tailLength p m))
           (magnitude p a))
         0)
@@ -396,9 +414,12 @@ def toSigned (p es w a : Nat) : Nat :=
     (Nat.shiftLeft 1 (Nat.sub w 1))
 
 /--
-The word of the unsigned integer of `w` bits that the value encoded by `a` converts to: the
-word with only its most significant bit set for NaR and for a rounded value outside the range,
-and otherwise the nearest integer of the value, ties to even.
+The word of the unsigned integer of `w` bits that the value encoded by `a` converts to:
+`2 ^ (w - 1)` for NaR and for a rounded value outside the range, and otherwise the nearest
+integer of the value, ties to even. For `0 < w`, `2 ^ (w - 1)` is the word with only its most
+significant bit set; at `w = 0` it is one. When the biased exponent alone puts the magnitude at
+or above `2 ^ (w + 1)`, that word is returned before any shift, as in `toSigned`, and otherwise no
+shift exceeds `max w (size M)` bits.
 -/
 def toUnsigned (p es w a : Nat) : Nat :=
   (fun half =>
@@ -406,12 +427,17 @@ def toUnsigned (p es w a : Nat) : Nat :=
       (Bool.casesOn (motive := fun _ => Nat) (Nat.beq a 0)
         ((fun m =>
           (fun z =>
-            (fun n =>
-              Bool.casesOn (motive := fun _ => Nat) (Nat.ble (nar p) a)
-                (Bool.casesOn (motive := fun _ => Nat)
-                  (Nat.ble (Nat.succ n) (Nat.shiftLeft 1 w)) half n)
-                (Bool.casesOn (motive := fun _ => Nat) (Nat.beq n 0) half 0))
-              (nearestNat (significand es m z) (exponent p es m z) (bias p es)))
+            (fun E =>
+              Bool.casesOn (motive := fun _ => Nat)
+                (Nat.ble (Nat.add (bias p es) (Nat.succ w)) E)
+                ((fun n =>
+                  Bool.casesOn (motive := fun _ => Nat) (Nat.ble (nar p) a)
+                    (Bool.casesOn (motive := fun _ => Nat)
+                      (Nat.ble (Nat.succ n) (Nat.shiftLeft 1 w)) half n)
+                    (Bool.casesOn (motive := fun _ => Nat) (Nat.beq n 0) half 0))
+                  (nearestNat (significand es m z) E (bias p es)))
+                half)
+              (exponent p es m z))
             (tailLength p m))
           (magnitude p a))
         0)

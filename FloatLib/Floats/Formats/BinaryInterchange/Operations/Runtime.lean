@@ -11,6 +11,8 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Operations.Compare.Runti
 public meta import FloatLib.Tactic.IEEENames -- shake: keep (public reexport)
 public import FloatLib.Tactic.IEEENames
 
+import FloatLib.Numerics.Bitwise
+
 /-!
 # Standard operations beyond basic arithmetic
 
@@ -186,8 +188,8 @@ end Internal.Status
 /--
 IEEE 754-2019 §5.3.1 `remainder`: `dividend - n * divisor` for the integer `n` nearest to the
 exact quotient, ties to even. The result is exact, so there is no rounding option. With
-`status := true` the result is the `IEEEOutcome` carrying the `invalid` flag of a zero divisor, an
-infinite dividend, or a signaling NaN.
+`status := true` the result is the `IEEEOutcome` carrying the `invalid` flag of a signaling NaN
+operand, and of a zero divisor or an infinite dividend when neither operand is a NaN.
 -/
 @[macro_inline] def remainder {fmt : FloatFormat} (dividend divisor : Model fmt)
     (status : Bool := false) :
@@ -244,6 +246,128 @@ with `inexact` raised and the ternary value `.eq`.
         ternary := dyadicTernary exact rounded }
   | .infinity _ => outcomeWithInvalid value false
   | .nan _ signaling _ => outcomeWithInvalid (quietNaN value) signaling
+
+/--
+The outcome of `roundToIntegral` for the finite input with exact value `exact`, from a dyadic
+`integer` that rounds and overflows in `mode` like the integer that `exact` rounds to.
+-/
+@[inline] def integralOutcome (fmt : FloatFormat) (mode : IEEERoundingMode)
+    (exact integer : Numerics.Dyadic) : IEEEOutcome fmt :=
+  let rounded :=
+    if integer.significand == 0 then
+      zero fmt exact.negative
+    else
+      Directed.roundDyadic fmt mode integer
+  let overflow :=
+    if fmt.isIEEE && decide (fmt.fracWidth + fmt.exponentBias ≤ fmt.maxFiniteExpField) then
+      false
+    else
+      dyadicRoundingOverflows fmt mode integer || (!isFinite rounded && isInfinite rounded)
+  { value := rounded
+    status := { overflow, inexact := !dyadicIsIntegral exact }
+    ternary := dyadicTernary exact rounded }
+
+/--
+`roundToIntegral` as compiled code runs it, with one decoding of the input. A finite nonzero input
+whose exponent is not negative is an integer already. It is rounded as the dyadic of the same value
+whose significand is shifted left by at most `fracWidth + 2` places, with the rest of the exponent
+kept, so no integer as wide as the exponent is built: that dyadic rounds and overflows like the
+integer (`roundDyadic_shiftRightJam`, `dyadicRoundingOverflows_shiftRightJam`). Every other finite
+input is rounded to an integer by `roundDyadicToInt`, which only shifts right. Each of the two
+cases ends in its own copy of `integralOutcome`, the rest of the body of `roundToIntegral`, so
+`Internal.Value.roundToIntegral`, which inlines it, computes neither flags nor the ternary value.
+-/
+@[specialize fmt] def roundToIntegralBounded {fmt : FloatFormat} (value : Model fmt)
+    (mode : IEEERoundingMode) : IEEEOutcome fmt :=
+  match exactValue value with
+  | .finite exact =>
+      match exact.exponent with
+      | .ofNat shift =>
+          integralOutcome fmt mode exact
+            (if exact.significand == 0 then
+              Numerics.Dyadic.ofScaledInt 0 0
+            else
+              let discard := shift - (fmt.fracWidth + 2)
+              { negative := exact.negative
+                significand := exact.significand <<< (shift - discard)
+                exponent := discard })
+      | .negSucc _ =>
+          integralOutcome fmt mode exact
+            (Numerics.Dyadic.ofScaledInt (roundDyadicToInt mode exact) 0)
+  | .infinity _ => outcomeWithInvalid value false
+  | .nan _ signaling _ => outcomeWithInvalid (quietNaN value) signaling
+
+/-- Compiled integral rounding rounds a nonnegative exponent without building the integer. -/
+@[csimp] theorem roundToIntegral_eq_roundToIntegralBounded :
+    @roundToIntegral = @roundToIntegralBounded := by
+  funext fmt value mode
+  unfold roundToIntegral roundToIntegralBounded integralOutcome
+  have hcoefficient (coefficient : Int) :
+      ((Numerics.Dyadic.ofScaledInt coefficient 0).significand == 0) = (coefficient == 0) := by
+    simp [Numerics.Dyadic.ofScaledInt]
+  cases exactValue value with
+  | infinity _ => rfl
+  | nan _ _ _ => rfl
+  | finite exact =>
+      dsimp only
+      cases hshift : exact.exponent with
+      | negSucc _ => simp only [hcoefficient]
+      | ofNat shift =>
+          by_cases hzero : exact.significand = 0
+          · have hrounded : roundDyadicToInt mode exact = 0 := by
+              simp [roundDyadicToInt, hzero]
+            simp only [hzero, beq_self_eq_true, ite_true, hrounded, hcoefficient]
+          have hsignificand : (exact.significand == 0) = false := by simpa using hzero
+          have hmagnitude : exact.significand <<< shift ≠ 0 := by
+            simpa [Nat.shiftLeft_eq] using hzero
+          have hcoefficientShift : roundDyadicToInt mode exact =
+              if exact.negative then -Int.ofNat (exact.significand <<< shift)
+              else Int.ofNat (exact.significand <<< shift) := by
+            simp only [roundDyadicToInt, hsignificand, Bool.false_eq_true, ite_false, hshift]
+            rfl
+          have hscaled : Numerics.Dyadic.ofScaledInt (roundDyadicToInt mode exact) 0 =
+              { negative := exact.negative, significand := exact.significand <<< shift
+                exponent := 0 } := by
+            rw [hcoefficientShift]
+            generalize exact.significand <<< shift = magnitude at hmagnitude ⊢
+            cases exact.negative <;>
+              simp [Numerics.Dyadic.ofScaledInt, Nat.pos_of_ne_zero hmagnitude]
+          have hnonzero : (roundDyadicToInt mode exact == 0) = false := by
+            rw [hcoefficientShift]
+            generalize exact.significand <<< shift = magnitude at hmagnitude ⊢
+            cases exact.negative <;> simp [hmagnitude]
+          have hbounded : (exact.significand <<< (shift - (shift - (fmt.fracWidth + 2))) == 0) =
+              false := by
+            simpa [Nat.shiftLeft_eq] using hzero
+          -- The bounded dyadic is the sticky fold of the integer, with nothing discarded.
+          have hfold :
+              ({ negative := exact.negative
+                 significand := exact.significand <<< (shift - (shift - (fmt.fracWidth + 2)))
+                 exponent := ((shift - (fmt.fracWidth + 2) : Nat) : Int) } : Numerics.Dyadic) =
+                { negative := exact.negative
+                  significand := Numerics.shiftRightJam (exact.significand <<< shift)
+                    (shift - (fmt.fracWidth + 2))
+                  exponent := 0 + ((shift - (fmt.fracWidth + 2) : Nat) : Int) } := by
+            generalize hdiscard : shift - (fmt.fracWidth + 2) = discard
+            obtain ⟨kept, rfl⟩ : ∃ kept, shift = kept + discard := ⟨shift - discard, by omega⟩
+            have hjam : Numerics.shiftRightJam (exact.significand <<< (kept + discard)) discard =
+                exact.significand <<< kept := by
+              have hsplit : exact.significand <<< (kept + discard) =
+                  exact.significand <<< kept * 2 ^ discard := by
+                rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq, pow_add, Nat.mul_assoc]
+              rw [Numerics.shiftRightJam_eq_of_mod_eq_zero _ _
+                  (by rw [hsplit]; exact Nat.mul_mod_left _ _),
+                hsplit, Nat.mul_div_cancel _ (Nat.two_pow_pos _)]
+            rw [hjam, Int.zero_add, Nat.add_sub_cancel]
+          have hlog : (exact.significand <<< shift).log2 = exact.significand.log2 + shift :=
+            Nat.log2_shiftLeft_of_ne_zero _ _ hzero
+          simp only [hsignificand, Bool.false_eq_true, ite_false, hbounded, hnonzero, hscaled]
+          by_cases hdiscard : shift - (fmt.fracWidth + 2) = 0
+          · simp only [hdiscard, Nat.sub_zero, Nat.cast_zero]
+          · have hleading : shift - (fmt.fracWidth + 2) + fmt.fracWidth + 2 ≤
+                (exact.significand <<< shift).log2 := by omega
+            simp only [hfold, Directed.roundDyadic_shiftRightJam fmt mode _ _ _ _ hleading,
+              dyadicRoundingOverflows_shiftRightJam fmt mode _ _ _ _ (by omega)]
 
 /--
 Multiply a value by `2^n`, round once, and report exception flags (IEEE 754 (C23 draft N3220 Annex
@@ -442,9 +566,10 @@ exact, so the ternary value is `.eq`.
 -/
 
 /--
-The next representable value strictly greater than `x`, IEEE 754-2019 §5.3.1 `nextUp`. With
-`status := true` the result is the `IEEEOutcome`, with `invalid` set if `x` is a signaling NaN and
-clear otherwise.
+IEEE 754-2019 §5.3.1 `nextUp`: the least value of the format greater than `x`. `+∞` and a quiet
+NaN are returned unchanged, a signaling NaN gives its quiet NaN, and a format without an infinity
+keeps its largest finite value. With `status := true` the result is the `IEEEOutcome`, with
+`invalid` set if `x` is a signaling NaN and clear otherwise.
 -/
 @[macro_inline] def nextUp {fmt : FloatFormat} (x : Model fmt) (status : Bool := false) :
     match status with
@@ -455,9 +580,10 @@ clear otherwise.
   | false => Internal.Value.nextUp x
 
 /--
-The next representable value strictly less than `x`, IEEE 754-2019 §5.3.1 `nextDown`. With
-`status := true` the result is the `IEEEOutcome`, with `invalid` set if `x` is a signaling NaN and
-clear otherwise.
+IEEE 754-2019 §5.3.1 `nextDown`: the greatest value of the format less than `x`. `-∞` and a quiet
+NaN are returned unchanged, a signaling NaN gives its quiet NaN, and a format without an infinity
+keeps its most negative finite value. With `status := true` the result is the `IEEEOutcome`, with
+`invalid` set if `x` is a signaling NaN and clear otherwise.
 -/
 @[macro_inline] def nextDown {fmt : FloatFormat} (x : Model fmt) (status : Bool := false) :
     match status with
@@ -503,7 +629,12 @@ ieee_by_direction "IEEE 754-2019 §5.3.1" roundToIntegral {fmt : FloatFormat}
 /--
 IEEE 754-2019 §5.3.1 `roundToIntegralExact`: `roundToIntegral` in the direction `mode`, the
 rounding-direction attribute (nearest-even by default), with its flags: `inexact` is raised
-when the result differs from the operand.
+when the operand is finite and not an integer, which in the IEEE encoding is when the result
+differs from the finite operand. A format that cannot hold the rounded integer delivers its
+overflow result and raises `overflow` as well: a saturating format can return its own
+fractional operand, and `1.75` in `FloatFormat.custom 2 2 3 .finiteUnsignedZero` rounds to `2`,
+whose overflow result is that format's NaN. A NaN operand never raises `inexact`; a signaling
+one raises `invalid` and is quieted, which changes its encoding.
 -/
 @[inline] def roundToIntegralExact {fmt : FloatFormat} (value : Model fmt)
     (mode : IEEERoundingMode := .nearest) : IEEEOutcome fmt :=

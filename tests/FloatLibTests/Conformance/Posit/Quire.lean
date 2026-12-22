@@ -187,6 +187,20 @@ theorem posit8_quire_nar_propagation :
         Model.nar format := by
   decide +kernel
 
+/--
+The accumulation kernel adds an increment by its value, however its exponent is stored: in the
+posit8 quire, whose least significant bit is `2^-48`, `2 * 2^-49` adds one unit like `1 * 2^-48`,
+`0 * 2^-49` adds nothing, and `1 * 2^-49`, half a unit, gives quire NaR.
+-/
+example :
+    let format := FloatLib.Floats.ExecFloat.Posit.descriptor 8
+    let zero := Quire.Model.zero format
+    Quire.Model.addDyadic zero ⟨false, 2, -49⟩ = Quire.Model.addDyadic zero ⟨false, 1, -48⟩ ∧
+      (Quire.Model.addDyadic zero ⟨false, 2, -49⟩).coefficient = 1 ∧
+      Quire.Model.addDyadic zero ⟨true, 0, -49⟩ = zero ∧
+      Quire.Model.addDyadic zero ⟨false, 1, -49⟩ = Quire.Model.nar format := by
+  decide +kernel
+
 /-- Count failures in the four posit8 boundary checks proved above. -/
 def boundaryFailures : Thunk Nat := ⟨fun _ =>
   let format := FloatLib.Floats.ExecFloat.Posit.descriptor 8

@@ -6,11 +6,14 @@ Authors: FloatLib Team
 
 module
 
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Finite
 public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.InputFlush
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.ResultFlush
 public import FloatLibTests.Regression.BinaryInterchange.Harness
+
+meta import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Finite
 
 /-!
 # Policy-aware `Model` examples
@@ -473,6 +476,212 @@ example (rounding : RoundingMode) (numerator denominator : Nat) (hdenominator : 
         ((2 : ℝ) ^ FloatFormat.e4m3.minNormalExponent) :=
   Model.Policy.abs_toReal_roundRatGeneralOfDenNeZero_flushTinyAfterRounding_sub_le _ _ _ _ _ _ _ _
 
+/--
+The stochastic draw decides tininess and the flush as it decides the value. In units of `2^-11`,
+the smallest normal E4M3 magnitude is `32` and the subnormal step is `4`. `31 * 2^-11` lies at
+`3/4` of its subnormal step: an entropy below `1536` (of the denominator `2048`) rounds it up to
+the smallest normal `0x08`, which its rounding away from zero with an unbounded exponent range
+reaches too, so it is not tiny, and a larger entropy truncates it to the subnormal `0x07`, which
+is tiny and flushed. `30 * 2^-11` is exact on the grid with an unbounded exponent range and
+below the smallest normal, so it is tiny and flushed whichever neighbour the draw takes. The last
+four checks round the dyadic `30 * 2^-11` with `Policy.roundDyadic`, which compiled code runs as
+`Internal.roundRatScaled` with the exponent kept apart: the same draw decides there too.
+-/
+def stochasticTinyFailures : Thunk Nat := ⟨fun _ =>
+  let convert (underflow : UnderflowMode) (entropy : Nat) (value : Rat) :=
+    FloatLib.Floats.ExecFloat.Binary.Conversion.runWith (format := FloatFormat.e4m3) id
+      (({ underflow, entropy } : FloatLib.Floats.ExecFloat.Binary.Conversion.Policy).withRounding
+        .stochastic) (.finite (SignedRat.ofRat value))
+  let delivers (outcome : FloatLib.Floats.ExecFloat.ConversionOutcome (Model FloatFormat.e4m3))
+      (bits : Nat) (status : FloatLib.Floats.ExecFloat.ConversionStatus) : Bool :=
+    outcome == .success (Model.ofNatBits bits) status
+  let inexact : FloatLib.Floats.ExecFloat.ConversionStatus := { inexact := true }
+  let tiny : FloatLib.Floats.ExecFloat.ConversionStatus := { inexact := true, underflow := true }
+  let dyadic (underflow : UnderflowMode) (entropy : Nat) : Nat :=
+    (Model.Policy.roundDyadic FloatFormat.e4m3 { rounding := .stochastic, underflow } entropy
+      { negative := false, significand := 30, exponent := -11 }).toNatBits
+  countFailures
+    [ delivers (convert .gradual 1200 (31 / 2048)) 0x08 inexact
+    , delivers (convert .flushTinyAfterRounding 1200 (31 / 2048)) 0x08 inexact
+    , delivers (convert .gradual 1600 (31 / 2048)) 0x07 tiny
+    , delivers (convert .flushTinyAfterRounding 1600 (31 / 2048)) 0x00 tiny
+    , delivers (convert .gradual 0 (30 / 2048)) 0x08 tiny
+    , delivers (convert .flushTinyAfterRounding 0 (30 / 2048)) 0x00 tiny
+    , delivers (convert .flushTinyAfterRounding 2047 (30 / 2048)) 0x00 tiny
+    , delivers (convert .flushToZero 0 (30 / 2048)) 0x08 tiny
+    , dyadic .gradual 0 == 0x08
+    , dyadic .flushTinyAfterRounding 0 == 0x00
+    , dyadic .gradual 1600 == 0x07
+    , dyadic .flushTinyAfterRounding 1600 == 0x00 ]⟩
+
+/-! ## Exponents kept apart from the significands
+
+Compiled code runs the general engine on a dyadic, policy division and the sums of the policy
+operations without building an integer as wide as an exponent (`roundDyadicGeneral_eq_internal`,
+`divFinite_eq_internal`, `addFinite_eq_internal`, `fmaFinite_eq_internal`). `scaledEngineFailures`
+compares that compiled code with definitions that compiled code runs as written, under all 42
+policies and three entropies, in four small formats: the general engine on a grid of dyadics
+against the engine at the materialized numerator and denominator, division on pairs of words
+against `Policy.roundRat` of the materialized quotient, and addition and fused multiply-add on
+pairs and triples of words against `Policy.roundDyadic` of the exact sum. The checks after it run
+the operations in a layout with a 40-bit exponent field, where an exponent moved into an integer
+would make it about `2 ^ 39` bits wide.
+-/
+
+/-- Every combination of the seven rounding rules, both overflow modes and three underflow modes. -/
+def allPolicies : List QuantizationPolicy :=
+  [RoundingMode.nearest, .nearestAway, .towardZero, .up, .down, .away, .stochastic].flatMap
+    fun rounding => [OverflowMode.native, .saturate].flatMap fun overflow =>
+      [UnderflowMode.gradual, .flushToZero, .flushTinyAfterRounding].map fun underflow =>
+        { rounding, overflow, underflow }
+
+/-- The general engine at the materialized pair of a dyadic, as defined. -/
+def materializedDyadic (fmt : FloatFormat) (policy : QuantizationPolicy) (entropy : Nat)
+    (value : Numerics.Dyadic) : Model fmt :=
+  Model.Policy.roundRatGeneralOfDenNeZero fmt policy entropy value.negative
+    (RationalBinary.scaleByPowerOfTwo value.significand 1 value.exponent).1
+    (RationalBinary.scaleByPowerOfTwo value.significand 1 value.exponent).2
+    (RationalBinary.scaleByPowerOfTwo_snd_ne_zero _ _ _ one_ne_zero)
+
+/-- Compiled general rounding, division and sums against the definitions as written. -/
+def scaledEngineFailures : Thunk Nat := ⟨fun _ =>
+  let formats := [FloatFormat.binary16, FloatFormat.e4m3, FloatFormat.e2m1, FloatFormat.ieee 4 3]
+  let entropies := [0, 6, 2 ^ 40 + 3]
+  let dyadics : List Numerics.Dyadic :=
+    [false, true].flatMap fun negative => (List.range 12).flatMap fun significand =>
+      (List.range 61).map fun exponent =>
+        { negative, significand := significand + 1, exponent := (exponent : Int) - 30 }
+  let engine := formats.foldl (init := 0) fun failures fmt =>
+    failures + countWhereFailures (allPolicies.flatMap fun policy =>
+        entropies.flatMap fun entropy => dyadics.map fun value => (policy, entropy, value))
+      fun (policy, entropy, value) =>
+        (Model.Policy.roundDyadicGeneral fmt policy entropy value).toNatBits ==
+          (materializedDyadic fmt policy entropy value).toNatBits
+  let division := formats.foldl (init := 0) fun failures fmt =>
+    let words :=
+      if fmt.bitWidth ≤ 4 then List.range (2 ^ fmt.bitWidth)
+      else (List.range 48).map fun index => index * 0x9E37 % 2 ^ fmt.bitWidth
+    failures + countWhereFailures (allPolicies.flatMap fun policy =>
+        [0, 6, 2 ^ 40 + 3].flatMap fun entropy => words.flatMap fun xBits =>
+          words.map fun yBits => (policy, entropy, xBits, yBits))
+      fun (policy, entropy, xBits, yBits) =>
+        let x : Model fmt := Model.ofNatBits xBits
+        let y : Model fmt := Model.ofNatBits yBits
+        let reference : Option (Model fmt) := do
+          let dx ← Model.toDyadic? x
+          let dy ← Model.toDyadic? y
+          if dy.significand == 0 then none
+          else
+            let pair := RationalBinary.scaleByPowerOfTwo dx.significand dy.significand
+              (dx.exponent - dy.exponent)
+            Model.Policy.roundRat fmt policy entropy (Bool.xor dx.negative dy.negative) pair.1
+              pair.2
+        (Model.divFinite? fmt policy entropy x y).map Model.toNatBits ==
+          reference.map Model.toNatBits
+  let sums := formats.foldl (init := 0) fun failures fmt =>
+    let words :=
+      if fmt.bitWidth ≤ 4 then List.range (2 ^ fmt.bitWidth)
+      else (List.range 48).map fun index => index * 0x9E37 % 2 ^ fmt.bitWidth
+    let exactSum (policy : QuantizationPolicy) (entropy : Nat) (left right : Numerics.Dyadic) :
+        Model fmt :=
+      Model.Policy.roundDyadic fmt policy entropy
+        (Model.Policy.addDyadic policy.rounding left right)
+    let additions := countWhereFailures (allPolicies.flatMap fun policy =>
+        entropies.flatMap fun entropy => words.flatMap fun xBits =>
+          words.map fun yBits => (policy, entropy, xBits, yBits))
+      fun (policy, entropy, xBits, yBits) =>
+        let x : Model fmt := Model.ofNatBits xBits
+        let y : Model fmt := Model.ofNatBits yBits
+        (Model.addFinite? fmt policy entropy x y).map Model.toNatBits ==
+          ((Model.toDyadic? x).bind fun dx => (Model.toDyadic? y).map fun dy =>
+            exactSum policy entropy dx dy).map Model.toNatBits
+    let few := words.take 16
+    let fmas := countWhereFailures (allPolicies.flatMap fun policy =>
+        entropies.flatMap fun entropy => few.flatMap fun xBits => few.flatMap fun yBits =>
+          few.map fun zBits => (policy, entropy, xBits, yBits, zBits))
+      fun (policy, entropy, xBits, yBits, zBits) =>
+        let x : Model fmt := Model.ofNatBits xBits
+        let y : Model fmt := Model.ofNatBits yBits
+        let z : Model fmt := Model.ofNatBits zBits
+        (Model.fmaFinite? fmt policy entropy x y z).map Model.toNatBits ==
+          ((Model.toDyadic? x).bind fun dx => (Model.toDyadic? y).bind fun dy =>
+            (Model.toDyadic? z).map fun dz =>
+              exactSum policy entropy (Model.mulDyadic dx dy) dz).map Model.toNatBits
+    failures + additions + fmas
+  engine + division + sums⟩
+
+/-- `FloatFormat.ieee 40 10`, whose exponents reach about `±2 ^ 39`. -/
+meta def wide : FloatFormat := .ieee 40 10
+
+/-- One in `wide`. -/
+meta def wideOne : Model wide := Model.ofNatBits 0x1FFFFFFFFFC00
+
+/-- The least subnormal value of `wide`. -/
+meta def wideTiny : Model wide := Model.ofNatBits 1
+
+/-- The least normal value of `wide`. -/
+meta def wideMinNormal : Model wide := Model.ofNatBits 0x400
+
+/-- The largest finite value of `wide`. -/
+meta def wideMax : Model wide := Model.maxFinite wide false
+
+#guard (Model.Policy.roundDyadic wide QuantizationPolicy.saturating 0
+  { negative := false, significand := 1, exponent := wide.minSubnormalExponent }).toNatBits == 1
+#guard (Model.Policy.castFinite? wide FloatFormat.binary32 QuantizationPolicy.saturating 0
+  wideMax).map Model.toNatBits == some 0x7F7FFFFF
+#guard (Model.mulFinite? wide QuantizationPolicy.saturating 0 wideMax wideOne).map
+  Model.toNatBits == some wideMax.toNatBits
+#guard (Model.divFinite? wide QuantizationPolicy.nearest 0 wideMax wideOne).map Model.toNatBits ==
+  some wideMax.toNatBits
+#guard (Model.divFinite? wide QuantizationPolicy.saturating 0 wideTiny wideOne).map
+  Model.toNatBits == some 1
+#guard (Model.addFinite? wide QuantizationPolicy.nearest 0 wideOne wideTiny).map Model.toNatBits ==
+  some 0x1FFFFFFFFFC00
+#guard (Model.addFinite? wide { rounding := .up } 0 wideOne wideTiny).map Model.toNatBits ==
+  some 0x1FFFFFFFFFC01
+#guard (Model.fmaFinite? wide QuantizationPolicy.nearest 0 wideTiny wideTiny wideOne).map
+  Model.toNatBits == some 0x1FFFFFFFFFC00
+#guard (Model.mulAddFinite? wide FloatFormat.binary32 QuantizationPolicy.nearest 0 wideTiny wideTiny
+  (Model.ofNatBits 0x3F800000)).map Model.toNatBits == some 0x3F800000
+-- The sums of the saturating and flushing policies, with operands about `2 ^ 39` binades apart.
+#guard (Model.addFinite? wide QuantizationPolicy.saturating 0 wideOne wideTiny).map
+  Model.toNatBits == some 0x1FFFFFFFFFC00
+#guard (Model.addFinite? wide { rounding := .up, overflow := .saturate } 0 wideOne wideTiny).map
+  Model.toNatBits == some 0x1FFFFFFFFFC01
+#guard (Model.subFinite? wide QuantizationPolicy.flushToZero 0 wideOne wideTiny).map
+  Model.toNatBits == some 0x1FFFFFFFFFC00
+#guard (Model.subFinite? wide { rounding := .down, underflow := .flushToZero } 0 wideOne
+  wideTiny).map Model.toNatBits == some 0x1FFFFFFFFFBFF
+#guard (Model.subFinite? wide { overflow := .saturate, underflow := .flushTinyAfterRounding } 0
+  wideTiny wideOne).map Model.toNatBits == some 0x5FFFFFFFFFC00
+#guard (Model.fmaFinite? wide QuantizationPolicy.saturating 0 wideMax wideMax wideTiny).map
+  Model.toNatBits == some wideMax.toNatBits
+#guard (Model.fmaFinite? wide { rounding := .up, underflow := .flushToZero } 0 wideTiny wideTiny
+  wideOne).map Model.toNatBits == some 0x1FFFFFFFFFC01
+-- Just below the least normal value: truncation delivers the largest subnormal, which both flush
+-- rules replace by `-0`, and nearest rounding delivers the least normal value, which neither does.
+#guard [QuantizationPolicy.flushToZero, .flushTinyAfterRounding].all fun policy =>
+  (Model.fmaFinite? wide { policy with rounding := .towardZero } 0 wideTiny wideTiny
+      (Model.neg wideMinNormal)).map Model.toNatBits == some 0x4000000000000 &&
+    (Model.fmaFinite? wide policy 0 wideTiny wideTiny (Model.neg wideMinNormal)).map
+      Model.toNatBits == some 0x4000000000400
+-- One and a half least subnormals: the aligned denominator is `2 ^ (2 ^ 39 + 9)` and the remainder
+-- half of it, so every entropy below `2 ^ (2 ^ 39 + 8)` rounds up.
+#guard [0, 7, 2 ^ 64].all fun entropy =>
+  (Model.Policy.roundDyadic wide { rounding := .stochastic } entropy
+    { negative := false, significand := 3, exponent := wide.minSubnormalExponent - 1 }).toNatBits ==
+    2
+-- Just below the least normal value, `2047 * 2 ^ (minSubnormalExponent - 1)` is exact with an
+-- unbounded exponent range. Its remainder is half its aligned denominator, so an entropy below
+-- `2 ^ (2 ^ 39 + 8)`, as 0 and `2 ^ 64` are, rounds it up to the least normal value, and that draw
+-- finds it tiny after rounding, so the flush gives `+0`.
+#guard [0, 2 ^ 64].all fun entropy =>
+  let value : Numerics.Dyadic :=
+    { negative := false, significand := 2047, exponent := wide.minSubnormalExponent - 1 }
+  (Model.Policy.roundDyadic wide { rounding := .stochastic } entropy value).toNatBits == 0x400 &&
+    (Model.Policy.roundDyadic wide { rounding := .stochastic, underflow := .flushTinyAfterRounding }
+      entropy value).toNatBits == 0
+
 /-- Named failure counters for the policy-aware binary-format checks. -/
 def failureRows : Thunk (List (String × Nat)) := ⟨fun _ =>
   [ ("smallFormatRoundTrips", smallFormatRoundTripFailures.get)
@@ -487,6 +696,8 @@ def failureRows : Thunk (List (String × Nat)) := ⟨fun _ =>
   , ("away", awayFailures.get)
   , ("inputFlush", inputFlushFailures.get)
   , ("flushTinyBand", flushTinyBandFailures.get)
+  , ("stochasticTiny", stochasticTinyFailures.get)
+  , ("scaledEngine", scaledEngineFailures.get)
   ]⟩
 
 /-- Aggregate failure count for the policy-aware binary-format regression checks. -/

@@ -16,6 +16,11 @@ Everything in the search is rational arithmetic. Its termination argument is a p
 erased from executable code. Callers supply a sequence of increasingly accurate intervals and a
 proof that some interval excludes the boundary, and real containment is used on its own to prove the
 returned ordering correct.
+
+A sequence can start with enclosures that are only proved sound, such as binary-grid ones, whose
+series do not grow with the length of the rational they enclose (`RationalInterval.prefixed`).
+`startBits` is the precision of the first of `probeLevels` such enclosures of doubling precision
+that the comparisons with logarithms try before their exact series.
 -/
 
 @[expose] public section
@@ -37,5 +42,22 @@ def compare (intervals : Nat → RationalInterval) (boundary : ℚ)
   let interval := intervals (findWithPrefix (fun n => Separates (intervals n) boundary)
     terminates 16)
   if interval.hi < boundary then .lt else .gt
+
+/--
+The precision, in bits relative to the size of the compared value, of the first binary-grid
+enclosure that a comparison with the rational `q` tries: 32 more than the lesser of the bit length
+of its numerator and the binary logarithm of its denominator. For a binary number `m * 2 ^ -k` with
+an odd `m` of fewer than `k` bits that is the bit length of `m` plus 32, so a tiny rounding boundary
+asks for the bits of its significand and not for those of its exponent.
+-/
+def startBits (q : ℚ) : Nat :=
+  min (q.num.natAbs.log2 + 1) q.den.log2 + 32
+
+/--
+The number of binary-grid enclosures, from `startBits` and doubling the precision, that
+`ElementaryComparison.compareLog` and `RationalPower.searchCompare` try before their exact series:
+the last has 128 times the bits of the first.
+-/
+def probeLevels : Nat := 8
 
 end FloatLib.Numerics.Enclosure.Comparison

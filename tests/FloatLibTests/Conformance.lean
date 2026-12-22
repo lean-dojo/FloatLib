@@ -54,6 +54,7 @@ public import FloatLibTests.Conformance.Execution.AutomaticDispatch
 public import FloatLibTests.Conformance.Execution.Capabilities
 public import FloatLibTests.Conformance.Execution.Certificates
 public import FloatLibTests.Conformance.Formats.BinaryConveniences
+public import FloatLibTests.Conformance.Formats.DecimalExponents
 public import FloatLibTests.Conformance.Formats.DecimalRecommended
 public import FloatLibTests.Conformance.Formats.DecimalFunctions
 public import FloatLibTests.Conformance.Formats.DecimalRecommendedFunctions

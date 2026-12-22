@@ -141,13 +141,28 @@ def aggregateNat : Simp.Simproc := fun e ↦ do
       return .done { expr := mkNatLit n }
   return .continue
 
+/-- Write each closed index of a `Fin n` as a numeral. The partition of a sum leaves indices such
+as `Fin.castAdd 1 0`, and a bound of `x 0` is one of `x (Fin.castAdd 1 0)` only up to evaluation. -/
+def finNumerals (e : Lean.Expr) : MetaM Lean.Expr :=
+  Meta.transform e (pre := fun index => do
+    if index.hasFVar || index.hasMVar || index.hasLooseBVars || !index.isApp ||
+        index.isAppOf ``OfNat.ofNat then return .continue
+    let type ← whnfR (← inferType index)
+    unless type.isAppOfArity ``Fin 1 do return .continue
+    let some n ← getNatValue? (← withTransparency .default (whnf type.appArg!)) | return .continue
+    let some k ← getNatValue?
+      (← withTransparency .default (whnf (mkApp2 (mkConst ``Fin.val) type.appArg! index)))
+      | return .continue
+    return .done (← mkNumeral (mkApp (mkConst ``Fin) (mkNatLit n)) k))
+
 /-- The aggregate expansion is local to the interval tactic. -/
 def aggregatePre : Simp.Simproc := fun e ↦ do
   if let some result ← expandAggregateSum e then return .visit result
   if let some result ← expandAggregateSup e then return .visit result
   aggregateNat e
 
-/-- Keep unsupported real functions intact instead of simplifying inside their arguments. -/
+/-- Keep unsupported real functions intact instead of simplifying inside their arguments, with
+their `Fin` indices as numerals. -/
 def aggregateAtoms : Simp.Simproc := fun e ↦ do
   if e.isMData || e.isLet || e.getAppFn.isLambda then return .continue
   unless ← isDefEq (← inferType e) q(ℝ) do return .continue
@@ -162,7 +177,7 @@ def aggregateAtoms : Simp.Simproc := fun e ↦ do
   if e.isAppOfArity ``Finset.sum 5 then
     let s := e.getAppArgs[3]!
     if s.isAppOf ``Insert.insert || s.isAppOf ``Singleton.singleton then return .continue
-  return .done { expr := e }
+  return .done { expr := ← finNumerals e }
 
 /-- Prove a closed guard only after its decision procedure reduces to true. -/
 def decideAggregateGuard? (p : Lean.Expr) : MetaM (Option Lean.Expr) := do

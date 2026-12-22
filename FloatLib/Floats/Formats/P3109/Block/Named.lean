@@ -17,9 +17,9 @@ names one scaled operation and one block operation for each operation of chapter
 defines each name as an instance of one generic operation (`Mixed.scaledUnary`, `Block.unary` and
 their siblings). This module checks the names against that table.
 
-* `scaled`, `block` and `scaled_roots`: every named exact operation is evaluated by Lean's kernel
-  on rational operands with independent scales, into the destination that keeps the exact result
-  (the root operations into Binary8p4se).
+* `scaled`, `block`, `scaled_roots` and `block_roots`: every named exact operation is evaluated
+  by Lean's kernel on rational operands with independent scales, into the destination that keeps
+  the exact result (the root operations into Binary8p4se).
 * `scaled_functions`, `block_functions`, `scaled_angles` and `block_angles`: every named
   elementary function decodes to the reference value of its function at the scaled operand,
   normalized by the result scale, for every P3109 descriptor, policy, scale type and operand.
@@ -132,6 +132,19 @@ theorem block :
         pair (.finite 1) (.finite (-3 / 2)), pair (.finite (1 / 2)) (.finite (-3 / 2)),
         pair (.finite 1) (.finite (-1 / 2)), pair (.finite (3 / 2)) (.finite 2),
         pair (.finite 2) (.finite (-3 / 2)), pair (.finite (1 / 2)) (.finite (-1))] := by
+  decide +kernel
+
+/-- P3109 interim report v4.1, §5.7 with §§4.10.8 and 4.10.14: the three named block root
+operations into Binary8p4se with the result scale `2`, on the blocks with the values `(4, 1)`,
+and `(3, 6)` with `(4, 8)`: `sqrt 4 / 2 = 1`, `sqrt 1 / 2 = 1 / 2`, `1 / sqrt 4 / 2 = 1 / 4`,
+`1 / sqrt 1 / 2 = 1 / 2`, `hypot 3 4 / 2 = 5 / 2` and `hypot 6 8 / 2 = 5`. -/
+theorem block_roots :
+    [(BlockSqrt .binary8p4se {} (source 4 1 (1 / 4)) (2 : Rat)).values.map Mixed.decode,
+      (BlockRSqrt .binary8p4se {} (source 4 1 (1 / 4)) (2 : Rat)).values.map Mixed.decode,
+      (BlockHypot .binary8p4se {} (source 1 3 6) (source 2 2 4) (2 : Rat)).values.map
+        Mixed.decode] =
+      [pair (.finite 1) (.finite (1 / 2)), pair (.finite (1 / 4)) (.finite (1 / 2)),
+        pair (.finite (5 / 2)) (.finite 5)] := by
   decide +kernel
 
 section Functions

@@ -26,13 +26,6 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model.Policy
 open FloatLib.Numerics MeasureTheory ProbabilityTheory
 open FloatLib.Numerics.Quantization.Stochastic
 
-/-- The exact ratio at the discarded-bit boundary, before quotient rounding. -/
-def alignedRatio (fmt : FloatFormat) (num den : ℕ) : ℕ × ℕ :=
-  let exponent := RationalBinary.floorLog2 num den
-  if exponent < fmt.minNormalExponent then
-    (Nat.shiftLeft num fmt.subnormalAlignExp, den)
-  else RationalBinary.scaleByPowerOfTwo num den (Int.ofNat fmt.fracWidth - exponent)
-
 /-- Alignment never creates a zero denominator. -/
 theorem alignedRatio_den_pos (fmt : FloatFormat) (num den : ℕ) (hd : 0 < den) :
     0 < (alignedRatio fmt num den).2 := by
@@ -85,8 +78,9 @@ private theorem roundRat_stochastic_choice_gradual (fmt : FloatFormat)
 /--
 The complete runtime is a single two-encoding choice, including exceptional policies.
 
-Every underflow policy acts on the gradual result through a function of that result alone: the
-tininess bit of stochastic rounding reads only the delivered gradual value.
+Every underflow policy acts on the gradual result and the tininess bit, and the tininess bit of
+stochastic rounding reads the direction of the same draw (`stochasticRoundsUp`), so both are
+those of the entropy `0` or of the entropy `d - 1`.
 -/
 theorem roundRat_stochastic_choice (fmt : FloatFormat) (policy : QuantizationPolicy)
     (hs : policy.rounding = .stochastic) (e : ℕ) (sign : Bool) (num den : ℕ)
@@ -99,14 +93,39 @@ theorem roundRat_stochastic_choice (fmt : FloatFormat) (policy : QuantizationPol
     { rounding := policy.rounding, overflow := policy.overflow, underflow := .gradual }
   have hchoice := roundRat_stochastic_choice_gradual fmt gradual hs rfl e sign num den hd
   dsimp only at hchoice
-  let flush : Model fmt → Model fmt := fun rounded =>
+  let flush : ℕ → Model fmt → Model fmt := fun entropy rounded =>
     applyUnderflow fmt policy.underflow rounded
-      (tinyAfterRounding fmt policy.rounding sign num den rounded)
+      (tinyAfterRounding fmt policy.rounding sign entropy num den rounded)
   have hout : ∀ entropy, roundRatGeneralOfDenNeZero fmt policy entropy sign num den hd =
-      flush (roundRatGeneralOfDenNeZero fmt gradual entropy sign num den hd) :=
+      flush entropy (roundRatGeneralOfDenNeZero fmt gradual entropy sign num den hd) :=
     fun _ => rfl
-  rw [hout e, hout 0, hout ((alignedRatio fmt num den).2 - 1), hchoice]
-  exact apply_ite flush _ _ _
+  have hpositive := alignedRatio_den_pos fmt num den (Nat.pos_of_ne_zero hd)
+  have hremainder := Nat.mod_lt (alignedRatio fmt num den).1 hpositive
+  have hflush : ∀ entropy, flush entropy =
+      flush (if entropy % (alignedRatio fmt num den).2 <
+        (alignedRatio fmt num den).1 % (alignedRatio fmt num den).2 then 0
+        else (alignedRatio fmt num den).2 - 1) := by
+    intro entropy
+    have hlast : ((alignedRatio fmt num den).2 - 1) % (alignedRatio fmt num den).2 =
+        (alignedRatio fmt num den).2 - 1 := Nat.mod_eq_of_lt (by omega)
+    split
+    · rename_i hup
+      have hzero : 0 % (alignedRatio fmt num den).2 <
+          (alignedRatio fmt num den).1 % (alignedRatio fmt num den).2 := by
+        rw [Nat.zero_mod]
+        omega
+      simp only [flush, hs, tinyAfterRounding, ieeeRoundingMode?, stochasticRoundsUp, hup, hzero,
+        decide_true, ite_true]
+    · rename_i hdown
+      have hlastDown : ¬((alignedRatio fmt num den).2 - 1) % (alignedRatio fmt num den).2 <
+          (alignedRatio fmt num den).1 % (alignedRatio fmt num den).2 := by
+        rw [hlast]
+        omega
+      simp only [flush, hs, tinyAfterRounding, ieeeRoundingMode?, stochasticRoundsUp, hdown,
+        hlastDown, decide_false]
+  rw [hout e, hout 0, hout ((alignedRatio fmt num den).2 - 1), hchoice, hflush e]
+  by_cases hchoose : e % (alignedRatio fmt num den).2 <
+      (alignedRatio fmt num den).1 % (alignedRatio fmt num den).2 <;> simp [hchoose]
 
 /-- Exact expectation of every real observation of the complete stochastic runtime. -/
 theorem integral_roundRat_stochastic (fmt : FloatFormat) (policy : QuantizationPolicy)

@@ -336,7 +336,9 @@ def roots(pairs, bits):
     imaginary parts to the nearest integers."""
     if HAVE_FLINT:
         flint.ctx.prec = bits + 64
-        found = flint.acb_poly([flint.acb(r, i) for r, i in pairs]).roots()
+        # Without a tolerance the roots are only isolated, however many bits they have.
+        found = flint.acb_poly([flint.acb(r, i) for r, i in pairs]).roots(
+            tol=flint.arb(2) ** (-bits))
 
         def nearest(c):
             return (int((c.real.mid() + flint.arb(0.5)).floor().unique_fmpz()),
@@ -447,7 +449,7 @@ def certificate(goal, bound, lower, bits, margin):
             return p, q, {"method": method, "shift": shift, "d": goal.d, "centre": centre,
                           "rest": rest, "extremum": ext}
         last_error = (f"rounded factor fails: centre {centre} below the sum {rest} of the others "
-                      f"(try more --bits)")
+                      f"(try another --margin or more --bits)")
     raise ValueError(last_error or "no certificate found")
 
 

@@ -20,7 +20,8 @@ direction:
   `P / 10 ^ Int.log 10 |P|`. `scaledProdSum_eq_project` and `scaledProdDiff_eq_project` are the
   same statement for the product of the sums and of the differences of the operands.
 * `abs_scaled_mem`: that scaled exact product has a magnitude in `[1, 10)`.
-* `scaledProd_inexact_iff`: `inexact` is raised exactly when `pr × 10 ^ sf` is not `P`.
+* `scaledProd_inexact_iff`: with a finite `pr`, `inexact` is raised exactly when `pr × 10 ^ sf`
+  is not `P`; an overflow to infinity is inexact by `project_inexact_of_overflow`.
 * `scaledProd_status`: a format that holds the decade from one to ten in its normal range
   raises neither `overflow` nor `underflow`. `Format.unitDecade_of_quantum` gives the two
   premises from the quantum range, and they hold for decimal32, decimal64 and decimal128.
@@ -262,7 +263,10 @@ theorem scaledProdDiff_eq_project (f : Format) (mode : RoundingMode) (left right
 
 /--
 In every rounding direction, the decimal `scaledProd` of finite operands with a nonzero exact
-product raises `inexact` exactly when `pr × 10 ^ sf` is not that product.
+product and a finite scaled product `pr` raises `inexact` exactly when `pr × 10 ^ sf` is not
+that product. A scaled product that overflows to an infinity, which a format that holds the
+decade from one to ten never gives (`scaledProd_status`), is inexact by `scaledProd_eq_project`
+and `project_inexact_of_overflow`.
 -/
 theorem scaledProd_inexact_iff (f : Format) (mode : RoundingMode) (values : Array Datum)
     (exacts : List ℚ) (hexact : values.toList.map Datum.toRat? = exacts.map some)

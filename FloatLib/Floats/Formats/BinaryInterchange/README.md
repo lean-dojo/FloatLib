@@ -63,7 +63,8 @@ The [README](../../../../README.md#specs-for-whatever-comes-next) explains the c
 | Elementary approximation kernels (`exp`, `log`, trig) | named import `Configured.Transcendentals` (or the model barrel); representation bridges, with no general real-error bound |
 | Certified `exp`, `log`, `pow`, `expm1`, `logp1` | the same import, in the namespace `ExecFloat.Binary.Certified`. Each `.ok` result is finite and correctly rounded, and a failure names its reason |
 | Total correctly rounded `exp`, `log`, `expm1`, `logp1`, `expMul` | named import `Configured.CorrectlyRounded` (the `MathFunctions` dictionary and scoped instance for configured values come with `Configured.Transcendentals`, for `Model` with `Transcendentals`); IEEE, with no budget premise: on a finite input in the domain, correctly rounded when the exact result is below the overflow threshold in magnitude, and otherwise the infinity with its sign. Generic code gets these `exp` and `log` through `MathFunctions` only by opting in: `open scoped FloatLib.Floats.Formats.BinaryInterchange.CorrectlyRoundedMath`, or the dictionary `CorrectlyRounded.mathFunctions` |
-| The recommended functions of IEEE 754-2019 §9.2 and `pow` | named import `Configured.CorrectlyRounded`, in the namespace `ExecFloat.Binary.CorrectlyRounded` (`Model.Transcendentals.CorrectlyRounded` for the descriptor model): each returns the value with its exception flags in the direction `mode`, with no budget. For every format descriptor, at finite operands in the domain, the value is the correct rounding in every direction, and the five flags are proved, `overflow` and `underflow` where the real value is not zero. The results at infinities, NaNs and outside the domains are definitions without a theorem |
+| The other recommended functions of IEEE 754-2019 §9.2, `pow` among them | named import `Configured.CorrectlyRounded`, in the namespace `ExecFloat.Binary.CorrectlyRounded` (`Model.Transcendentals.CorrectlyRounded` for the descriptor model): the 26 functions of one argument such as `exp2` and `sinPi`, and `atan2`, `atan2Pi`, `powr`, `pow` and `compound`, each return the value with its exception flags in the direction `mode`, with no budget, and so does `applyUnary` for these 26 and for `exp`, `expm1`, `log` and `logp1`, whose forms with flags on the descriptor model are in `Model.Transcendentals.Directed`. For every format descriptor, at finite operands in the domain, the value is the correct rounding in every direction, and the five flags are proved, `overflow` and `underflow` where the real value is not zero. The results at infinities, NaNs and outside the domains are definitions without a theorem |
+| `rSqrt`, `hypot`, `rootn` and `pown` of §9.2 | `ExecFloat.Binary.rSqrt`, `hypot`, `rootn` and `pown` (`Model.rSqrt` and the others for the descriptor model) return the value rounded to nearest-even, without flags. `Model.Algebraic.Directed` has the four, and `cbrt` as `rootn` of degree three, with flags in the direction `mode`, under the same theorems at finite operands in the domain. The other results are definitions without a theorem, apart from `rootn` of degree zero, which is invalid for every operand, a NaN included (`Model.Algebraic.Directed.rootn_degree_zero`) |
 | Mixed relative and absolute error | `Analysis.MixedError` and `Configured.MixedError`; IEEE, finite values: operations and left-to-right sums under the premises each theorem states. Exact results by decoded value sit with the arithmetic semantics |
 | Error bounds inferred from code | named import `Tactic.Roundoff`: the `roundoff` tactic and `roundoff [mixed] theorem`, conditional bounds over scalars and over the supported traversals and operations of lists, arrays, vectors, functions on `Fin n`, matrices and registered containers; the generated conditions remain to be proved |
 
@@ -72,8 +73,14 @@ integral exponent whenever its result is finite (`Model.Power.toReal_pow_of_eq_i
 finite positive base with any other finite exponent goes to the certified enclosure search
 `Model.Transcendentals.Certified.pow`, and the result is correctly rounded whenever that search
 settles (`Model.Power.pow_spec_of_certified`). A certified overflow gives positive infinity, the
-format's overflow result. Most exact results on a rounding boundary and an exhausted search fall
-back to `exp (y * log x)`.
+format's overflow result. A descriptor other than IEEE goes to the §9.2 `pow` of
+`Model.Transcendentals.CorrectlyRounded`, which decides the rounding by exact comparisons. On an
+IEEE descriptor an exact result on a rounding boundary and an exhausted search go to
+`Model.Power.scaledPow`, which makes the same kind of comparisons with the powers of two of the
+base and of the result kept apart. So for an IEEE descriptor every finite result at
+a finite positive base and a finite exponent is correctly rounded (`Model.Power.toReal_pow_of_pos`),
+and on the other descriptors a finite positive base and a finite non-integral exponent give the
+nearest rounding of the real power (`Model.Power.pow_roundsTo_of_not_isIEEE`).
 
 ## Overflow by encoding
 
@@ -94,8 +101,11 @@ number but is tiny after rounding, the result rule of hardware flush-to-zero suc
 `.finite` has no NaN at all, so if the invalid flag matters, use the status-bearing operations.
 The other two finite-only policies reserve a NaN encoding, as the table shows.
 
-Ordinary notation rounds to nearest-even. For another direction, every operation takes
-`(mode := ...)`, and `(status := true)` returns the value with its flags and ternary value.
+Ordinary notation rounds to nearest-even. For another direction, the six arithmetic operations,
+integral rounding and rational literals take `(mode := ...)`, and `(status := true)` returns the
+value with its flags and ternary value. The configured `rSqrt`, `hypot`, `pown` and `rootn` take
+neither and return the nearest-even value; `Model.Algebraic.Directed` has them in every direction,
+with flags.
 `Model.Interval fmt` uses directed kernels. Addition, subtraction, multiplication and division
 give `whole fmt` when a denominator contains zero or the computed endpoints are NaN or unordered.
 The other operations keep their endpoints as computed, a NaN included, except that square root

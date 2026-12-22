@@ -9,6 +9,8 @@ module
 public import FloatLib.Floats.Formats.DecimalInterchange.Rounding.Comparison.Runtime
 public import FloatLib.Floats.Formats.DecimalInterchange.Transcendentals.Rounding
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.FormatProof
+public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Zero
+public import FloatLib.Floats.Formats.DecimalInterchange.Cohort.Optimal
 public import FloatLib.Floats.Formats.Flocq.Calculation.GuardSticky
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Comparison.Proof
 public import FloatLib.Numerics.Enclosure.Rational.Proof
@@ -22,26 +24,33 @@ a decimal grid with gradual underflow and no upper exponent bound. It uses Flocq
 radix ten with the precision and the least quantum exponent of `f` (clause 4.3 of IEEE 754-2019).
 To nearest-even it is `Transcendentals.roundAt`.
 
-`RoundsTo f mode x negative outcome` says that an outcome is the rounding of `x` with its
-flags. When `|roundTo f mode x|` is at most the largest finite magnitude, the value is a valid
-finite datum with the sign `negative` that denotes `roundTo f mode x`. In this case `inexact`
-is raised exactly when the rounding differs from `x`; `underflow` is raised exactly when the
-rounding is inexact and `|x|` is below the least normal magnitude. No other flag is raised.
-Otherwise the outcome is the overflow result for the direction, with `overflow` and `inexact`
-(clause 7.4).
+`RoundsTo f mode preferred x negative outcome` says that an outcome is the rounding of `x` with
+its flags. When `|roundTo f mode x|` is at most the largest finite magnitude, the value is a
+valid finite datum with the sign `negative` that denotes `roundTo f mode x`. In this case
+`inexact` is raised exactly when the rounding differs from `x`; `underflow` is raised exactly
+when the rounding is inexact and `|x|` is below the least normal magnitude. No other flag is
+raised. Otherwise the outcome is the overflow result for the direction, with `overflow` and
+`inexact` (clause 7.4). When `x` is the value of a valid datum of the sign `negative`, the
+result is exact, and no valid datum of that sign and value has a quantum exponent closer to
+`preferred` than the outcome has (clause 5.2).
 
 If a comparator orders a nonzero real number against every rational, `ComparisonRounding.round`
-meets this contract in each of the five directions, for every decimal format (`round_roundsTo`).
-A comparator of zero gives `+0` with the least quantum exponent and no flags (`round_of_eq_zero`).
+meets this contract in each of the five directions, for every decimal format and every
+preferred quantum exponent (`round_roundsTo`). A comparator of zero gives `+0` at the preferred
+quantum exponent brought into the range of the format, with no flags (`round_of_eq_zero`).
 No premise limits the number of comparisons or the distance of the number from a rounding boundary.
 `within_eq` shows that asking through an enclosure of the number does not change a comparator.
 `deliver_roundsTo` and `deliver_of_eq_zero` treat the delivery of nonzero and zero results.
-`unary_finite` and `binary_finite` reduce the operand tables to delivery on finite inputs.
+`unary_finite` and `binary_finite` reduce the operand tables to delivery on finite inputs, whose
+operands are their exact values (`operand?_finite`).
 
 The proof locates the magnitude: `locate_spec` shows that the two bisections find the
 canonical exponent and the integer part of the scaled significand, with the guard and sticky
 bits of the rest. `Flocq.round_signed_of_guardSticky`, which binary and decimal formats share,
-then computes the rounding in each direction from that location.
+then computes the rounding in each direction from that location. The canonical exponent is the
+least quantum exponent of every in-range representation of the magnitude (`cexp_le`), so a
+magnitude with a valid datum is a grid point, and `preferredCohort` takes it to the member of
+its cohort closest to the preferred exponent (`preferredCohort_quantum_closest_of_eq`).
 -/
 
 @[expose] public section
@@ -54,15 +63,18 @@ open Transcendentals (fexpOf toReal roundTo)
 
 /--
 `outcome` is the rounding of the real `x` in the direction `mode`, with the sign `negative` and
-with its flags.
+with its flags, and an exact result is the member of its cohort whose quantum exponent is
+closest to `preferred`.
 
 `roundTo f mode x` rounds on the grid of `f` with gradual underflow and no upper exponent bound.
 When its magnitude fits, the outcome is a valid finite datum of the given sign that denotes the
 rounding. In this case `inexact` means that the rounding differs from `x`, and `underflow` means
 that the rounding is inexact and `|x|` is below the least normal magnitude. Otherwise the
-outcome is the overflow result of IEEE 754-2019, clause 7.4.
+outcome is the overflow result of IEEE 754-2019, clause 7.4. When a valid datum of the sign
+`negative` has the value `x`, no such datum has a quantum exponent closer to `preferred` than
+the outcome (clause 5.2).
 -/
-structure RoundsTo (f : Format) (mode : RoundingMode) (x : ℝ) (negative : Bool)
+structure RoundsTo (f : Format) (mode : RoundingMode) (preferred : ℤ) (x : ℝ) (negative : Bool)
     (outcome : Outcome) : Prop where
   /-- In range, the value is a valid finite datum of the sign that denotes the grid rounding. -/
   finite : |roundTo f mode x| ≤ toReal (f.maxFinite false) →
@@ -77,6 +89,11 @@ structure RoundsTo (f : Format) (mode : RoundingMode) (x : ℝ) (negative : Bool
   /-- Out of range, the outcome is the overflow result of the direction. -/
   overflow : toReal (f.maxFinite false) < |roundTo f mode x| →
     outcome = KernelPath.overflow f mode negative
+  /-- An exact result is the member of its cohort whose quantum exponent is closest to
+  `preferred`: no valid datum of the sign `negative` and the value `x` has a closer one. -/
+  cohort : ∀ coefficient quantum, outcome.value = .finite negative coefficient quantum →
+    ∀ e r, (Datum.finite negative e r).Valid f → toReal (Datum.finite negative e r) = x →
+      |preferred - quantum| ≤ |preferred - r|
 
 namespace ComparisonRounding
 
@@ -123,6 +140,53 @@ private theorem lt_two_pow_log2_succ (n : ℕ) : n < 2 ^ (n.log2 + 1) := by
   rw [Nat.log2_eq_log_two]
   exact Nat.lt_pow_succ_log_self (by decide : 1 < (2 : ℕ)) n
 
+/-- The doubling search returns an index from one to `span + 1`, for the quantum span `span` of
+the format, which is `span + 1` or the index of a decade above the located magnitude. -/
+theorem decadeSearch_spec (f : Format) (compare : ℚ → Ordering) (fuel index : ℕ)
+    (hindex : 0 < index) :
+    0 < decadeSearch f compare fuel index ∧
+      decadeSearch f compare fuel index ≤ (f.maxQuantum - f.minQuantum).toNat + 1 ∧
+      (decadeSearch f compare fuel index = (f.maxQuantum - f.minQuantum).toNat + 1 ∨
+        compare (f.minNormal * (10 : ℚ) ^ decadeSearch f compare fuel index) = .lt) := by
+  induction fuel generalizing index with
+  | zero => exact ⟨Nat.succ_pos _, le_rfl, .inl rfl⟩
+  | succ fuel ih =>
+      simp only [decadeSearch]
+      split_ifs with hlimit hlt
+      · exact ⟨Nat.succ_pos _, le_rfl, .inl rfl⟩
+      · exact ⟨hindex, by omega, .inr hlt⟩
+      · exact ih (2 * index) (by omega)
+
+/-- When no decade below `span + 1` lies above the located magnitude, the doubling search returns
+`span + 1`. -/
+theorem decadeSearch_of_forall (f : Format) (compare : ℚ → Ordering)
+    (h : ∀ index, index < (f.maxQuantum - f.minQuantum).toNat + 1 →
+      compare (f.minNormal * (10 : ℚ) ^ index) ≠ .lt) (fuel index : ℕ) :
+    decadeSearch f compare fuel index = (f.maxQuantum - f.minQuantum).toNat + 1 := by
+  induction fuel generalizing index with
+  | zero => rfl
+  | succ fuel ih =>
+      simp only [decadeSearch]
+      split_ifs with hlimit hlt
+      · rfl
+      · exact absurd hlt (h index (by omega))
+      · exact ih (2 * index)
+
+/-- For a comparator of a magnitude at least the overflow bound, `decadeBound` is `span + 1`. -/
+theorem decadeBound_of_overflow (f : Format) {compare : ℚ → Ordering} {t : ℝ}
+    (hcompare : ∀ candidate : ℚ, compare candidate = cmp t (candidate : ℝ))
+    (hover : compare (overflowBound f) ≠ .lt) :
+    decadeBound f compare = (f.maxQuantum - f.minQuantum).toNat + 1 := by
+  have hge : ((overflowBound f : ℚ) : ℝ) ≤ t := by
+    rwa [hcompare, ne_eq, cmp_eq_lt_iff, not_lt] at hover
+  rw [cast_overflowBound] at hge
+  have hrange := f.minQuantum_le_maxQuantum
+  have hspan : (((f.maxQuantum - f.minQuantum).toNat : ℕ) : ℤ) = f.maxQuantum - f.minQuantum :=
+    Int.toNat_of_nonneg (sub_nonneg.mpr hrange)
+  refine decadeSearch_of_forall f compare (fun index hindex => ?_) _ _
+  rw [hcompare, ne_eq, cmp_eq_lt_iff, not_lt, cast_minNormal_mul_pow]
+  exact le_trans (zpow_le_zpow_right₀ (by norm_num) (by omega)) hge
+
 /--
 For a comparator of a magnitude from the least normal magnitude up to the overflow bound, the
 quantum search finds the decade: the magnitude lies in `[10 ^ (q + precision - 1),
@@ -139,29 +203,37 @@ theorem quantum_spec (f : Format) {compare : ℚ → Ordering} {t : ℝ}
   have hrange := f.minQuantum_le_maxQuantum
   have hspan : (((f.maxQuantum - f.minQuantum).toNat : ℕ) : ℤ) = f.maxQuantum - f.minQuantum :=
     Int.toNat_of_nonneg (sub_nonneg.mpr hrange)
+  obtain ⟨hpos, hle, hbound⟩ := decadeSearch_spec f compare
+    ((f.maxQuantum - f.minQuantum).toNat.log2 + 1) 1 one_pos
   have hbracket := bisect_bracket
     (fun index => decide (compare (f.minNormal * (10 : ℚ) ^ index) ≠ .lt))
     (fun index : ℕ => (10 : ℝ) ^ (f.minQuantum + f.precision - 1 + index)) t
     (fun index => by rw [accept_iff hcompare, cast_minNormal_mul_pow])
-    ((f.maxQuantum - f.minQuantum).toNat.log2 + 1) 0 ((f.maxQuantum - f.minQuantum).toNat + 1)
-    (Nat.succ_pos _)
-    (by simpa using Nat.succ_le_of_lt (lt_two_pow_log2_succ (f.maxQuantum - f.minQuantum).toNat))
+    ((f.maxQuantum - f.minQuantum).toNat.log2 + 1) 0 (decadeBound f compare) hpos
+    (by
+      have := Nat.succ_le_of_lt (lt_two_pow_log2_succ (f.maxQuantum - f.minQuantum).toNat)
+      exact (Nat.sub_le _ _).trans (hle.trans this))
     (by
       have h := hlower
       rw [cast_minNormal] at h
       simpa using h)
     (by
-      have hexponent : f.minQuantum + f.precision - 1 +
-          (((f.maxQuantum - f.minQuantum).toNat + 1 : ℕ) : ℤ) = f.maxQuantum + f.precision := by
-        rw [Nat.cast_add, hspan]
-        push_cast
-        ring
-      rw [hexponent]
-      exact hupper)
+      rcases hbound with heq | hlt
+      · have hexponent : f.minQuantum + f.precision - 1 +
+            (((f.maxQuantum - f.minQuantum).toNat + 1 : ℕ) : ℤ) =
+              f.maxQuantum + f.precision := by
+          rw [Nat.cast_add, hspan]
+          push_cast
+          ring
+        change t < (10 : ℝ) ^ (f.minQuantum + f.precision - 1 + (decadeBound f compare : ℤ))
+        rw [decadeBound, heq, hexponent]
+        exact hupper
+      · rw [hcompare, cmp_eq_lt_iff, cast_minNormal_mul_pow] at hlt
+        exact hlt)
   have hlt := bisect_lt_upper
     (fun index => decide (compare (f.minNormal * (10 : ℚ) ^ index) ≠ .lt))
-    ((f.maxQuantum - f.minQuantum).toNat.log2 + 1) 0 ((f.maxQuantum - f.minQuantum).toNat + 1)
-    (Nat.succ_pos _)
+    ((f.maxQuantum - f.minQuantum).toNat.log2 + 1) 0 (decadeBound f compare) hpos
+  have hle' : decadeBound f compare ≤ (f.maxQuantum - f.minQuantum).toNat + 1 := hle
   unfold quantum
   dsimp only
   generalize bisect _ _ _ _ = index at hbracket hlt
@@ -323,22 +395,85 @@ theorem pow_le_abs_roundTo (f : Format) (mode : RoundingMode) {x : ℝ} {e : ℤ
     rw [hneg, abs_neg]
     exact h.trans (le_abs_self _)
 
+/-- A coefficient below the coefficient bound at the quantum exponent `r` has a magnitude below
+`10 ^ (r + precision)`. -/
+private theorem lt_pow_of_lt_coefficientBound (f : Format) {d : ℕ}
+    (hd : d < f.coefficientBound) (r : ℤ) :
+    (d : ℝ) * (10 : ℝ) ^ r < (10 : ℝ) ^ (r + f.precision) := by
+  have hbound : (d : ℝ) < (10 : ℝ) ^ f.precision := by
+    have h : (d : ℝ) < (f.coefficientBound : ℝ) := by exact_mod_cast hd
+    rwa [f.coefficientBound_eq, Nat.cast_pow, Nat.cast_ofNat] at h
+  rw [zpow_add₀ (by norm_num : (10 : ℝ) ≠ 0), zpow_natCast, mul_comm ((10 : ℝ) ^ r)]
+  exact mul_lt_mul_of_pos_right hbound (zpow_pos (by norm_num) r)
+
+/--
+The canonical exponent of a positive magnitude on the grid of the format is at most the quantum
+exponent `r` of each representation `d * 10 ^ r` of it with a coefficient below the coefficient
+bound and `r` at least the least quantum exponent: the exponent that `locate` finds is the least
+quantum exponent of a value that a datum of the format has. It is `roundingQuantum` of that
+rational value (`Transcendentals.cexp_eq_roundingQuantum`), the least quantum exponent at which
+the value has a coefficient below the bound (`roundingQuantum_le`).
+-/
+theorem cexp_le (f : Format) {t : ℝ} (ht : 0 < t) {d : ℕ} {r : ℤ}
+    (hd : d < f.coefficientBound) (hr : f.minQuantum ≤ r) (heq : t = (d : ℝ) * (10 : ℝ) ^ r) :
+    Flocq.cexp decimalRadix (fexpOf f) t ≤ r := by
+  have hvalue : t = (((d : ℚ) * (10 : ℚ) ^ r : ℚ) : ℝ) := by
+    rw [heq]
+    push_cast
+    rfl
+  have hpos : (0 : ℚ) < (d : ℚ) * (10 : ℚ) ^ r := by
+    have h := hvalue ▸ ht
+    exact_mod_cast h
+  rw [hvalue, Transcendentals.cexp_eq_roundingQuantum f hpos.ne', abs_of_pos hpos]
+  exact roundingQuantum_le f hpos.le hr
+    (mul_lt_mul_of_pos_right (by exact_mod_cast hd) (zpow_pos (by norm_num) r))
+
+/-- A finite datum of the sign `negative` whose value is `±t` has the magnitude `t`. -/
+private theorem magnitude_of_toReal {negative : Bool} {t : ℝ} {e : ℕ} {r : ℤ}
+    (h : toReal (Datum.finite negative e r) = if negative then -t else t) :
+    t = (e : ℝ) * (10 : ℝ) ^ r := by
+  rw [toReal_finite] at h
+  cases negative
+  · simpa using h.symm
+  · simpa using h.symm
+
+/-- The datum that `Located.round` delivers in range, the grid point `c * 10 ^ q` when the result
+is inexact and its preferred cohort member when it is exact, is a finite datum of the sign
+`negative` with the value of the grid point, and valid when the grid point is. -/
+private theorem point_or_preferred (f : Format) (inexact negative : Bool) (c : ℕ)
+    (q preferred : ℤ) :
+    (∃ e r, (if inexact then Datum.finite negative c q
+        else preferredCohort f negative c q preferred) = .finite negative e r) ∧
+      ((Datum.finite negative c q).Valid f →
+        (if inexact then Datum.finite negative c q
+          else preferredCohort f negative c q preferred).Valid f) ∧
+      toReal (if inexact then Datum.finite negative c q
+        else preferredCohort f negative c q preferred) = toReal (.finite negative c q) := by
+  cases inexact with
+  | true => exact ⟨⟨_, _, rfl⟩, id, rfl⟩
+  | false =>
+      refine ⟨⟨_, _, rfl⟩, preferredCohort_valid f negative c q preferred, ?_⟩
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [Transcendentals.toReal_of_toRat?_eq_some (preferredCohort_toRat? f negative c q _),
+        Transcendentals.toReal_of_toRat?_eq_some (Datum.toRat?_eq _)]
+
 /--
 **A located magnitude is rounded correctly in every direction.** For a positive magnitude `t`
 whose canonical exponent is the quantum exponent `q` of the format, whose scaled significand
 lies in the unit bracket above the coefficient `c` at the place of the guard and sticky bits,
 and for a `tiny` that says whether `t` is below the least normal magnitude, the outcome of
-`Located.round` meets the contract `RoundsTo` for `t` with the sign `negative`.
+`Located.round` meets the contract `RoundsTo` for `t` with the sign `negative`, an exact result
+at the member of its cohort closest to `preferred`.
 -/
-theorem Located.round_roundsTo (f : Format) (mode : RoundingMode) (negative : Bool) {t : ℝ}
-    (ht : 0 < t) {q : ℤ} {c : ℕ} {guard sticky tiny : Bool}
+theorem Located.round_roundsTo (f : Format) (mode : RoundingMode) (negative : Bool)
+    (preferred : ℤ) {t : ℝ} (ht : 0 < t) {q : ℤ} {c : ℕ} {guard sticky tiny : Bool}
     (hcexp : Flocq.cexp decimalRadix (fexpOf f) t = q) (hqmin : f.minQuantum ≤ q)
     (hqmax : q ≤ f.maxQuantum) (hc : c < f.coefficientBound)
     (hbracket : Flocq.InbetweenInt (c : ℤ) (Flocq.scaledMantissa decimalRadix (fexpOf f) t)
       (Flocq.guardStickyLocation guard sticky))
     (htiny : tiny = true ↔ t < ((f.minNormal : ℚ) : ℝ)) :
-    RoundsTo f mode (if negative then -t else t) negative
-      (Located.round f mode negative ⟨q, c, guard, sticky, tiny⟩) := by
+    RoundsTo f mode preferred (if negative then -t else t) negative
+      (Located.round f mode negative preferred ⟨q, c, guard, sticky, tiny⟩) := by
   have hten : (0 : ℝ) < 10 := by norm_num
   have hunit : (0 : ℝ) < (10 : ℝ) ^ q := zpow_pos hten q
   have hbound : (f.coefficientBound : ℝ) = 10 * (f.payloadBound : ℝ) := by
@@ -358,6 +493,39 @@ theorem Located.round_roundsTo (f : Format) (mode : RoundingMode) (negative : Bo
   have hhigh' : t < ((c : ℝ) + 1) * (10 : ℝ) ^ q := by
     have := (div_lt_iff₀ hunit).mp hhigh
     simpa using this
+  -- A magnitude that a valid datum has is a grid point of the cell: no guard and no sticky bit.
+  have hgrid : ∀ e r, (Datum.finite negative e r).Valid f →
+      toReal (Datum.finite negative e r) = (if negative then -t else t) →
+      guard = false ∧ sticky = false := by
+    intro e r he hvalue
+    obtain ⟨he, hrmin, -⟩ := (Datum.valid_quantum_iff ..).mp he
+    have hmagnitude := magnitude_of_toReal hvalue
+    have hqr : q ≤ r := by
+      rw [← hcexp]
+      exact cexp_le f ht he hrmin hmagnitude
+    have hpoint : t / (10 : ℝ) ^ q = ((e * 10 ^ (r - q).toNat : ℕ) : ℝ) := by
+      rw [div_eq_iff hunit.ne', hmagnitude]
+      push_cast
+      rw [mul_assoc, ← zpow_natCast, ← zpow_add₀ hten.ne', Int.toNat_of_nonneg (by omega),
+        sub_add_cancel]
+    by_contra hlocation
+    obtain ⟨order, horder⟩ : ∃ order, Flocq.guardStickyLocation guard sticky = .inexact order := by
+      cases guard <;> cases sticky <;> simp [Flocq.guardStickyLocation] at hlocation ⊢
+    rw [horder, hpoint] at hbracket
+    obtain ⟨hlower, hupper⟩ := Flocq.inbetween_strict_bounds hbracket
+    have hlower' : c < e * 10 ^ (r - q).toNat := by exact_mod_cast hlower
+    have hupper' : e * 10 ^ (r - q).toNat < c + 1 := by exact_mod_cast hupper
+    omega
+  -- The grid point `c * 10 ^ q` has the least quantum exponent among its representations.
+  have hminimal : (c : ℝ) * (10 : ℝ) ^ q = t → ∀ (d : ℕ) (s : ℤ), d < f.coefficientBound →
+      f.minQuantum ≤ s → s ≤ f.maxQuantum →
+      (c : ℚ) * (10 : ℚ) ^ q = (d : ℚ) * (10 : ℚ) ^ s → q ≤ s := by
+    intro hpoint d s hd hs _ hvalue
+    rw [← hcexp]
+    refine cexp_le f ht hd hs ?_
+    have hreal := congrArg (Rat.cast : ℚ → ℝ) hvalue
+    push_cast at hreal
+    rw [← hpoint, hreal]
   -- The rounded coefficient.
   have hround := Flocq.round_signed_of_guardSticky (β := decimalRadix) (fexp := fexpOf f)
     (t := t) (by rwa [hscaled]) mode.toIEEE negative
@@ -378,6 +546,14 @@ theorem Located.round_roundsTo (f : Format) (mode : RoundingMode) (negative : Bo
     | exact h =>
         have := (div_eq_iff hunit.ne').mp h
         simpa using this
+  -- A carry comes only from an inexact result, so then no valid datum has the value.
+  have hcarryInexact : rounded = f.coefficientBound → ∀ e r,
+      (Datum.finite negative e r).Valid f →
+      toReal (Datum.finite negative e r) ≠ (if negative then -t else t) := by
+    intro hcarry e r he hvalue
+    obtain ⟨hg, hs⟩ := hgrid e r he hvalue
+    have := (hexact hg hs).1
+    omega
   have hinexact : (guard || sticky) = true → (rounded : ℝ) * (10 : ℝ) ^ q ≠ t := by
     intro hflag
     have hstrict : (c : ℝ) * (10 : ℝ) ^ q < t := by
@@ -425,7 +601,8 @@ theorem Located.round_roundsTo (f : Format) (mode : RoundingMode) (negative : Bo
         rw [toReal_maxFinite, habsValue, hcarry, hq]
         exact mul_lt_mul_of_pos_right (by linarith) (zpow_pos hten _)
       exact ⟨fun hin => absurd hbeyond (not_lt.mpr hin),
-        fun hin => absurd hbeyond (not_lt.mpr hin), fun _ => rfl⟩
+        fun hin => absurd hbeyond (not_lt.mpr hin), fun _ => rfl,
+        fun _ _ _ e r he hvalue => absurd hvalue (hcarryInexact hcarry e r he)⟩
     · rw [ite_eq_right hlast]
       have hin : |roundTo f mode (if negative then -t else t)| ≤ toReal (f.maxFinite false) := by
         rw [toReal_maxFinite, hmagnitude]
@@ -435,11 +612,14 @@ theorem Located.round_roundsTo (f : Format) (mode : RoundingMode) (negative : Bo
           linarith
         exact mul_le_mul hpayload (zpow_le_zpow_right₀ (by norm_num) (by omega))
           (zpow_pos hten _).le (by linarith)
-      refine ⟨fun _ => ⟨⟨_, _, rfl⟩, ?_, ?_⟩, fun _ => ⟨hflags, ?_, rfl, rfl, rfl⟩,
-        fun hover => absurd hover (not_lt.mpr hin)⟩
+      have hpoint := point_or_preferred f (guard || sticky) negative f.payloadBound (q + 1)
+        preferred
+      refine ⟨fun _ => ⟨hpoint.1, hpoint.2.1 ?_, ?_⟩, fun _ => ⟨hflags, ?_, rfl, rfl, rfl⟩,
+        fun hover => absurd hover (not_lt.mpr hin),
+        fun _ _ _ e r he hvalue => absurd hvalue (hcarryInexact hcarry e r he)⟩
       · exact (Datum.valid_quantum_iff f negative _ _).mpr
           ⟨f.payloadBound_lt_coefficientBound, by omega, by omega⟩
-      · rw [toReal_finite, hvalue, hcarry, hbound, zpow_add_one₀ hten.ne']
+      · rw [hpoint.2.2, toReal_finite, hvalue, hcarry, hbound, zpow_add_one₀ hten.ne']
         ring
       · rw [habs, ← hflags]
         simp [htiny]
@@ -453,31 +633,49 @@ theorem Located.round_roundsTo (f : Format) (mode : RoundingMode) (negative : Bo
         linarith
       exact mul_le_mul hcoefficient (zpow_le_zpow_right₀ (by norm_num) hqmax) hunit.le
         (by linarith)
-    refine ⟨fun _ => ⟨⟨_, _, rfl⟩, ?_, ?_⟩, fun _ => ⟨hflags, ?_, rfl, rfl, rfl⟩,
-      fun hover => absurd hover (not_lt.mpr hin)⟩
+    have hpoint := point_or_preferred f (guard || sticky) negative rounded q preferred
+    refine ⟨fun _ => ⟨hpoint.1, hpoint.2.1 ?_, ?_⟩, fun _ => ⟨hflags, ?_, rfl, rfl, rfl⟩,
+      fun hover => absurd hover (not_lt.mpr hin), ?_⟩
     · exact (Datum.valid_quantum_iff f negative _ _).mpr ⟨hlt, hqmin, hqmax⟩
-    · rw [toReal_finite, hvalue]
+    · rw [hpoint.2.2, toReal_finite, hvalue]
     · rw [habs, ← hflags]
       simp [htiny]
+    · -- An exact result: the grid point taken to the member of its cohort closest to `preferred`.
+      intro coefficient quantum hout e r he hvalue'
+      obtain ⟨hg, hs⟩ := hgrid e r he hvalue'
+      obtain ⟨hrc, hct⟩ := hexact hg hs
+      rw [hg, hs, hrc] at hout
+      simp only [Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hout
+      refine preferredCohort_quantum_closest_of_eq f negative c q preferred (hminimal hct.symm)
+        coefficient quantum hout e r he ?_
+      apply Rat.cast_injective (α := ℝ)
+      push_cast
+      exact hct.symm.trans (magnitude_of_toReal hvalue')
 
 /--
 **Decimal rounding of a magnitude by exact comparisons is correct in every direction.** For a
 comparator of the positive magnitude `t`, `roundMagnitude` with the sign `negative` meets the
-contract `RoundsTo` for `±t`, for every decimal format and each of the five directions. No
-premise restricts the magnitude: it may underflow, overflow or lie on a rounding boundary.
+contract `RoundsTo` for `±t` and the preferred quantum exponent `preferred`, for every decimal
+format and each of the five directions. No premise restricts the magnitude: it may underflow,
+overflow or lie on a rounding boundary.
 -/
 theorem roundMagnitude_roundsTo (f : Format) (mode : RoundingMode) (negative : Bool)
-    {compare : ℚ → Ordering} {t : ℝ} (ht : 0 < t)
+    (preferred : ℤ) {compare : ℚ → Ordering} {t : ℝ} (ht : 0 < t)
     (hcompare : ∀ candidate : ℚ, compare candidate = cmp t (candidate : ℝ)) :
-    RoundsTo f mode (if negative then -t else t) negative
-      (roundMagnitude f mode negative compare) := by
+    RoundsTo f mode preferred (if negative then -t else t) negative
+      (roundMagnitude f mode negative preferred compare) := by
   have hten : (0 : ℝ) < 10 := by norm_num
   unfold roundMagnitude
-  by_cases hover : compare (overflowBound f) ≠ .lt
-  · rw [ite_eq_left hover]
+  by_cases hover : compare f.minNormal ≠ .lt ∧ compare (overflowBound f) ≠ .lt
+  · have htest : compare f.minNormal ≠ .lt ∧
+        decadeBound f compare = (f.maxQuantum - f.minQuantum).toNat + 1 ∧
+          compare (overflowBound f) ≠ .lt :=
+      ⟨hover.1, decadeBound_of_overflow f hcompare hover.2, hover.2⟩
+    rw [ite_eq_left htest]
     have hge : (10 : ℝ) ^ (f.maxQuantum + f.precision) ≤ t := by
+      have h := hover.2
       rw [← cast_overflowBound]
-      rwa [hcompare, ne_eq, cmp_eq_lt_iff, not_lt] at hover
+      rwa [hcompare, ne_eq, cmp_eq_lt_iff, not_lt] at h
     have habs : |(if negative then -t else t)| = t := by
       cases negative <;> simp [abs_of_pos ht]
     have hbeyond : toReal (f.maxFinite false) <
@@ -488,50 +686,71 @@ theorem roundMagnitude_roundsTo (f : Format) (mode : RoundingMode) (negative : B
       push_cast
       rw [zpow_natCast]
       exact mul_lt_mul_of_pos_left (by linarith) (zpow_pos hten _)
-    exact ⟨fun hin => absurd hbeyond (not_lt.mpr hin),
-      fun hin => absurd hbeyond (not_lt.mpr hin), fun _ => rfl⟩
-  · rw [ite_eq_right hover]
+    refine ⟨fun hin => absurd hbeyond (not_lt.mpr hin),
+      fun hin => absurd hbeyond (not_lt.mpr hin), fun _ => rfl, ?_⟩
+    -- No valid datum reaches the overflow bound.
+    intro _ _ _ e r he hvalue
+    obtain ⟨he, -, hrmax⟩ := (Datum.valid_quantum_iff ..).mp he
+    have hbelow : t < (10 : ℝ) ^ (f.maxQuantum + f.precision) := by
+      rw [magnitude_of_toReal hvalue]
+      exact (lt_pow_of_lt_coefficientBound f he r).trans_le
+        (zpow_le_zpow_right₀ (by norm_num) (by omega))
+    exact absurd hge (not_le.mpr hbelow)
+  · have htest : ¬(compare f.minNormal ≠ .lt ∧
+        decadeBound f compare = (f.maxQuantum - f.minQuantum).toNat + 1 ∧
+          compare (overflowBound f) ≠ .lt) := fun h => hover ⟨h.1, h.2.2⟩
+    rw [ite_eq_right htest]
+    -- A magnitude below the least normal one is below the overflow bound too.
     have hlt : t < (10 : ℝ) ^ (f.maxQuantum + f.precision) := by
-      rw [← cast_overflowBound]
-      rwa [hcompare, ne_eq, cmp_eq_lt_iff, not_not] at hover
+      by_cases hnormal : compare f.minNormal ≠ .lt
+      · have h := not_and.mp hover hnormal
+        rw [← cast_overflowBound]
+        rwa [hcompare, ne_eq, cmp_eq_lt_iff, not_not] at h
+      · rw [not_not, hcompare, cmp_eq_lt_iff, cast_minNormal] at hnormal
+        exact hnormal.trans_le (zpow_le_zpow_right₀ (by norm_num)
+          (by have := f.minQuantum_le_maxQuantum; omega))
     obtain ⟨hcexp, hqmin, hqmax, hcoefficient, hbracket, htiny⟩ :=
       locate_spec f ht hcompare hlt
-    exact Located.round_roundsTo f mode negative ht hcexp hqmin hqmax hcoefficient hbracket htiny
+    exact Located.round_roundsTo f mode negative preferred ht hcexp hqmin hqmax hcoefficient
+      hbracket htiny
 
 open BinaryInterchange.Model.ComparisonRounding in
 /--
 **Decimal rounding by exact comparisons is correct rounding in every direction.** For a
-comparator of the nonzero real number `target`, every decimal format and each of the five
-rounding directions, `round` meets the contract `RoundsTo`: a valid finite datum that denotes
-`roundTo f mode target` with its `inexact` and `underflow` flags when the magnitude of that
-rounding fits in the format, the overflow result of the direction otherwise, and the sign of
-`target`.
+comparator of the nonzero real number `target`, every decimal format, each of the five
+rounding directions and every preferred quantum exponent `preferred`, `round` meets the contract
+`RoundsTo`: a valid finite datum that denotes `roundTo f mode target` with its `inexact` and
+`underflow` flags when the magnitude of that rounding fits in the format, the overflow result of
+the direction otherwise, the sign of `target`, and for an exact result the member of its cohort
+whose quantum exponent is closest to `preferred`.
 -/
-theorem round_roundsTo (f : Format) (mode : RoundingMode) {compare : ℚ → Ordering} {target : ℝ}
-    (hne : target ≠ 0)
+theorem round_roundsTo (f : Format) (mode : RoundingMode) (preferred : ℤ)
+    {compare : ℚ → Ordering} {target : ℝ} (hne : target ≠ 0)
     (hcompare : ∀ candidate : ℚ, compare candidate = cmp target (candidate : ℝ)) :
-    RoundsTo f mode target (decide (target < 0)) (round f mode compare) := by
+    RoundsTo f mode preferred target (decide (target < 0)) (round f mode preferred compare) := by
   have hzero := hcompare 0
   rw [Rat.cast_zero] at hzero
   unfold round
   rcases lt_or_gt_of_ne hne with hneg | hpos
   · rw [(cmp_eq_lt_iff _ _).mpr hneg] at hzero
     simp only [hzero, decide_eq_true hneg]
-    simpa using roundMagnitude_roundsTo f mode true (neg_pos.mpr hneg)
+    simpa using roundMagnitude_roundsTo f mode true preferred (neg_pos.mpr hneg)
       (magnitude_compare hcompare)
   · rw [(cmp_eq_gt_iff _ _).mpr hpos] at hzero
     simp only [hzero, decide_eq_false (not_lt.mpr hpos.le)]
-    simpa using roundMagnitude_roundsTo f mode false hpos hcompare
+    simpa using roundMagnitude_roundsTo f mode false preferred hpos hcompare
 
-/-- A comparator of zero is rounded to `+0` with the least quantum exponent and no flag, in
-every direction. -/
-theorem round_of_eq_zero (f : Format) (mode : RoundingMode) {compare : ℚ → Ordering}
+/-- A comparator of zero is rounded to `+0` at the preferred quantum exponent brought into the
+quantum range of the format, with no flag, in every direction. -/
+theorem round_of_eq_zero (f : Format) (mode : RoundingMode) (preferred : ℤ)
+    {compare : ℚ → Ordering}
     (hcompare : ∀ candidate : ℚ, compare candidate = cmp (0 : ℝ) (candidate : ℝ)) :
-    round f mode compare = { value := .finite false 0 f.minQuantum } := by
+    round f mode preferred compare =
+      { value := .finite false 0 (max f.minQuantum (min preferred f.maxQuantum)) } := by
   have hzero : compare 0 = .eq := by
     rw [hcompare, Rat.cast_zero]
     exact (cmp_eq_eq_iff _ _).mpr rfl
-  simp [round, hzero]
+  simp [round, hzero, preferredCohort_zero]
 
 /--
 A comparator that is asked through an enclosure of its number answers as the comparator does:
@@ -554,73 +773,86 @@ open BinaryInterchange.Model.ComparisonRounding in
 **A rule's decimal delivery is the correctly rounded value in every direction.** For a rule
 that locates the nonzero real number `target` and an enclosure that, when there is one,
 contains `target`, the outcome of `deliver` meets the contract `RoundsTo` in every decimal
-format and each of the five directions.
+format, each of the five directions and for every preferred quantum exponent `preferred`.
 -/
-theorem deliver_roundsTo (f : Format) (mode : RoundingMode) {rule : Rule} {target : ℝ}
-    (hrule : rule.Locates target) (hne : target ≠ 0)
+theorem deliver_roundsTo (f : Format) (mode : RoundingMode) (preferred : ℤ) {rule : Rule}
+    {target : ℝ} (hrule : rule.Locates target) (hne : target ≠ 0)
     {enclosure : Unit → Option RationalInterval}
     (henclosure : ∀ interval, enclosure () = some interval → interval.Contains target) :
-    RoundsTo f mode target (decide (target < 0)) (deliver f mode enclosure rule) := by
+    RoundsTo f mode preferred target (decide (target < 0))
+      (deliver f mode preferred enclosure rule) := by
   cases rule with
   | zero negative => exact absurd hrule hne
   | real compare =>
       unfold deliver
       cases hinterval : enclosure () with
-      | none => exact round_roundsTo f mode hne hrule
+      | none => exact round_roundsTo f mode preferred hne hrule
       | some interval =>
-          exact round_roundsTo f mode hne (within_eq (henclosure interval hinterval) hrule)
+          exact round_roundsTo f mode preferred hne
+            (within_eq (henclosure interval hinterval) hrule)
   | infinity negative => exact absurd hrule id
   | pole negative => exact absurd hrule id
   | invalid => exact absurd hrule id
 
 open BinaryInterchange.Model.ComparisonRounding in
 /--
-A rule that locates zero delivers a zero with the least quantum exponent and no flag, in every
-direction: the zero of the rule's sign, and `+0` for a comparator of zero.
+A rule that locates zero delivers a zero at the preferred quantum exponent brought into the
+quantum range of the format, with no flag, in every direction: the zero of the rule's sign, and
+`+0` for a comparator of zero. The zero is negative exactly when the rule is `.zero true`.
 -/
-theorem deliver_of_eq_zero (f : Format) (mode : RoundingMode) {rule : Rule}
+theorem deliver_of_eq_zero (f : Format) (mode : RoundingMode) (preferred : ℤ) {rule : Rule}
     (hrule : rule.Locates 0) {enclosure : Unit → Option RationalInterval}
     (henclosure : ∀ interval, enclosure () = some interval → interval.Contains 0) :
-    ∃ negative, deliver f mode enclosure rule = { value := .finite negative 0 f.minQuantum } := by
+    deliver f mode preferred enclosure rule =
+      { value := .finite (rule matches .zero true) 0
+          (max f.minQuantum (min preferred f.maxQuantum)) } := by
   cases rule with
-  | zero negative => exact ⟨negative, rfl⟩
+  | zero negative => cases negative <;> simp [deliver, preferredCohort_zero]
   | real compare =>
-      refine ⟨false, ?_⟩
       unfold deliver
       cases hinterval : enclosure () with
-      | none => exact round_of_eq_zero f mode hrule
+      | none => exact round_of_eq_zero f mode preferred hrule
       | some interval =>
-          exact round_of_eq_zero f mode (within_eq (henclosure interval hinterval) hrule)
+          exact round_of_eq_zero f mode preferred (within_eq (henclosure interval hinterval) hrule)
   | infinity negative => exact absurd hrule id
   | pole negative => exact absurd hrule id
   | invalid => exact absurd hrule id
 
 open BinaryInterchange.Model.ComparisonRounding in
+/-- A finite datum is the operand of its sign and its exact value, a zero of any quantum exponent
+included. -/
+theorem operand?_finite (negative : Bool) (coefficient : ℕ) (quantum : ℤ) :
+    operand? (.finite negative coefficient quantum) =
+      some (.finite negative (Datum.finiteValue negative coefficient quantum)) := by
+  rw [operand?, Datum.toRat?_eq]
+  rfl
+
+open BinaryInterchange.Model.ComparisonRounding in
 /-- At a finite operand a decimal function of one operand is the outcome of its rule, with the
 enclosure of that operand. -/
 theorem unary_finite (f : Format) (rule : Operand → Rule) (mode : RoundingMode)
-    (negative : Bool) (coefficient : ℕ) (quantum : ℤ)
+    (preferred : ℤ) (negative : Bool) (coefficient : ℕ) (quantum : ℤ)
     (enclosure : Operand → Unit → Option RationalInterval) :
-    unary f rule mode (.finite negative coefficient quantum) enclosure =
-      deliver f mode
+    unary f rule mode preferred (.finite negative coefficient quantum) enclosure =
+      deliver f mode preferred
         (enclosure (.finite negative (Datum.finiteValue negative coefficient quantum)))
-        (rule (.finite negative (Datum.finiteValue negative coefficient quantum))) :=
-  rfl
+        (rule (.finite negative (Datum.finiteValue negative coefficient quantum))) := by
+  simp only [unary, operand?_finite]
 
 open BinaryInterchange.Model.ComparisonRounding in
 /-- At finite operands a decimal function of two operands is the outcome of its rule, with the
 enclosure of that pair. -/
 theorem binary_finite (f : Format) (rule : Operand → Operand → Rule) (mode : RoundingMode)
-    (negative negative' : Bool) (coefficient coefficient' : ℕ) (quantum quantum' : ℤ)
-    (enclosure : Operand → Operand → Unit → Option RationalInterval) :
-    binary f rule mode (.finite negative coefficient quantum)
+    (preferred : ℤ) (negative negative' : Bool) (coefficient coefficient' : ℕ)
+    (quantum quantum' : ℤ) (enclosure : Operand → Operand → Unit → Option RationalInterval) :
+    binary f rule mode preferred (.finite negative coefficient quantum)
         (.finite negative' coefficient' quantum') enclosure =
-      deliver f mode
+      deliver f mode preferred
         (enclosure (.finite negative (Datum.finiteValue negative coefficient quantum))
           (.finite negative' (Datum.finiteValue negative' coefficient' quantum')))
         (rule (.finite negative (Datum.finiteValue negative coefficient quantum))
-          (.finite negative' (Datum.finiteValue negative' coefficient' quantum'))) :=
-  rfl
+          (.finite negative' (Datum.finiteValue negative' coefficient' quantum'))) := by
+  simp only [binary, operand?_finite]
 
 end ComparisonRounding
 

@@ -45,7 +45,7 @@ the finiteness of `conversion x` with that test, and both rules get the premises
 `native_rule name : conversion carrier into target, op := agreement by finiteness` is the case of
 a binary operation with one name on both carriers, such as `HAdd.hAdd`.
 -/
-syntax (name := nativeRule) "native_rule " ident " : " ident ident " into " ident ", "
+syntax (name := nativeRule) "native_rule " ident " : " ident ident &" into " ident ", "
     ident " ↦ " ident " (" ident* ")" " := " ident (" by " ident)? : command
 
 /--
@@ -54,7 +54,7 @@ two rules of a binary operation `op` that has one name on the native carrier and
 configured type, such as `HAdd.hAdd`, for operands with finite imports: it is
 `native_rule name : conversion carrier into target, op ↦ op (x y) := agreement by finiteness`.
 -/
-macro "native_rule " name:ident " : " conversion:ident carrier:ident " into " target:ident ", "
+macro "native_rule " name:ident " : " conversion:ident carrier:ident &" into " target:ident ", "
     op:ident " := " agreement:ident " by " finiteness:ident : command =>
   `(native_rule $name : $conversion $carrier into $target, $op ↦ $op (x y) :=
     $agreement by $finiteness)

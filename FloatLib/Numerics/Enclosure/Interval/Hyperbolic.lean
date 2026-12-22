@@ -13,12 +13,15 @@ public import FloatLib.Numerics.Enclosure.Interval.Exact.Bridges
 # Rational intervals for tangent and hyperbolic functions
 
 Tangent divides the sine enclosure by the cosine enclosure, which has to exclude zero. The
-hyperbolic functions use exponential enclosures and exact rational arithmetic. The definitions
-call the kernel rational functions of `FloatLib.Numerics.Kernel.Q`, and each has a theorem
-`…_def` that states it in ordinary notation. Hyperbolic cosine
-first takes the absolute-value range, so it keeps its minimum at zero, and hyperbolic tangent uses
-`(exp (2*x) - 1) / (exp (2*x) + 1)`, whose denominator stays positive. `HyperbolicProof` proves
-containment for every real member of the input interval.
+hyperbolic functions are written once over an enclosure of the exponential (`sinhWith`,
+`coshWith`, `tanhWith`) and combine its ends with exact rational arithmetic; `sinhBounds`,
+`coshBounds` and `tanhBounds` take the rational Taylor exponential, and the binary-grid table of
+`ElementaryTable` takes the binary-grid one. The definitions call the kernel rational functions of
+`FloatLib.Numerics.Kernel.Q`, and each has a theorem `…_def` that states it in ordinary notation.
+Hyperbolic cosine first takes the absolute-value range, so it keeps its minimum at zero, and
+hyperbolic tangent uses `(exp (2*x) - 1) / (exp (2*x) + 1)`, whose denominator stays positive.
+`HyperbolicProof` proves containment for every real member of the input interval, for every
+exponential enclosure that contains the exponential.
 -/
 
 @[expose] public section
@@ -40,67 +43,93 @@ theorem tanBounds?_def (I : Interval ℚ) (terms : Nat) :
       div? Internal.rationalOutwardRounding (sinBounds I terms) (cosBounds I terms) :=
   Internal.divRational?_def _ _
 
-/-- Point enclosure from `sinh x = (exp x - exp (-x)) / 2` (`Internal.sinhPointBounds_def`). -/
-def Internal.sinhPointBounds (x : ℚ) (terms : Nat) : Interval ℚ :=
-  let positive := Enclosure.exp x terms
-  let negative := Enclosure.exp (Kernel.Q.neg x) terms
-  ⟨Kernel.Q.divPow2 (Kernel.Q.sub positive.lo negative.hi) 1,
-    Kernel.Q.divPow2 (Kernel.Q.sub positive.hi negative.lo) 1⟩
+/--
+Enclose hyperbolic sine on an interval by its monotonicity, from a point enclosure `exp` of the
+exponential: `(exp x - exp (-x)) / 2` at the two ends (`sinhWith_def`).
+-/
+def sinhWith (exp : ℚ → Interval ℚ) (I : Interval ℚ) : Interval ℚ :=
+  monotoneBounds (fun x =>
+    let positive := exp x
+    let negative := exp (Kernel.Q.neg x)
+    ⟨Kernel.Q.divPow2 (Kernel.Q.sub positive.lo negative.hi) 1,
+      Kernel.Q.divPow2 (Kernel.Q.sub positive.hi negative.lo) 1⟩) I
 
-/-- The point enclosure of the hyperbolic sine, in ordinary notation. -/
-theorem Internal.sinhPointBounds_def (x : ℚ) (terms : Nat) :
-    Internal.sinhPointBounds x terms =
-      (let positive := Enclosure.exp x terms
-       let negative := Enclosure.exp (-x) terms
-       ⟨(positive.lo - negative.hi) / 2, (positive.hi - negative.lo) / 2⟩) := by
-  unfold Internal.sinhPointBounds
+/-- The hyperbolic sine enclosure, in ordinary notation. -/
+theorem sinhWith_def (exp : ℚ → Interval ℚ) (I : Interval ℚ) :
+    sinhWith exp I =
+      monotoneBounds (fun x =>
+        let positive := exp x
+        let negative := exp (-x)
+        ⟨(positive.lo - negative.hi) / 2, (positive.hi - negative.lo) / 2⟩) I := by
+  unfold sinhWith
   simp only [Kernel.Q.divPow2_eq, Kernel.Q.sub_eq, Kernel.Q.neg_eq, pow_one]
 
-/-- Enclose hyperbolic sine by its monotonicity and certified endpoint values. -/
+/-- Enclose hyperbolic sine by `sinhWith` with the rational Taylor exponential of degree `terms`. -/
 def sinhBounds (I : Interval ℚ) (terms : Nat) : Interval ℚ :=
-  monotoneBounds (fun x => Internal.sinhPointBounds x terms) I
+  sinhWith (fun x => Enclosure.exp x terms) I
 
 /--
-Point enclosure for hyperbolic cosine, intersected with its range `[1, ∞)`
-(`Internal.coshPointBounds_def`).
--/
-def Internal.coshPointBounds (x : ℚ) (terms : Nat) : Interval ℚ :=
-  let positive := Enclosure.exp x terms
-  let negative := Enclosure.exp (Kernel.Q.neg x) terms
-  ⟨Kernel.Q.max 1 (Kernel.Q.divPow2 (Kernel.Q.add positive.lo negative.lo) 1),
-    Kernel.Q.divPow2 (Kernel.Q.add positive.hi negative.hi) 1⟩
-
-/-- The point enclosure of the hyperbolic cosine, in ordinary notation. -/
-theorem Internal.coshPointBounds_def (x : ℚ) (terms : Nat) :
-    Internal.coshPointBounds x terms =
-      (let positive := Enclosure.exp x terms
-       let negative := Enclosure.exp (-x) terms
-       ⟨max 1 ((positive.lo + negative.lo) / 2), (positive.hi + negative.hi) / 2⟩) := by
-  unfold Internal.coshPointBounds
-  simp only [Kernel.Q.divPow2_eq, Kernel.Q.add_eq, Kernel.Q.neg_eq, Kernel.Q.max_eq, pow_one]
-
-/--
-Enclose hyperbolic cosine by monotonicity on the absolute-value range.
+Enclose hyperbolic cosine on an interval by monotonicity on the absolute-value range, from a point
+enclosure `exp` of the exponential: `(exp x + exp (-x)) / 2` at the two ends, intersected with the
+range `[1, ∞)` (`coshWith_def`).
 
 An input crossing zero has lower bound one. Negative and positive intervals both keep their
 endpoint-dependent lower bound, since hyperbolic cosine isn't monotone on the whole real line.
 -/
+def coshWith (exp : ℚ → Interval ℚ) (I : Interval ℚ) : Interval ℚ :=
+  monotoneBounds (fun x =>
+    let positive := exp x
+    let negative := exp (Kernel.Q.neg x)
+    ⟨Kernel.Q.max 1 (Kernel.Q.divPow2 (Kernel.Q.add positive.lo negative.lo) 1),
+      Kernel.Q.divPow2 (Kernel.Q.add positive.hi negative.hi) 1⟩) (absBounds I)
+
+/-- The hyperbolic cosine enclosure, in ordinary notation. -/
+theorem coshWith_def (exp : ℚ → Interval ℚ) (I : Interval ℚ) :
+    coshWith exp I =
+      monotoneBounds (fun x =>
+        let positive := exp x
+        let negative := exp (-x)
+        ⟨max 1 ((positive.lo + negative.lo) / 2), (positive.hi + negative.hi) / 2⟩)
+        (absBounds I) := by
+  unfold coshWith
+  simp only [Kernel.Q.divPow2_eq, Kernel.Q.add_eq, Kernel.Q.neg_eq, Kernel.Q.max_eq, pow_one]
+
+/-- Enclose hyperbolic cosine by `coshWith` with the rational Taylor exponential of degree
+`terms`. -/
 def coshBounds (I : Interval ℚ) (terms : Nat) : Interval ℚ :=
-  monotoneBounds (fun x => Internal.coshPointBounds x terms) (absBounds I)
+  coshWith (fun x => Enclosure.exp x terms) I
 
 /--
-Enclose hyperbolic tangent with a positive denominator, even at Taylor degree zero
-(`tanhBounds_def`).
+Enclose hyperbolic tangent with a positive denominator from an interval enclosure `exp` of the
+exponential, applied to the doubled interval (`tanhWith_def`).
 
 The map `(u - 1) / (u + 1)` is monotone for `u ≥ 0`. Clamping the exponential bounds to this
 domain keeps the result in `[-1, 1]` without dividing by an enclosure that could contain zero.
 -/
-def tanhBounds (I : Interval ℚ) (terms : Nat) : Interval ℚ :=
-  let E := expBounds ⟨Kernel.Q.mulPow2 I.lo 1, Kernel.Q.mulPow2 I.hi 1⟩ terms
+def tanhWith (exp : Interval ℚ → Interval ℚ) (I : Interval ℚ) : Interval ℚ :=
+  let E := exp ⟨Kernel.Q.mulPow2 I.lo 1, Kernel.Q.mulPow2 I.hi 1⟩
   let lo := Kernel.Q.max 0 E.lo
   let hi := Kernel.Q.max 0 E.hi
   ⟨Kernel.Q.div (Kernel.Q.sub lo 1) (Kernel.Q.add lo 1),
     Kernel.Q.div (Kernel.Q.sub hi 1) (Kernel.Q.add hi 1)⟩
+
+/-- The hyperbolic tangent enclosure, in ordinary notation. -/
+theorem tanhWith_def (exp : Interval ℚ → Interval ℚ) (I : Interval ℚ) :
+    tanhWith exp I =
+      (let E := exp ⟨2 * I.lo, 2 * I.hi⟩
+       let lo := max 0 E.lo
+       let hi := max 0 E.hi
+       ⟨(lo - 1) / (lo + 1), (hi - 1) / (hi + 1)⟩) := by
+  unfold tanhWith
+  simp only [Kernel.Q.mulPow2_eq, Kernel.Q.max_eq, Kernel.Q.div_eq, Kernel.Q.sub_eq,
+    Kernel.Q.add_eq, pow_one, mul_comm _ (2 : ℚ)]
+
+/--
+Enclose hyperbolic tangent by `tanhWith` with `expBounds` of Taylor degree `terms`, with a positive
+denominator even at degree zero (`tanhBounds_def`).
+-/
+def tanhBounds (I : Interval ℚ) (terms : Nat) : Interval ℚ :=
+  tanhWith (fun J => expBounds J terms) I
 
 /-- The hyperbolic tangent bounds, in ordinary notation. -/
 theorem tanhBounds_def (I : Interval ℚ) (terms : Nat) :
@@ -108,9 +137,7 @@ theorem tanhBounds_def (I : Interval ℚ) (terms : Nat) :
       (let E := expBounds ⟨2 * I.lo, 2 * I.hi⟩ terms
        let lo := max 0 E.lo
        let hi := max 0 E.hi
-       ⟨(lo - 1) / (lo + 1), (hi - 1) / (hi + 1)⟩) := by
-  unfold tanhBounds
-  simp only [Kernel.Q.mulPow2_eq, Kernel.Q.max_eq, Kernel.Q.div_eq, Kernel.Q.sub_eq,
-    Kernel.Q.add_eq, pow_one, mul_comm _ (2 : ℚ)]
+       ⟨(lo - 1) / (lo + 1), (hi - 1) / (hi + 1)⟩) :=
+  tanhWith_def _ I
 
 end FloatLib.Numerics.Interval

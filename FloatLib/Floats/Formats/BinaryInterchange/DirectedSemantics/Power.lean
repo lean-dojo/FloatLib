@@ -14,7 +14,7 @@ public import FloatLib.Floats.Formats.Flocq.Theory.Format.Theorems
 
 Rational and directed rounding share this low-level real binary-power API. It doesn't import
 executable arithmetic, on purpose, so native kernels can reuse the logarithm proofs without an
-import cycle through `Model.Arithmetic`.
+import cycle through `BinaryInterchange.Arithmetic.Runtime`.
 -/
 
 @[expose] public section

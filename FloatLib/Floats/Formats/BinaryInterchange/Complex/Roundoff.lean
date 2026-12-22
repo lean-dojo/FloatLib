@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public meta import FloatLib.Tactic.Roundoff.Extension
+public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Constants
 public import FloatLib.Tactic.ComplexRule
 public import FloatLib.Tactic.Roundoff.Extension
 
@@ -27,10 +28,11 @@ component is absolute: it adds the half-ulp of every rounding, propagated throug
 operations, so an underflow is counted where it happens. The branch of a division is kept as
 the program chooses it, by the comparison of the divisor's components.
 
-The normwise bounds of the whole operations (`√5 u` for the product, `2u` with fused
-multiply-adds, `√2 γ₇` for the division) are theorems about a complex number and are not
-`roundoff` rules: `Complex.ErrorBounds` states them, and they apply to the result of one
-operation whatever computed its operands.
+The normwise bounds of the whole operations (`√5 u` for the product with at least five bits of
+precision, `2u` with fused multiply-adds, `√2 ((1 + u)⁴ / (1 - u)³ - 1)` for the division) are
+theorems about a complex number and are not `roundoff` rules: `Complex.ErrorBounds` states
+them with their premises, and they apply to the result of one operation whatever computed its
+operands.
 -/
 
 @[expose] public section
@@ -68,27 +70,65 @@ complex_rule toReal_divRealDominant (x y : ExecComplex fmt) : Internal.divRealDo
 complex_rule toReal_magnitudeRatios (z : ExecComplex fmt) : Internal.magnitudeRatios z :=
   Model.div z.re (Internal.magnitudeScale z), Model.div z.im (Internal.magnitudeScale z)
 
-/-- The real component of a quotient is that of the branch the divisor selects: the ratio
+-- The divisor two of a halving is the rounded sum of two ones.
+attribute [roundoff_rule] Model.toReal_posOne
+
+complex_rule toReal_halve (z : ExecComplex fmt) : Internal.halve z :=
+  Model.div z.re (Model.add (Model.posOne fmt) (Model.posOne fmt)),
+  Model.div z.im (Model.add (Model.posOne fmt) (Model.posOne fmt))
+
+/-- The real component of Smith's formula is that of the branch the divisor selects: the ratio
 formula on the exchanged components when the imaginary component of the divisor is larger. -/
-@[roundoff_rule] theorem toReal_div_re (x y : ExecComplex fmt) :
-    Model.toReal (x / y).re =
+@[roundoff_rule] theorem toReal_divRatio_re (x y : ExecComplex fmt) :
+    Model.toReal (Internal.divRatio x y).re =
       Model.toReal (if Internal.imagDominant y then
         (Internal.divRealDominant (Internal.swap x) (Internal.swap y)).re
       else (Internal.divRealDominant x y).re) := by
-  change Model.toReal (div x y).re = _
-  unfold div
+  unfold Internal.divRatio
   split <;> rfl
 
-/-- The imaginary component of a quotient is that of the branch the divisor selects, negated
-after the exchange of the components. -/
-@[roundoff_rule] theorem toReal_div_im (x y : ExecComplex fmt) :
-    Model.toReal (x / y).im =
+/-- The imaginary component of Smith's formula is that of the branch the divisor selects,
+negated after the exchange of the components. -/
+@[roundoff_rule] theorem toReal_divRatio_im (x y : ExecComplex fmt) :
+    Model.toReal (Internal.divRatio x y).im =
       Model.toReal (if Internal.imagDominant y then
         Model.neg (Internal.divRealDominant (Internal.swap x) (Internal.swap y)).im
       else (Internal.divRealDominant x y).im) := by
+  unfold Internal.divRatio
+  split <;> rfl
+
+complex_rule toReal_double (z : ExecComplex fmt) : Internal.double z :=
+  Model.add z.re z.re, Model.add z.im z.im
+
+/-- The real component of a quotient is that of Smith's formula, on halved operands when the
+formula overflows an intermediate at finite operands. -/
+@[roundoff_rule] theorem toReal_div_re (x y : ExecComplex fmt) :
+    Model.toReal (x / y).re =
+      Model.toReal (if Internal.divDenominatorOverflows x y then
+        (Internal.divRatio (Internal.halve x) (Internal.halve y)).re
+      else if Internal.divNumeratorOverflows x y then
+        (Internal.double (Internal.divRatio (Internal.halve x) y)).re
+      else (Internal.divRatio x y).re) := by
+  change Model.toReal (div x y).re = _
+  unfold div
+  split
+  · rfl
+  · split <;> rfl
+
+/-- The imaginary component of a quotient is that of Smith's formula, on halved operands when
+the formula overflows an intermediate at finite operands. -/
+@[roundoff_rule] theorem toReal_div_im (x y : ExecComplex fmt) :
+    Model.toReal (x / y).im =
+      Model.toReal (if Internal.divDenominatorOverflows x y then
+        (Internal.divRatio (Internal.halve x) (Internal.halve y)).im
+      else if Internal.divNumeratorOverflows x y then
+        (Internal.double (Internal.divRatio (Internal.halve x) y)).im
+      else (Internal.divRatio x y).im) := by
   change Model.toReal (div x y).im = _
   unfold div
-  split <;> rfl
+  split
+  · rfl
+  · split <;> rfl
 
 /-- The squared magnitude is two rounded squares and their rounded sum. -/
 @[roundoff_rule] theorem toReal_normSq (z : ExecComplex fmt) :

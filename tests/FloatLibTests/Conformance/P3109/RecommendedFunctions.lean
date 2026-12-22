@@ -165,7 +165,9 @@ def specialCases : List (String × Bool) :=
     ("Compound (-1) (-1) is NaN", same (Compound (value (-1)) (-1)) nan),
     ("Compound (-2) 2 is NaN", same (Compound (value (-2)) 2) nan),
     ("Compound (+inf) (-2) is 0", same (Compound posInf (-2)) (value 0)),
-    ("Compound (-inf) 2 is NaN", same (Compound negInf 2) nan) ]
+    ("Compound (-inf) 2 is NaN", same (Compound negInf 2) nan),
+    ("Pown 2 (2 ^ 40) is +inf", same (Pown (value 2) (2 ^ 40)) posInf),
+    ("Compound 1 (2 ^ 40) is +inf", same (Compound (value 1) (2 ^ 40)) posInf) ]
 
 #eval show IO Unit from do
   let failures := (identityCases ++ specialCases).filter fun entry => !entry.2

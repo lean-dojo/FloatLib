@@ -17,7 +17,7 @@ public import FloatLib.Numerics.SpecialFunctions.Bessel
 Mathlib's `Complex.besselJ` at a real argument, and `Numerics.besselI n x`, at every rational
 `x`, and the enclosures converge (`converges_besselJ`, `converges_besselI`). Both functions are
 `(x / 2) ^ n / n !` times the hypergeometric series `₀F₁ (; n + 1; z)` at `z = ∓(x / 2) ^ 2`,
-so both are instances of `Enclosure.hypergeometricSeries`, with the ratio bound `|z| / (k + 1)`.
+so both use the series `besselSeries n z`, with the ratio bound `|z| / (k + 1) ^ 2`.
 
 The sign of both is that of `(x / 2) ^ n` where the series is positive: for `I_n` at every
 `x ≠ 0` (`besselI_ne_zero`, `besselI_neg_iff`), and for `J_n` at `0 < |x| ≤ 1`

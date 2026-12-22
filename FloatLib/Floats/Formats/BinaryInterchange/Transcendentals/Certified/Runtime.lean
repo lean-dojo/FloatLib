@@ -12,6 +12,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Enclosur
 public import FloatLib.Numerics.Enclosure.Elementary.LogTable.Runtime
 public import FloatLib.Numerics.Enclosure.Refinement
 public import FloatLib.Numerics.Exact.Elementary.Runtime
+public import FloatLib.Numerics.Exact.RationalPower.Runtime
 
 /-!
 # Certified binary exponential, logarithm, and power by enclosure refinement
@@ -28,21 +29,28 @@ terminate whatever the `Certified.Budget`, which bounds the attempts of the encl
 itself. Every accepted result has a finite real-rounding certificate. A call that does not certify
 a result returns a `Certified.Failure` saying why: an unsupported descriptor, a nonfinite input, an
 argument outside the function's domain, a result beyond the finite range, or a search that did not
-settle.
+settle. The input and the ends of the format's range are exact rationals here. In a format whose
+exponent field is so wide that they have billions of bits, a call can build a rational too large
+for memory and stop Lean: `exp` of `2 ^ 42` in `FloatFormat.ieee 42 2` compares with
+`2 ^ (2 ^ 41)`.
 
 The power `a ^ b` of a positive base is `exp (b * log a)`. Write `a = s * 2 ^ e` with `s` near
-one. An enclosure of `t = b * log a` settles underflow and rejects overflow, and it gives an
-integer `k` near `t / log 2` from its lower endpoint and a 52-bit approximation of `1 / log 2`
-(any integer is sound). Refinement then encloses `exp (t - k * log 2)` from enclosures of `log s`
-and `log 2`, and rounds both endpoints times `2 ^ k` without forming that power. The exponential's
-working precision does not depend on `|t|`, and the argument grid grows only with the bit lengths
-of `b` and `b * e`. So a result near the end of a very wide exponent range needs no work
-proportional to `|t|`. Logarithms of `2` and of `j / 32` come from the shared constants cache
-of `Numerics.Enclosure.Constants`, which keeps the series short.
+one. An enclosure of `t = b * log a` settles underflow, and it rejects a power whose enclosure lies
+at or above the logarithm of the overflow threshold on the same grid. It gives the integer `k`
+nearest the quotient of its lower endpoint by the lower endpoint of the enclosure of `log 2` on
+that grid (any integer is sound). The grid has the working precision plus the bit
+length of `t` in fractional bits, so `t - k * log 2` is at most about `log 2` in magnitude.
+Refinement then encloses `exp (t - k * log 2)` from enclosures of `log s` and `log 2`, and rounds
+both endpoints times `2 ^ k` without forming that power. The exponential's working precision does
+not depend on `|t|`, and the argument grid grows only with the bit lengths of `b` and `b * e`. So
+a result near the end of a very wide exponent range needs no work proportional to `|t|`.
+Logarithms of `2` and of `j / 32` come from the shared constants cache of
+`Numerics.Enclosure.Constants`, which keeps the series short.
 
-An exact result that is a rounding boundary generally does not settle and ends `inconclusive`.
-One whose reduced argument is enclosed exactly can still settle, as binary16 `4 ^ -12.5 = 2 ^ -25`
-does.
+An exact result that is a rounding boundary generally does not settle. One whose reduced argument
+is enclosed exactly can still settle, as binary16 `4 ^ -12.5 = 2 ^ -25` does. An exhausted power
+search compares the power with the overflow threshold exactly (`powSearchFailure`), so it fails as
+`range` exactly when the power reaches the threshold, and as `inconclusive` otherwise.
 -/
 
 @[expose] public section
@@ -235,6 +243,19 @@ def expReduced (reduced : Nat → Interval Int) (extraBits : Nat) (degree precis
 def logTwoUpper : ℚ := 6931471808 / 10000000000
 
 /--
+The failure of an exhausted search for `(scaled * 2 ^ logB) ^ exponent` with a positive `scaled`:
+`range` when the power reaches the overflow threshold
+`(2 ^ (fracWidth + 2) - 1) * 2 ^ (maxNormalExponent - fracWidth - 1)`, and `inconclusive`
+otherwise. `RationalPower.compareScaled` decides the comparison exactly without forming the power
+of two of the threshold or of the base.
+-/
+def powSearchFailure (fmt : FloatFormat) (scaled : ℚ) (logB : ℤ) (exponent : ℚ) : Failure :=
+  if RationalPower.compareScaled scaled exponent
+      (exponent * logB - (fmt.maxNormalExponent - fmt.fracWidth - 1 : ℤ))
+      (2 ^ (fmt.fracWidth + 2) - 1) = .lt then .inconclusive
+  else .range
+
+/--
 Round `(scaled * 2 ^ logB) ^ exponent` for a positive rational `scaled` if the
 enclosure budget certifies a finite result. Here
 `t = exponent * log (scaled * 2 ^ logB)`.
@@ -243,16 +264,18 @@ enclosure budget certifies a finite result. Here
   logarithm.
 * An enclosure of `t` on the first grid settles a result below half the least subnormal as `+0`,
   by rounding `[0, 1]` times `2 ^ (minSubnormalExponent - 1)` without forming that power.
-* The same enclosure fails as `range` for a result at least `2 ^ (maxNormalExponent + 1)`,
-  comparing `t` with the same grid's enclosure of `log 2`.
+* The same enclosure fails as `range` for a result at or above the overflow threshold
+  `2 ^ (maxNormalExponent + 1) * (1 - 2 ^ -(fracWidth + 2))`: its lower end is at least the sum
+  of `maxNormalExponent + 1` upper ends of the grid's enclosure of `log 2` and the upper end of
+  the grid's enclosure of `log (1 - 2 ^ -(fracWidth + 2))`.
 * Otherwise refinement encloses `exp (t - k * log 2)` for an integer `k` near `t / log 2`,
   reusing the first enclosure of `t` in its first attempt. It accepts when both endpoints times
   `2 ^ k` round to the same finite encoding.
 
 The budget's degree applies to the exponential, while the logarithm series take their degrees
-from the grid. Unsupported descriptors, nonpositive `scaled`, overflow, and an exhausted budget
-are failures. A result within a rounding step of the overflow threshold also ends the search as
-`inconclusive`.
+from the grid. Unsupported descriptors and nonpositive `scaled` are failures. An exhausted budget
+fails as `range` when the power reaches the overflow threshold and as `inconclusive` otherwise
+(`powSearchFailure`).
 -/
 def powRatScaled (fmt : FloatFormat) (scaled : ℚ) (logB : ℤ) (exponent : ℚ)
     (budget : Budget := {}) : Except Failure (Model fmt) :=
@@ -275,13 +298,15 @@ def powRatScaled (fmt : FloatFormat) (scaled : ℚ) (logB : ℤ) (exponent : ℚ
       if FloatLib.Numerics.Interval.BinaryGrid.toRat firstGrid argument.hi ≤
           ((fmt.minSubnormalExponent - 1 : ℤ) : ℚ) * logTwoUpper then
         accept (Enclosure.roundScaled? fmt ⟨0, 1⟩ (fmt.minSubnormalExponent - 1)) .inconclusive
-      -- Both sides are on the first grid, and `t ≥ (maxNormalExponent + 1) * log 2` overflows.
-      else if (fmt.maxNormalExponent + 1) * logTwo.hi ≤ argument.lo then .error .range
+      -- Both sides are on the first grid, and `t` at least the logarithm of the overflow
+      -- threshold `2 ^ (maxNormalExponent + 1) * (1 - 2 ^ -(fracWidth + 2))` overflows.
+      else if (fmt.maxNormalExponent + 1) * logTwo.hi +
+          (logReduced (1 - 1 / 2 ^ (fmt.fracWidth + 2)) firstGrid).hi ≤ argument.lo then
+        .error .range
       else
-        -- An integer near `t / log 2` from the lower endpoint, with `1 / log 2` taken as
-        -- `6497320848556798 / 2 ^ 52`. Any integer is sound.
-        let scale : ℤ :=
-          (argument.lo * 6497320848556798 + (1 : ℤ) <<< (firstGrid + 51)) >>> (firstGrid + 52)
+        -- The integer nearest the quotient of the lower endpoints of `t` and of `log 2`, both on
+        -- the first grid. Any integer is sound.
+        let scale : ℤ := (2 * argument.lo + logTwo.lo) / (2 * logTwo.lo)
         let multiple := product - scale
         let reduced := fun grid =>
           if grid = firstGrid then
@@ -290,9 +315,11 @@ def powRatScaled (fmt : FloatFormat) (scaled : ℚ) (logB : ℤ) (exponent : ℚ
           else
             powArgument (logReduced scaled grid) (Numerics.Enclosure.Constants.ln2Grid grid)
               exponent multiple
-        accept (RationalInterval.refine (expReduced reduced extraBits)
+        let search := RationalInterval.refine (expReduced reduced extraBits)
           (fun interval => Enclosure.roundScaled? fmt interval scale) degree precision
-          budget.maxAttempts) .inconclusive
+          budget.maxAttempts
+        accept search
+          (if search.isSome then .inconclusive else powSearchFailure fmt scaled logB exponent)
 
 /-- Write a positive rational as `scaled * 2 ^ exponent` with `scaled` in `[3/4, 3/2)`. -/
 def splitTwoPow (value : ℚ) : ℚ × ℤ :=

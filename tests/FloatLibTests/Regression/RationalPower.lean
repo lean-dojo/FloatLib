@@ -270,6 +270,7 @@ def kernelFailures : Thunk Nat := ⟨fun _ => Id.run do
     , perfectRoot? 4 (2 ^ 1074) == none
     , IntegerRoot.newton (2 ^ 1000) 0 == 0
     , IntegerRoot.newton (2 ^ 1000) 1 == 1
+    , IntegerRoot.newton (2 ^ 40) 2 == 1
     ]⟩
 
 /-- The reciprocal, offset and π adapters agree with the exact real values they describe. -/

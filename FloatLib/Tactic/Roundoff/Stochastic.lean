@@ -14,8 +14,11 @@ public import FloatLib.Tactic.Roundoff.Tactic
 # Probabilistic `roundoff` for fresh stochastic arithmetic
 
 `roundoff stochastic theorem name := computation` reads an executable
-`roundedSum`, `roundedDot`, or `roundedAffine`, including calls exposed through user definitions.
-The computation takes its entropy history last and returns the rounded rational.
+`roundedSum`, `roundedDot`, or `roundedAffine`, including calls exposed through user definitions,
+local definitions `let`, fields of a structure and a `match` on a constructor. A `match` on a
+variable chooses between several loops and is refused: state one theorem for each alternative.
+The computation takes its entropy history last and returns the
+rounded rational.
 The command recognizes which of the three loops the computation is and applies
 that loop's certificate (`sum_certificate_auto`, `dot_certificate_auto`,
 `affine_certificate_auto`) to the rounders and operands of the call. The
@@ -26,8 +29,9 @@ number: `Rounder.Support` gives a rational budget for a concrete loop.
 It generates `name` (the full certificate), `name_mean`, `name_second`,
 `name_tail` (the explicit exponential bound), and `name_confidence` (the
 square-root logarithmic bound). Reachable-state admissibility remains a premise.
-Any supplied `Rounder.Law` is used; the binary runtime law is synthesized for
-`binaryRounder` when positivity of its entropy range is available.
+Any supplied `Rounder.Law` is used, also one stated through a definition; the binary runtime
+law is synthesized for `binaryRounder` when the entropy range is positive by a hypothesis
+(`0 < M`, `M ≠ 0` or `[NeZero M]`) or by its form, as for `2 ^ b`.
 
 This mode supports the explicit fresh-entropy sum/dot/affine execution API. It does
 not silently reinterpret deterministic arithmetic, infer independence of
@@ -42,12 +46,25 @@ open Lean Meta Elab Tactic
 open FloatLib.Numerics.Quantization.Stochastic
 open FloatLib.Floats.Formats.BinaryInterchange.Model.Policy
 
-/-- Expose a user wrapper until one of the supported execution heads is reached. -/
+/-- Expose a user wrapper until one of the supported execution heads is reached: a local
+definition `let` is substituted, a field of a structure is read, a `match` whose alternative the
+term decides is reduced, and a definition is unfolded. -/
 private def expose (value : Expr) (heads : Array Name) : MetaM Expr := do
   let mut value := value
   for _ in [:64] do
     value := (← instantiateMVars value).headBeta
+    -- A local definition at the head, also one applied to the entropy history.
+    if let .letE _ _ definition body _ := value.getAppFn then
+      value := mkAppN (body.instantiate1 definition) value.getAppArgs
+      continue
     if value.getAppFn.isConst && heads.contains value.getAppFn.constName! then return value
+    if let .proj _ field struct := value.getAppFn then
+      if let some projected ← projectCore? (← whnfD struct) field then
+        value := mkAppN projected value.getAppArgs
+        continue
+    if let .reduced alternative ← reduceMatcher? value then
+      value := alternative
+      continue
     let some next ← unfoldDefinition? value (ignoreTransparency := true)
       | throwError "roundoff stochastic: unsupported execution {value}"
     value := next
@@ -55,17 +72,21 @@ private def expose (value : Expr) (heads : Array Name) : MetaM Expr := do
 
 private def provePositive (target : Expr) : TermElabM Expr := do
   let proof ← mkFreshExprMVar target
-  let remaining ← Tactic.run proof.mvarId! do
-    evalTactic (← `(tactic| first | assumption | decide))
+  let remaining ← try
+      Tactic.run proof.mvarId! do
+        evalTactic (← `(tactic|
+          first | assumption | exact Nat.pos_of_neZero _ | positivity | omega | decide))
+    catch _ => pure [proof.mvarId!]
   unless remaining.isEmpty do
     throwError "roundoff stochastic: supply the positive entropy-range premise {target}"
   return ← instantiateMVars proof
 
-/-- Resolve an existing proved local law, or construct the descriptor-parametric runtime law. -/
+/-- Resolve an existing proved local law, also one whose type states it through a definition, or
+construct the descriptor-parametric runtime law. -/
 private def localLaw (rounder : Expr) : TermElabM Expr := do
   for decl in ← getLCtx do
     unless decl.isImplementationDetail do
-      let type ← instantiateMVars decl.type
+      let type ← whnf (← instantiateMVars decl.type)
       if type.isAppOf ``Rounder.Law then
         let args := type.getAppArgs
         if ← isDefEq args[args.size - 2]! rounder then return decl.toExpr
@@ -126,7 +147,7 @@ elab "stochastic_roundoff_projection% " field:ident proof:term : term =>
 `name`, `name_mean`, `name_second`, `name_tail` and `name_confidence`. A docstring before the
 command goes to `name`.
 -/
-elab (name := roundoffStochasticTheorem) doc:(docComment)? "roundoff" "stochastic" "theorem"
+elab (name := roundoffStochasticTheorem) doc:(docComment)? "roundoff" &"stochastic" "theorem"
     name:ident " := " computation:term : command => do
   let proofName ← Command.liftCoreM <| Core.mkFreshUserName (name.getId ++ `proof)
   let proof := mkIdentFrom name proofName

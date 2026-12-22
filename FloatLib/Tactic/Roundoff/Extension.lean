@@ -763,8 +763,9 @@ structure Extension where
   imports : Array Import := #[]
   /-- Functions that build an input the report of `#roundoff_check` cannot sample by itself, such
   as a tensor, from arguments it can sample: an argument of their result type is sampled as the
-  function at sampled arguments. A premise the function takes is assumed, so a builder takes none
-  that its compiled code relies on. -/
+  function at sampled arguments. The premises the function takes are evaluated at the sampled
+  arguments before the program runs: an input where one does not hold is left out, and one where
+  the evaluation does not settle one fails. -/
   samples : Array Name := #[]
   /-- Comparisons of the values of other carriers that index data may use, each with its law. -/
   orders : Array Order := #[]

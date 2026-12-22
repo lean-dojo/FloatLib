@@ -41,12 +41,12 @@ and product perturbation bounds hold over any linearly ordered commutative ring.
 * A square takes a factor as its square root in both factors (`Backward.scale_sq`), which is as
   close to one (`Backward.abs_sqrt_sub_one_le`).
 * A backward statement gives a forward bound. The `Backward.deviation_*` lemmas bound what a
-  perturbation changes in a read, a product, a quotient, an exponential, a logarithm and a
-  computation perturbed as a whole, and `List.abs_foldl_sub_foldl_le` accumulates the changes
-  `D v` of the steps of a loop through the exact loop, as `∑ j, D j` when the step adds to its
-  accumulator (`List.foldl_finRange_add_eq_sum`). `List.abs_foldl_affine_sub_le` is the case
-  of a sum or of Horner's rule, and `List.abs_foldl_add_sub_le_mul` the relative bound of a sum
-  whose terms have one sign.
+  perturbation changes in a read, a product, a quotient, a square root, an exponential, a
+  logarithm and a computation perturbed as a whole, and `List.abs_foldl_sub_foldl_le`
+  accumulates the changes `D v` of the steps of a loop through the exact loop, as `∑ j, D j`
+  when the step adds to its accumulator (`List.foldl_finRange_add_eq_sum`).
+  `List.abs_foldl_affine_sub_le` is the case of a sum or of Horner's rule, and
+  `List.abs_foldl_add_sub_le_mul` the relative bound of a sum whose terms have one sign.
 
 ## References
 
@@ -371,6 +371,32 @@ theorem deviation_div {y S : ℝ} (hx : |x - R| ≤ A) (hy : |y - S| ≤ B) (hS 
         refine div_le_div_of_nonneg_left hnonneg (mul_pos hSpos hgap) ?_
         rw [mul_comm |y| |S|]
         exact mul_le_mul_of_nonneg_left hylow hSpos.le
+
+/-- The square root of a value within `A` of its reference `R` is within `A / √(max R A)` of
+`√R`: first order in `A` where `A` is small next to `R`, and never more than the bound `√A` of
+`sqrt`. -/
+theorem deviation_sqrt (hx : |x - R| ≤ A) : |√x - √R| ≤ A / √(max R A) := by
+  have hA : 0 ≤ A := (abs_nonneg _).trans hx
+  rcases hA.eq_or_lt with hA0 | hApos
+  · subst hA0
+    have hxR : x = R := sub_eq_zero.mp (abs_nonpos_iff.mp hx)
+    simp [hxR]
+  rcases le_total R A with hRA | hAR
+  · rw [max_eq_right hRA, Real.div_sqrt]
+    exact sqrt hx
+  have hRpos : 0 < R := lt_of_lt_of_le hApos hAR
+  have hx0 : 0 ≤ x := by linarith [(abs_le.mp hx).1]
+  have hroot : 0 < √R := Real.sqrt_pos.mpr hRpos
+  have hsum : 0 < √x + √R := add_pos_of_nonneg_of_pos (Real.sqrt_nonneg x) hroot
+  have hproduct : |√x - √R| * (√x + √R) = |x - R| := by
+    rw [← abs_of_pos hsum, ← abs_mul,
+      show (√x - √R) * (√x + √R) = √x * √x - √R * √R by ring,
+      Real.mul_self_sqrt hx0, Real.mul_self_sqrt hRpos.le]
+  rw [max_eq_left hAR, le_div_iff₀ hroot]
+  calc |√x - √R| * √R ≤ |√x - √R| * (√x + √R) :=
+        mul_le_mul_of_nonneg_left (le_add_of_nonneg_left (Real.sqrt_nonneg x)) (abs_nonneg _)
+    _ = |x - R| := hproduct
+    _ ≤ A := hx
 
 /-- A value within `A` of its reference `R`, perturbed as a whole by `d` with `|d| ≤ b`, is
 within `A + (|R| + A) * b` of `R`. -/

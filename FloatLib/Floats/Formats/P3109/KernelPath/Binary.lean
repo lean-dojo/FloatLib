@@ -133,7 +133,8 @@ theorem decode_closed {fmt : FloatFormat} (x : Model fmt) :
           .finite (BinaryInterchange.KernelPath.ratValue fmt x.toNatBits) := by
       unfold closed
       rw [ite_eq_left rfl, signed_div_eq_mkRat]
-      rfl
+      exact congrArg NumericalValue.finite
+        (BinaryInterchange.KernelPath.ratValue_eq_mkRat fmt x.toNatBits).symm
     rw [ite_eq_left hfinite, hratio, BinaryInterchange.KernelPath.ratValue_eq x d hd]
     simp only [Model.exactNumericalSystem, hd, Arithmetic.toRat]
   · have hfalse : Model.isFinite x = false := by simpa using hfinite

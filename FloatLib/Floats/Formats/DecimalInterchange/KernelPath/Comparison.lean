@@ -386,7 +386,7 @@ ieee_tag_members [kernel_optimize unfold]
 
 ieee_tag_members [kernel_optimize unfold]
   FloatLib.Floats.Formats.DecimalInterchange.Datum.compareSignaling
-  by predicate without unordered ordered
+  by predicate hiding unordered ordered
 
 ieee_tag_members [kernel_optimize unfold] FloatLib.Floats.Formats.DecimalInterchange.Arithmetic
   by extremum

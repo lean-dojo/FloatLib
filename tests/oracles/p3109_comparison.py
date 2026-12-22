@@ -41,14 +41,19 @@ class Format:
         self.nan = 2 ** (width - 1) if signed else 2 ** width - 1
         self.infinity = 2 ** (width - 1) - 1 if signed else 2 ** width - 2
         self.maximum_code = self.infinity - extended
-        trailing = 2 ** (precision - 1)
-        self.values = {}
-        for code in range(self.maximum_code + 1):
-            row, fraction = divmod(code, trailing)
-            value = fraction * pow2(self.minimum) if row == 0 else (
-                trailing + fraction) * pow2(row - self.bias + 1 - precision)
-            self.values[value] = code
+        self.values = {self.positive(code): code for code in range(self.maximum_code + 1)}
         self.maximum = max(self.values)
+
+    def quantum(self, code):
+        """Exponent of the spacing above a positive code by 4.7.2; zero has the least one."""
+        row = code // 2 ** (self.precision - 1)
+        return self.minimum if row == 0 else row - self.bias + 1 - self.precision
+
+    def positive(self, code):
+        """Value of a positive code by 4.7.2, also past the largest finite code."""
+        trailing = 2 ** (self.precision - 1)
+        significand = code % trailing + (trailing if code >= trailing else 0)
+        return significand * pow2(self.quantum(code))
 
     def expected(self, target):
         if not target:
@@ -103,6 +108,29 @@ class Format:
         return result
 
 
+def corpus():
+    """The rows that P3109Comparison.lean prints: every valid descriptor of three to six bits,
+    targets at sixteenths of the quantum from each code to the first code past the largest finite
+    one, and three multiples of the largest finite value, each with both signs."""
+    for width in range(3, 7):
+        for precision in range(1, width + 1):
+            for signed in (True, False):
+                for extended in (False, True):
+                    if signed and precision == width:
+                        continue
+                    format = Format(width, precision, signed, extended)
+                    yield ('F', width, precision, signed, extended)
+                    for code in range(format.maximum_code + 2):
+                        lower = format.positive(code)
+                        for part in range(18):
+                            target = lower + F(part, 16) * pow2(format.quantum(code))
+                            yield ('R', target)
+                            yield ('R', -target)
+                    for multiple in (4, 17, 1024):
+                        yield ('R', multiple * format.maximum)
+                        yield ('R', -multiple * format.maximum)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('producer', type=Path)
@@ -113,15 +141,21 @@ def main():
     descriptors = observations = projections = 0
     mismatches = []
     current = None
+    # The stream must be the documented corpus, row by row and in order.
+    expected_rows = corpus()
+    coverage_complete = True
     for raw in process.stdout:
         digest.update(raw)
         row = raw.decode().strip().split(',')
         if row[0] == 'F':
             current = Format(int(row[1]), int(row[2]), row[3] == 'true', row[4] == 'true')
             descriptors += 1
+            coverage_complete &= next(expected_rows, None) == (
+                'F', current.width, current.precision, current.signed, current.extended)
         else:
             assert row[0] == 'R' and current is not None
             target = F(int(row[1]), int(row[2]))
+            coverage_complete &= next(expected_rows, None) == ('R', target)
             actual = list(map(int, row[3:]))
             expected = current.expected(target)
             assert len(actual) == len(expected)
@@ -132,13 +166,15 @@ def main():
                                    'target': str(target), 'differences': [
                                        [i, a, b] for i, (a, b) in enumerate(zip(actual, expected)) if a != b]})
     code = process.wait()
+    coverage_complete &= next(expected_rows, None) is None
     report = {'document': 'P3109 v4.1, 14 September 2026, unapproved draft',
               'clauses': ['4.7.4', '4.7.5', '4.7.6'],
               'reference': 'independent Python Fraction; report logarithmic quantum and fraction formulas',
               'descriptors': descriptors, 'rational_inputs': observations, 'projections': projections,
               'modes_per_input': len(MODES), 'random_widths': [0, 1, 2, 3],
-              'producer_exit': code, 'first_mismatches': mismatches,
-              'sha256': digest.hexdigest(), 'status': 'pass' if code == 0 and not mismatches else 'fail'}
+              'producer_exit': code, 'coverage_complete': coverage_complete,
+              'first_mismatches': mismatches, 'sha256': digest.hexdigest(),
+              'status': 'pass' if code == 0 and not mismatches and coverage_complete else 'fail'}
     args.report.write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
     if report['status'] != 'pass':

@@ -34,13 +34,15 @@ theorem rSqrt_of_isZero {fmt : FloatFormat} (value : Model fmt)
   have hfinite := isFinite_eq_true_of_isZero_eq_true value hzero
   simp [rSqrt, chooseNaN1_none_of_isFinite value hfinite, hzero]
 
-/-- A NaN input is quieted for every degree, keeping its payload. -/
+/-- A NaN input gives that NaN quieted, keeping its payload, at every degree, degree zero
+included, where `rootn` is invalid for every input (ISO/IEC 9899:2024 F.10.4.8). -/
 theorem rootn_of_isNaN {fmt : FloatFormat} (value : Model fmt) (degree : Int)
     (hnan : isNaN value = true) :
     rootn value degree = quietNaN value := by
   simp [rootn, chooseNaN1, hnan]
 
-/-- Degree zero is invalid for every other input, including infinities and signed zeros. -/
+/-- Degree zero gives the invalid result for every input that is not a NaN, infinities and
+signed zeros included; a NaN gives that NaN quieted (`rootn_of_isNaN`). -/
 @[simp] theorem rootn_zero {fmt : FloatFormat} (value : Model fmt)
     (hnan : isNaN value = false) :
     rootn value 0 = invalidResult fmt := by

@@ -24,6 +24,12 @@ exact in every rounding direction: negation flips a sign and mirrors a compariso
 `f (conj z) = conj (f z)`, `Parts.ofQuadrant` adds the parity `f (-z) = ± f z`, and
 `Parts.mulNegI` is the multiplication by `-i` in `casin z = -i casinh (i z)`. The sign of a zero
 part selects the side of a branch cut this way (C23 7.3.3).
+
+A format without a signed zero, such as E4M3FNUZ, cannot tell the two sides of a cut apart. C23
+7.3.3 then asks for the side from which the cut is approached when turning counterclockwise around
+its finite endpoint. The extensions read the one zero as positive, which is that side on a cut
+along the real axis left of its endpoint and on a cut along the imaginary axis above it.
+`Parts.realCuts` and `Parts.imagCuts` take the other side on the cuts right of `1` and below `-i`.
 -/
 
 @[expose] public section
@@ -147,6 +153,32 @@ def ofQuadrant (odd : Bool) (core : ExecComplex fmt → Parts fmt) : ExecComplex
       let w := core ⟨Model.neg z.re, z.im⟩
       if odd then ⟨w.re.neg, w.im⟩ else w.conj
     else core z
+
+/--
+`f`, which commutes with conjugation and has cuts along the real axis outside `[-1, 1]`, with
+the sides that C23 7.3.3 gives these cuts in a format without a signed zero: from above left of
+`-1` and from below right of `1`, the sides from which a counterclockwise turn around the
+endpoint reaches the cut. `f` reads the one zero as positive, the side from above, so on the real
+axis right of `1` the value is the conjugate of `f z`, the value from below. In a format with
+signed zeros it is `f`.
+-/
+def realCuts (f : ExecComplex fmt → Parts fmt) (z : ExecComplex fmt) : Parts fmt :=
+  if !fmt.supportsSignedZero && Model.isZero z.im && (Model.toRat? z.re).any (1 < ·) then
+    (f z).conj
+  else f z
+
+/--
+`f`, which is odd, commutes with conjugation and has cuts along the imaginary axis outside
+`[-i, i]`, with the sides that C23 7.3.3 gives these cuts in a format without a signed zero: from
+the right above `i` and from the left below `-i`, the sides from which a counterclockwise turn
+around the endpoint reaches the cut. `f` reads the one zero as positive, the side from the right,
+so on the imaginary axis below `-i` the value is `-conj (f z)`, the value from the left, whose
+real part is negated. In a format with signed zeros it is `f`.
+-/
+def imagCuts (f : ExecComplex fmt → Parts fmt) (z : ExecComplex fmt) : Parts fmt :=
+  if !fmt.supportsSignedZero && Model.isZero z.re && (Model.toRat? z.im).any (· < -1) then
+    ⟨(f z).re.neg, (f z).im⟩
+  else f z
 
 end Parts
 

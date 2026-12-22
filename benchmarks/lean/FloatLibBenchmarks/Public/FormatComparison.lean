@@ -44,7 +44,7 @@ ordinary-input vector. We adapted the dependency-chain part from Abel and Reinek
 uops.info methodology (https://doi.org/10.1145/3297858.3304062), then used a finite fixture set so
 multiply, divide, and square root do not collapse into overflow, underflow, or a fixed point. The
 CSV calls this `result-dependent-fixture-chain`, and the comparison plot rejects raw runs that mix
-this method with the earlier counter-indexed loop.
+this method with a counter-indexed loop.
 
 The 8-bit binary row is the library's E4M3 binary encoding. IEEE 754 defines no binary8
 interchange format, and practical E4M3/E5M2 encodings have their own exceptional-value policies.
@@ -215,8 +215,9 @@ syntax "comparison_unary_workload " ident " : " term " using " term " observing 
 syntax "comparison_ternary_workload " ident " : " term " using " term " observing " term : command
 
 /-!
-We keep the fixture trace apart from the result sink because the old counter-indexed loop could
-still produce a convincing-looking checksum. The shell runner rejects that old sequence.
+We keep the fixture trace apart from the result sink because a counter-indexed loop, which
+has no dependency, can still produce a convincing-looking checksum. The shell runner rejects that
+sequence.
 -/
 private structure Measurement where
   sink : UInt64

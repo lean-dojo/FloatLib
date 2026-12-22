@@ -14,9 +14,10 @@ public import FloatLib.Numerics.ApproxError
 /-!
 # Step distance, approximate results and block dot products
 
-The examples check `Model.WithinSteps` on binary32 words next to `1`, instantiate the
-format-generic `Numerics.ApproxError` relation with `Model.WithinSteps` as its step relation, and
-apply the bounds of `blockDot` with and without saturation to `[0, 1]`.
+The examples check `Model.WithinSteps` on binary32 words next to `1` and next to the zeros, which
+count as one word from one step on, instantiate the format-generic `Numerics.ApproxError` relation
+with `Model.WithinSteps` as its step relation, and apply the bounds of `blockDot` with and without
+saturation to `[0, 1]`.
 -/
 
 @[expose] public section
@@ -39,6 +40,11 @@ example : Model.WithinSteps 2 one (Model.nextUp^[2] one) :=
 example : Model.WithinSteps 3 (Model.nextUp^[2] one) one :=
   ((Model.withinSteps_iterate_nextUp 2 one).symm).mono (by norm_num)
 
+/-- From one step on the two zeros count as one word: `+0` is within one step of the negative least
+subnormal, whose `nextUp` is `-0`. -/
+example : Model.WithinSteps 1 (Model.posZero .binary32) (Model.negMinSubnormal _) :=
+  Or.inr ⟨one_pos, 1, le_rfl, Or.inr (Or.inr ⟨by decide +kernel, by decide +kernel⟩)⟩
+
 /-- Two finite words two steps apart are at most two ulps apart, in every IEEE format. -/
 example {fmt : FloatFormat} (hfmt : fmt.isIEEE = true) {x y : Model fmt}
     (h : Model.WithinSteps 2 x y) (hx : Model.isFinite x = true) (hy : Model.isFinite y = true) :
@@ -48,11 +54,14 @@ example {fmt : FloatFormat} (hfmt : fmt.isIEEE = true) {x y : Model fmt}
 
 /-! ## Approximate results over the words of a format -/
 
-/-- The exact bound `⟨0, 0, 0⟩` is a correct rounding up to no steps. -/
+/-- The exact bound `⟨0, 0, 0⟩` is a correct rounding up to no steps, which is the word itself: a
+correct rounding of the exact result, also in the sign of a zero. -/
 example (rounds : ℝ → Model .binary32 → Prop) (y : ℝ) (r : Model .binary32) :
-    (⟨0, 0, 0⟩ : ApproxError).Holds rounds Model.WithinSteps y r ↔
-      ∃ c, rounds y c ∧ Model.WithinSteps 0 r c :=
-  ApproxError.holds_zero_iff
+    (⟨0, 0, 0⟩ : ApproxError).Holds rounds Model.WithinSteps y r ↔ rounds y r := by
+  rw [ApproxError.holds_zero_iff]
+  refine ⟨fun ⟨c, hc, h⟩ => ?_, fun h => ⟨r, h, Model.WithinSteps.refl 0 r⟩⟩
+  obtain rfl | ⟨h₀, -⟩ := h
+  exacts [hc, absurd h₀ (Nat.lt_irrefl 0)]
 
 /-- A correctly rounded result meets the faithful bound `⟨1, 0, 0⟩` with `Model.WithinSteps`. -/
 example (rounds : ℝ → Model .binary32 → Prop) (y : ℝ) (c : Model .binary32)

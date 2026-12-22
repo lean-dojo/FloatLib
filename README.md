@@ -89,9 +89,10 @@ arithmetic timings](benchmarks/results/exact/native.md).
   proofs relating them to ordinary arithmetic. The packed-row operations can check a dot product or
   a polynomial product by multiplying two natural numbers.
 
-- **Native 16-bit carriers.** `Floats.Native.Half` and `BFloat16` store binary16 and bfloat16 words.
-  Narrowing from any format, widening to binary32, and NaN normalization are proved to agree with
-  the reference cast. Arithmetic is performed in host binary32 and rounded to the destination
+- **Native 16-bit carriers.** `Floats.Native.Half` and `BFloat16` store binary16 and bfloat16 words,
+  with one NaN each. Narrowing a word of any source format, passed as a `UInt64`, is proved to be
+  the reference cast followed by the normalization to that NaN, and widening to binary32 is proved
+  to be the reference cast. Arithmetic is performed in host binary32 and rounded to the destination
   format; this path is tested against the software models rather than formally verified.
 - **IEEE binary and decimal.** Binary arithmetic handles subnormals, signed zeros, infinities, NaNs,
   rounding modes and status flags. Decimal32, decimal64 and decimal128 come in both the BID and DPD
@@ -114,10 +115,14 @@ arithmetic timings](benchmarks/results/exact/native.md).
   all share the same numerical interfaces. Block-scaled formats share a definition parameterized by
   element format, scale format, block shape, and scale-selection rule, with OCP MX, NVFP4, and Four
   Over Six as instances. The executable OCP MX and NVFP4 quantizers are proved to agree with their
-  real-valued specifications. `Block.nvfp4Working` models the binary32 computation of a deployed
-  NVFP4 quantizer in torchao's order of operations. Its theorems for the stored scale and elements
-  require no overflow hypothesis. It is one instance of a quantizer for any block and any binary
-  working format. OCP's two FP8 formats are `E4M3` and `E5M2`, as OFP8 spells them, with saturating
+  real-valued specifications when their scales are in range, which holds for every tensor of
+  magnitudes below `2 ^ 128` and so for every tensor of finite binary32 values. An OCP MX scale
+  exponent above 127 is stored as the NaN scale, which the real format does not have.
+  `Block.nvfp4Working` models the binary32 computation of a deployed NVFP4 quantizer in torchao's
+  order of operations. Its theorem for the stored scale holds when a quotient overflows, and the
+  one for an element when the product overflows, given a finite reciprocal of the total scale. It
+  is one instance of a quantizer for any block and any binary working format. OCP's two FP8
+  formats are `E4M3` and `E5M2`, as OFP8 spells them, with saturating
   and non-saturating conversion. MX dot products support exact intermediate computations or a
   specified finite accumulator, with an error bound for the latter. Fixed point follows Embedded C
   (ISO/IEC TR 18037), as one family over layout, rounding and overflow policy. The [P3109
@@ -134,16 +139,21 @@ arithmetic timings](benchmarks/results/exact/native.md).
   backward-error theorem instead: the computed value is within an absolute underflow allowance of
   the exact computation on inputs `x * (1 + δ)`, with a bound on each `δ` and the allowance read off
   the code. The equality is exact where no operation can underflow. `roundoff closed theorem`
-  generates the forward bound in closed form. The commands analyze individual `match` branches and
-  interpret programs using Lean's `Float` and `Float32` through their corresponding `Binary64` and
-  `Binary32` models. Subtractions proved exact using Sterbenz's lemma contribute no rounding error.
-  `#roundoff_check` evaluates a generated bound at specified inputs and reports when the bound is
-  insufficient to determine the sign of the result. See the [roundoff
+  generates the forward bound in closed form; it and the backward theorem read a literal that the
+  format does not represent as the number it stores. The commands analyze individual `match`
+  branches and interpret programs using Lean's `Float` and `Float32` through their corresponding
+  `Binary64` and `Binary32` models. Subtractions proved exact using Sterbenz's lemma contribute no
+  rounding error. `#roundoff_check` evaluates a generated bound at specified inputs and reports
+  when the bound is insufficient to determine the sign of the result. See the [roundoff
   guide](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/roundoff-error-in-a-floating-point-program).
 - **Stochastic rounding.** A single stochastic rounding step is proved unbiased, with variance
-  bounded by one quarter of the squared spacing. The executable rounder, which compares `entropy %
-  denominator` with a remainder, is proved to follow that law when the denominator divides the
-  entropy range. `roundoff stochastic theorem` then generates the mean, second moment, tail bound
+  bounded by one quarter of the squared spacing. The executable rounder writes the input in units
+  of the output spacing as an unreduced fraction `n / d`, where `d` is the input's denominator
+  times a power of two (`alignedRatio`), and rounds up when `entropy % d` is below `n % d`. It is
+  proved to follow the law when `d` divides the entropy range and both possible outputs are finite
+  and unclipped (`StochasticSafe`): saturation at the largest finite value biases it. `d` is
+  `2 ^ 27` for the binary32 value `0.1`, so into E4M3 every 16-bit entropy word rounds it up.
+  `roundoff stochastic theorem` then generates the mean, second moment, tail bound
   and confidence radius of a sum, a dot product or an affine map that draws fresh entropy at every
   rounding. See [the
   guide](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/fresh-stochastic-rounding).
@@ -175,8 +185,8 @@ arithmetic timings](benchmarks/results/exact/native.md).
   final rounding. IEEE 754-2019 permits reductions with different association orders and wider
   accumulator formats. Accordingly, `sumInOrder` and `sumAlong` take the accumulator format and the
   order as arguments, with an error bound for every order. For a left-to-right, nearest-even sum of
-  `n` terms in an IEEE format, starting at zero and ending with a finite result, the error is at
-  most `(n - 1) u` times the sum of their magnitudes (Rump). For a dot product the factor is `n u`
+  `n` terms in an IEEE binary format, starting at zero and ending with a finite result, the error
+  is at most `(n - 1) u` times the sum of their magnitudes (Rump). For a dot product the factor is `n u`
   on the sum of the absolute exact products, provided each exact product is zero or in the normal
   range (Jeannerod and Rump).
 - **Special-function error bounds.** FloatLib proves enclosure and floating-point error bounds for Gaussian tails and quantiles, gamma and beta functions, Hurwitz zeta, Bessel functions and log-sum-exp. The [worked examples and domain table](https://lean-dojo.github.io/FloatLib/#/chapter/proving-numerical-bounds/bounds-for-special-and-transcendental-functions) show how to turn a requested precision into a certified error bound.
@@ -186,31 +196,45 @@ arithmetic timings](benchmarks/results/exact/native.md).
   refinement succeeds, and return diagnostic information otherwise. The
   `Configured.CorrectlyRounded` module provides total functions
   `ExecFloat.Binary.CorrectlyRounded.exp`, `log`, `expm1`, `logp1` and `expMul`, correctly rounded
-  on IEEE formats with no premise on the search budget, plus the other functions that IEEE 754-2019
-  recommends (`exp2`, `log10`, `sinPi`, `atan2`, `pow`, `powr`, `compound` and the rest). For finite
-  inputs in the theorem's domain, each result is the real function rounded once in any of the five
-  IEEE rounding directions. In particular, upward and downward rounding return the closest
-  representable values on the corresponding side. On configured values that theorem is stated for
+  to nearest-even on IEEE formats with no premise on the search budget, plus the other functions
+  that IEEE 754-2019 recommends (`exp2`, `log10`, `sinPi`, `atan2`, `pow`, `powr`, `compound` and the
+  rest), which take a rounding direction and return the flags, as `applyUnary` does for `exp`,
+  `log`, `expm1` and `logp1`; `expMul` has no directed form. For finite inputs in the theorem's
+  domain with a nonzero real result, each directed result is the real function rounded once in
+  any of the five IEEE rounding directions, or the overflow result of that direction. On an IEEE
+  descriptor, upward and downward rounding therefore return the closest representable values on
+  the corresponding side, an infinity included. On configured values that theorem is stated for
   the functions of one argument. `atan2`, `atan2Pi`, `pow`, `powr` and `compound` are the
   descriptor-model functions through the storage codec, and their theorems are stated on the
   descriptor model. The descriptor model has every function of clause 9.2 in this form, `exp`,
-  `log`, `rSqrt`, `hypot`, `rootn` and `pown` included, with exception flags, and the theorem also
-  holds for the eight-bit formats OCP E5M2 and E4M3. Decimal formats have the same functions with
-  flags in five directions, and P3109 formats in every rounding and saturation mode.
+  `log`, `rSqrt`, `hypot`, `rootn` and `pown` included, with exception flags, and the rounding
+  theorem also holds for the eight-bit formats OCP E5M2 and E4M3. E4M3 has no infinity, so there a
+  result rounded up past 448 is its NaN, and so is a pole such as `log (+0)`, with `divideByZero`.
+  A format with no NaN either, such as MX FP4, gives its largest finite value of the pole's sign.
+  Decimal formats have the same functions with flags in five directions, and P3109 formats in every
+  rounding and saturation mode.
   `Configured.Transcendentals` also provides deterministic approximation kernels for binary
   functions. General error bounds for these kernels remain unproved, although their results agree
   with MPFR on every case in the elementary-function test tiers. Sine and cosine can return an
   invalid result if they run out of argument-reduction budget. For IEEE-style descriptors, that
-  import's `pow` of a positive base is correctly rounded whenever its enclosure search settles, and
-  its `pi` is correctly rounded. `ExecComplex` implements arithmetic on pairs of binary components,
+  import's `pow` of a finite positive base and a finite exponent is correctly rounded whenever its
+  result is finite, and on the other descriptors at a finite non-integral exponent, and its `pi`
+  is correctly rounded.
+  `ExecComplex` implements arithmetic on pairs of binary components,
   with theorems accounting for scalar rounding and error bounds for complex operations: the product
-  is within `√5 u |xy|` of the exact one (Brent, Percival and Zimmermann), within `2u |xy|` with
-  fused multiply-adds, both up to an underflow term, and the ratio division within `√2 γ₇ |x/y|`
-  when no intermediate underflows. For an IEEE descriptor, the complex `exp`, `log`, `sqrt`,
-  `rsqrt`, `expm1`, `log1p`, the six trigonometric and hyperbolic functions and their inverses are
-  correctly rounded component by component in every direction at finite arguments away from the
-  poles. Separate theorems give the results at the poles and the signed zeros returned unchanged
-  by `expm1` and `log1p`. Tests cover C23 Annex G cases with NaN or infinite inputs.
+  is within `√5 u |xy|` of the exact one in a format with at least five bits of precision (Brent,
+  Percival and Zimmermann), within `2u |xy|` with fused multiply-adds in every format, both up to
+  an underflow term, and when no intermediate underflows the ratio division is within
+  `√2 ((1 + u)⁴ / (1 - u)³ - 1) |x/y|`, at most `√2 γ₇ |x/y|` when `7u < 1`. The product bounds hold
+  for the rounded expressions at all complex operands and the division bound at operands on the
+  grid of the format, and for the operations of `ExecComplex` they hold on an IEEE descriptor when
+  the results and the intermediates are finite. `mulAnnexG` and `divAnnexG` are C's `*` and `/`,
+  with the complex infinities and zeros of C23 G.5.2. For an IEEE descriptor, the
+  complex `exp`, `log`, `sqrt`, `rsqrt`, `expm1`, `log1p`, the six trigonometric and hyperbolic
+  functions and their inverses are correctly rounded component by component in every direction at
+  finite arguments away from the poles. Separate theorems give the results at the poles and the
+  signed zeros returned unchanged by `expm1` and `log1p`. Tests cover C23 Annex G cases with NaN or
+  infinite inputs.
   For a finite nonzero base and a finite exponent in an IEEE format, `pow_eq` proves
   correct rounding when `powCertified` returns `true`. `powChecked` returns both the value and
   certification flag. See the [examples](FloatLib/Examples/Transcendentals.lean) and the [complex
@@ -229,13 +253,14 @@ gaps. The table lists opaque host operations separately; it gives no theorem abo
 We're quite optimistic about where numerical software is going. A lot of it is about to be
 rewritten, much of it by AI: new kernels, new compilers, and new number formats. That's a good
 thing, as long as we can say precisely what the new code should compute and check that it does.
-`FloatLib.Numerics.Refine` does this, and it works today, for the formats we already have.
+`FloatLib.Numerics.Refine` does this, and it works today, for the binary formats we already have
+and for any other format that has rational values, zero among them, and rounds by value.
 
 Here is a refinement check. E2M1 is the 4-bit float of the OCP MX standard, which AI chips use for
 low-precision weights and activations. It has 16 values: ±0, ±1/2, ±1, ±3/2, ±2, ±3, ±4 and ±6, and
-FloatLib needs nothing more than that list. We ask whether flush-to-zero arithmetic, which many
-chips use and which reads tiny values like 1/2 as zero, is as good as IEEE 754 arithmetic in this
-format:
+FloatLib needs nothing more than that list and where the subnormals end (±1/2 are subnormal, 1 is
+the smallest normal value). We ask whether flush-to-zero arithmetic, which many chips use and which
+reads tiny values like 1/2 as zero, is as good as IEEE 754 arithmetic in this format:
 
 ```lean
 open FloatLib.Numerics.Refine
@@ -245,7 +270,7 @@ def e2m1 := Table.symmetric [1/2, 1, 3/2, 2, 3, 4, 6] (minNormal := some 1)
 #refines Profile.flushToZero, Profile.ieee754 in e2m1
 ```
 
-`#refines` answers for each operation, and Lean's kernel checks the answer:
+`#refines` answers for each operation, and Lean's kernel checks the verdict on the last line:
 
 ```
 add: does not refine
@@ -257,63 +282,18 @@ The first does not refine the second (proved by `Profile.not_refines_of_countere
 ```
 
 So under flush-to-zero `0 + 1/2` is `0`, where IEEE 754 says `1/2`. The same check works in
-binary32 or any other format, proves a small kernel correct at every input (an E2M1 multiplier
-that computes in binary32 is correctly rounded at all 256 pairs of operands), and refutes a
-library from one output we measured. If you have a format or a kernel whose spec you'd like pinned
-down, please send it over :)
+binary32 or any other binary format, proves a small kernel correct at every input (an E2M1
+multiplier that computes in binary32 is correctly rounded at all 256 pairs of operands), and
+refutes a library from one output we measured. If you have a format or a kernel whose spec you'd
+like pinned down, please send it over :)
 
 ## Limitations
 
-FloatLib implements the operations listed in the IEEE 754 working group's notes for binary and
-decimal formats. [The operation
-table](https://lean-dojo.github.io/FloatLib/#/chapter/ieee-binary-formats/ieee-754-2019-operation-coverage)
-lists the corresponding theorems. Full IEEE 754-2019 conformance has not been proved: the predicate
-`is754version2019` remains `false`. The remaining limitations include:
-
-- **The special cases of the functions of clause 9.2.** On binary formats the value in every
-  rounding direction, its sign and the overflow result are proved at finite operands in the domain.
-  The five flags are also covered for each function (including `cbrt` as `rootn` of degree three):
-  `inexact` for a finite result, `invalid` and `divideByZero` clear, and where the real value is not
-  zero `overflow` exactly when the magnitude of `roundAt` exceeds the largest finite value.
-  For those same nonzero real values, `underflow` is raised exactly when the result is inexact
-  and tiny after rounding. The direction and the sign of the real value together select the
-  tininess boundary for its magnitude. Where the real value is zero
-  the result is proved to be a zero, and `overflow` and `underflow` have no theorem there.
-  The results at infinities, NaNs and outside the domains are
-  definitions without a theorem. For a decimal unary function, the value and five flags are
-  proved for finite inputs in the domain with a nonzero real result. There is a separate theorem
-  for signed zero inputs of functions that vanish at zero. A nonzero operand with zero real
-  result, such as `log 1`, falls under neither theorem. NaNs, infinities and arguments outside
-  the domain also have defining cases rather than a general agreement theorem. The decimal
-  powers, `compound`, `atan2` and `atan2Pi` have their own finite-input theorems; the guide
-  lists their premises by function.
-- **The formatOf operations across formats.** In one format they are proved to be the operations of
-  that format for every operand, with flags and ternary value. For finite operands and an IEEE
-  destination, addition, subtraction, multiplication and fusedMultiplyAdd round once in every
-  direction when the exact result is in the destination's finite range. Division rounds once to
-  nearest-even when the divisor is nonzero and the rounded result is finite. The quotient in
-  the other directions, the flags and the special cases across formats are
-  compared with the rules of the standard on every pair of encodings of a six-bit format. The
-  formatOf square root is proved correctly rounded in every direction, and its flags other than
-  `inexact` are compared the same way.
-- **Configured algebraic functions.** The configured `rSqrt`, `hypot`, `rootn` and `pown` return
-  the nearest-even value. To choose a direction and get the flags as well, use
-  `Model.Algebraic.Directed`. On configured values, `ExecFloat.Binary.CorrectlyRounded.applyUnary`
-  returns the value and flags in the chosen direction for all 30 functions, including `exp`,
-  `expm1`, `log` and `logp1`. The configured `atan2`, `atan2Pi`, `pow`, `powr` and `compound`
-  also take a direction and return the value and flags.
-- **Alternate exception handling.** FloatLib returns the exception flags as data. The attributes of
-  clause 8 for alternate exception handling are not implemented.
-- **P3109 extensions.** `Exp10`, `Log10`, `Cbrt`, `Rootn`, `Pown`, `Pow`, `Powr`, `Compound` and
-  related P3109 operations are outside the interim report. They follow its conventions: one zero,
-  one NaN, and NaN at a pole at zero.
-- **Refinement between arithmetic profiles.** `#refines` proves refinement when the two contracts
-  of each operation have the same policy and input rule and the first allows no more steps, and
-  refutes it with the inputs it tries,
-  so some comparisons stay unsettled. Arithmetic contracts constrain finite operands only. A
-  `Refine.Table` has no rounding under `.flushTinyAfterRounding`, whose tininess test needs a
-  precision, and binary square roots have none under stochastic rounding; contracts there allow
-  every result at a nonzero exact value.
+We cover most of IEEE 754, but not all of it yet: full conformance isn't proved (`is754version2019` is still
+`false`), some special cases of the clause 9.2 functions are definitions without a theorem, and the alternate
+exception handling of clause 8 isn't implemented. There are also a few extreme cases we know about and will fix
+later. [Chapter 15](https://lean-dojo.github.io/FloatLib/#/chapter/limitations-and-known-issues) has the main
+limitations :)
 
 ## Performance and validation
 
@@ -355,6 +335,10 @@ The [testing guide](tests/README.md) and [benchmark guide](benchmarks/docs/Compa
 instructions for reproducing the external comparisons and performance measurements.
 [TRUST.md](TRUST.md) documents the trust assumptions, including those associated with compiled
 execution.
+
+If you're curious, FloatLib also connects directly to Kim Morrison's
+[lean-hardware-float](https://github.com/kim-em/lean-hardware-float), a bit-exact Lean model of x86 and ARM floating
+point, through an optional adapter in [`third_party/HardwareFloat`](third_party/HardwareFloat).
 
 ## Source files
 

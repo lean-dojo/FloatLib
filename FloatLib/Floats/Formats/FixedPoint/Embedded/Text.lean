@@ -18,6 +18,12 @@ the exact decimal and hexadecimal parsers. A proved greatest-prefix search
 implements maximal subject consumption, including fallback before an incomplete
 exponent. Hexadecimal subjects may omit their binary exponent.
 
+The subject's exact value is formed as a rational. A subject with a zero
+significand, decimal or hexadecimal, gives zero at every exponent; any other
+subject forms its power of the radix, so time and memory grow with the size of
+the exponent, and Lean's `Nat.pow` stops the process at an exponent of
+magnitude `2 ^ 32` or more.
+
 The result records the stored value, `endptr` offset and `ERANGE` condition.
 No subject returns zero and offset zero. A subject is rounded with the selected
 implementation's adjacent rounder and saturated; its exact source range sets
@@ -33,11 +39,6 @@ namespace FloatLib.Floats.Formats.FixedPoint.Embedded
 open FloatLib.Numerics
 
 namespace Text
-
-/-- The six white-space characters of the C locale. -/
-def isSpace (character : Char) : Bool :=
-  character == ' ' || character == '\t' || character == '\n' ||
-    character == '\r' || character == '\x0b' || character == '\x0c'
 
 /-- Complete N1169 subject grammar, without surrounding whitespace or type suffix.
 The inherited hexadecimal parser accepts a binary exponent; appending `p0` admits
@@ -55,7 +56,7 @@ theorem subject_nil : subject [] = none := rfl
 
 /-- Initial whitespace is excluded from the subject grammar. -/
 def subjectInput (text : String) : List Char :=
-  text.toList.dropWhile isSpace
+  text.toList.dropWhile DecimalText.isSpace
 
 /-- Exact rational value and end position of the longest accepted subject. -/
 def scan (text : String) : Option (Nat × ℚ) :=

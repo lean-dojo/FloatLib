@@ -17,9 +17,13 @@ public import FloatLib.Tactic.FloatDecide
 Special cases of the decimal operations of IEEE 754-2019 §5.3.2, §5.5.2, §9.4, §9.6 and §9.7 on
 decimal64, with the examples of Cowlishaw's General Decimal Arithmetic Specification 1.70 for
 `max` and `min` (pages 31 and 32) and the special cases of ISO/IEC TS 18661-4 (N1797) F.10.10a
-for the reductions, the scaled products among them, and members of the family of §9.4 over the
-association order and the accumulator format. `cases` holds every case once, checked by
-compiled evaluation when this module is elaborated.
+for the reductions and the scaled products among them. The evaluations of the reductions in a
+chosen association order and accumulator format are checked against the rules of `add`, the
+zeros that `pown`, `rootn` and `rSqrt` of §9.2 give at an infinity have the least quantum exponent
+of the format, as `1 / ∞` does, a zero operand of quantum exponent `2 ^ 33` is read
+without its power of ten, and `rootn` of degree `1000000` in decimal64 takes an integer root of
+about fifty million bits. `cases` holds every case once, checked by compiled evaluation when this
+module is elaborated.
 
 The kernel path is checked by `float_decide`, which rewrites a decimal sum, difference or
 product with `KernelPath.add_eq`, `sub_eq` and `mul_eq`, a comparison or a minimum or maximum
@@ -31,7 +35,8 @@ sequences with `KernelPath.quantize_eq`, `roundToIntegral_eq`, `roundToIntegralE
 `convertToInteger_eq`, `logB_eq`, `nextUp_eq`, `div_eq`, `sqrt_eq`, `rSqrt_eq`, `hypot_eq`,
 `pown_eq`, `rootn_eq`, `remainder_eq`, `sum_eq`, `sumAbs_eq`, `sumSquare_eq`, `dot_eq`,
 `encodeDecimal_eq`, `decodeDecimal_eq`, `encodeBinary_eq`, `decodeBinary_eq`, `formatExact_eq`
-and `parse_eq`, before Lean's kernel decides it.
+and `parse_eq`, before Lean's kernel decides it. The grid and the tininess test of a decimal128
+root of large degree are decided by `decide +kernel` under a heartbeat cap.
 The statements over `oneDigit` run through every finite datum of a format with one digit. The
 last part applies the theorems of the operations to decimal64 data.
 -/
@@ -54,6 +59,9 @@ def quietNaN : Datum := .nan false false 0
 
 /-- A signaling NaN with payload zero. -/
 def signalingNaN : Datum := .nan false true 0
+
+/-- A layout without quantum zero: four digits at the quantum exponents `-6` to `-1`. -/
+def belowZero : Format := { declets := 1, exponentBits := 1, bias := 6 }
 
 /-- The special cases: a name and whether the case holds, on decimal64. -/
 def cases : List (String × Bool) :=
@@ -85,8 +93,8 @@ def cases : List (String × Bool) :=
     ("two NaNs give the first, quiet",
       (minimumNumber f (.nan true true 7) (.nan false false 9)) ==
         { value := .nan true false 7, status := { invalid := true } }),
-    ("getPayload of a NaN", (Datum.nan true false 123).getPayload == pos 123 0),
-    ("getPayload of a number is -1", (pos 5 0).getPayload == neg 1 0),
+    ("getPayload of a NaN", (Datum.nan true false 123).getPayload f == pos 123 0),
+    ("getPayload of a number is -1", (pos 5 0).getPayload f == neg 1 0),
     ("setPayload 5", Datum.setPayload f (pos 5 0) == .nan false false 5),
     ("setPayload 5.0", Datum.setPayload f (pos 50 (-1)) == .nan false false 5),
     ("setPayload 5E+2", Datum.setPayload f (pos 5 2) == .nan false false 500),
@@ -96,6 +104,12 @@ def cases : List (String × Bool) :=
     ("setPayload 999999999999999",
       Datum.setPayload f (pos 999999999999999 0) == .nan false false 999999999999999),
     ("setPayloadSignaling 0", Datum.setPayloadSignaling f (pos 0 0) == .nan false true 0),
+    ("setPayload without quantum zero gives +0 at the quantum closest to zero",
+      Datum.setPayload belowZero (.infinity false) == pos 0 (-1)),
+    ("setPayloadSignaling without quantum zero gives the same +0",
+      Datum.setPayloadSignaling belowZero (pos 5 (-1)) == pos 0 (-1)),
+    ("getPayload without quantum zero gives the payload at the quantum closest to zero",
+      (Datum.nan false false 12).getPayload belowZero == pos 120 (-1)),
     ("decodeDecimal after encodeDecimal",
       (encodeDecimal f (neg 1234567890123456 (-20))).map (decodeDecimal f) ==
         some (neg 1234567890123456 (-20))),
@@ -148,6 +162,15 @@ def cases : List (String × Bool) :=
         some (pos 11 0)),
     ("dot 0 inf is invalid", (dot f .nearest #[pos 0 0] #[.infinity false]).toOption ==
       some { value := quietNaN, status := { invalid := true } }),
+    ("sum NaN +inf -inf raises invalid, which does not depend on the NaN",
+      sum f .nearest #[quietNaN, .infinity false, .infinity true] ==
+        { value := quietNaN, status := { invalid := true } }),
+    ("sum +inf -inf NaN raises invalid too",
+      sum f .nearest #[.infinity false, .infinity true, .nan false false 1] ==
+        { value := .nan false false 1, status := { invalid := true } }),
+    ("dot of a NaN beside infinite products of both signs raises invalid",
+      (dot f .nearest #[quietNaN, .infinity false, .infinity false] #[pos 1 0, pos 1 0, neg 1 0]
+        ).toOption == some { value := quietNaN, status := { invalid := true } }),
     ("dot inf 1 and -inf 1 is invalid",
       (dot f .nearest #[.infinity false, .infinity true] #[pos 1 0, pos 1 0]).toOption ==
         some { value := quietNaN, status := { invalid := true } }),
@@ -221,6 +244,38 @@ def cases : List (String × Bool) :=
     ("dot in order of (1, 3) (2, 4) is 11",
       reduceInOrder f f .nearest (Reduction.dotTerm f .nearest)
           [(pos 1 0, pos 3 0), (pos 2 0, pos 4 0)] == { value := pos 11 0 }),
+    ("sumAbs in order of a quiet NaN and +inf is the NaN, as add gives it",
+      reduceInOrder f f .nearest (Reduction.sumAbsTerm f .nearest) [quietNaN, .infinity false] ==
+        { value := quietNaN }),
+    ("convertFormat of 1E-1099511627776 is the least zero, without forming that power",
+      Conversion.convertFormat f .nearest (pos 1 (-1099511627776)) ==
+        { value := pos 0 (-398), status := { underflow := true, inexact := true } }),
+    ("the zero 1/inf of decimal128 prints as 0e-6176",
+      toString (div .decimal128 .nearest (pos 1 0) (.infinity false)).value == "0e-6176"),
+    ("and -0e-6176 reads back", Formatting.read "-0e-6176" == some (neg 0 (-6176))),
+    ("rootn of 2 at degree 10000 in decimal32",
+      rootn .decimal32 .nearest (pos 2 0) 10000 ==
+        { value := pos 1000069 (-6), status := { inexact := true } }),
+    ("rootn of 2 at degree 1000000 in decimal64, an integer root of about fifty million bits",
+      rootn .decimal64 .nearest (pos 2 0) 1000000 ==
+        { value := pos 1000000693147421 (-15), status := { inexact := true } }),
+    ("pown +inf -2 is +0 at the least quantum exponent, as 1 / +inf is",
+      pown f .nearest (.infinity false) (-2) == { value := pos 0 (-398) } &&
+        div f .nearest (pos 1 0) (.infinity false) == { value := pos 0 (-398) }),
+    ("rootn -inf -3 is -0 at the least quantum exponent",
+      rootn f .nearest (.infinity true) (-3) == { value := neg 0 (-398) }),
+    ("rSqrt +inf is +0 at the least quantum exponent",
+      rSqrt f .nearest (.infinity false) == { value := pos 0 (-398) }),
+    ("pown -inf -3 without quantum zero is -0 at the least quantum exponent -6",
+      pown belowZero .nearest (.infinity true) (-3) == { value := neg 0 (-6) }),
+    ("add of 0E8589934592 and 1 is 1, without the power of ten of that zero",
+      add f .nearest (pos 0 (2 ^ 33)) (pos 1 0) == { value := pos 1 0 }),
+    ("mul of 0E8589934592 and 1 is +0 at the largest quantum exponent",
+      mul f .nearest (pos 0 (2 ^ 33)) (pos 1 0) == { value := pos 0 369 }),
+    ("pown 0E8589934592 2 is +0 at the largest quantum exponent",
+      pown f .nearest (pos 0 (2 ^ 33)) 2 == { value := pos 0 369 }),
+    ("hypot of 0E8589934592 and 1 is 1",
+      hypot f .nearest (pos 0 (2 ^ 33)) (pos 1 0) == { value := pos 1 0 }),
     ("a decimal32 accumulator rounds each term of a decimal64 sum",
       reduceInOrder .decimal32 f .nearest (Reduction.sumTerm .decimal32 .nearest)
           [pos 1234567890123456 0, pos 1 0] ==
@@ -858,6 +913,18 @@ theorem decimal_rootn :
 #guard_msgs in
 #print axioms decimal_rootn
 
+set_option maxHeartbeats 100 in
+-- About three times what the check uses. The cap excludes a grid that forms
+-- `10 ^ (degree × minQuantum)`, which Lean's kernel does not reduce at degree ten thousand, and a
+-- tininess test that forms `minNormal ^ degree`, which it does not reduce at a hundred million.
+/-- The grid and the tininess of a root of a large degree come from the exponent of the
+radicand: the decimal128 root of 2 of degree ten thousand lies on the grid of quantum exponent
+`-33`, and 2 is not below the power of the least normal magnitude of degree ten thousand or a
+hundred million. -/
+example : rootQuantum .decimal128 10000 2 = -33 ∧ rootTiny .decimal128 10000 2 = false ∧
+    rootTiny .decimal128 100000000 2 = false := by
+  decide +kernel
+
 /-- The reciprocal cube root of `−8 × 10⁻⁶` is `−5 × 10¹`: exponent 2 is preferred, but
 1 is the closest exponent that represents −50 exactly. At −0, `sqrt` preserves the sign but
 `rootn` at degree two does not. -/
@@ -910,6 +977,21 @@ theorem decimal_encodings :
  Quot.sound] -/
 #guard_msgs in
 #print axioms decimal_encodings
+
+/--
+A word compares with a literal of its width: the presets and `Format.bitWidth` are reducible, so
+instance search sees that `BitVec Format.decimal64.bitWidth` is `BitVec 64`, and `decide` and
+`float_decide` accept the statement that `#eval` prints.
+-/
+example : encodeDecimal .decimal32 (1 : Datum) = some 0x22500001#32 := by decide
+
+example :
+    encodeBinary .decimal64 1.5 = some 0x31a000000000000f#64 ∧
+      encodeBinary .decimal128 (1 : Datum) = some 0x30400000000000000000000000000001#128 ∧
+      transcode .bid .dpd .decimal64 0x31a000000000000f#64 = 0x2234000000000015#64 ∧
+      (Formatting.parseWord .bid .decimal64 .nearest "1.5").word = 0x31a000000000000f#64 ∧
+      Bits.negate .decimal32 0x32800001#32 = 0xb2800001#32 := by
+  float_decide
 
 /--
 The conversions to and from character sequences through their kernel forms: the exact spelling
@@ -1178,10 +1260,46 @@ example :
     (pos 50 (-1)).toRat? = some ((5 : Nat) : ℚ) ∧
       (Datum.setPayload .decimal64 (pos 50 (-1))).Valid .decimal64 :=
   have h : (pos 50 (-1)).admissiblePayload? .decimal64 = some 5 := by decide
-  ⟨Datum.toRat?_of_admissiblePayload? h, Datum.setPayload_valid h⟩
+  ⟨Datum.toRat?_of_admissiblePayload? h, Datum.setPayload_valid _ _⟩
+
+/-- Every result of the three payload operations is a datum of the format, in a format without
+quantum zero too. -/
+example (f : Format) (x : Datum) :
+    (Datum.setPayload f x).Valid f ∧ (Datum.setPayloadSignaling f x).Valid f ∧
+      (x.getPayload f).Valid f :=
+  ⟨Datum.setPayload_valid f x, Datum.setPayloadSignaling_valid f x, Datum.getPayload_valid f x⟩
+
+/-- A quantization that does not raise `invalid` has the requested quantum. -/
+example (mode : RoundingMode) (s t : Bool) (c d : Nat) (q r : Int)
+    (h : (quantize .decimal64 mode (.finite s c q) (.finite t d r)).status.invalid = false) :
+    ∃ coefficient,
+      (quantize .decimal64 mode (.finite s c q) (.finite t d r)).value = .finite s coefficient r :=
+  ⟨_, by rw [quantize_of_not_invalid _ mode s t c d q r h]⟩
+
+/-- `1.0` and `1` have one value, so `totalOrder` decides: the maximum is `1`, the minimum
+`1.0`. -/
+example : selectExtremum true (pos 10 (-1)) (pos 1 0) = pos 1 0 ∧
+    selectExtremum false (pos 10 (-1)) (pos 1 0) = pos 10 (-1) := by
+  have h : (pos 10 (-1)).compare (pos 1 0) = some .eq := by float_decide
+  rw [selectExtremum_of_compare_eq true h, selectExtremum_of_compare_eq false h]
+  float_decide
+
+/-- The exact cancellations `1 - 1.0` and `2 × 0.5 - 1.0` give the zero of `zeroSumSign` at the
+smaller quantum exponent: `+0.0`, and `-0.0` toward negative infinity. -/
+example (mode : RoundingMode) :
+    add .decimal64 mode (pos 1 0) (neg 10 (-1)) =
+        { value := .finite (zeroSumSign mode false true) 0
+            (max Format.decimal64.minQuantum (min (min 0 (-1)) Format.decimal64.maxQuantum)) } ∧
+      fma .decimal64 mode (pos 2 0) (pos 5 (-1)) (neg 10 (-1)) =
+        { value := .finite (zeroSumSign mode (false ^^ false) true) 0
+            (max Format.decimal64.minQuantum
+              (min (min (0 + -1) (-1)) Format.decimal64.maxQuantum)) } :=
+  ⟨add_of_sum_eq_zero _ mode false true 1 10 0 (-1) (by norm_num [Datum.finiteValue]),
+    fma_of_eq_zero _ mode false false true 2 5 10 0 (-1) (-1) (by norm_num [Datum.finiteValue])⟩
 
 example (s t : Bool) :
-    Datum.setPayloadSignaling .decimal64 (Datum.nan s t 42).getPayload = .nan false true 42 :=
+    Datum.setPayloadSignaling .decimal64 ((Datum.nan s t 42).getPayload .decimal64) =
+      .nan false true 42 :=
   Datum.setPayloadSignaling_getPayload s t (by decide)
 
 example (datum : Datum) (word : BitVec Format.decimal64.bitWidth) :
@@ -1189,6 +1307,17 @@ example (datum : Datum) (word : BitVec Format.decimal64.bitWidth) :
       (encodeBinary .decimal64 datum = some word → decodeBinary .decimal64 word = datum) :=
   ⟨decodeDecimal_of_encodeDecimal_eq_some _ datum word,
     decodeBinary_of_encodeBinary_eq_some _ datum word⟩
+
+/-- A negative power and a root of negative degree of an infinity are zeros at the least quantum
+exponent `-398` in decimal64, in every direction: `-∞ ^ -3` is `-0` and the square root of
+`1 / +∞` is `+0`. -/
+example (mode : RoundingMode) :
+    pown .decimal64 mode (.infinity true) (-3) = { value := neg 0 (-398) } ∧
+      rootn .decimal64 mode (.infinity false) (-2) = { value := pos 0 (-398) } ∧
+      rSqrt .decimal64 mode (.infinity false) = { value := pos 0 (-398) } :=
+  ⟨pown_infinity_neg .decimal64 mode true (-3) (by decide),
+    rootn_infinity_neg .decimal64 mode false (-2) (by decide) (.inl rfl),
+    rSqrt_infinity .decimal64 mode⟩
 
 /-! ## The decimal reductions -/
 
@@ -1199,11 +1328,14 @@ example (mode : RoundingMode) (x y z : Datum) (a b c : ℚ) (hx : x.toRat? = som
       project .decimal128 mode [a, b, c].sum preferred negativeZero :=
   sum_eq_project .decimal128 mode #[x, y, z] [a, b, c] (by simp [hx, hy, hz])
 
-example (mode : RoundingMode) (values : Array Datum) :
+example (mode : RoundingMode) (values left right : Array Datum) {outcome : Outcome}
+    (hdot : dot .decimal64 mode left right = .ok outcome) :
     (sum .decimal64 mode values).value.Valid .decimal64 ∧
       (sumAbs .decimal64 mode values).value.Valid .decimal64 ∧
-      (sumSquare .decimal64 mode values).value.Valid .decimal64 :=
-  ⟨sum_valid _ mode values, sumAbs_valid _ mode values, sumSquare_valid _ mode values⟩
+      (sumSquare .decimal64 mode values).value.Valid .decimal64 ∧
+      outcome.value.Valid .decimal64 :=
+  ⟨sum_valid _ mode values, sumAbs_valid _ mode values, sumSquare_valid _ mode values,
+    dot_valid _ mode left right hdot⟩
 
 example (mode : RoundingMode) (values : Array Datum) (exacts : List ℚ)
     (hexact : values.toList.map Datum.toRat? = exacts.map some) :

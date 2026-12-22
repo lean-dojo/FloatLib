@@ -28,9 +28,10 @@ Exceptional inputs follow fixed, deterministic rules:
 
 When source and destination formats agree, NaN payloads are preserved, and cross-format NaNs
 follow the ordinary `Model.cast` policy. An infinite result follows the destination's native
-overflow rule, as a cast does. IEEE encodings keep the infinity, finite-with-NaN encodings return
-NaN, and fully finite encodings return the maximum of the same sign. A destination without
-infinity also raises overflow and inexact, with ternary value `.lt` for `+∞` and `.gt` for `-∞`.
+overflow rule for its sign, as a cast does. IEEE encodings keep the infinity, a maximum-NaN
+encoding returns the NaN of that sign and an FNUZ encoding its one NaN, and fully finite encodings
+return the maximum of the same sign. A destination without infinity also raises overflow and
+inexact, with ternary value `.lt` for `+∞` and `.gt` for `-∞`.
 
 Empty reductions return positive zero. A sum of zeros with the same sign keeps that sign, while
 cancellation and mixed-sign zeros are negative only under rounding toward negative infinity.
@@ -45,6 +46,13 @@ The binary reducer and a posit quire share a useful idea, “exact products, the
 round,” but their machine models differ. This reducer uses an unbounded software dyadic
 accumulator with IEEE NaN, infinity, signed-zero, and status semantics. A posit quire is a fixed
 `16n`-bit accumulator with NaR and a coefficient-range condition.
+
+The accumulator is one integer, about as wide as the exponent gap of the finite terms plus the
+width of their significands (of the exact products in a dot product) plus the carries, which
+grow with the logarithm of the number of terms. So in a format with a wide exponent field the cost
+grows with that gap. With a 10-bit fraction a sum or a dot product of two arrays whose terms span
+the format takes about a second at 30 exponent bits, and from 34 bits the shift is more than
+Lean's runtime supports and stops the process.
 -/
 
 @[expose] public section

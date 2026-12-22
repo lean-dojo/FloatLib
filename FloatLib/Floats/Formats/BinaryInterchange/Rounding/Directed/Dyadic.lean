@@ -209,8 +209,69 @@ end Internal.Directed
 
 Every directed rounder reads a magnitude only down to the bit below its guard bit, so a sticky
 quotient that keeps `fracWidth + 2` bits below the leading one rounds like the magnitude. Compiled
-directed addition and FMA use this to round `addDyadicForRounding` instead of the exact sum.
+directed addition and FMA use this to round `addDyadicForRounding` instead of the exact sum. The
+exact comparison `cmpDyadic` cannot tell the two apart either, against any dyadic of at most
+`fracWidth + 2` significant bits (`cmpDyadic_shiftRightJam`), so the status of a rounding can be
+read from the fold as well.
 -/
+
+/--
+Folding the low `discard` bits of a magnitude into a sticky bit changes no comparison with a dyadic
+of at most `width` significant bits, when at least `width + 1` bits stay above the fold. The folded
+value and the exact one lie strictly between the same two multiples of twice the folded unit, and a
+dyadic of that few bits whose leading bit is at the same position is one of those multiples.
+-/
+theorem cmpDyadic_shiftRightJam (other : Numerics.Dyadic) (negative : Bool)
+    (magnitude : Nat) (exponent : Int) (discard width : Nat)
+    (hother : other.significand < 2 ^ width) (hleading : discard + width ≤ magnitude.log2) :
+    cmpDyadic other
+        { negative, significand := Numerics.shiftRightJam magnitude discard
+          exponent := exponent + discard } =
+      cmpDyadic other { negative, significand := magnitude, exponent } := by
+  have hzero : (Numerics.shiftRightJam magnitude discard == 0) = (magnitude == 0) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
+    exact not_iff_not.mp (Numerics.shiftRightJam_ne_zero_iff magnitude discard)
+  have hmagnitude (hotherZero : other.significand ≠ 0) :
+      Numerics.Dyadic.Internal.compareNonzeroMagnitudes other.significand other.exponent
+          (Numerics.shiftRightJam magnitude discard) (exponent + discard) =
+        Numerics.Dyadic.Internal.compareNonzeroMagnitudes other.significand other.exponent
+          magnitude exponent := by
+    unfold Numerics.Dyadic.Internal.compareNonzeroMagnitudes
+    dsimp only
+    have hotherLog : other.significand.log2 < width := (Nat.log2_lt hotherZero).2 hother
+    rw [Numerics.log2_shiftRightJam,
+      show exponent + (discard : Int) + Int.ofNat (magnitude.log2 - discard) =
+        exponent + Int.ofNat magnitude.log2 by simp only [Int.ofNat_eq_natCast]; omega]
+    split
+    · rfl
+    split
+    · rfl
+    rename_i hnotLt hnotGt
+    have hfar : exponent + discard < other.exponent := by
+      simp only [Int.ofNat_eq_natCast] at hnotLt hnotGt
+      omega
+    rw [ite_eq_right (by omega), ite_eq_right (by omega)]
+    obtain ⟨t, ht⟩ : ∃ t : Nat, other.exponent - (exponent + discard) = t + 1 :=
+      ⟨(other.exponent - (exponent + discard)).toNat - 1, by omega⟩
+    have hfolded : Nat.shiftLeft other.significand (other.exponent - (exponent + discard)).toNat =
+        2 * (other.significand * 2 ^ t) := by
+      rw [ht, show ((t : Int) + 1).toNat = t + 1 by omega, Nat.shiftLeft_eq', Nat.shiftLeft_eq,
+        pow_succ]
+      ac_rfl
+    have hexact : Nat.shiftLeft other.significand (other.exponent - exponent).toNat =
+        2 * (other.significand * 2 ^ t) * 2 ^ discard := by
+      rw [show (other.exponent - exponent).toNat = t + 1 + discard by omega, Nat.shiftLeft_eq',
+        Nat.shiftLeft_eq, pow_add, pow_succ]
+      ac_rfl
+    rw [hfolded, hexact]
+    exact Numerics.compare_shiftRightJam _ magnitude discard
+  unfold cmpDyadic Numerics.Dyadic.Internal.compareScalable
+    Numerics.Dyadic.Internal.compareScalableFields
+  dsimp only
+  rw [hzero]
+  by_cases hotherZero : other.significand = 0
+  · simp only [hotherZero, beq_self_eq_true, ite_true]
+  simp only [beq_iff_eq, hotherZero, ite_false, hmagnitude hotherZero]
 
 /-- Below the normal range a sticky quotient by `2 ^ discard` lands on the same subnormal shift. -/
 private theorem subnormalShift_of_shiftRightJam (fmt : FloatFormat) (magnitude : Nat)

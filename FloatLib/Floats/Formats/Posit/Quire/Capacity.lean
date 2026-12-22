@@ -191,11 +191,13 @@ def positCoefficientBound (format : Format) : Nat :=
 def productCoefficientBound (format : Format) : Nat :=
   2 ^ (16 * (format.bits - 2))
 
-/-- A dyadic's quire coefficient is its significand shifted up to the quire scale. -/
-private theorem natAbs_coefficientOfDyadic (dyadic : FloatLib.Numerics.Dyadic) :
+/-- At or above the quire scale, a dyadic's quire coefficient is its significand shifted up to the
+quire scale. -/
+private theorem natAbs_coefficientOfDyadic {dyadic : FloatLib.Numerics.Dyadic}
+    (hscale : scaleExponent format ≤ dyadic.exponent) :
     (coefficientOfDyadic format dyadic).natAbs =
       dyadic.significand * 2 ^ Int.toNat (dyadic.exponent - scaleExponent format) := by
-  rw [coefficientOfDyadic, Int.natAbs_mul,
+  rw [coefficientOfDyadic_of_scaleExponent_le hscale, Int.natAbs_mul,
     FloatLib.Numerics.Dyadic.natAbs_signedSignificand]
   simp only [Int.natAbs_pow]
   norm_num only [Int.natAbs_of_nonneg]
@@ -243,7 +245,8 @@ theorem natAbs_coefficientOfDyadic_le_positCoefficientBound
     rw [toNat_sub_scaleExponent_eq_add (add_zero dyadic.exponent).symm hminExponent
       (by omega)]
     omega
-  rw [natAbs_coefficientOfDyadic, hshift]
+  rw [natAbs_coefficientOfDyadic
+    (scaleExponent_le_exponent_of_toDyadic?_eq_some value dyadic hvalue), hshift]
   unfold positCoefficientBound
   rw [Nat.pow_add, ← Nat.mul_assoc]
   rw [show 12 * (format.bits - 2) =
@@ -284,7 +287,9 @@ theorem natAbs_coefficientOfDyadic_mul_le_productCoefficientBound
     toNat_sub_scaleExponent_eq_add
       (by simp [FloatLib.Numerics.Dyadic.mul, FloatLib.Numerics.Dyadic.mulFields])
       hleftExponent hrightExponent
-  rw [natAbs_coefficientOfDyadic, hshift]
+  rw [natAbs_coefficientOfDyadic
+    (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some left right leftDyadic rightDyadic hleft
+      hright), hshift]
   simp only [FloatLib.Numerics.Dyadic.mul,
     FloatLib.Numerics.Dyadic.mulFields, Nat.pow_add]
   unfold productCoefficientBound

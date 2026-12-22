@@ -141,12 +141,18 @@ def formatOfAddition (left right destination : FloatFormat) (mode : Model.IEEERo
 
 /--
 Encoding in `destination` of the difference of the values that `a` encodes in `left` and `b`
-in `right`, rounded once in the direction `mode`: `formatOfAddition` of the negated second
-operand (`formatOfSubtraction_eq_spec`).
+in `right`, rounded once in the direction `mode` (`formatOfSubtraction_eq_spec`): the exact sum
+of the first value and the exact negation of the second, an exact zero with the sign rule of a
+sum of the first sign and the negated second sign.
 -/
 def formatOfSubtraction (left right destination : FloatFormat) (mode : Model.IEEERoundingMode)
     (a b : Nat) : Nat :=
-  formatOfAddition left right destination mode a (neg right b)
+  Bool.casesOn (motive := fun _ => Nat) (bothFinite left right a b)
+    (Model.formatOfSubtraction destination (Model.ofNatBits a : Model left)
+      (Model.ofNatBits b : Model right) mode).value.toNatBits
+    (deliverFinite destination mode
+      (mode.zeroSumSign (Nat.beq (signCode left a) 1) (!Nat.beq (signCode right b) 1))
+      (addExact (decode left a) (decode right b).neg))
 
 /--
 Encoding in `destination` of the product of the values that `a` encodes in `left` and `b` in
@@ -225,8 +231,16 @@ theorem formatOfSubtraction_eq_spec (mode : Model.IEEERoundingMode) (x : Model l
     (y : Model right) :
     formatOfSubtraction left right destination mode x.toNatBits y.toNatBits =
       (Model.formatOfSubtraction destination x y mode).value.toNatBits := by
-  unfold formatOfSubtraction Model.formatOfSubtraction
-  rw [neg_eq_spec, formatOfAddition_eq_spec]
+  unfold formatOfSubtraction
+  rw [bothFinite_eq, signCode_eq, signCode_eq, Model.ofNatBits_toNatBits,
+    Model.ofNatBits_toNatBits]
+  cases hx : Model.isFinite x
+  · rfl
+  · cases hy : Model.isFinite y
+    · rfl
+    · rw [Model.formatOfSubtraction_of_toDyadic?_eq_some (toDyadic?_eq_decode x hx)
+        (toDyadic?_eq_decode y hy) mode, addExact_eq]
+      exact deliverFinite_eq mode _ _
 
 /--
 `formatOfMultiplication` computes the encoding of the value of `Model.formatOfMultiplication`,

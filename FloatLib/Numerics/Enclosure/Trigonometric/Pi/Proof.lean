@@ -15,8 +15,9 @@ import FloatLib.Numerics.ErrorBound.Algebra
 # Containment after exact rational angle reduction
 
 Removing a whole number of full turns leaves sine and cosine unchanged. Their global Lipschitz
-bounds control the uncertainty in pi that remains, and the usual Taylor remainder then gives a real
-containment theorem at every degree.
+bounds control the uncertainty in pi that remains, and for the cosine also the bound
+`|cos t - cos a| ≤ |t - a| (|a| + |t - a|)`, which is small near zero. The usual Taylor remainder
+then gives a real containment theorem at every degree.
 -/
 
 public section
@@ -85,14 +86,43 @@ theorem abs_sinPi_sub_sinArgument_le (argument : ℚ) (degree : Nat) :
   rw [sin_piReduced, abs_sub_comm] at h
   exact h.trans (abs_piArgument_sub_le argument degree)
 
-/-- The argument uncertainty transfers through cosine by its global Lipschitz bound. -/
+/-- The cosine is flat at zero: its change is at most the change of the argument times the
+argument plus that change, in magnitude. -/
+theorem abs_cos_sub_cos_le_mul (t a : ℝ) :
+    |Real.cos t - Real.cos a| ≤ |t - a| * (|a| + |t - a|) := by
+  rw [Real.cos_sub_cos, abs_mul, abs_mul, abs_neg, abs_two]
+  have hsum := Real.abs_sin_le_abs (x := (t + a) / 2)
+  have hdiff := Real.abs_sin_le_abs (x := (t - a) / 2)
+  have hsum' : |(t + a) / 2| ≤ (|a| + |t - a|) := by
+    rw [abs_div, abs_two]
+    have : |t + a| ≤ 2 * |a| + |t - a| := by
+      calc |t + a| = |(t - a) + 2 * a| := by ring_nf
+        _ ≤ |t - a| + |2 * a| := abs_add_le _ _
+        _ = 2 * |a| + |t - a| := by rw [abs_mul, abs_two]; ring
+    linarith [abs_nonneg (t - a)]
+  have hdiff' : |(t - a) / 2| = |t - a| / 2 := by rw [abs_div, abs_two]
+  calc 2 * |Real.sin ((t + a) / 2)| * |Real.sin ((t - a) / 2)|
+      ≤ 2 * (|a| + |t - a|) * (|t - a| / 2) := by
+        gcongr
+        · exact hsum.trans hsum'
+        · exact hdiff.trans hdiff'.le
+    _ = |t - a| * (|a| + |t - a|) := by ring
+
+/-- The argument uncertainty transfers through cosine by its global Lipschitz bound, and near zero
+by the flatness bound `abs_cos_sub_cos_le_mul`. -/
 theorem abs_cosPi_sub_cosArgument_le (argument : ℚ) (degree : Nat) :
     |Real.cos ((argument : ℝ) * Real.pi) - Real.cos (piArgument argument degree : ℝ)| ≤
-      (piArgumentError argument degree : ℝ) := by
-  have h := Real.abs_cos_sub_cos_le (piArgument argument degree : ℝ)
+      (cosPiArgumentError argument degree : ℝ) := by
+  have hδ := abs_piArgument_sub_le argument degree
+  have hlip := Real.abs_cos_sub_cos_le (piArgument argument degree : ℝ)
     ((piReduced argument : ℚ) * Real.pi)
-  rw [cos_piReduced, abs_sub_comm] at h
-  exact h.trans (abs_piArgument_sub_le argument degree)
+  rw [cos_piReduced, abs_sub_comm] at hlip
+  have hflat := abs_cos_sub_cos_le_mul ((piReduced argument : ℚ) * Real.pi)
+    (piArgument argument degree : ℝ)
+  rw [cos_piReduced, abs_sub_comm ((piReduced argument : ℚ) * Real.pi)] at hflat
+  push_cast [cosPiArgumentError]
+  refine le_min (hlip.trans hδ) (hflat.trans ?_)
+  exact mul_le_mul hδ (by linarith) (by positivity) ((abs_nonneg _).trans hδ)
 
 /-- Taylor and argument errors together bound the pi-scaled sine polynomial. -/
 theorem abs_sinPi_sub_taylor_le (argument : ℚ) (degree : Nat) :
@@ -105,8 +135,9 @@ theorem abs_sinPi_sub_taylor_le (argument : ℚ) (degree : Nat) :
 /-- Taylor and argument errors together bound the pi-scaled cosine polynomial. -/
 theorem abs_cosPi_sub_taylor_le (argument : ℚ) (degree : Nat) :
     |Real.cos ((argument : ℝ) * Real.pi) -
-      (cosTaylor (piArgument argument degree) degree : ℝ)| ≤ (piRadius argument degree : ℝ) := by
-  simpa only [piRadius, Rat.cast_add] using
+      (cosTaylor (piArgument argument degree) degree : ℝ)| ≤
+        (cosPiRadius argument degree : ℝ) := by
+  simpa only [cosPiRadius, Rat.cast_add] using
     compose_error (abs_cosPi_sub_cosArgument_le argument degree)
       (abs_cos_sub_cosTaylor_le (piArgument argument degree) degree)
 

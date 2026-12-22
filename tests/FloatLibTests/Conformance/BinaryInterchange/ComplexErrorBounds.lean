@@ -26,9 +26,14 @@ bounds that `roundoff` derives for the components of complex programs through th
   `MagnitudeNormal`) at binary32, so that neither theorem is vacuous, and the executable
   division bound in the form `√2 γ₇`.
 * `roundoff` on a product, a fused product, a Horner step, a quotient and a magnitude.
+* With `M` the largest finite binary64 value, `(M + 0 i) / (M + M i)` is `0.5 - 0.5 i`: the
+  denominator `M + M` of Smith's formula overflows, and the division runs on halved operands.
+* C's `*` and `/` recover the complex infinities and zeros of C23 G.5.2 ¶4 where the formulas
+  give `NaN + NaN i`: `(∞ + NaN i) (1 + 0 i)` and `(1 + 0 i) / (0 + 0 i)` are infinities and
+  `(1 + 0 i) / (∞ + ∞ i)` is a zero.
 
 The instances are single values. The bounds they instantiate hold for every descriptor with the
-stated precision and all arguments.
+stated precision and all arguments that meet their premises.
 -/
 
 @[expose] public section
@@ -245,6 +250,58 @@ roundoff theorem magnitude_abs :=
 roundoff theorem conj_neg_sub :=
   fun (fmt : FloatFormat) (hfmt : fmt.isIEEE = true) (x y : ExecComplex fmt) =>
     Model.toReal (conj (-(x - y))).im
+
+/-! ## A finite quotient whose formula overflows -/
+
+/-- The largest finite binary64 value. -/
+def maxBinary64 : Model FloatFormat.binary64 := Model.maxFinite _ false
+
+/-- `(M + 0 i) / (M + M i) = 0.5 - 0.5 i`, both parts exact, though the denominator `M + M` of
+Smith's formula on these operands is infinite. -/
+example :
+    let q := (⟨maxBinary64, Model.posZero _⟩ : ExecComplex FloatFormat.binary64) /
+      ⟨maxBinary64, maxBinary64⟩
+    q.re.toNatBits = 0x3FE0000000000000 ∧ q.im.toNatBits = 0xBFE0000000000000 := by
+  decide +kernel
+
+/-! ## C's `*` and `/` -/
+
+/-- `(∞ + NaN i) (1 + 0 i)`, `(1 + 0 i) / (0 + 0 i)` and `(1 + 0 i) / (∞ + ∞ i)` in binary64:
+`NaN + NaN i` by the formulas, and `∞ + NaN i`, `∞ + NaN i` and `0 - 0 i` by C23 G.5.2 ¶4. -/
+example :
+    let inf : Model FloatFormat.binary64 := Model.posInf _
+    let nan : Model FloatFormat.binary64 := Model.ofNatBits 0x7FF8000000000000
+    let one : ExecComplex FloatFormat.binary64 := ⟨Model.posOne _, Model.posZero _⟩
+    let zero : ExecComplex FloatFormat.binary64 := ⟨Model.posZero _, Model.posZero _⟩
+    let nans (z : ExecComplex FloatFormat.binary64) := Model.isNaN z.re && Model.isNaN z.im
+    let infinity (z : ExecComplex FloatFormat.binary64) := z.re == inf && Model.isNaN z.im
+    nans (⟨inf, nan⟩ * one) ∧ nans (one / zero) ∧ nans (one / ⟨inf, inf⟩) ∧
+      infinity (mulAnnexG ⟨inf, nan⟩ one) ∧ infinity (divAnnexG one zero) ∧
+      divAnnexG one ⟨inf, inf⟩ = ⟨Model.posZero _, Model.negZero _⟩ := by
+  decide +kernel
+
+/-- `(1 - 1 i) / (0 + 0 i)` in formats without an infinity: each part is the overflow result of the
+real quotient, the NaN of E4M3 and of E4M3FNUZ and the largest finite value of each sign in E2M1. -/
+example :
+    let quotient (fmt : FloatFormat) : ExecComplex fmt :=
+      divAnnexG ⟨Model.posOne _, Model.neg (Model.posOne _)⟩ ⟨Model.posZero _, Model.posZero _⟩
+    let nans {fmt : FloatFormat} (z : ExecComplex fmt) := Model.isNaN z.re && Model.isNaN z.im
+    nans (quotient .e4m3) ∧ nans (quotient .e4m3fnuz) ∧
+      quotient .e2m1 = ⟨Model.posMaxFinite _, Model.neg (Model.posMaxFinite _)⟩ := by
+  decide +kernel
+
+/-- Division by the four zeros in E2M1, which has neither an infinity nor a NaN: the sign of the
+real part of the divisor decides the signs, and a zero part gives the invalid result `+0`. -/
+example :
+    let one := Model.posOne .e2m1
+    let most := Model.posMaxFinite .e2m1
+    let zeros := [Model.posZero .e2m1, Model.negZero .e2m1]
+    zeros.flatMap (fun c => zeros.map fun d => divAnnexG ⟨one, one⟩ ⟨c, d⟩) =
+        [⟨most, most⟩, ⟨most, most⟩, ⟨Model.neg most, Model.neg most⟩,
+          ⟨Model.neg most, Model.neg most⟩] ∧
+      zeros.map (fun c => divAnnexG ⟨one, Model.posZero _⟩ ⟨c, Model.posZero _⟩) =
+        [⟨most, Model.posZero _⟩, ⟨Model.neg most, Model.posZero _⟩] := by
+  decide +kernel
 
 -- The bounds and the generated theorems rest on the three standard axioms only.
 run_cmd do

@@ -92,7 +92,7 @@ theorem rootMagnitude_zero (f : Format) (mode : RoundingMode) (s : Bool) {degree
       { value := .finite s 0 (max f.minQuantum (min preferred f.maxQuantum)) } := by
   have hq : rootQuantum f degree 0 = f.minQuantum := by
     have hp := f.precision_pos
-    simp only [rootQuantum, zero_div, rootScaleShift, Nat.floor_zero, Nat.log_zero_right,
+    simp only [rootQuantum_eq, zero_div, rootScaleShift, Nat.floor_zero, Nat.log_zero_right,
       Nat.zero_div, zero_add]
     omega
   have hr : mode.rootRound s degree 0 = 0 := by simpa [hn] using mode.rootRound_nat_pow s hn 0

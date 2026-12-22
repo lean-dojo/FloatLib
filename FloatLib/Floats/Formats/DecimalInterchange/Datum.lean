@@ -75,14 +75,16 @@ namespace Datum
 Text of a datum with its coefficient and quantum: plain notation such as `1.50` or `120` when
 the quantum is not positive and the leading digit is at most six places after the point,
 otherwise one leading digit and an `e` exponent, such as `1.2e4` for coefficient 12 and quantum
-3. Both read back as the same coefficient and quantum. Infinities print as `inf` and `-inf`, NaNs
-as `nan`.
+3, and `0e-7` for a zero with quantum `-7`. Both read back as the same coefficient and quantum.
+Infinities print as `inf` and `-inf`, NaNs as `nan`.
 -/
 def display : Datum → String
   | .finite negative coefficient quantum =>
       let record : Numerics.DecimalText.Decimal := ⟨negative, coefficient, quantum⟩
       if quantum ≤ 0 ∧ -6 ≤ (Nat.log 10 coefficient : Int) + quantum then
         String.ofList record.fixedCharacters
+      else if coefficient = 0 then
+        String.ofList record.characters
       else
         String.ofList record.scientificCharacters
   | .infinity negative => if negative then "-inf" else "inf"
@@ -126,10 +128,16 @@ A decimal literal keeps its written coefficient and quantum. `1.20` is coefficie
 `-2`, as when reading the text `1.20`, and `1.2e4` is coefficient 12 at quantum 3. The power of ten
 is never expanded, so `1e1000000` is coefficient 1 at quantum 1000000.
 
-`Arithmetic.add`, `sub`, `mul`, `div`, `fma`, `sqrt`, `pown` and `rootn` accept a literal that
-doesn't fit the format, because they read a finite operand's exact value and round only the result.
-`Arithmetic.nextUp`, `nextDown` and `remainder`, the codecs and the certified functions need
-`Valid f`.
+`Arithmetic.add`, `sub`, `mul`, `div`, `fma`, `sqrt`, `rSqrt`, `hypot`, `pown`, `rootn`,
+`scale` and `quantize`, `Conversion.convertFormat`, the reductions and scaled products and the
+functions of `Transcendentals.CorrectlyRounded` accept a literal that doesn't fit the format,
+because they read a finite operand's exact value and round only the result. `Arithmetic.nextUp`,
+`nextDown`, `remainder`, `roundToIntegral`, `roundToIntegralExact` and `quantum`, the eight
+minimum and maximum operations, the codecs and the certified functions need `Valid f`. They don't
+round an operand outside the format to the precision: the result of `remainder`, `quantum` or a
+minimum or maximum can lie outside the format, `nextUp` of `12345678` in decimal32 skips
+`1.234568e7`, the integral roundings can raise `invalid`, and the encoders and the certified
+functions return `none`.
 -/
 instance : OfScientific Datum where
   ofScientific mantissa exponentSign logB :=
@@ -193,6 +201,17 @@ theorem valid_quantum_iff (f : Format) (s : Bool) (c : Nat) (q : Int) :
       c < f.coefficientBound ∧ f.minQuantum ≤ q ∧ q ≤ f.maxQuantum := by
   simp only [Valid, Format.minQuantum, Format.maxQuantum]
   omega
+
+/-- The zero of either sign at an exponent brought into the quantum range of the format is a datum
+of the format. -/
+theorem valid_clampedZero (f : Format) (s : Bool) (exponent : Int) :
+    (.finite s 0 (max f.minQuantum (min exponent f.maxQuantum)) : Datum).Valid f :=
+  (valid_quantum_iff ..).mpr ⟨f.coefficientBound_pos, le_max_left _ _,
+    max_le f.minQuantum_le_maxQuantum (min_le_right _ _)⟩
+
+/-- The zero of either sign at the least quantum exponent is a datum of the format. -/
+theorem valid_minZero (f : Format) (s : Bool) : (.finite s 0 f.minQuantum : Datum).Valid f :=
+  (valid_quantum_iff ..).mpr ⟨f.coefficientBound_pos, le_rfl, f.minQuantum_le_maxQuantum⟩
 
 /-- The cohort relation is symmetric. -/
 theorem sameCohort_symm {a b : Datum} (h : SameCohort a b) : SameCohort b a := by

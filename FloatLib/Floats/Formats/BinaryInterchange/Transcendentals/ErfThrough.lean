@@ -19,9 +19,9 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.Ndtri
 An 8-bit format takes `erf` and `erfc` from a wider IEEE format: convert the argument, apply
 `Model.erf` or `Model.erfc` there, round the result back. `through_erf_roundsTo` and
 `through_erfc_roundsTo` say that the result is the real function rounded once, at every finite
-argument whose word `Model.throughCheckedFailures` does not list. For an 8-bit format the list is
-evaluated in Lean's kernel, so the two statements are checked at every word. They are instances
-of `LimitRounding.through_unary_roundsTo`.
+argument (for `erf` other than a zero) whose word `Model.throughCheckedFailures` does not list. For
+an 8-bit format the list is evaluated in Lean's kernel, so the two statements are checked at every
+word. They are instances of `LimitRounding.through_unary_roundsTo`.
 
 `through_erfInv_roundsTo` is the same for `Model.erfInv`, at a nonzero argument of magnitude
 below one that passes the check `Model.throughChecked`, `through_ndtr_roundsTo` for

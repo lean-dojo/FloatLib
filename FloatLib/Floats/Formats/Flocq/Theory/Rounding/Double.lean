@@ -13,7 +13,7 @@ public import FloatLib.Floats.Formats.Flocq.Theory.Rounding.Order
 # Double Rounding
 
 Round down to a finer format and then to a coarser one, and you get the same answer as rounding
-down to the coarser format at once. The same holds for every directed mode. The proof is
+down to the coarser format at once. The same is proved for rounding up. The proof is
 order-theoretic and needs only that every value representable in the coarse format is
 representable in the fine one, so it applies beyond the standard FIX, FLX, and FLT families.
 -/

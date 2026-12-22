@@ -219,6 +219,7 @@ theorem Factor.of_chooseNaN2 {x y nan : Model fmt} (h : chooseNaN2 x y = some na
         .nan nan (isSignaling x || isSignaling y) ∧
       formatOfDivision fmt x y mode = outcomeWithInvalid nan (isSignaling x || isSignaling y) ∧
       ((isInfinite x || isInfinite y) && (isZero x || isZero y)) = false := by
+  have hresult := isNaN_of_chooseNaN2_eq_some h
   unfold chooseNaN2 at h
   rcases Factor.ofValue_self x with ⟨dx, bx, _, hfx, _, _, hzx, _, hnx, hgx, hix⟩ |
       ⟨sx, _, hfx, hgx, _, hnx, hix, hzx⟩ |
@@ -493,7 +494,7 @@ theorem formatOfAddition_eq_add (x y : Model fmt) (mode : IEEERoundingMode) :
         rw [(chooseNaN2_eq_none_iff x y).mpr (by simpa using hnone)] at hchoose
         exact absurd hchoose (by simp)
       rw [(Factor.of_chooseNaN2 hchoose mode).1]
-      simp [Factor.deliver, hnan]
+      simp [Factor.deliver, hnan, isNaN_of_chooseNaN2_eq_some hchoose]
   | none =>
       obtain ⟨hnx, hny⟩ := (chooseNaN2_eq_none_iff x y).mp hchoose
       rcases Factor.ofValue_self x with ⟨dx, bx, -, hfx, -, -, -, hx, -, hgx, hix⟩ |
@@ -501,35 +502,37 @@ theorem formatOfAddition_eq_add (x y : Model fmt) (mode : IEEERoundingMode) :
           ⟨bx, hencoding, rfl, hdx, hfx, hsx, hx, -, hgx, hix, hzx⟩
       · rcases Factor.ofValue_self y with ⟨dy, by', -, -, -, -, -, hy, -, -, -⟩ |
             ⟨sy, -, -, -, -, hnan, -⟩ |
-            ⟨by', hencoding, rfl, -, hfy, -, -, -, hgy, hiy, -⟩
+            ⟨by', hencoding, rfl, -, hfy, -, -, -, hgy, -, -⟩
         · exact absurd ⟨hx, hy⟩ hfinite
         · rw [hny] at hnan
           exact absurd hnan (by decide)
         · simp [Factor.add, Factor.deliver, outcomeWithInvalid,
-            exactInfinityTernary_nativeOverflow hencoding, hfx, hfy, hnx, hny, hgx, hgy, hix,
-            hiy]
+            exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+            hfx, hfy, hnx, hny, hgx, hgy, hix]
       · rw [hnx] at hnan
         exact absurd hnan (by decide)
       · rcases Factor.ofValue_self y with ⟨dy, by', -, hfy, -, -, -, -, -, hgy, hiy⟩ |
             ⟨sy, -, -, -, -, hnan, -⟩ |
             ⟨by', -, rfl, hdy, hfy, hsy, hy, -, hgy, hiy, hzy⟩
         · simp [Factor.add, Factor.deliver, outcomeWithInvalid,
-            exactInfinityTernary_nativeOverflow hencoding, hfx, hfy, hnx, hny, hgx, hgy, hix,
-            hiy]
+            exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+            hfx, hfy, hnx, hny, hgx, hgy, hiy]
         · rw [hny] at hnan
           exact absurd hnan (by decide)
         · cases bx <;> cases by' <;>
             simp [Factor.add, Factor.deliver, outcomeWithInvalid,
-              exactInfinityTernary_nativeOverflow hencoding, hfx, hfy, hnx, hny, hgx, hgy, hix,
-              hiy, hsx, hsy]
+              exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+              hfx, hfy, hnx, hny, hgx, hgy, hsx, hsy]
 
 /--
 In one format, `formatOfSubtraction` is `Model.sub` with its flags and its ternary value, in
 every rounding direction and for every operand.
 -/
 theorem formatOfSubtraction_eq_sub (x y : Model fmt) (mode : IEEERoundingMode) :
-    formatOfSubtraction fmt x y mode = sub x y (mode := mode) (status := true) :=
-  formatOfAddition_eq_add x (neg y) mode
+    formatOfSubtraction fmt x y mode = sub x y (mode := mode) (status := true) := by
+  rw [formatOfSubtraction_eq_formatOfAddition_neg x y mode
+    (by cases fmt.supportsSignedZero <;> simp)]
+  exact formatOfAddition_eq_add x (neg y) mode
 
 /--
 In one format, `formatOfMultiplication` is `Model.mul` with its flags and its ternary value, in
@@ -548,7 +551,7 @@ theorem formatOfMultiplication_eq_mul (x y : Model fmt) (mode : IEEERoundingMode
         rw [(chooseNaN2_eq_none_iff x y).mpr (by simpa using hnone)] at hchoose
         exact absurd hchoose (by simp)
       rw [(Factor.of_chooseNaN2 hchoose mode).2.1]
-      simp [Factor.deliver, hnan]
+      simp [Factor.deliver, hnan, isNaN_of_chooseNaN2_eq_some hchoose]
   | none =>
       obtain ⟨hnx, hny⟩ := (chooseNaN2_eq_none_iff x y).mp hchoose
       rcases Factor.ofValue_self x with ⟨dx, bx, -, hfx, hbx, hsx, hzx, hx, -, hgx, hix⟩ |
@@ -562,8 +565,8 @@ theorem formatOfMultiplication_eq_mul (x y : Model fmt) (mode : IEEERoundingMode
           exact absurd hnan (by decide)
         · by_cases hzero : dx.significand = 0 <;> cases bx <;> cases by' <;>
             simp [Factor.mul, Factor.deliver, outcomeWithInvalid,
-              exactInfinityTernary_nativeOverflow hencoding, hfx, hfy, hnx, hny, hgx, hgy, hix,
-              hiy, hzx, hzy, hsx, hsy, hbx, hzero]
+              exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+              hfx, hfy, hnx, hny, hgx, hgy, hix, hzx, hzy, hsx, hsy, hbx, hzero]
       · rw [hnx] at hnan
         exact absurd hnan (by decide)
       · rcases Factor.ofValue_self y with ⟨dy, by', -, hfy, hby, hsy, hzy, -, -, hgy, hiy⟩ |
@@ -571,14 +574,14 @@ theorem formatOfMultiplication_eq_mul (x y : Model fmt) (mode : IEEERoundingMode
             ⟨by', -, rfl, hdy, hfy, hsy, hy, -, hgy, hiy, hzy⟩
         · by_cases hzero : dy.significand = 0 <;> cases bx <;> cases by' <;>
             simp [Factor.mul, Factor.deliver, outcomeWithInvalid,
-              exactInfinityTernary_nativeOverflow hencoding, hfx, hfy, hnx, hny, hgx, hgy, hix,
-              hiy, hzx, hzy, hsx, hsy, hby, hzero]
+              exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+              hfx, hfy, hnx, hny, hgx, hgy, hiy, hzx, hzy, hsx, hsy, hby, hzero]
         · rw [hny] at hnan
           exact absurd hnan (by decide)
         · cases bx <;> cases by' <;>
             simp [Factor.mul, Factor.deliver, outcomeWithInvalid,
-              exactInfinityTernary_nativeOverflow hencoding, hfx, hfy, hnx, hny, hgx, hgy, hix,
-              hiy, hzx, hzy, hsx, hsy]
+              exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+              hfx, hfy, hnx, hny, hgx, hgy, hzx, hzy, hsx, hsy]
 
 /--
 In one format, `formatOfDivision` is `Model.div` with its flags and its ternary value, in every
@@ -619,8 +622,8 @@ theorem formatOfDivision_eq_div (x y : Model fmt) (mode : IEEERoundingMode) :
             ⟨sy, -, -, -, -, hnan, -⟩ |
             ⟨by', -, rfl, -, hfy, -, -, -, hgy, hiy, -⟩
         · simp [Factor.deliver, outcomeWithInvalid,
-            exactInfinityTernary_nativeOverflow hencoding, hfx, hfy, hnx, hny, hgx, hgy, hix,
-            hiy, hsx, hsy]
+            exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+            hfx, hfy, hnx, hny, hgx, hgy, hiy, hsx, hsy]
         · rw [hny] at hnan
           exact absurd hnan (by decide)
         · simp [Factor.deliver, outcomeWithInvalid, hfx, hfy, hnx, hny, hgx, hgy, hix, hiy]
@@ -652,15 +655,16 @@ theorem formatOfFusedMultiplyAdd_eq_fma (x y z : Model fmt) (mode : IEEERounding
         exact absurd hchoose (by simp)
       obtain ⟨-, hproduct, -, hinvalid⟩ := Factor.of_chooseNaN2 hchoose mode
       rw [hproduct, chooseNaN3_of_chooseNaN2 hchoose z, hinvalid]
+      have hresult := isNaN_of_chooseNaN2_eq_some hchoose
       rcases Factor.ofValue_self z with ⟨dz, bz, -, hfz, -, -, -, -, -, hgz, -⟩ |
-          ⟨sz, -, hfz, hgz, -, -, -, -⟩ |
+          ⟨sz, -, hfz, hgz, -, hnz, -, -⟩ |
           ⟨bz, -, rfl, -, hfz, -, -, -, hgz, -, -⟩
       · cases (isSignaling x || isSignaling y) <;>
-          simp [Factor.add, Factor.deliver, hfz, hgz, hnan]
+          simp [Factor.add, Factor.deliver, hfz, hgz, hnan, hresult]
       · cases (isSignaling x || isSignaling y) <;> cases sz <;>
-          simp [Factor.add, Factor.deliver, hfz, hgz, hnan]
+          simp [Factor.add, Factor.deliver, hfz, hgz, hnan, hresult, hnz]
       · cases (isSignaling x || isSignaling y) <;>
-          simp [Factor.add, Factor.deliver, hfz, hgz, hnan]
+          simp [Factor.add, Factor.deliver, hfz, hgz, hnan, hresult]
   | none =>
       obtain ⟨hnx, hny⟩ := (chooseNaN2_eq_none_iff x y).mp hchoose
       have hgx := isSignaling_eq_false_of_isNaN_eq_false x hnx
@@ -678,14 +682,14 @@ theorem formatOfFusedMultiplyAdd_eq_fma (x y z : Model fmt) (mode : IEEERounding
         rw [Factor.ofValue_of_toDyadic?_eq_some hdx, Factor.ofValue_of_toDyadic?_eq_some hdy]
         rcases Factor.ofValue_self z with ⟨dz, bz, -, -, -, -, -, hz, -, -, -⟩ |
             ⟨sz, -, hfz, hgz, -, hnz, hiz, -⟩ |
-            ⟨bz, hencoding, rfl, -, hfz, -, -, hnz, hgz, hiz, -⟩
+            ⟨bz, hencoding, rfl, -, hfz, -, -, hnz, hgz, -, -⟩
         · exact absurd ⟨hx, hy, hz⟩ hfinite
         · cases sz <;>
             simp [Factor.mul, Factor.add, Factor.deliver, hfz, hgz, hnz, hiz, hnx, hny, hgx,
               hgy]
         · simp [Factor.mul, Factor.add, Factor.deliver, outcomeWithInvalid,
-            exactInfinityTernary_nativeOverflow hencoding, hfz, hgz, hnz, hiz, hnx, hny, hgx,
-            hgy]
+            exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+            hfz, hgz, hnz, hnx, hny, hgx, hgy]
       · obtain ⟨hencoding, hproduct⟩ := Factor.mul_of_isInfinite hnx hny hinfinite
         rw [hproduct]
         cases hzero : (isZero x || isZero y)
@@ -695,14 +699,14 @@ theorem formatOfFusedMultiplyAdd_eq_fma (x y z : Model fmt) (mode : IEEERounding
               ⟨sz, -, hfz, hgz, -, hnz, hiz, -⟩ |
               ⟨bz, -, rfl, hdz, hfz, hsz, hz, hnz, hgz, hiz, hzz⟩
           · simp [Factor.add, Factor.deliver, outcomeWithInvalid,
-              exactInfinityTernary_nativeOverflow hencoding, hfz, hgz, hnz, hiz, hnx, hny, hgx,
-              hgy]
+              exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+              hfz, hgz, hnz, hiz, hnx, hny, hgx, hgy]
           · cases sz <;>
               simp [Factor.add, Factor.deliver, hfz, hgz, hnz, hiz, hnx, hny, hgx, hgy]
           · cases negative <;> cases bz <;>
               simp [Factor.add, Factor.deliver, outcomeWithInvalid,
-                exactInfinityTernary_nativeOverflow hencoding, hfz, hgz, hnz, hiz, hnx, hny,
-                hgx, hgy, hsz]
+                exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding,
+                hfz, hgz, hnz, hnx, hny, hgx, hgy, hsz]
         · rcases Factor.ofValue_self z with
               ⟨dz, bz, -, hfz, -, -, -, -, hnz, hgz, hiz⟩ |
               ⟨sz, -, hfz, hgz, -, hnz, hiz, -⟩ |

@@ -29,6 +29,9 @@ Posit Standard encoding. Three reductions do most of the work:
   complement theorems,
 * equal or ordered regime prefixes are related to the remaining encoded tail.
 
+The first two (`countLeadingRun_false_eq_log2`, `countLeadingRun_true_eq_fixedComplement`) are in
+`Model.Fields`, where compiled code counts every regime run from bit lengths with them.
+
 None of this depends on the storage carrier, and the tail-order and rounding proofs use these
 lemmas alongside the native execution backends.
 -/
@@ -81,135 +84,6 @@ theorem nonnegativeRatAt_of_pos_lt_signMask
     hzero, hnar]
 
 /-! ## Fixed-width bit runs -/
-
-/--
-For a positive value bounded by `2 ^ width`, the leading-zero run is the width minus its binary
-length.
--/
-theorem countLeadingRun_false_eq_log2
-    (value width : Nat) (hpos : 0 < value) (hlt : value < 2 ^ width) :
-    countLeadingRun value width false =
-      width - (Nat.log2 value + 1) := by
-  induction width generalizing value with
-  | zero =>
-      simp only [pow_zero, Nat.lt_one_iff] at hlt
-      omega
-  | succ width inductionHypothesis =>
-      have htopBound : value < 2 ^ (width + 1) := by
-        simpa using hlt
-      cases htop : value.testBit width with
-      | false =>
-          rw [countLeadingRun]
-          simp only [htop]
-          simp only [BEq.rfl, ↓reduceIte, Nat.reduceSubDiff]
-          have hnotLower : ¬2 ^ width ≤ value := by
-            intro hlower
-            have htrue :=
-              (Nat.testBit_eq_true_iff_two_pow_le_of_lt htopBound).2 hlower
-            rw [htop] at htrue
-            contradiction
-          have hlower : value < 2 ^ width :=
-            Nat.lt_of_not_ge hnotLower
-          rw [inductionHypothesis value hpos hlower]
-          have hlogLt : Nat.log2 value < width := (Nat.log2_lt hpos.ne').2 hlower
-          omega
-      | true =>
-          rw [countLeadingRun]
-          simp only [htop]
-          simp only [beq_false, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Nat.reduceSubDiff]
-          have hlower : 2 ^ width ≤ value :=
-            (Nat.testBit_eq_true_iff_two_pow_le_of_lt htopBound).1 htop
-          have hlog : Nat.log2 value = width :=
-            (Nat.log2_eq_iff hpos.ne').2
-              ⟨hlower, by simpa using hlt⟩
-          omega
-
-/-- Reducing modulo `2 ^ width` preserves every inspected bit below `width`. -/
-private theorem testBit_mod_twoPow
-    (value index width : Nat) (hindex : index < width) :
-    (value % 2 ^ width).testBit index = value.testBit index := by
-  simp only [Nat.testBit_mod_two_pow, hindex, decide_true, Bool.true_and]
-
-/-- A leading-run scan depends only on the low `width` bits being scanned. -/
-theorem countLeadingRun_mod_twoPow
-    (value width : Nat) (bit : Bool) :
-    countLeadingRun value width bit =
-      countLeadingRun (value % 2 ^ width) width bit := by
-  induction width generalizing value bit with
-  | zero =>
-      rfl
-  | succ width inductionHypothesis =>
-      rw [countLeadingRun, countLeadingRun]
-      rw [testBit_mod_twoPow value width (width + 1) (by omega)]
-      congr 1
-      rw [inductionHypothesis value bit]
-      rw [inductionHypothesis (value % 2 ^ (width + 1)) bit]
-      have hdvd : 2 ^ width ∣ 2 ^ (width + 1) := by
-        rw [Nat.pow_succ]
-        exact dvd_mul_right _ _
-      rw [Nat.mod_mod_of_dvd value hdvd]
-
-/-- Fixed-width subtraction from the all-ones word flips every bit in range. -/
-private theorem testBit_fixedComplement
-    (value index width : Nat)
-    (hvalue : value < 2 ^ width)
-    (hindex : index < width) :
-    (2 ^ width - 1 - value).testBit index =
-      !value.testBit index := by
-  let bits := BitVec.ofNat width value
-  have hbits : bits.toNat = value := by
-    simp [bits, Nat.mod_eq_of_lt hvalue]
-  have hnot :
-      (~~~bits).toNat = 2 ^ width - 1 - value := by
-    simp [hbits]
-  rw [← hnot, ← hbits]
-  change (~~~bits)[index] = !bits[index]
-  exact BitVec.getElem_not hindex
-
-/-- Complementary bit streams have complementary leading runs. -/
-theorem countLeadingRun_true_eq_false_of_testBit_flip
-    (left right width : Nat)
-    (hflip : ∀ index, index < width →
-      right.testBit index = !left.testBit index) :
-    countLeadingRun left width true =
-      countLeadingRun right width false := by
-  induction width generalizing left right with
-  | zero =>
-      rfl
-  | succ width inductionHypothesis =>
-      have htop := hflip width (by omega)
-      cases hleft : left.testBit width with
-      | false =>
-          have hright : right.testBit width = true := by
-            simpa [hleft] using htop
-          simp [countLeadingRun, hleft, hright]
-      | true =>
-          have hright : right.testBit width = false := by
-            simpa [hleft] using htop
-          simp only [countLeadingRun, hleft, hright]
-          simp only [BEq.rfl, ↓reduceIte, Nat.add_left_cancel_iff]
-          rw [inductionHypothesis left right]
-          exact fun index hindex => hflip index (by omega)
-
-/--
-A leading-one run is the leading-zero run of the complement inside the same fixed width.
--/
-theorem countLeadingRun_true_eq_fixedComplement
-    (value width : Nat) (hvalue : value < 2 ^ width) :
-    countLeadingRun value width true =
-      countLeadingRun (2 ^ width - 1 - value) width false := by
-  apply countLeadingRun_true_eq_false_of_testBit_flip
-  intro index hindex
-  exact testBit_fixedComplement value index width hvalue hindex
-
-/-- The all-zero word has a zero-bit run occupying the complete inspected width. -/
-@[simp] theorem countLeadingRun_zero_false (width : Nat) :
-    countLeadingRun 0 width false = width := by
-  induction width with
-  | zero =>
-      rfl
-  | succ width inductionHypothesis =>
-      simp [countLeadingRun, inductionHypothesis, Nat.add_comm]
 
 /--
 Within a fixed width, increasing an unsigned word can only shorten its leading-zero run.

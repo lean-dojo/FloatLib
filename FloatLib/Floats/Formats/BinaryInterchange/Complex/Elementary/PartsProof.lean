@@ -350,6 +350,26 @@ theorem Parts.round_mulNegI_neg (hfmt : fmt.isIEEE = true)
     ← Parts.round_neg_of_negate hfmt _ hmode]
   rfl
 
+/-- In a format with signed zeros `Parts.realCuts f` is `f`: the sign of the zero selects the side
+of a cut. -/
+theorem Parts.realCuts_of_supportsSignedZero (hfmt : fmt.supportsSignedZero = true)
+    (f : ExecComplex fmt → Parts fmt) : Parts.realCuts f = f := by
+  funext z
+  simp [Parts.realCuts, hfmt]
+
+/-- In a format with signed zeros `Parts.imagCuts f` is `f`: the sign of the zero selects the side
+of a cut. -/
+theorem Parts.imagCuts_of_supportsSignedZero (hfmt : fmt.supportsSignedZero = true)
+    (f : ExecComplex fmt → Parts fmt) : Parts.imagCuts f = f := by
+  funext z
+  simp [Parts.imagCuts, hfmt]
+
+/-- At an argument whose real part is a rational of at most one, `Parts.realCuts f` is `f`, in
+every format. -/
+theorem Parts.realCuts_of_toRat?_le_one {f : ExecComplex fmt → Parts fmt} {z : ExecComplex fmt}
+    {x : Rat} (hx : Model.toRat? z.re = some x) (hle : x ≤ 1) : Parts.realCuts f z = f z := by
+  simp [Parts.realCuts, hx, not_lt.mpr hle]
+
 /-- A finite value has a finite conjugate. -/
 theorem isFinite_conj {z : ExecComplex fmt} (hz : isFinite z = true) :
     isFinite (ExecComplex.conj z) = true := by

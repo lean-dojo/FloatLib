@@ -107,18 +107,41 @@ This is the common overflow boundary used by every standard quire operation.
     nar format
 
 /--
+Whether a dyadic value is an integer multiple of the quire's least significant bit, whatever its
+stored exponent: when the stored exponent is below the quire scale, the power of two of the
+difference divides the significand. Every dyadic whose stored exponent is at least the quire scale
+is aligned (`Model.aligned_of_scaleExponent_le`), and the aligned dyadics are those whose value is
+an integer times `2 ^ scaleExponent format`.
+-/
+def Aligned (format : Format) (value : FloatLib.Numerics.Dyadic) : Prop :=
+  2 ^ Int.toNat (scaleExponent format - value.exponent) ∣ value.significand
+
+/--
+`Aligned`, computed (`Model.isAligned_iff`). The power of two is formed only when it is at most the
+significand, so the test costs no more than the significand's size however low the exponent is.
+-/
+@[inline] def isAligned (format : Format) (value : FloatLib.Numerics.Dyadic) : Bool :=
+  let shift := Int.toNat (scaleExponent format - value.exponent)
+  shift == 0 || value.significand == 0 ||
+    (decide (shift ≤ Nat.log2 value.significand) && value.significand % 2 ^ shift == 0)
+
+/--
 Integer coefficient of a dyadic value at the quire's fixed binary scale.
 
 When `scaleExponent format ≤ value.exponent`, as holds for every ordinary posit and every exact
-product of two ordinary posits, this is an exact left shift of the signed significand and
-`Model.coefficientOfDyadic_denotes` recovers `value.toRat`. When the stored exponent is below the
-quire scale, the shift count clamps to zero and the result need not denote `value`.
-`Model.addDyadic` rejects that case, and decoded posit inputs to `Model.pToQ` satisfy the bound.
+product of two ordinary posits, this is an exact left shift of the signed significand. Otherwise
+it divides the signed significand by the power of two of the difference, rounding down, which is
+exact when the dyadic is `Aligned`. On every aligned dyadic `Model.coefficientOfDyadic_denotes`
+recovers `value.toRat`, and `Model.addDyadic` rejects the others.
 -/
 @[inline] def coefficientOfDyadic
     (format : Format) (value : FloatLib.Numerics.Dyadic) : Int :=
-  value.signedSignificand *
-    (2 : Int) ^ Int.toNat (value.exponent - scaleExponent format)
+  if scaleExponent format ≤ value.exponent then
+    value.signedSignificand *
+      (2 : Int) ^ Int.toNat (value.exponent - scaleExponent format)
+  else
+    value.signedSignificand /
+      (2 : Int) ^ Int.toNat (scaleExponent format - value.exponent)
 
 end Model
 end FloatLib.Floats.Formats.Posit.Quire

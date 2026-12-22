@@ -28,12 +28,12 @@ the sign of `v` where one is given.
   `nearestEnclosure?` in front of it for a finite result to nearest even. For a real known to be
   nonzero with a given sign it also accepts an enclosure within half the least positive number
   of zero, which no positive rational lower bound has to witness.
-* The enclosures of a real on a rounding boundary can straddle it at every precision. So the
-  search also stops at the first enclosure of width at most `limitTolerance fmt`, `2 ^ 64` times
-  below half the least positive number. The result is then the rounding of the midpoint of that
-  enclosure, without a certificate. The midpoint is within half the tolerance of `v`
-  (`exists_roundReal_eq_roundLimit`), so the error is that of one rounding plus half the
-  tolerance (`roundLimit_rounding`).
+* The enclosures of a real on a rounding boundary can straddle it at every precision. So after the
+  first enclosure, which only Ziv's test reads, the search also stops at the first enclosure of
+  width at most `limitTolerance fmt`, `2 ^ 64` times below half the least positive number. The
+  result is then the rounding of the midpoint of that enclosure, without a certificate. The midpoint
+  is within half the tolerance of `v` (`exists_roundReal_eq_roundLimit`), so the error is that of
+  one rounding plus half the tolerance (`roundLimit_rounding`).
 
 The search ends because the sequence converges: its widths tend to zero, so one of them is below
 the tolerance. `roundLimit` takes that fact as a proof, which costs nothing at run time, and the
@@ -50,8 +50,9 @@ namespace FloatLib.Floats.Formats.BinaryInterchange.Model.AlgebraicRounding
 open FloatLib.Numerics
 
 /--
-The width below which `roundLimit` stops refining: `2 ^ (emin - 65)` for the least positive
-number `2 ^ emin` of `fmt`. Every rounding boundary of `fmt` is a multiple of `2 ^ (emin - 1)`.
+The width below which `roundLimit` stops refining, from its second enclosure on (the first is read
+by Ziv's test only): `2 ^ (emin - 65)` for the least positive number `2 ^ emin` of `fmt`. Every
+rounding boundary of `fmt` is a multiple of `2 ^ (emin - 1)`.
 -/
 def limitTolerance (fmt : FloatFormat) : Rat :=
   powerOfTwo (lowerExponent fmt - 64)

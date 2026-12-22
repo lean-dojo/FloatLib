@@ -34,13 +34,20 @@ entries, it is bounded under the bounds of the perturbations (`Tree.magnitude`).
 The finiteness that the rules need is derived from the finiteness of the result where it follows
 (`reflect`), and a premise that is not proved outright is left to the statement.
 
-Exact data are literals, casts of index data, real variables and real terms built from them
-with the functions of Lean's and Mathlib's libraries. A real term that may read a floating-point
-value (`readsFloat`), through a variable, a constant or a definition of the program, is never
-taken as exact, because its statement would compare it with itself: a definition of the program
-is expanded, the cast of a computed integer is refused, and so is a function of FloatLib without
-a rule. A literal is read through the conversion that its instance selects, and stays in the
-reference as the number that the format stores.
+Exact data are literals, casts of index data, powers `Flocq.bpow β e` of a radix at an exponent
+of index data, such as the factor of a scaling by an input or a literal shift (`radixPower`),
+real variables and real terms built from them with the functions of Lean's and Mathlib's
+libraries. A real term that may read a floating-point value (`readsFloat`), through a variable, a
+constant or a definition of the program, is never taken as exact, because its statement would
+compare it with itself: a definition of the program is expanded, the cast of a computed integer
+is refused, and so is a function of FloatLib without a rule. A literal is read through the
+conversion that its instance selects, and stays in the reference as the number that the format
+stores.
+
+A refusal suggests `roundoff mixed theorem` where the forward analysis bounds the refused value
+(`forwardBounds`), as it does a correctly rounded function, and names the documented gap where it
+does not: a quotient or a square root in a rounding attribute other than the default, and a
+scaling or a cast into a destination that is not IEEE without the import of the model rules.
 
 A rounding that the exact operation cannot pass to its inputs, as that of a sum with a literal
 or of a product of inputs that take no perturbation, stays on the operation as a whole
@@ -110,80 +117,6 @@ def isLeaf (source : Lean.Expr) : BackM Bool := do
 def keyName (key : Lean.Expr) : MetaM String :=
   return toString (← ppExpr key)
 
-/-- The decoded floating-point values in the real term `term`, outermost first. -/
-partial def decodedValues (term : Lean.Expr) (found : Array Lean.Expr := #[]) : Array Lean.Expr :=
-  if term.isAppOf ``ExecFloat.Binary.toReal || term.isAppOf ``Model.toReal then found.push term
-  else match term with
-    | .app function argument => decodedValues argument (decodedValues function found)
-    | .lam _ type body _ | .forallE _ type body _ => decodedValues body (decodedValues type found)
-    | .letE _ type value body _ =>
-        decodedValues body (decodedValues value (decodedValues type found))
-    | .mdata _ inner | .proj _ _ inner => decodedValues inner found
-    | _ => found
-
-/-- The libraries whose functions on index data, reals and rationals are exact mathematics. A
-function of FloatLib may round, and a definition from anywhere else is part of the program. -/
-def mathematicsRoots : Array Name :=
-  #[`Init, `Std, `Lean, `Batteries, `Mathlib, `Aesop, `Qq, `Plausible]
-
-/-- The root of the module that declares the constant `name`; anonymous for this file. -/
-def moduleRoot (name : Name) : CoreM Name := do
-  let environment ← getEnv
-  return match environment.getModuleIdxFor? name with
-    | some index => environment.header.moduleNames[index.toNat]!.getRoot
-    | none => .anonymous
-
-/-- Whether the constant `name` comes from one of the `mathematicsRoots`. -/
-def isMathematics (name : Name) : CoreM Bool :=
-  return mathematicsRoots.contains (← moduleRoot name)
-
-/-- Whether a value of a type built with the constant `name` can hold a floating-point value:
-`name` is a numerical carrier other than the reals and the rationals, a definition whose value
-uses such a constant, as `Binary32` does, or an inductive type with a field of such a type that
-is not a proof. `seen` has the constants of this search so far. -/
-partial def holdsFloat (seen : IO.Ref NameSet) (name : Name) : MetaM Bool := do
-  if name == ``Real || name == ``Rat then return false
-  if carrierTypes.contains name then return true
-  if (← seen.get).contains name then return false
-  seen.modify (·.insert name)
-  match (← getEnv).find? name with
-  | some (.defnInfo definition) => definition.value.getUsedConstants.anyM (holdsFloat seen)
-  | some (.inductInfo type) =>
-    type.ctors.anyM fun ctor => do
-      let some (.ctorInfo ctor) := (← getEnv).find? ctor | return false
-      forallTelescope ctor.type fun arguments _ =>
-        (arguments.extract ctor.numParams arguments.size).anyM fun field => do
-          let fieldType ← inferType field
-          if ← isProp fieldType then return false
-          fieldType.getUsedConstants.anyM (holdsFloat seen)
-  | some (.opaqueInfo _) | some (.axiomInfo _) => return !(← isMathematics name)
-  | _ => return false
-
-/-- Whether the real term `term` may read a floating-point value: through a local variable
-whose type can hold one or mentions a type parameter, which a statement can specialize to a
-floating-point type, through a constant that is such a type or has one in its type, or through a
-definition of the program, whose value is not inspected here. The reals and the rationals count
-as none. A term that may read one is not exact data, whatever it computes. -/
-def readsFloat (term : Lean.Expr) : BackM Bool := do
-  let cache := (← readThe Session).carriers
-  let floating (type : Lean.Expr) : MetaM Bool := do
-    type.getUsedConstants.anyM (holdsFloat (← IO.mkRef {}))
-  for id in (collectFVars {} term).fvarIds do
-    let type ← instantiateMVars (← id.getType)
-    if (← mentionsTypeParameter type cache) || (← floating type) then
-      trace[roundoff] "{term} may read a floating-point value through {mkFVar id}"
-      return true
-  for name in term.getUsedConstants do
-    let some info := (← getEnv).find? name | continue
-    let former ← forallTelescopeReducing info.type fun _ body => pure body.isSort
-    let reads ← if former then holdsFloat (← IO.mkRef {}) name
-      else if ← floating info.type then pure true
-      else pure !((← isMathematics name) || info matches .thmInfo _)
-    if reads then
-      trace[roundoff] "{term} may read a floating-point value through {.ofConstName name}"
-      return true
-  return false
-
 /-- The form of a read of an input: a slot, or a constant when the read takes no perturbation
 inside a loop step because it does not depend on the traversed entry. For a forward bound such
 a read is a slot too: it may take a different perturbation at each step. -/
@@ -245,6 +178,19 @@ def localRule? (actual : Q(ℝ)) : BackM (Option (Estimate × Bool)) := do
 def wanted : BackM (String × String) := do
   return if (← read).forward then ("closed forward bound", "the closed forward mode")
     else ("backward-error form", "the backward-error mode")
+
+/-- Whether the forward analysis bounds `actual`, a value that this mode refuses, so that the
+refusal may suggest `roundoff mixed theorem`. The attempt has its own heartbeats and leaves no
+trace in the analysis. -/
+def forwardBounds (actual : Q(ℝ)) (fuel : Nat) : BackM Bool := do
+  let session ← readThe Session
+  let state ← getThe Analysis
+  let saved ← (saveState : TacticM _)
+  let bounded ← (attempt? 20000 do
+    discard <| ((analysis.analyze actual fuel).run session).run state
+    return some () : TacticM (Option Unit))
+  saved.restore
+  return bounded.isSome
 
 /-- The message that refuses `actual`, whose rounding cannot move onto the inputs. -/
 def refusal (actual : Lean.Expr) (reason : MessageData) : MessageData :=
@@ -1279,6 +1225,37 @@ private def loopForm? (analyze : Q(ℝ) → Nat → BackM Form) (actual : Q(ℝ)
       return some (← transport form (← form.tree.render) (← normalized.getProof' actual))
   return none
 
+/-- The heartbeats within which `closedZero?` looks for a zero. -/
+def zeroProbe : Nat := 1000000
+
+/-- A proof that a closed exact value is zero, for a zero that is not written as the real numeral:
+`((0 : ℕ) : ℝ)`, the value of a native zero, or the value of the literal `0.0`. `norm_num` looks
+for it within `zeroProbe` heartbeats, which the declaration does not pay for, and a value that
+takes more is kept as it is written. -/
+def closedZero? (value : Q(ℝ)) : MetaM (Option Lean.Expr) := do
+  if value.hasFVar || value.hasMVar || value.nat?.isSome then return none
+  let start ← IO.getNumHeartbeats
+  let probe : MetaM (Option Lean.Expr) := do
+    let result : Mathlib.Meta.NormNum.Result' ←
+      Mathlib.Meta.NormNum.derive (u := .zero) (α := q(ℝ)) value
+    let proof ← match result with
+      | .isNat _ literal proof =>
+          unless literal.natLit! == 0 do return none
+          pure proof
+      -- `0.0` is the quotient `0 / 1`
+      | .isNNRat _ _ numerator denominator proof =>
+          unless numerator.natLit! == 0 && denominator.natLit! == 1 do return none
+          mkAppM ``Mathlib.Meta.NormNum.IsNNRat.to_isNat #[proof]
+      | _ => return none
+    return some (← mkAppM ``Mathlib.Meta.NormNum.IsNat.to_eq #[proof, q(Nat.cast_zero (R := ℝ))])
+  try
+    tryCatchRuntimeEx
+      (withTheReader Core.Context
+        (fun context => { context with maxHeartbeats := zeroProbe, initHeartbeats := start }) probe)
+      fun error => if error.isInterrupt then throw error else return none
+  finally
+    IO.setNumHeartbeats start
+
 /-- The backward analysis of the real value `actual`: the exact real operations of a local rule's
 reference, exact data, reads of inputs, components of pairs, branches, maxima and minima, loops,
 and floating-point operations through their local rules, after the expansion of definitions. -/
@@ -1292,6 +1269,10 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
   let arguments := actual.getAppArgs
   if let some form ← realOperationForm? analyze actual name arguments fuel then return form
   let exactLeaf : BackM Form := do
+    if let some equality ← closedZero? actual then
+      let zero : Q(ℝ) := q(0)
+      return ← transport
+        ⟨.const zero true, q(0), ← mkAppM ``FloatLib.Numerics.exact_error #[zero]⟩ zero equality
     let proof ← mkAppM ``FloatLib.Numerics.exact_error #[actual]
     -- For a forward bound an exact value other than zero may take a rounding as an input does.
     if (← read).forward && actual.nat? != some 0 then
@@ -1300,8 +1281,10 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
       return ⟨.slot index, q(0), proof⟩
     return ⟨.const actual (actual.nat? == some 0), q(0), proof⟩
   unless name == ``ExecFloat.Binary.toReal || name == ``Model.toReal do
-    -- Literals and casts of index data are exact and take no perturbation.
-    if literalHeads.contains name || (← exactRealData? actual (← readThe Session).carriers) then
+    -- Literals, casts of index data and powers of a radix at an exponent of index data, such as
+    -- the factor of a scaling by an input shift, are exact and take no perturbation.
+    if literalHeads.contains name || (← exactRealData? actual (← readThe Session).carriers) ||
+        (← radixPower actual) then
       return ← exactLeaf
     if actual.isFVar then
       if let some value := (← actual.fvarId!.getDecl).value? then return ← analyze value fuel
@@ -1354,8 +1337,11 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
         let unfolded : Q(ℝ) := (headZeta unfolded).headBeta
         unless unfolded == actual do return ← analyze unfolded fuel
     let (form, mode) ← wanted
+    let hint := if ← forwardBounds actual fuel then
+        m!"Use `roundoff mixed theorem` for a forward bound."
+      else m!"The forward analysis has no rule for it either."
     throwError "roundoff: `{actual}` has no {form}: {mode} has no rule for `{name}` of a \
-      computed value. Use `roundoff mixed theorem` for a forward bound."
+      computed value. {hint}"
   -- A registered import of a value of another carrier is part of the observation: the source is
   -- the value it imports.
   let (observe, source) ← importedSource actual.appFn!
@@ -1490,8 +1476,19 @@ partial def analyze (actual : Q(ℝ)) (fuel : Nat) : BackM Form := do
     let form ← analyze next fuel
     return ← transport form (← form.tree.render) (← normalized.getProof' actual)
   let (form, mode) ← wanted
-  throwError "roundoff: `{source}` has no {form}: {mode} has no rule for it. Use `roundoff \
-    mixed theorem` for a forward bound."
+  -- The refusal suggests the mixed theorem where the forward analysis bounds the value, as it
+  -- does a correctly rounded function, whose rounding has no backward-error form.
+  if ← forwardBounds actual fuel then
+    throwError "roundoff: `{source}` has no {form}: {mode} has no rule for it. Use `roundoff \
+      mixed theorem` for a forward bound."
+  let quotientOrRoot := [``Model.div, ``Model.sqrt, ``ExecFloat.Binary.div,
+    ``ExecFloat.Binary.sqrt].any source.isAppOf
+  let advice := if quotientOrRoot && (← otherAttribute source) then
+      m!"A quotient or a square root in a rounding attribute other than the default has no rule \
+        yet; `roundoff mixed theorem` reads its bound from a hypothesis."
+    else m!"Expose its arithmetic, or give `roundoff mixed theorem` its bound as a hypothesis."
+  throwError "roundoff: `{source}` has no {form}: no rule of `roundoff` bounds it, in {mode} or in \
+    the forward analysis. {advice}{← modelRulesNote? source}"
 
 end Backward
 

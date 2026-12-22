@@ -20,7 +20,7 @@ exponent bits. It has no reference to how the operations of `Posit.KernelPath.Co
 
 * `toRat? p es a` is the value of the encoding `a`: none for NaR (`2 ^ p`), zero for zero, the
   value of the magnitude code below the sign bit, and minus the value of the two's complement
-  from the sign bit on (Posit Standard (2022), §3.2.2 with `2 ^ es` in place of `4`).
+  from the sign bit on (Posit Standard (2022), §3.3 with `2 ^ es` in place of `4`).
 * `IsRounded p es x c`: `c` is the magnitude code that the rounding rule of the Posit Standard
   (2022), §4.1, assigns to the positive rational `x`. A value at or below the least positive
   value gets the least code and one at or above the greatest value the greatest code (rule 2).

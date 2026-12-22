@@ -164,7 +164,8 @@ Construct a validated custom binary format.
 
 For literal widths and biases, Lean discharges the four side conditions with `by decide`.
 -/
-@[inline] def custom (expWidth fracWidth exponentBias : Nat) (encoding : Encoding)
+@[inline, instance_reducible] def custom
+    (expWidth fracWidth exponentBias : Nat) (encoding : Encoding)
     (expWidth_ge_two : 2 ≤ expWidth := by decide)
     (fracWidth_pos : 0 < fracWidth := by decide)
     (exponentBias_pos : 0 < exponentBias := by decide)
@@ -180,7 +181,7 @@ For literal widths and biases, Lean discharges the four side conditions with `by
   exponentBias_le_maxFinite := exponentBias_le_maxFinite
 
 /-- Give an arbitrary layout its ordinary IEEE bias and exceptional-value interpretation. -/
-@[inline] def ieee (expWidth fracWidth : Nat)
+@[inline, instance_reducible] def ieee (expWidth fracWidth : Nat)
     (expWidth_ge_two : 2 ≤ expWidth := by decide)
     (fracWidth_pos : 0 < fracWidth := by decide) : FloatFormat where
   expWidth := expWidth
@@ -194,7 +195,7 @@ For literal widths and biases, Lean discharges the four side conditions with `by
     ieeeBias_le_maxFiniteExponent expWidth
 
 /-- OCP E4M3-style format with no infinity and one maximum-magnitude NaN per sign. -/
-@[inline] def finiteMaxNaN (expWidth fracWidth : Nat)
+@[inline, instance_reducible] def finiteMaxNaN (expWidth fracWidth : Nat)
     (expWidth_ge_two : 2 ≤ expWidth := by decide)
     (fracWidth_pos : 0 < fracWidth := by decide) : FloatFormat where
   expWidth := expWidth
@@ -208,7 +209,7 @@ For literal widths and biases, Lean discharges the four side conditions with `by
     ieeeBias_le_finiteMaxExponent expWidth
 
 /-- FNUZ format with bias one above the IEEE bias and negative zero reused as NaN. -/
-@[inline] def finiteUnsignedZero (expWidth fracWidth : Nat)
+@[inline, instance_reducible] def finiteUnsignedZero (expWidth fracWidth : Nat)
     (expWidth_ge_two : 2 ≤ expWidth := by decide)
     (fracWidth_pos : 0 < fracWidth := by decide) : FloatFormat where
   expWidth := expWidth
@@ -222,7 +223,7 @@ For literal widths and biases, Lean discharges the four side conditions with `by
     finiteUnsignedBias_le_maxFiniteExponent expWidth expWidth_ge_two
 
 /-- Finite-only binary format in which no bit pattern denotes infinity or NaN. -/
-@[inline] def finite (expWidth fracWidth : Nat)
+@[inline, instance_reducible] def finite (expWidth fracWidth : Nat)
     (expWidth_ge_two : 2 ≤ expWidth := by decide)
     (fracWidth_pos : 0 < fracWidth := by decide) : FloatFormat where
   expWidth := expWidth
@@ -236,7 +237,7 @@ For literal widths and biases, Lean discharges the four side conditions with `by
     ieeeBias_le_finiteMaxExponent expWidth
 
 /-- Total storage width: sign + exponent + fraction. -/
-@[inline] def bitWidth (fmt : FloatFormat) : Nat :=
+@[inline, instance_reducible] def bitWidth (fmt : FloatFormat) : Nat :=
   1 + fmt.expWidth + fmt.fracWidth
 
 /-- The corresponding format used by Lean's logical floating-point model. -/

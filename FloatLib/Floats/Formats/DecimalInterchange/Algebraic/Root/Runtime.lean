@@ -7,6 +7,7 @@ module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Runtime
 public import FloatLib.Kernels.IntegerRoot.Runtime
+public import Mathlib.Data.Int.Log
 
 /-!
 # Decimal integer-degree roots by exact power comparisons
@@ -14,6 +15,13 @@ public import FloatLib.Kernels.IntegerRoot.Runtime
 `Arithmetic.rootn` takes a root of any integer degree with one rounding. The integer root brackets
 the scaled coefficient, and comparing the radicand with the power of the exact midpoint settles
 nearest rounding, ties included. Precision, degree, and the intermediate integers have no bound.
+The radicand is scaled by a power of ten of about the degree times the precision in digits before
+its integer root is taken, so the time grows with the degree: in decimal64 `rootn 2 100000` takes
+about a fifth of a second in Lean's interpreter, `rootn 2 1000000` about three seconds and
+`rootn 2 10000000` about forty-five.
+The grid and the tininess are read off the decimal exponent of the radicand (`rootLeading`,
+`rootTiny`), so they form no power of ten with the degree times the least quantum in its
+exponent, only the powers that the rounding compares.
 
 Four rules cover the signs and the special degrees:
 * a negative degree inverts the exact rational radicand before the root is rounded
@@ -30,11 +38,27 @@ namespace FloatLib.Floats.Formats.DecimalInterchange
 def rootScaleShift (precision degree : Nat) (scaledRadicand : ℚ) : Nat :=
   Nat.log 10 ⌊scaledRadicand⌋₊ / degree + 1 - precision
 
-/-- Smallest coefficient grid which fits the exact nonnegative root. -/
+/--
+`Nat.log 10 ⌊radicand / 10 ^ (degree × minQuantum)⌋₊`, the decimal exponent of the leading digit
+of the radicand on the scale of the least quantum when it is at least one, and zero otherwise,
+taken from the exponent `Int.log 10 radicand` of the radicand (`rootLeading_eq`), so that the
+power of ten is not formed.
+-/
+def rootLeading (f : Format) (degree : Nat) (radicand : ℚ) : Nat :=
+  if 0 < radicand then (Int.log 10 radicand - (degree : Int) * f.minQuantum).toNat else 0
+
+/-- Smallest coefficient grid which fits the exact nonnegative root: the least quantum plus the
+grid shift `rootScaleShift` of the radicand on the scale of the least quantum
+(`rootQuantum_eq`). -/
 def rootQuantum (f : Format) (degree : Nat) (radicand : ℚ) : Int :=
-  f.minQuantum +
-    (rootScaleShift f.precision degree
-      (radicand / (10 : ℚ) ^ ((degree : Int) * f.minQuantum)) : Int)
+  f.minQuantum + ((rootLeading f degree radicand / degree + 1 - f.precision : Nat) : Int)
+
+/-- Whether a nonnegative radicand lies below the `degree`-th power of the least normal
+magnitude, `10 ^ (degree × (precision - 1 + minQuantum))`, decided by the exponent of the
+radicand (`rootTiny_eq`), so that the power is not formed. -/
+def rootTiny (f : Format) (degree : Nat) (radicand : ℚ) : Bool :=
+  !decide (0 < radicand) ||
+    decide (Int.log 10 radicand < (degree : Int) * ((f.precision : Int) - 1 + f.minQuantum))
 
 /-- Integer floor of a nonnegative rational's positive-degree root. -/
 def rootFloor (degree : Nat) (radicand : ℚ) : Nat :=
@@ -81,20 +105,20 @@ def rootMagnitude (f : Format) (mode : RoundingMode) (negative : Bool)
         else preferredCohort f negative result.1 result.2 preferred
       status :=
         { inexact := inexact
-          underflow := decide (radicand < f.minNormal ^ degree) && inexact } }
+          underflow := rootTiny f degree radicand && inexact } }
 
 /-- Integer-degree root with one final rounding. Degree zero is invalid for every
 operand, including NaNs. Other degrees use the usual decimal NaN propagation. For an exact finite
 result, the preferred quantum is `⌊q / n⌋` for the operand quantum `q` and the signed degree `n`:
 `⌊q / |n|⌋` for a positive degree and `⌊-q / |n|⌋` for a negative one, since the reciprocal
-negates the quantum. -/
+negates the quantum. The zero that an infinity gives for a negative degree has the least quantum
+exponent of the format, since `⌊Q(∞) / n⌋ = -∞` for `Q(∞) = +∞` and `n < 0`. -/
 def Arithmetic.rootn (f : Format) (mode : RoundingMode) : Datum → Int → Outcome
   | .nan s t p, n => if n = 0 then invalidResult else nanResult f s p t
   | .infinity s, n =>
       if n = 0 then invalidResult
       else if s && decide (n % 2 = 0) then invalidResult
-      else if n < 0 then
-        projectMagnitude f mode (s && decide (n % 2 = 1)) 0 f.minQuantum
+      else if n < 0 then { value := .finite (s && decide (n % 2 = 1)) 0 f.minQuantum }
       else { value := .infinity (s && decide (n % 2 = 1)) }
   | .finite s c q, n =>
       if n = 0 then invalidResult

@@ -387,6 +387,9 @@ theorem toReal_sqrtRat_eq_roundAt (fmt : FloatFormat) (hfmt : fmt.isIEEE = true)
 theorem rootWithSqrt_eq_root (fmt : FloatFormat) (sign : Bool) (radicand : Rat)
     (degree : Nat) :
     rootWithSqrt fmt sign radicand degree = root fmt sign radicand degree := by
-  exact rootRat_eq_root fmt sign radicand degree
+  unfold rootWithSqrt
+  split
+  · exact rootRat_eq_root fmt sign radicand degree
+  · rfl
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model.AlgebraicRounding

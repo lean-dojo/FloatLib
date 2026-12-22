@@ -41,8 +41,13 @@ rounding when the destination can represent the source value. Encoding policies 
 rules in both error and finiteness searches, so an IEEE-only rule cannot obstruct an FP8 cast.
 
 Importing this module registers these theorems with `roundoff`, which then proves mixed bounds
-with a relative error for model computations, as it does for configured ones. Without it a model
-computation gets its absolute bound, read as a mixed bound with no relative part.
+with a relative error for model computations, as it does for configured ones. It also registers
+the only rules for a scaling `Model.scale`, which a configured `ExecFloat.Binary.scale` is read
+as, and for a cast into a destination that is not IEEE, such as E4M3 or E2M1. Without it a model
+sum, difference, product, quotient, square root, fused multiply-add and cast into an IEEE
+destination gets its absolute bound, read as a mixed bound with no relative part, and `roundoff`
+refuses a scaling and a cast into another destination: the first has no rule, and the absolute
+rule of the second requires `isIEEE = true` of its destination. Both refusals name this import.
 -/
 
 @[expose] public section

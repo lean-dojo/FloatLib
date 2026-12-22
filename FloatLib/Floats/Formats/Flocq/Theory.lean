@@ -55,9 +55,9 @@ module.
 ## Analysis
 
 The `Analysis` modules provide ULP functions, adjacent representable values, and Sterbenz's
-exact-subtraction results. `Theory.Error.Addition` proves that the error of a rounded addition is
-representable, which is the specification of the TwoSum and FastTwoSum error-free transformations.
-The step-by-step exactness of those algorithms themselves is not formalized.
+exact-subtraction results. `Theory.Error.Addition` proves that the error of an addition rounded to
+nearest is representable, which is the specification of the TwoSum and FastTwoSum error-free
+transformations. The step-by-step exactness of those algorithms themselves is not formalized.
 
 ## Error
 

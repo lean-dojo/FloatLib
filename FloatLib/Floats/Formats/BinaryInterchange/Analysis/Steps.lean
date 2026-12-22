@@ -15,9 +15,12 @@ Accuracy specifications of library functions and of hardware approximations are 
 as "within `k` steps" of a reference value, that is, at most `k` words of the format apart. This
 module measures that distance for the words of one format, for every descriptor:
 
-* `WithinSteps k x y` says that one of `x`, `y` is reached from the other by at most `k`
-  applications of `nextUp`. It is reflexive and symmetric (`WithinSteps.refl`,
-  `WithinSteps.symm`), and monotone in `k` (`WithinSteps.mono`).
+* `WithinSteps k x y` says that `x` and `y` are the same word or, for `k ≥ 1`, that one of them is
+  reached from the other by at most `k` applications of `nextUp`, with the two zeros counted as
+  one word (`SamePoint`). So within no steps each zero is only itself, the two zeros are one step
+  apart, and `k ≥ 1` steps from either reach as many words below zero as above it. It is reflexive
+  and symmetric (`WithinSteps.refl`, `WithinSteps.symm`), and monotone in `k`
+  (`WithinSteps.mono`).
 * `toReal_iterate_nextUp_le`: along finite iterates of `nextUp` the real values increase.
 * `abs_toReal_iterate_nextUp_sub_le`: `k` steps move a finite value of an IEEE format by at most
   `k` ulps at the larger of its two ends, which generalises `abs_toReal_nextUp_sub_le`;
@@ -41,34 +44,40 @@ variable {fmt : FloatFormat}
 
 /-! ## The relation -/
 
+/-- `x` and `y` are one point when steps are counted: the same word, or two zeros. -/
+def SamePoint (x y : Model fmt) : Prop :=
+  x = y ∨ isZero x = true ∧ isZero y = true
+
 /--
-**At most `k` steps apart.** `WithinSteps k x y` says that `y` is reached from `x`, or `x` from
-`y`, by at most `k` applications of `nextUp`. It is the distance used by accuracy claims stated
-in units of the format ("correct to within `k` steps"), whatever the format or the instruction
-set the claim comes from.
+**At most `k` steps apart.** `WithinSteps k x y` says that `x` and `y` are the same word or, for
+`k ≥ 1`, that `y` is reached from `x`, or `x` from `y`, by at most `k` applications of `nextUp`,
+where the two zeros count as one word: a step that reaches one zero reaches both. So within no
+steps a word is only itself. It is the distance used by accuracy claims stated in units of the
+format ("correct to within `k` steps"), whatever the format or the instruction set the claim comes
+from.
 -/
 def WithinSteps (k : ℕ) (x y : Model fmt) : Prop :=
-  ∃ j ≤ k, nextUp^[j] x = y ∨ nextUp^[j] y = x
+  x = y ∨ 0 < k ∧ ∃ j ≤ k, SamePoint (nextUp^[j] x) y ∨ SamePoint (nextUp^[j] y) x
 
 /-- Every word is within `k` steps of itself. -/
 theorem WithinSteps.refl (k : ℕ) (x : Model fmt) : WithinSteps k x x :=
-  ⟨0, Nat.zero_le k, Or.inl rfl⟩
+  Or.inl rfl
 
 /-- Being within `k` steps is symmetric. -/
 theorem WithinSteps.symm {k : ℕ} {x y : Model fmt} (h : WithinSteps k x y) :
-    WithinSteps k y x := by
-  obtain ⟨j, hj, h⟩ := h
-  exact ⟨j, hj, h.symm⟩
+    WithinSteps k y x :=
+  h.imp Eq.symm fun ⟨hk, j, hj, h⟩ => ⟨hk, j, hj, h.symm⟩
 
 /-- Being within `k` steps is monotone in `k`. -/
 theorem WithinSteps.mono {k k' : ℕ} {x y : Model fmt} (h : WithinSteps k x y) (hk : k ≤ k') :
-    WithinSteps k' x y := by
-  obtain ⟨j, hj, h⟩ := h
-  exact ⟨j, hj.trans hk, h⟩
+    WithinSteps k' x y :=
+  h.imp_right fun ⟨hk₀, j, hj, h⟩ => ⟨hk₀.trans_le hk, j, hj.trans hk, h⟩
 
 /-- `k` applications of `nextUp` stay within `k` steps. -/
-theorem withinSteps_iterate_nextUp (k : ℕ) (x : Model fmt) : WithinSteps k x (nextUp^[k] x) :=
-  ⟨k, le_rfl, Or.inl rfl⟩
+theorem withinSteps_iterate_nextUp (k : ℕ) (x : Model fmt) : WithinSteps k x (nextUp^[k] x) := by
+  rcases k with _ | k
+  · exact Or.inl rfl
+  · exact Or.inr ⟨k.succ_pos, k + 1, le_rfl, Or.inl (Or.inl rfl)⟩
 
 /-! ## The real values along the steps -/
 
@@ -173,14 +182,25 @@ theorem WithinSteps.abs_toReal_sub_le (hfmt : fmt.isIEEE = true) {k : ℕ} {x y 
     |toReal y - toReal x| ≤ k * max (ulpAt fmt (toReal x)) (ulpAt fmt (toReal y)) := by
   have hmax : 0 ≤ max (ulpAt fmt (toReal x)) (ulpAt fmt (toReal y)) :=
     le_max_of_le_left (ulp.nonneg _ _ _)
-  obtain ⟨j, hj, h | h⟩ := h
-  · have hb := abs_toReal_iterate_nextUp_sub_le hfmt
-      fun i hi => isFinite_iterate_nextUp_of_le hx (h ▸ hy) hi
-    rw [h] at hb
+  -- A word with the point of a finite word is finite, with the same real value.
+  have hpoint {a b : Model fmt} (h : SamePoint a b) (hb : isFinite b = true) :
+      isFinite a = true ∧ toReal a = toReal b := by
+    rcases h with rfl | ⟨ha, hb'⟩
+    · exact ⟨hb, rfl⟩
+    · exact ⟨isFinite_eq_true_of_isZero_eq_true a ha,
+        by rw [toReal_eq_zero_of_isZero a ha, toReal_eq_zero_of_isZero b hb']⟩
+  obtain rfl | ⟨-, j, hj, h | h⟩ := h
+  · rw [sub_self, abs_zero]
+    exact mul_nonneg (Nat.cast_nonneg k) hmax
+  · obtain ⟨hfin, hval⟩ := hpoint h hy
+    have hb := abs_toReal_iterate_nextUp_sub_le hfmt
+      fun i hi => isFinite_iterate_nextUp_of_le hx hfin hi
+    rw [hval] at hb
     exact hb.trans (mul_le_mul_of_nonneg_right (by exact_mod_cast hj) hmax)
-  · have hb := abs_toReal_iterate_nextUp_sub_le hfmt
-      fun i hi => isFinite_iterate_nextUp_of_le hy (h ▸ hx) hi
-    rw [h, abs_sub_comm, max_comm] at hb
+  · obtain ⟨hfin, hval⟩ := hpoint h hx
+    have hb := abs_toReal_iterate_nextUp_sub_le hfmt
+      fun i hi => isFinite_iterate_nextUp_of_le hy hfin hi
+    rw [hval, abs_sub_comm, max_comm] at hb
     exact hb.trans (mul_le_mul_of_nonneg_right (by exact_mod_cast hj) hmax)
 
 /--

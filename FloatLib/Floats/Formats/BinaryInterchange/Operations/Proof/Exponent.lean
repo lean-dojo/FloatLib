@@ -13,11 +13,15 @@ import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Basic
 /-!
 # Exponent-operation contracts
 
-`scale` changes the exact binary exponent before rounding, and `logB` reports the
-leading binary exponent. On finite inputs the contracts reduce each operation to the shared dyadic
-rounder and status calculation. Zero, infinity and NaNs have their own equations, which return the
-exceptional integer or its negation, and a finite nonzero answer never equals either of them
-because it lies in the descriptor's exponent range.
+`scale` changes the exact binary exponent before rounding, and `logBInt` reports the exact
+leading binary exponent as an integer. On finite inputs the contracts reduce each operation to the
+shared dyadic rounder and status calculation. For `logBInt`, zero, infinity and NaNs have their own
+equations, which return the exceptional integer or its negation, and a finite nonzero answer never
+equals either of them because it lies in the descriptor's exponent range
+(`logBInt_mem_exponentRange`). `logB` rounds the leading exponent into the format to nearest-even,
+so in a low-precision format a finite answer can lie outside the exponent range: in `ieee 5 1` the
+exponent `15` of `2 ^ 15` is delivered as `16`. Its zero, infinity and NaN cases have their own
+equations as well.
 -/
 
 @[expose] public section

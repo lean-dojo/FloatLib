@@ -28,8 +28,9 @@ from character sequences (`format` and `parse`, in decimal and in hexadecimal) t
 IEEE 754-2019 §5.3.1, §5.4.1, §6.2 and §9.7: the two zeros, the least subnormals, the largest
 finite values, the infinities, quiet and signaling NaNs, the operands that name a payload or
 none, and integers at the ends of the range of their width, in binary16, binary32, binary64,
-binary128 and a format with its own field widths, and every pair of encodings of a five-bit
-format. Each proof depends on the three standard axioms only.
+binary128 and a format with its own field widths, the largest values of a format with 35
+exponent bits, and every pair of encodings of a five-bit format. Each proof depends on the three
+standard axioms only.
 -/
 
 @[expose] public section
@@ -42,6 +43,9 @@ open FloatLib.Numerics.Representations
 
 /-- The IEEE layout with two exponent bits and two fraction bits: 32 encodings. -/
 abbrev Binary5 := ExecFloat.Binary (exponentBits := 2) (fractionBits := 2)
+
+/-- The IEEE layout with 35 exponent bits and one fraction bit, `FloatFormat.ieee 35 1`. -/
+abbrev Wide := ExecFloat.Binary (exponentBits := 35) (fractionBits := 1)
 
 /-! ## The rewrite reaches the operations -/
 
@@ -353,6 +357,26 @@ theorem binary32_convertToInteger_range :
           (ExecFloat.Binary.toModel (ofNat 0x7f800000 : Binary32)) =
         .failure (.infinity .source false) := by
   float_decide
+
+/--
+A value whose exponent exceeds the width is out of range before its integer is formed, in every
+direction: the largest values `±1.5 * 2 ^ (2 ^ 34 - 1)` of `Wide`, the words `0xffffffffd` and
+`0x1ffffffffd`, at 64 bits.
+-/
+theorem wide_convertToIntegerExact :
+    ExecDType.convertToIntegerExactTiesToEven (width := 64)
+        (ExecFloat.Binary.toModel (ofNat 0xffffffffd : Wide)) = .failure .outOfRange ∧
+      ExecDType.convertToIntegerExactTowardZero (width := 64)
+        (ExecFloat.Binary.toModel (ofNat 0x1ffffffffd : Wide)) = .failure .outOfRange ∧
+      ExecDType.convertToIntegerTiesToEven (width := 64)
+        (ExecFloat.Binary.toModel (ofNat 0x1ffffffffd : Wide)) = .failure .outOfRange := by
+  float_decide
+
+/-- info: 'FloatLibTests.Conformance.BinaryInterchange.KernelCoverage.wide_convertToIntegerExact' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms wide_convertToIntegerExact
 
 /--
 `convertFromInt` rounds an integer once: `2 ^ 24 + 1` is a tie in binary32 and goes to the even
@@ -901,7 +925,8 @@ example (x y : Binary64) (n : Int) : ExecFloat.Binary.rootn x n = Value.rootn n 
 `rootn` through its kernel form: exact roots, roots rounded once with positive and negative
 degrees, the odd roots of negative values, the degrees one and minus one, the least subnormal,
 the largest subnormal, the least normal and the largest finite value, the zeros and the
-infinities with the sign of an odd root, the degree zero, an even root of a negative value and
+infinities with the sign of an odd root, the degree zero, also at a quiet and at a signaling NaN,
+which give that NaN quieted (ISO/IEC 9899:2024 F.10.4.8), an even root of a negative value and
 a signaling NaN.
 -/
 theorem binary32_rootn :
@@ -948,6 +973,8 @@ theorem binary32_rootn :
       toNat (ExecFloat.Binary.rootn (ofNat 0xff800000 : Binary32) 2) = 0x7fc00000 ∧
       toNat (ExecFloat.Binary.rootn (-4 : Binary32) 2) = 0x7fc00000 ∧
       toNat (ExecFloat.Binary.rootn (4 : Binary32) 0) = 0x7fc00000 ∧
+      toNat (ExecFloat.Binary.rootn (ofNat 0x7fc00001 : Binary32) 0) = 0x7fc00001 ∧
+      toNat (ExecFloat.Binary.rootn (ofNat 0x7fa00001 : Binary32) 0) = 0x7fe00001 ∧
       toNat (ExecFloat.Binary.rootn (ofNat 0x7fa00001 : Binary32) 3) = 0x7fe00001 := by
   float_decide
 
@@ -1121,6 +1148,26 @@ theorem binary5_roots : ∀ a : Fin 32,
 /-- A format of 1,024 bits: 27 exponent bits and 996 fraction bits. -/
 abbrev Binary1024 := ExecFloat.Binary (exponentBits := 27) (fractionBits := 996)
 
+/-- A format of 4,096 bits: 35 exponent bits and 4,060 fraction bits. -/
+abbrev Binary4096 := ExecFloat.Binary (exponentBits := 35) (fractionBits := 4060)
+
+/--
+Integral roundings, conversions to integers and exact rational values at a zero, the least
+subnormal and one and a half, in formats whose exponent range is too long for the kernel to build
+a power of two of its size.
+-/
+theorem wide_integral :
+    toNat (ExecFloat.Binary.roundToIntegralTiesToEven (ofNat 1 : Binary4096)) = 0 ∧
+      toNat (ExecFloat.Binary.roundToIntegralTowardPositive (ofNat 1 : Binary4096)) =
+        toNat (1 : Binary4096) ∧
+      ExecFloat.Binary.convertToIntegerTowardZero (ofNat 0 : Binary4096) = some 0 ∧
+      ExecFloat.Binary.toInt? (ofNat 1 : Binary4096) = some 0 ∧
+      ExecFloat.Binary.toRat? (0 : Binary4096) = some 0 ∧
+      ExecFloat.Binary.toRat? (1.5 : Binary4096) = some (3 / 2) ∧
+      toNat (ExecFloat.Binary.roundToIntegralTiesToEven (ofNat 1 : Binary1024)) = 0 ∧
+      ExecFloat.Binary.convertToIntegerTowardZero (ofNat 0 : Binary1024) = some 0 := by
+  float_decide
+
 /-- The encoding of a parsed value, and zero for an error. -/
 def parsedWord {F : Type} [FloatLib.Numerics.EncodedFormat F] {format : FloatFormat}
     [NatView F format] (outcome : Except Model.ParseError (ExecFloat F)) : Nat :=
@@ -1183,6 +1230,14 @@ theorem binary32_styles :
       ExecFloat.Binary.format (ofNat 0x7ff8000000000001 : Binary64) .exact = "NaN2251799813685249" ∧
       ExecFloat.Binary.format (ofNat 0xfff4000000000001 : Binary64) .hex = "-sNaN1125899906842625" ∧
       ExecFloat.Binary.format (ofNat 0xfff0000000000000 : Binary64) .exact = "-Infinity" := by
+  float_decide
+
+/-- White space around a number is read by the kernel as by compiled code. -/
+theorem spaced_text :
+    parsedWord (ExecFloat.Binary.parse " 2.5 " : Except Model.ParseError Binary64) =
+        0x4004000000000000 ∧
+      parsedWord (ExecFloat.Binary.parse "\t-0.75\n" : Except Model.ParseError Binary32) =
+        0xBF400000 := by
   float_decide
 
 /--

@@ -16,9 +16,10 @@ public import FloatLib.Tactic.FloatInfo.Render
 `#float_info` reports a numerical type's format, backends, and theorems. `#float_info!` lists every
 theorem name with its scope, and `#float_help` lists the command options.
 
-The work is split four ways. `Info.Profile` defines the report data and checks theorem references,
-`Info.Inspection` discovers capabilities and backend metadata, `Info.Render` formats the report, and
-`Info.Command` defines the syntax. Format families register renderers in their own `Info` modules.
+The work is split four ways. `FloatInfo.Profile` defines the report data and checks theorem
+references, `FloatInfo.Inspection` discovers capabilities and backend metadata, `FloatInfo.Render`
+formats the report, and `FloatInfo.Command` defines the syntax. Format families register renderers
+in their own modules under `FloatInfo`.
 -/
 
 @[expose] public section

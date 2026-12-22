@@ -903,7 +903,7 @@ def build (r : Recursor) (actual : Q(ℝ)) (fuel : Nat) : AnalyzeM Estimate := d
     for operand in source.getAppArgs do
       if let some error ← failedAnalysis? operand 0 then throw error
   throwError "roundoff: no numerical rule for {source}; expose its arithmetic or supply an \
-    explicit bound in the context"
+    explicit bound in the context{← modelRulesNote? source}"
 
 /-- The analysis, each function reaching the others through the record. -/
 partial def recursor (_ : Unit) : Recursor where

@@ -24,7 +24,9 @@ bits:
   accumulation into the zero quire);
 * `quireAddQuire`, `quireNeg`, `quireAbs`: quire addition and subtraction, negation and
   absolute value;
-* `quireRound`: the posit nearest to a quire, by one `encode`.
+* `quireRound`: the posit that the Posit Standard's rounding gives a quire, by one `encode`: the
+  appended-bit threshold with ties to an even code, which is not nearest-value rounding where the
+  exponent field is cut short.
 
 `KernelPath.QuireProof` proves each of them equal to the reference operation of
 `Quire.Model`, for every width and every operand.
@@ -112,8 +114,9 @@ def quireNeg (p q : Nat) : Nat :=
 def quireAbs (p q : Nat) : Nat :=
   Bool.casesOn (motive := fun _ => Nat) (Nat.ble (quireNar p) q) q (quireNeg p q)
 
-/-- The posit nearest to the quire `q`, by the Posit Standard's rounding. The quire NaR gives the
-posit NaR.
+/-- The posit that the Posit Standard's rounding gives the quire `q`: the appended-bit threshold
+with ties to an even code, which is not nearest-value rounding where the exponent field is cut
+short. The quire NaR gives the posit NaR.
 
 Reference: Standard for Posit Arithmetic (2022), §§4.1 and 6.2.
 -/

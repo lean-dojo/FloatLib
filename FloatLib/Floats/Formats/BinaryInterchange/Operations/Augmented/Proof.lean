@@ -23,10 +23,13 @@ For a conventional IEEE descriptor (`fmt.isIEEE = true`, any width) and all oper
 * `toReal_augmentedAddition_add`: with a finite head, head and tail of a sum add up to the exact
   sum, the tail is finite and no flag is raised. This is the error-free transformation
   of IEEE 754-2019 §9.5, for every tie rule's representable error (`add_round_error_generic`).
-* `toReal_augmentedSubtraction_sub`: the same for a difference.
-* `toReal_augmentedMultiplication_tail`: a finite tail of a product denotes the error of the
-  head rounded the same way, and `augmentedMultiplication_inexact_iff`: `inexact` is raised
-  exactly when head and tail do not add up to the exact product.
+* `toReal_augmentedSubtraction_sub`: with a finite head, head and tail of a difference add up to
+  the exact difference. `augmentedSubtraction x y` is `augmentedAddition x (-y)` by definition,
+  so the statements of the sum also apply to it at `-y`.
+* `toReal_augmentedMultiplication_tail`, `augmentedMultiplication_inexact_iff`: with a finite
+  head and a finite tail, the tail of a product denotes the error of the head rounded the same
+  way, `inexact` is raised exactly when head and tail do not add up to the exact product, and
+  the status has then no flag but `underflow` and `inexact`, which are raised together.
 * `augmentedAddition_of_isFinite_head_eq_false`,
 `augmentedMultiplication_of_isFinite_head_eq_false`:
   finite operands whose head is not finite overflowed: the tail is the head, and the flags are

@@ -6,16 +6,21 @@ Authors: FloatLib Team
 
 module
 
+-- architecture: allow-proof-imports
+-- `IntegerRoot.newton` has a body for Lean's kernel, and compiled code replaces it by
+-- `IntegerRoot.Leading.newton` through the `@[csimp]` lemma `IntegerRoot.newton_eq_compiled`,
+-- which is proved in `IntegerRoot.Proof`. Without that import `root` would compile the kernel body.
 public import FloatLib.Kernels.FixedWord.IntegerSquareRoot.Runtime
-public import FloatLib.Numerics.Exact.IntegerRoot.Runtime
+public import FloatLib.Numerics.Exact.IntegerRoot.Proof
 
 /-!
-# Integer roots with a logarithmic initial bound
+# Integer roots from a seed just above the root
 
 Degrees zero and one are immediate. Degree two uses the native-word and increasing-precision
 square-root kernel. From degree three on we use `IntegerRoot.newton`, which starts Newton's method
-from a power-of-two seed just above the root and not from the entire radicand. The proof module
-identifies every result with `Nat.nthRoot`, including its degree-zero convention.
+from the leading bits of the root, just above the root, and not from the entire radicand, and
+which compiled code runs as `IntegerRoot.Leading.newton`. The proof module identifies every result
+with `Nat.nthRoot`, including its degree-zero convention.
 -/
 
 @[expose] public section

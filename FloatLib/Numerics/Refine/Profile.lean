@@ -16,12 +16,18 @@ each operation it promises, the same in every format. Profiles are parameters, n
 
 * `Profile.ieee754 rounding` gives every operation the correctly rounded result in the direction
   `rounding`, with the native overflow result and gradual underflow. In an IEEE format and an
-  IEEE 754 direction this is IEEE 754-2019 arithmetic on finite operands; other directions and
-  formats follow the same rule;
+  IEEE 754 direction this is IEEE 754-2019 arithmetic on finite operands with a defined exact
+  result, the sign of a zero result included (§6.3); it allows any result for a zero divisor and
+  for the square root of a negative number. Other directions and formats follow the same rule;
 * `Profile.flushToZero rounding rule flushInputs` flushes tiny results by `rule` (FTZ) and, when
-  `flushInputs`, reads subnormal operands as zeros (DAZ). The two are separate settings: x86 has
-  both, PTX `.ftz` flushes operands and results, `rule := .gradual` flushes operands only;
-* `Profile.relax P k` allows `k` more steps in every operation of `P`;
+  `flushInputs`, reads subnormal operands as zeros (DAZ). The default `rule := .flushToZero`
+  flushes the results whose gradual rounding is subnormal. x86 SSE and AVX with MXCSR.FZ, and PTX
+  `.ftz`, flush the results that are tiny after rounding, `rule := .flushTinyAfterRounding`: just
+  below the smallest normal value they return zero where the default rule asks for the smallest
+  normal value (the band of `Numerics.Operation.Context`). A `Table` has no rounding under that
+  rule. DAZ is a separate setting on x86, PTX `.ftz` flushes operands and results, and
+  `rule := .gradual` flushes operands only;
+* `Profile.relax P k` allows `k` more steps (`Contract.steps`) in every operation of `P`;
 * `Profile.uniform c` gives every operation the contract `c`.
 
 `Profile.spec S A P` is what `P` allows from operands in format `S` to results in format `A`, one
@@ -53,17 +59,22 @@ def uniform (c : Contract) : Profile :=
   ⟨fun _ => some c⟩
 
 /-- Correct rounding in the direction `rounding`, with the native overflow result and gradual
-underflow: IEEE 754-2019 arithmetic (§4.3, §5.4.1, §7.4) in an IEEE format and direction. -/
+underflow: IEEE 754-2019 arithmetic (§4.3 and §7.4, the operations of §5.4.1 and the conversion of
+§5.4.2) in an IEEE format and direction, at finite operands with a defined exact result, with the
+zero of the sign of §6.3 for a zero result. A zero divisor and the square root of a negative number
+allow any result. -/
 def ieee754 (rounding : RoundingMode := .nearest) : Profile :=
   uniform { policy := { rounding } }
 
 /-- Flush-to-zero arithmetic: subnormal results flushed by `rule` (FTZ), and subnormal operands read
-as zeros when `flushInputs` (DAZ). -/
+as zeros when `flushInputs` (DAZ). The default rule flushes a result whose gradual rounding is
+subnormal; x86 (MXCSR.FZ) and PTX `.ftz` flush a result that is tiny after rounding, which is
+`rule := .flushTinyAfterRounding`. -/
 def flushToZero (rounding : RoundingMode := .nearest)
     (rule : UnderflowMode := .flushToZero) (flushInputs : Bool := true) : Profile :=
   uniform { policy := { rounding, underflow := rule }, flushInputs }
 
-/-- `P` with `k` more steps allowed in every operation. -/
+/-- `P` with `k` more steps (`Contract.steps`) allowed in every operation. -/
 def relax (P : Profile) (k : ℕ) : Profile :=
   ⟨fun op => (P.contract op).map fun c => { c with steps := c.steps + k }⟩
 
@@ -119,51 +130,77 @@ theorem refines_of_check {P Q : Profile} (h : P.check Q = true) (S A : Arithmeti
 
 /-! ## Refuting refinement -/
 
-/-- A result `P` allows for `op` at `x` that `Q` forbids: among the candidates near `P`'s reference
-result one that `P` allows and `Q` forbids or, where `P` promises nothing, among those near `Q`'s
-one that `Q` forbids. `none` when there is none among them. -/
+/-- A result `P` allows for `op` at `x` that `Q` forbids, where `Q`'s contract rounds
+deterministically and gives a reference result. Where `P` promises nothing or its reference result
+is undefined, it allows every word, and the search tries the words near `Q`'s reference result
+(`Arithmetic.candidates`) and the probes of `A`. Otherwise it tries the words near `P`'s reference
+results at the entropies of `Contract.entropies`, which for stochastic rounding give each of its
+outcomes. `none` when none of them is a counterexample. -/
 def counterexample? (S A : Arithmetic) (P Q : Profile) (op : Op) (x : Fin op.arity → S.Word) :
     Option A.Word :=
-  match P.contract op, Q.contract op with
-  | some cP, some cQ =>
-      match reference S A cP op x 0 with
-      | some a => (A.candidates cP.steps a).find? fun r =>
-          A.within? cP.steps r a && violates S A cQ op x r
-      | none => none
-  | none, some cQ =>
-      match reference S A cQ op x 0 with
-      | some b => (A.candidates (cQ.steps + 1) b).find? (violates S A cQ op x)
-      | none => none
-  | _, none => none
+  match Q.contract op with
+  | none => none
+  | some cQ =>
+      match cQ.policy.rounding != .stochastic, reference S A cQ op x 0 with
+      | true, some b =>
+          let outside (r : A.Word) : Bool := !A.within? cQ.steps r b
+          let anything := (A.candidates (cQ.steps + 1) b ++ A.probes).find? outside
+          match P.contract op with
+          | none => anything
+          | some cP =>
+              if (reference S A cP op x 0).isNone then anything
+              else (entropies S A cP op x).findSome? fun e =>
+                match reference S A cP op x e with
+                | some a => (A.candidates cP.steps a).find? fun r =>
+                    A.within? cP.steps r a && outside r
+                | none => none
+      | _, _ => none
 
 /-- One input of one operation with a counterexample proves that `P` does not refine `Q`. -/
 theorem not_refines_of_counterexample? {P Q : Profile} {op : Op} {x : Fin op.arity → S.Word}
     (hsome : (counterexample? S A P Q op x).isSome = true) : ¬ P.Refines S A Q := by
   obtain ⟨r, h⟩ := Option.isSome_iff_exists.mp hsome
+  suffices hr : (P.spec S A) ⟨op, x⟩ r ∧
+      ∃ cQ, Q.contract op = some cQ ∧ violates S A cQ op x r = true by
+    obtain ⟨hP, cQ, hQ, hv⟩ := hr
+    refine Refine.Refines.not_of_counterexample (a := ⟨op, x⟩) (b := r) rfl hP
+      fun r' hr' heq => ?_
+    subst heq
+    exact not_allows_of_violates hv (by simpa [spec, Spec.sigma, hQ] using hr')
   unfold counterexample? at h
   split at h
-  next cP cQ hP hQ =>
-    split at h
-    next a ha =>
-      have hr := List.find?_some h
-      simp only [Bool.and_eq_true] at hr
-      have hallow : Contract.Allows S A cP op x r :=
-        Or.inr ⟨0, a, ha, Arithmetic.within?_iff.mp hr.1⟩
-      refine Refine.Refines.not_of_counterexample (a := ⟨op, x⟩) (b := r) rfl
-        (by simpa [spec, Spec.sigma, hP] using hallow) fun r' hr' heq => ?_
-      subst heq
-      exact not_allows_of_violates hr.2 (by simpa [spec, Spec.sigma, hQ] using hr')
-    next => simp at h
-  next cQ hP hQ =>
-    split at h
-    next b _ =>
-      have hr := List.find?_some h
-      refine Refine.Refines.not_of_counterexample (a := ⟨op, x⟩) (b := r) rfl
-        (by simp [spec, Spec.sigma, hP]) fun r' hr' heq => ?_
-      subst heq
-      exact not_allows_of_violates hr (by simpa [spec, Spec.sigma, hQ] using hr')
-    next => simp at h
   next => simp at h
+  next cQ hQ =>
+    split at h
+    next b hdet hb =>
+      -- A word outside the steps of `Q`'s reference result violates `cQ`.
+      have hv {r : A.Word} (hr : (!A.within? cQ.steps r b) = true) :
+          violates S A cQ op x r = true := by
+        simpa [violates, hb] using And.intro (by simpa using hdet) hr
+      cases hP : P.contract op with
+      | none =>
+          simp only [hP] at h
+          have hr := List.find?_some h
+          exact ⟨by simp [spec, Spec.sigma, hP], cQ, hQ, hv hr⟩
+      | some cP =>
+          simp only [hP] at h
+          split at h
+          next hnone =>
+            have hallow : Contract.Allows S A cP op x r := Or.inl fun _ =>
+              reference_eq_none_iff.mpr (Option.isNone_iff_eq_none.mp hnone)
+            have hr := List.find?_some h
+            exact ⟨by simpa [spec, Spec.sigma, hP] using hallow, cQ, hQ, hv hr⟩
+          next =>
+            obtain ⟨e, -, he⟩ := List.exists_of_findSome?_eq_some h
+            split at he
+            next a ha =>
+              have hr := List.find?_some he
+              simp only [Bool.and_eq_true] at hr
+              have hallow : Contract.Allows S A cP op x r :=
+                Or.inr ⟨e, a, ha, Arithmetic.within?_iff.mp hr.1⟩
+              exact ⟨by simpa [spec, Spec.sigma, hP] using hallow, cQ, hQ, hv hr.2⟩
+            next => simp at he
+    next => simp at h
 
 /-! ## Implementations -/
 
@@ -172,8 +209,9 @@ theorem Meets.of_refines {P Q : Profile} {run : Run S A} (hrun : P.Meets S A run
     (h : P.Refines S A Q) : Q.Meets S A run :=
   (hrun.trans_of h fun _ _ _ h₁ h₂ => h₁.trans h₂).mono (fun a _ ha => ⟨a, rfl, ha⟩) fun _ _ h => h
 
-/-- The reference implementation of `P`: each contract's rounding with entropy `0`, and `+0`
-where it is undefined or `P` promises nothing. -/
+/-- The reference implementation of `P`: each contract's rounding with entropy `0`, and
+`A.zero false` (the positive zero, or the format's only zero) where it is undefined or `P`
+promises nothing. -/
 def referenceRun (S A : Arithmetic) (P : Profile) : Run S A := fun op x =>
   match P.contract op with
   | some c => (reference S A c op x 0).getD (A.zero false)

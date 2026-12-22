@@ -20,9 +20,10 @@ bits:
 * `lt_iff`, `le_iff`: `lt` and `le` on two encodings with values are the strict and the weak
   comparison of the values (Posit Standard (2022), §5.3). `lt_nar_left`, `lt_nar_right`,
   `le_nar_left`, `le_nar_right`: NaR is below every other encoding and equal to itself.
-* `signedKey_next`, `signedKey_prior`, `lt_next`, `not_lt_and_lt_next`: `next` and `prior` are
-  the successor and the predecessor in that order, so no encoding lies strictly between an
-  encoding and its `next` (§5.2).
+* `signedKey_next`, `signedKey_prior`, `lt_next`, `not_lt_and_lt_next`: away from the two ends
+  of the order, `next` and `prior` are the successor and the predecessor, so no encoding lies
+  strictly between an encoding below `maxPos` and its `next`. At the ends they wrap around, as
+  §5.2 prescribes: `next` of `maxPos` is NaR and `prior` of NaR is `maxPos`.
 -/
 
 @[expose] public section

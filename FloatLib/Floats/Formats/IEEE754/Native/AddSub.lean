@@ -27,8 +27,9 @@ the native adapters, the equations hold on the complete packed word.
 
 The finite-input hypotheses leave out NaNs and infinities, because FloatLib keeps NaN details that
 Lean canonicalizes, and FloatLib's subtraction also negates the right operand's NaN sign. Negation
-on its own agrees with Lean's model on every word. None of these model equalities verifies the
-machine instructions that compiled native code runs.
+on its own agrees with Lean's model on every word (`Model.toModel_neg`), so native negation
+imports as the canonicalized negation of the import (`toModel_ofFloat32_neg`). None of these model
+equalities verifies the machine instructions that compiled native code runs.
 
 The configured operations are the first-order binary32 and binary64 instances of
 `Configured.NativeDispatch`, the ones a client that imports `Configured` elaborates, so `rw` and
@@ -234,5 +235,23 @@ theorem nativeLaw (x y : NativeFloat)
     toModel (ofNativeFloat x - ofNativeFloat y : ConfiguredBinary)
   rw [toModel_ofNativeFloat_sub_of_isFinite x y hx hy]
   simp only [toModel_hSub]
+
+native_width_pair
+  /-- Native binary32 negation agrees with FloatLib's negation through the import adapter, for
+every input, after canonicalizing the result word: only NaN signs and payloads can differ. -/
+  toModel_ofFloat32_neg and
+  /-- Native binary64 negation agrees with FloatLib's negation through the import adapter, for
+every input, after canonicalizing the result word: only NaN signs and payloads can differ. -/
+  toModel_ofFloat_neg where
+theorem nativeLaw (x : NativeFloat) :
+    toModel (ofNativeFloat (-x) : ConfiguredBinary) =
+      Model.canonicalizeModel (Model.neg (toModel (ofNativeFloat x : ConfiguredBinary))) := by
+  rw [toModel_ofNativeFloat, toModel_ofNativeFloat]
+  change Model.ofNativeFloatModel (NativeFloat.Model.neg x.toModel) = _
+  rw [NativeFloat.Model.neg, Model.ofNativeFloatModel_pack]
+  have h := congrArg (Model.ofModel FloatFormat.nativeFormat) (Model.toModel_neg
+    (fmt := FloatFormat.nativeFormat) (by decide) (Model.ofNativeFloatModel x.toModel))
+  rw [Model.toModel_ofNativeFloatModel] at h
+  exact h.symm
 
 end FloatLib.Floats.ExecFloat.Binary

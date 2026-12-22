@@ -29,6 +29,8 @@ row is `[6, -1, 12]` with the denominator `4`.
   block-scaled tensor (the instance for `ExecFloat.Block`). A lane with no finite value, an
   infinity or a NaN, is `none`.
 * `Packed.values xs`: the lanes of all the values in `xs`.
+* `Packed.finiteValues xs`: the exact values of the lanes of `xs` as rationals, for a list with
+  no infinity and no NaN, which `decide +kernel` checks where it is applied.
 * `Packed.link w d vs u`: the kernel check that `u` holds `vs` at the denominator `d`.
 * `packed_values r (width := w) := xs`: the command that decodes `xs` by kernel reduction, picks
   the least common denominator `d`, and adds the row `r` as a raw literal together with the theorem
@@ -39,6 +41,7 @@ row is `[6, -1, 12]` with the denominator `4`.
 
 * `Packed.link_sound`: what a passing `link` means. Every value is finite and is entry `k` of `u`
   divided by `d`, and `u` has no lanes beyond them.
+* `Packed.map_some_finiteValues`: the lanes of `xs` are the values of `finiteValues xs`.
 
 ## Implementation notes
 
@@ -48,9 +51,10 @@ about 4 ms per binary64 value, and the kernel then checks the link at about 1.4 
 and 2 ms per binary64 value on rows of a few hundred values. Both are the cost of the decoders;
 the checks on the row itself take milliseconds.
 
-`interval` needs no packed row of the values: for a bound on a series with float coefficients it
-reads them by kernel reduction and links them itself. `packed_values` is for certificates written
-by hand, such as a defect row in `Coeff.Wiener.norm_one_sub_ofRow_mul_le`.
+`interval` needs no packed row of the values: for a bound on a series with float coefficients,
+written as entries of `finiteValues xs`, it reads them by kernel reduction and links them itself.
+`packed_values` is for certificates written by hand, such as a defect row in
+`Coeff.Wiener.norm_one_sub_ofRow_mul_le`.
 
 A row at denominator `d` can be rounded outward to the denominator `d / 2 ^ s` with
 `Packed.shiftDown` and `Packed.low`, which give the rounded row and the remainders whose sum,
@@ -104,6 +108,19 @@ namespace Packed
 /-- The exact lanes of all the values in a list. -/
 def values {Source : Type u} [ExactLanes Source] (xs : List Source) : List (Option ℚ) :=
   xs.flatMap ExactLanes.lanes
+
+/-- The exact values of the lanes of `xs`, given that every lane has one: `finite` says that no
+lane is an infinity or a NaN, and `decide +kernel` proves it by decoding `xs`, so `finiteValues`
+of a list with such a lane does not elaborate. -/
+def finiteValues {Source : Type u} [ExactLanes Source] (xs : List Source)
+    (finite : (values xs).all Option.isSome = true := by decide +kernel) : List ℚ :=
+  (values xs).pmap Option.get (List.all_eq_true.mp finite)
+
+/-- The lanes of `xs` are the values of `finiteValues xs`, each a finite value. -/
+theorem map_some_finiteValues {Source : Type u} [ExactLanes Source] {xs : List Source}
+    (finite : (values xs).all Option.isSome = true) :
+    (finiteValues xs finite).map some = values xs := by
+  simp [finiteValues, List.map_pmap]
 
 /-- The biased row `u` of width `w` holds the values `vs` at the common denominator `d`: every
 value is finite, entry `k` is `vs[k] * d`, and `u` has no lanes beyond `vs.length`. -/

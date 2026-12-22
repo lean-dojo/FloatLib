@@ -14,15 +14,26 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Dyadic.Decode
 # Single-round binary algebraic operations
 
 Each operation here evaluates an exact expression and rounds only the final result. The norm forms
-an exact dyadic sum of squares. Square roots use integer square root after exact target scaling,
-and other roots compare integer powers of rational boundaries without a refinement budget. Every
+an exact dyadic sum of squares. Square roots use integer square root after exact target scaling.
+Other roots take an integer root in the same way up to a degree set by the precision, and beyond it
+compare the root with rational boundaries, which forms no long power, so a binary64
+`rootn 2 (2^40)` takes milliseconds. Every
 width and complete descriptor uses the same algorithms, and specializing on the descriptor lets
 compiled calls share format constants and drop encoding branches that cannot apply. Integer
-powers can materialize large exact integers, because the exponent is not capped.
+powers can materialize large exact integers, because the exponent is not capped: a binary64
+`pown 2 (2^40)` stops Lean, where `Algebraic.Directed.pown` locates the same result without
+forming the power.
+
+The exact values also grow with the exponents of the operands: `hypot` adds the two squares as one
+integer as wide as twice their exponent gap, and `rSqrt`, `rootn` and `pown` read the operand as an
+exact rational. In a format with a wide exponent field, an operand near an end of its range takes
+about one to three seconds at 30 exponent bits with a 10-bit fraction. From 34 bits `hypot`, `rSqrt`
+and `rootn` stop Lean there, and `pown` takes minutes or stops it.
 
 Signed zero, infinities and invalid arguments are handled before exact evaluation. A zero
 integer exponent returns one, even for a quiet NaN base, but signaling NaNs are quieted first.
-Degree zero is invalid for `rootn`.
+Degree zero is invalid for `rootn` at every input, a NaN included (ISO/IEC 9899:2024 F.10.4.8): a
+NaN gives that NaN quieted and every other input the invalid result.
 -/
 
 @[expose] public section
@@ -109,9 +120,11 @@ Integer root with one final rounding, including reciprocal roots for negative de
 Even degrees require a nonnegative input, while odd degrees use the signed real root.
 For positive degrees, negative zero gives negative zero for odd degrees and positive zero
 for even degrees. For negative degrees, either zero gives overflow, with a negative sign if and
-only if the input is negative zero and the degree is odd. NaN inputs are quieted for every
-degree, keeping their payload. Negative nonzero inputs with even degree, and every other input
-with degree zero, are invalid.
+only if the input is negative zero and the degree is odd. Negative nonzero inputs with even
+degree are invalid. Degree zero is invalid for every input (ISO/IEC 9899:2024 F.10.4.8), a NaN
+included: a NaN gives that NaN quieted, keeping its payload, and every other input the invalid
+result `invalidResult fmt`, the values that `Algebraic.Directed.rootn` delivers with `invalid`. At
+every other degree a NaN input is quieted as well, keeping its payload.
 -/
 @[specialize fmt] def rootn {fmt : FloatFormat} (value : Model fmt) (degree : Int) : Model fmt :=
   match chooseNaN1 value with

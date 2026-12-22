@@ -625,7 +625,8 @@ def decodingTheorems (rewrites : Array (Name × Bool)) : MetaM SimpTheorems := d
       ``FloatLib.Floats.ExecFloat.Binary.toModel_min,
       ``FloatLib.Floats.ExecFloat.Binary.toModel_max,
       ``FloatLib.Floats.ExecFloat.Binary.toModel_ofRat,
-      ``FloatLib.Floats.ExecFloat.Binary.toModel_roundToIntegral] ++
+      ``FloatLib.Floats.ExecFloat.Binary.toModel_roundToIntegral,
+      ``FloatLib.Floats.ExecFloat.Binary.toModel_scale] ++
         (← extension).decodingRewrites do
     theorems ← theorems.addConst declaration
   addProgramRewrites theorems rewrites

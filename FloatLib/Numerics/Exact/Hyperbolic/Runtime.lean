@@ -98,7 +98,7 @@ def compareArcosh (argument boundary : ℚ) : Ordering :=
 Prepare inverse hyperbolic sine at a positive argument.
 
 The two logarithmic bounds depend only on the argument. Their enclosure caches are allocated
-before the boundary closure, so rounding queries share the first `levels` Taylor enclosures.
+before the boundary closure, so rounding queries share the enclosures that `prepareLog` keeps.
 -/
 def prepareArsinhPositive (argument : ℚ) (levels : Nat) (hpositive : 0 < argument) :
     Enclosure.Comparison.Prepared :=

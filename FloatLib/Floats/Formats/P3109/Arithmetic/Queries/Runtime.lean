@@ -13,8 +13,8 @@ public import FloatLib.Floats.Formats.P3109.Arithmetic.Runtime -- shake: keep (p
 
 Format queries give you the descriptor and its distinguished encoded values. Classification and
 adjacent-value operations look at the code itself, so their cost doesn't depend on the decoded
-exponent. Two cases are worth knowing. `maxSubnormalOf` returns NaN at precision one, where there
-are no subnormals. And `nextGreaterThan` maps positive infinity to NaN, as `nextLessThan` does
+exponent. Two cases are worth knowing. `MaxSubnormalOf` returns NaN at precision one, where there
+are no subnormals. And `NextGreaterThan` maps positive infinity to NaN, as `NextLessThan` does
 negative infinity, which differs on purpose from IEEE `nextUp` and `nextDown`.
 
 Reference: P3109 unapproved interim report v4.1 (14 September 2026),

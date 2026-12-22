@@ -32,8 +32,11 @@ remainder bounds (`Enclosure.expSmall`, `Enclosure.sin`, `Enclosure.cos`, `Enclo
 and `Enclosure.atanSmall`). Their width relative to the part is a power of the argument, four
 orders beyond the working precision of the format. An enclosure that is tight for the format
 (`isTight`) separates the part from the representable numbers next to it, and the rounding
-needs no exact comparison. The degree falls as the argument gets smaller: a subnormal argument
-takes a polynomial of degree four.
+needs no exact comparison. The degree parameter is four more than the terms that the working
+precision needs at the size of the argument (`smallDegree`), so among the powers of two it falls as
+the argument gets smaller: to five for a binary16 subnormal, and to four for a binary64 one. At the
+size zero it takes the terms of the full precision. It need not be the degree of the polynomial: at
+the parameter four the sine has degree three and the arctangent degree nine.
 
 * `smallDegree`: the degree for an argument of a given size;
 * `smallProduct?`: `growth a * trig b` for `|a| ≤ 1 / 16` and `|b| ≤ 1 / 16`, the parts of

@@ -38,6 +38,12 @@ namespace FloatLib.Floats.Formats.OCP.MX.Standard
 
 open FloatLib.Numerics
 
+/-- The FP8 profiles E5M2 and E4M3, the only ones with words that are not finite, and so the only
+ones whose OVF conversion differs from SAT (§5.3.1, Table 3). -/
+def Profile.isFP8 : Profile → Bool
+  | .e5m2 | .e4m3 => true
+  | _ => false
+
 namespace Element
 
 /-- All finite element words paired with their exact rational values. -/
@@ -95,14 +101,22 @@ def overflow (profile : Profile) (negative : Bool) : Element profile :=
   | other => endpoint other negative
 
 /--
-FP8 overflow after nearest-even rounding.
-The E4M3 midpoint 464 rounds to the even finite 448, and the E5M2 midpoint 61440 overflows.
+Overflow after nearest-even rounding (§§5.3.1-5.3.4; OFP8 1.0, §5.2.1, Table 3): rounded to the
+element precision with an unbounded exponent range, the input lies outside the finite range.
+At the midpoint of an endpoint and the next point beyond it the tie goes to the even code: the
+E4M3 midpoint 464 rounds to the even 448 and the INT8 midpoint `-257 / 128` to the even `-2`,
+while the midpoints 61440 (E5M2), 30 (E3M2), `31 / 4` (E2M3), 7 (E2M1) and `255 / 128` (INT8)
+overflow. `Conversion.status` reports this overflow for all six profiles. The conversion uses it
+only for FP8 under OVF (`Profile.isFP8`); the other profiles saturate in both modes.
 -/
 def roundsOut (profile : Profile) (input : Rat) : Bool :=
   match profile with
   | .e4m3 => 464 < |input|
   | .e5m2 => 61440 ≤ |input|
-  | _ => false
+  | .e3m2 => 30 ≤ |input|
+  | .e2m3 => 31 / 4 ≤ |input|
+  | .e2m1 => 7 ≤ |input|
+  | .int8 => 255 / 128 ≤ input || input < -257 / 128
 
 /-- OCP MX v1.0, §5.3: exceptional-input and overflow dispatch with a supplied finite converter. -/
 def quantizeWith (profile : Profile) (finite : SignedRat → Element profile)
@@ -110,7 +124,7 @@ def quantizeWith (profile : Profile) (finite : SignedRat → Element profile)
     (overflow : OverflowMode := .saturate) : Element profile :=
   match value with
   | .finite input =>
-      if overflow = .native && roundsOut profile input.value then
+      if overflow = .native && profile.isFP8 && roundsOut profile input.value then
         Element.overflow profile input.negative
       else finite input
   | .infinity negative =>
@@ -128,10 +142,12 @@ def quantize (profile : Profile) (value : NumericalValue SignedRat)
     (overflow : OverflowMode := .saturate) : Element profile :=
   quantizeWith profile (quantizeFinite profile) value overflow
 
-/-- Numerical element contract, with the FP8 after-rounding overflow alternative. -/
+/-- Numerical element contract: nearest-even (`Quantizes`), except that under OVF an FP8 input
+that overflows after rounding (`roundsOut`) is stored as `Element.overflow`, the E5M2 infinity or
+the E4M3 NaN of its sign. For FP6, FP4 and INT8 it is `Quantizes` in both modes. -/
 def QuantizesWith {profile : Profile} (overflow : OverflowMode) (input : SignedRat)
     (word : Element profile) : Prop :=
-  if overflow = .native ∧ roundsOut profile input.value = true then
+  if overflow = .native ∧ profile.isFP8 = true ∧ roundsOut profile input.value = true then
     word = Element.overflow profile input.negative
   else Quantizes input word
 

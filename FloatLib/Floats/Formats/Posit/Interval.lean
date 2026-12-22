@@ -15,7 +15,7 @@ public import FloatLib.Numerics.Enclosure.Interval.Runtime
 
 `intervalRounding` brackets an exact rational between two adjacent posit words, at any supported
 width. It gets the bracket from the monotone-code bisection, because nothing promises that the
-nearest posit rounder rounds outward. A negative input reuses the positive bounds, reversed and
+posit rounder of §4.1 rounds outward. A negative input reuses the positive bounds, reversed and
 negated, and an input that a posit represents gets a point enclosure.
 
 At the extremes this differs from ordinary posit rounding. A small positive value is

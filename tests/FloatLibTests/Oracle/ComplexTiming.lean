@@ -122,7 +122,7 @@ public def run : IO Unit := do
   for (label, a, b) in [("huge", hugeA, hugeA), ("tiny", tinyA, 2 * tinyA)] do
     for n in [0, 2, 4, 5, 6, 7] do
       timeIt s!"expLadder {label} level {n}" 2 fun i =>
-        bits (TanhComparison.expLadder (-(2 * a) + i) n)
+        bits (ElementaryComparison.expLadder 32 (-(2 * a) + i) n)
       timeIt s!"sin intervals {label} level {n}" 2 fun i =>
         bits (ProductComparison.Trig.sin.intervals (2 * b + i) n)
     if ha : a ≠ 0 then

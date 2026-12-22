@@ -54,9 +54,6 @@ namespace Model
 
 namespace Transcendentals
 
-/-- Bits kept beyond the destination precision by trigonometric argument reduction. -/
-alias trigGuardBits := defaultGuardBits
-
 /-- Window doublings allowed after the first attempt of trigonometric reduction. -/
 def trigReductionFuel : Nat := 4
 
@@ -206,7 +203,7 @@ the Taylor coefficients, and the reduction itself reads the constants cache of
   `sinCosWithProvider` handles tiny format values before calling this function, so this branch
   serves direct dyadic calls.
 * Other arguments below three quarters evaluate the polynomials on the exact argument.
-* Larger ones are reduced by `reduceQuarterTurns?` with `fracWidth + 1 + trigGuardBits` relative
+* Larger ones are reduced by `reduceQuarterTurns?` with `fracWidth + 1 + defaultGuardBits` relative
   bits.
 
 The polynomials take the terms that `trigTaylorTerms` asks for at the exponent of the reduced
@@ -225,7 +222,7 @@ def sinCosScaledWith (fmt : FloatFormat) (config : Config)
   else if leading < -(Int.ofNat (fmt.fracWidth + 2)) then
     (tinySine fmt config value leading, posOne fmt)
   else
-    let bits := fmt.fracWidth + 1 + trigGuardBits
+    let bits := fmt.fracWidth + 1 + defaultGuardBits
     let reduced :=
       if belowThreeQuarters value.significand leading then
         some (0, { value with negative := false })

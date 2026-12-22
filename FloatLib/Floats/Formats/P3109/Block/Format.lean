@@ -22,8 +22,9 @@ The chapter 5 operations agree with the general format where both multiply and d
 values:
 
 * `Block.convertTo_lane`: conversion to a block at a finite nonzero scale stores, in each lane,
-  the code the element codec stores for the exact scaled input. This is the rule
-  `CodedFormat.elements_quantize` states for the general quantizer.
+  the code the element codec under that lane's policy stores for the exact scaled input. With one
+  rounding mode for the whole block this is the rule `CodedFormat.elements_quantize` states for the
+  general quantizer.
 * `Block.decode_lane`: under a finite scale of either sign, zero included, decoding a lane
   (§5.4.1) is `Tensor.decode`.
 * `Block.dotExact_eq`: under finite scales, the exact dot product of two blocks (§5.6.2) is
@@ -78,19 +79,19 @@ variable {Scale ScaleExact : Type} [ExecFloat.ExactDecoder Scale ScaleExact]
   [ExecFloat.ExactMap ScaleExact Rat]
 
 /--
-Conversion to a block (§5.5.2) at a finite nonzero scale `σ`, with one rounding mode for the
-block: each lane stores the code the element codec stores for the exact scaled input `x / σ`.
+Conversion to a block (§5.5.2) at a finite nonzero scale `σ`: each lane stores the code the element
+codec under that lane's policy stores for the exact scaled input `x / σ`. Under one rounding mode
+for the block (`BlockRounding.scalar`) every lane uses the same codec, the element codec of
+`Block.format`. Under one stochastic word per lane (§5.3) each lane uses its own word.
 -/
-theorem convertTo_lane (elementFormat : Format) (policy : ProjectionPolicy)
+theorem convertTo_lane (elementFormat : Format) (policy : BlockPolicy length)
     (values : Vector Rat length) (scale : Scale) {σ : ℚ}
     (hσ : Mixed.decode scale = .finite σ) (hσ0 : σ ≠ 0) (lane : Fin (length : ℕ)) :
-    (ConvertToBlock (Destination.p3109 elementFormat) ⟨.scalar policy.rounding, policy.saturation⟩
-        values scale).values[lane.val] =
-      (elementFormat.codec policy).encode (SignedRat.ofRat (values[lane.val] / σ)) := by
+    (ConvertToBlock (Destination.p3109 elementFormat) policy values scale).values[lane.val] =
+      (elementFormat.codec (policy.at lane)).encode (SignedRat.ofRat (values[lane.val] / σ)) := by
   have hvalue : Mixed.decode values[lane.val] = NumericalValue.finite values[lane.val] := rfl
   simp only [ConvertToBlock, project, Vector.getElem_ofFn, Vector.getElem_map, hσ, hvalue,
     normalize_finite _ _ hσ0, SignedRat.value_ofRat]
-  rfl
 
 /-- The exceptional class of a decoded word is the report's NaN. -/
 private theorem exceptional_eq_nan {Source SourceExact : Type}

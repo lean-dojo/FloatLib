@@ -88,7 +88,7 @@ The `PlanningLatency` scope favors a single call. A local [[FloatLib.Floats.Exec
 | --- | --- |
 | Byte, at most eight encoded bits | Exhaustive value tables where the policy can accommodate them |
 | IEEE layout fitting in 64 bits | Word kernels subject to operation-specific bounds, with dedicated software kernels for binary32 and binary64 |
-| IEEE layout with more than 64 fraction bits and at most 128 encoded bits | Two-word kernels |
+| IEEE layout with more than 64 fraction bits and at most 128 encoded bits | Two-word kernels, for square root and FMA within their bounds on the fraction and exponent fields |
 | IEEE layout above 128 bits, with at most 32 exponent bits and limb storage | Wide-limb kernels |
 | Every descriptor | Exact baseline, including fallback for inputs a specialized kernel declines |
 

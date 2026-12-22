@@ -100,7 +100,8 @@ One enclosure of `growth a * trig b` for `|a| ≤ growthCap fmt`. At a small arg
 Taylor enclosure `smallProduct?`. Elsewhere the unbounded factor comes from the grid
 exponential, on a grid finer by the number of bits that `exp (-|a|)` lies below one, so that a
 small result keeps its relative accuracy, and the bounded factor from
-`ProductComparison.trigBounds?`, which keeps its relative accuracy at an angle of any size.
+`ProductComparison.trigBounds?`, which aims at a relative accuracy that does not depend on the
+size of the angle.
 -/
 def productEnclosure? (fmt : FloatFormat) (growth : Growth) (trig : Trig) (a b : Rat) :
     Option RationalInterval :=

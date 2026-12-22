@@ -15,11 +15,17 @@ public meta import FloatLib.Floats.Formats.BinaryInterchange
 
 `cases` holds concrete results of `Model.formatOfAddition` and its siblings with operands in
 binary64 and binary16 and the destination binary32: one rounding where a cast after the
-operation rounds twice, the special cases, and the flags. `rootCases` compares the formatOf
-square root in one format with `Model.sqrt`, value, flags and ternary value, on every encoding
-of E5M2, E4M3, E4M3FNUZ and E2M1 in six rounding directions. Compiled evaluation checks both
-when this module is elaborated. `tests/oracles/ieee2019.sh` compares the operations
-exhaustively on small formats.
+operation rounds twice, the special cases, and the flags. Four of them take operands of a layout
+with a 40-bit exponent field, whose exact sum or difference with one and whose square root would
+need integers of about `2 ^ 39` bits. `encodingCases` holds special cases in destinations without
+NaNs or infinities, with the flags of `cast`: a NaN operand of a sum, a square root and
+`Model.scaledProd`, an infinite operand of a sum, a product and a square root, a division by zero,
+and subtraction of the zero of a format with one zero, which counts as a positive zero and is
+negated exactly. The difference, the quotient and the fused multiply-add deliver a special result
+as the sum and the product do. `rootCases` compares the formatOf square root in one format with
+`Model.sqrt`, value, flags and ternary value, on every encoding of E5M2, E4M3, E4M3FNUZ and E2M1
+in six rounding directions. Compiled evaluation checks the three lists when this module is
+elaborated. `tests/oracles/ieee2019.sh` compares the operations exhaustively on small formats.
 
 The second half applies the theorems to the interchange formats and to the eight-bit formats.
 -/
@@ -38,10 +44,10 @@ def b64 (bits : Nat) : Model FloatFormat.binary64 := Model.ofNatBits bits
 def b16 (bits : Nat) : Model FloatFormat.binary16 := Model.ofNatBits bits
 
 /--
-The encoding of a binary32 result and its flags as the sum of invalid 1, divideByZero 2,
-overflow 4, underflow 8 and inexact 16.
+The encoding of a result and its flags as the sum of invalid 1, divideByZero 2, overflow 4,
+underflow 8 and inexact 16.
 -/
-def result (outcome : IEEEOutcome FloatFormat.binary32) : Nat × Nat :=
+def result {fmt : FloatFormat} (outcome : IEEEOutcome fmt) : Nat × Nat :=
   (outcome.value.toNatBits,
     (if outcome.status.invalid then 1 else 0) + (if outcome.status.divideByZero then 2 else 0) +
       (if outcome.status.overflow then 4 else 0) + (if outcome.status.underflow then 8 else 0) +
@@ -55,6 +61,15 @@ def quarterUlp : Model FloatFormat.binary64 := b64 0x3C90000000000000
 
 /-- `(1 + 2 ^ -24) ^ 2 + 2 ^ -52` in binary64: its root is just above a binary32 midpoint. -/
 def aboveMidpointSquare : Model FloatFormat.binary64 := b64 0x3FF0000020000011
+
+/-- `FloatFormat.ieee 40 10`, whose exponents reach about `±2 ^ 39`. -/
+abbrev wide : FloatFormat := .ieee 40 10
+
+/-- One in `wide`. -/
+def wideOne : Model wide := Model.ofNatBits 0x1FFFFFFFFFC00
+
+/-- The least subnormal value of `wide`, `2 ^ (-2 ^ 39 - 8)`. -/
+def wideTiny : Model wide := Model.ofNatBits 1
 
 /--
 The cases: a name and whether the case holds. In binary64 `0x3FF0000000000000` is one and
@@ -119,7 +134,60 @@ def cases : List (String × Bool) :=
     ("the root of -inf is invalid", result (formatOfSquareRoot FloatFormat.binary32
         (b64 0xFFF0000000000000)) == (0x7FC00000, 1)),
     ("the root of a signaling NaN of binary16 is that NaN quieted, with invalid",
-      result (formatOfSquareRoot FloatFormat.binary32 (b16 0x7D00)) == (0x7FC00100, 1)) ]
+      result (formatOfSquareRoot FloatFormat.binary32 (b16 0x7D00)) == (0x7FC00100, 1)),
+    ("one plus the least subnormal of a 40-bit exponent field rounds up to the next binary32 value",
+      result (formatOfAddition FloatFormat.binary32 wideOne wideTiny .up) == (0x3F800001, 16)),
+    ("the square of that least subnormal plus one rounds up the same way",
+      result (formatOfFusedMultiplyAdd FloatFormat.binary32 wideTiny wideTiny wideOne .up) ==
+        (0x3F800001, 16)),
+    ("one minus that least subnormal rounds down to the binary32 value below one",
+      result (formatOfSubtraction FloatFormat.binary32 wideOne wideTiny .down) == (0x3F7FFFFF, 16)),
+    ("the root of that least subnormal rounds up to the least binary32 subnormal, tiny",
+      result (formatOfSquareRoot FloatFormat.binary32 wideTiny .up) == (0x00000001, 24)) ]
+
+/-- The zero of E4M3FNUZ, the one zero of a format with one zero. -/
+def fnuzZero : Model FloatFormat.e4m3fnuz := Model.ofNatBits 0
+
+/-- The flags of a scaled product, as in `result`. -/
+def scaledFlags {fmt : FloatFormat} (outcome : ScaledProduct (Model fmt)) : Nat × Nat :=
+  (outcome.product.toNatBits,
+    (if outcome.status.invalid then 1 else 0) + (if outcome.status.divideByZero then 2 else 0) +
+      (if outcome.status.overflow then 4 else 0) + (if outcome.status.underflow then 8 else 0) +
+      (if outcome.status.inexact then 16 else 0))
+
+/--
+Destinations of another encoding, with the flags of `cast`: E2M1 has neither NaNs nor
+infinities, E4M3 a NaN and no infinity, and E4M3FNUZ one NaN and one zero. In binary16
+`0x7E00` is a quiet NaN, `0x7C00` and `0xFC00` the infinities, `0x3C00` one and `0x8000` the
+negative zero.
+-/
+def encodingCases : List (String × Bool) :=
+  [ ("a quiet NaN plus 1 in E2M1, which has no NaN, is +0 with invalid",
+      result (formatOfAddition FloatFormat.e2m1 (b16 0x7E00) (b16 0x3C00)) == (0x0, 1)),
+    ("the root of a quiet NaN in E2M1 is +0 with invalid",
+      result (formatOfSquareRoot FloatFormat.e2m1 (b16 0x7E00)) == (0x0, 1)),
+    ("the scaled product of a quiet NaN in E2M1 is +0 with invalid",
+      scaledFlags (scaledProd FloatFormat.e2m1 #[b16 0x7E00]) == (0x0, 1)),
+    ("+inf plus 1 in E2M1 is its largest value 6 with overflow and inexact",
+      result (formatOfAddition FloatFormat.e2m1 (b16 0x7C00) (b16 0x3C00)) == (0x7, 20)),
+    ("+inf times 1 in E4M3, which has no infinity, is its NaN with overflow and inexact",
+      result (formatOfMultiplication FloatFormat.e4m3 (b16 0x7C00) (b16 0x3C00)) == (0x7F, 20)),
+    ("-inf times 1 in E4M3FNUZ is its one NaN with overflow and inexact",
+      result (formatOfMultiplication FloatFormat.e4m3fnuz (b16 0xFC00) (b16 0x3C00)) ==
+        (0x80, 20)),
+    ("the root of +inf in E4M3 is its NaN with overflow and inexact",
+      result (formatOfSquareRoot FloatFormat.e4m3 (b16 0x7C00)) == (0x7F, 20)),
+    ("1 / 0 in E2M1 is 6 with divideByZero alone, as Model.div gives in E2M1",
+      result (formatOfDivision FloatFormat.e2m1 (b16 0x3C00) (b16 0x0000)) == (0x7, 2)),
+    ("-0 minus the zero of E4M3FNUZ in binary16 is -0",
+      result (formatOfSubtraction FloatFormat.binary16 (b16 0x8000) fnuzZero) == (0x8000, 0)),
+    ("the zero of E4M3FNUZ minus itself in binary16 is +0 to nearest",
+      result (formatOfSubtraction FloatFormat.binary16 fnuzZero fnuzZero) == (0x0000, 0)),
+    ("the zero of E4M3FNUZ minus itself in binary16 toward negative is -0",
+      result (formatOfSubtraction FloatFormat.binary16 fnuzZero fnuzZero .down) == (0x8000, 0)),
+    ("the scaled product of -0 minus the zero of E4M3FNUZ in binary16 is -0",
+      ((scaledProdDiff FloatFormat.binary16 #[b16 0x8000] #[fnuzZero]).toOption.map scaledFlags)
+        == some (0x8000, 0)) ]
 
 /-- Whether two outcomes have the same value, the same flags and the same ternary value. -/
 def same {fmt : FloatFormat} (left right : IEEEOutcome fmt) : Bool :=
@@ -149,11 +217,11 @@ def rootCases : List (String × Bool) :=
           same (formatOfSquareRoot fmt x mode) (sqrt x (mode := mode) (status := true)))
 
 #eval show IO Unit from do
-  let failures := (cases ++ rootCases).filter fun entry => !entry.2
+  let failures := (cases ++ encodingCases ++ rootCases).filter fun entry => !entry.2
   unless failures.isEmpty do
     throw <| IO.userError s!"formatOf cases that fail: {failures.map (·.1)}"
-  IO.println <| s!"{cases.length} cases of the formatOf operations hold, and the square root " ++
-    s!"agrees with Model.sqrt in {rootCases.length} cases"
+  IO.println <| s!"{cases.length + encodingCases.length} cases of the formatOf operations " ++
+    s!"hold, and the square root agrees with Model.sqrt in {rootCases.length} cases"
 
 /-! ## The theorems on the interchange formats -/
 

@@ -23,14 +23,17 @@ namespace FloatLib.Floats.Formats.BinaryInterchange
 namespace Model
 namespace FmaBackend
 
-/-- Use the fixed-limb FMA when eligible, otherwise use the word dispatcher. -/
+/--
+Use the fixed-limb FMA on the layouts it serves (`NativePair.FmaEligible`), otherwise use the word
+dispatcher.
+-/
 @[inline] def dispatch {fmt : FloatFormat}
     (x y z : Model fmt) : Model fmt :=
   -- Keep one fallback call to `word`. The fixed-format guard lets specialization discard
   -- the pair probe for binary32 and binary64, neither of which is pair-eligible.
   let fast : Option (Model fmt) :=
     if FloatFormat.IsBinary32 fmt ∨ FloatFormat.IsBinary64 fmt then none
-    else if _hpair : NativePair.Eligible fmt then NativePair.fmaFinite? x y z
+    else if NativePair.FmaEligible fmt then NativePair.fmaFinite? x y z
     else none
   match fast with
   | some result => result

@@ -223,7 +223,7 @@ def exact500 : FloatLib.Numerics.Dyadic :=
 -- 7
 ```
 
-Native overflow gives 127, the NaN word, and saturation 126, which is 448, while E2M1 has no NaN and saturates either way, to 6. The `0` supplies the entropy argument for stochastic rounding. To see what uniform entropy would mean, suppose the supplied residue is uniform modulo the denominator of the discarded fraction. Then rounding the magnitude up with probability equal to that fraction preserves its mean. Restoring the sign gives the signed input back in expectation. The API takes a natural number, not a random source. This expectation holds before overflow, saturation or flush to zero changes the result. Flush to zero sends a result that rounds to a subnormal to the zero of the same sign. Here's the smallest E4M3 subnormal both ways:
+Native overflow gives 127, the NaN word, and saturation 126, which is 448, while E2M1 has no NaN and saturates either way, to 6. The `0` supplies the entropy argument for stochastic rounding. The rounder writes the magnitude in units of the output spacing as an unreduced fraction $n/d$ (`alignedRatio`) and takes the upper neighbour when the entropy modulo $d$ is below $n \bmod d$. To see what uniform entropy would mean, suppose the supplied residue is uniform modulo $d$. Then the magnitude is rounded up with probability equal to its discarded fraction, which preserves its mean. Restoring the sign gives the signed input back in expectation. Here $d$ is the input's own denominator times a power of two, not the denominator of the discarded fraction: for the binary32 value $0.1 = 13421773/2^{27}$ it is $2^{27}$ in every output format, so 16-bit entropy words are not uniform modulo $d$, and into E4M3 every one of them rounds up. The API takes a natural number, not a random source. This expectation holds before overflow, saturation or flush to zero changes the result. Flush to zero sends a result that rounds to a subnormal to the zero of the same sign. Here's the smallest E4M3 subnormal both ways:
 
 ```lean
 def minE4M3Subnormal : FloatLib.Numerics.Dyadic :=
@@ -251,7 +251,7 @@ Nearest keeps code 1, flush to zero gives code 0, and the theorem says the neare
 
 ## Arithmetic on one-byte types
 
-Executable arithmetic uses the one-byte types in `FloatLib.Floats`, one per named small format, such as `E4M3`, `E5M2`, `E2M1` and `E4M3FNUZ`. They're distinct types, so mixing E5M2 and E5M2FNUZ takes a conversion. At eight bits or fewer, addition, subtraction, multiplication, division and square root are exhaustive lookup tables, like a times table, each a [[FloatLib.Floats.ExecFloat.Backend.TinyTable.CertifiedBinary]] or its unary cousin with a proof that it equals the reference specification. An FMA (fused multiply-add) table would need 16,777,216 entries, so the FP8 and FNUZ types use the proved generic single-rounding kernel, the general arithmetic code. Here are a few operations on bytes:
+Executable arithmetic uses the one-byte types in `FloatLib.Floats`, one per named small format, such as `E4M3`, `E5M2`, `E2M1` and `E4M3FNUZ`. They're distinct types, so mixing E5M2 and E5M2FNUZ takes a conversion. At eight bits or fewer, under the balanced and throughput planning profiles, addition, subtraction, multiplication, division and square root are exhaustive lookup tables, like a times table, each a [[FloatLib.Floats.ExecFloat.Backend.TinyTable.CertifiedBinary]] or its unary cousin with a proof that it equals the reference specification. The latency profile computes them with the exact arithmetic baseline. An FMA (fused multiply-add) table would need 16,777,216 entries, so the FP8 and FNUZ types use the proved generic single-rounding kernel, the general arithmetic code. Here are a few operations on bytes:
 
 ```lean
 open FloatLib.Floats
@@ -340,7 +340,7 @@ def activations : Block4 where
 -- FloatLib.Numerics.NumericalValue.exceptional .nan
 ```
 
-The exact dot product is $1 + \tfrac34 - 3 - 3 = -\tfrac{17}{4}$, which bfloat16 holds exactly. E4M3 gives $-4$, because its spacing there is $\tfrac12$ and the tie goes to the even neighbour. A NaN scale makes every position of its block NaN, so the last dot is NaN. [Figure 7.2](#/chapter/low-precision-formats-for-machine-learning/figure-ch13-mx-block) draws the computation.
+The exact dot product is $1 + \tfrac34 - 3 - 3 = -\tfrac{17}{4}$, which bfloat16 holds exactly. E4M3 gives $-4$, because its spacing there is $\tfrac12$ and the tie goes to the even neighbour. A NaN scale makes every position of its block NaN, so the last dot is NaN. `OCP.MX.Dot .e4m3` turns it into E4M3's own NaN, the code 127, and an infinite dot into a NaN too, 127 or 255 by its sign, since E4M3 has no infinity. [Figure 7.2](#/chapter/low-precision-formats-for-machine-learning/figure-ch13-mx-block) draws the computation.
 
 ![A flow diagram. Two boxes at the top hold the weights (1, 3, −3/2, 6) times 2^-2, equal to (1/4, 3/4, −3/8, 3/2), with scale code 125, and the activations (2, 1/2, 4, −1) times 2^1, equal to (4, 1, 8, −2), with scale code 128. Arrows lead to the lane products (1, 3/4, −3, −3) and on to the exact sum −17/4, from which two arrows labelled round lead to bfloat16, −17/4, and to E4M3, −4](assets/ch13-mx-block.png "A dot product of two blocks of four E2M1 elements, each block with its own shared E8M0 scale. The lane products and their sum are exact, and each output format rounds that one sum once. bfloat16 holds −17/4 exactly, and E4M3 returns −4 because the sum is a tie that goes to the even neighbour.")
 
@@ -373,7 +373,7 @@ def clipped := (Standard.format (fun _ : Fin 32 => ()) .e4m3).quantize
 -- (some (-8), 7 / 4)
 ```
 
-E4M3 ends at 448, so saturation reconstructs $448\cdot2^{-8}=7/4$, an error of $1/8$, where $2^{-7}$ would have represented $15/8$ exactly. So our error theorem fixes the scale first. [[FloatLib.Floats.Formats.Block.CodedFormat.value_quantize]] proves the stored values are one rounding of each input in the element format scaled by the selected scale, for every format and policy, and at a finite selected scale [[FloatLib.Floats.Formats.OCP.MX.Standard.abs_value_quantize_sub_le]] proves each saturated lane has the smallest absolute reconstruction error among all finite element words **at that scale**. [[FloatLib.Floats.Formats.Block.mx_scaled_max]] gives the binade of the scaled maximum, and the element proofs give exactness for representable inputs and the even choice on ties.
+E4M3 ends at 448, so saturation reconstructs $448\cdot2^{-8}=7/4$, an error of $1/8$, where $2^{-7}$ would have represented $15/8$ exactly. So our error theorem fixes the scale first. [[FloatLib.Floats.Formats.Block.CodedFormat.value_quantize]] proves the stored values are one rounding of each input in the element format scaled by the selected scale, for every format and policy, and at a finite selected scale [[FloatLib.Floats.Formats.OCP.MX.Standard.abs_value_quantize_sub_le]] proves each saturated lane has the smallest absolute reconstruction error among all finite element words **at that scale**. [[FloatLib.Floats.Formats.Block.mx_scaled_max]] gives the binade of the scaled maximum of a nonzero block whose scale exponent is inside E8M0's range $[-127, 127]$, and the element proofs give exactness for representable inputs and the even choice on ties.
 
 Beyond that, the choices are ours:
 
@@ -382,7 +382,7 @@ Beyond that, the choices are ours:
 | All-zero block | Scale one |
 | Requested exponent below $-127$ | Clamped |
 | Requested exponent above 127 | NaN scale |
-| A nonfinite input | Rejected by the conversion; the quantizer takes finite inputs |
+| A nonfinite input | `ExecFloat.Block.Conversion.run` rejects it. `Standard.Conversion.run` stores NaN scales in every block and reports `mappedSpecial`: its input is one value for the whole tensor, so a single infinite or NaN element can't be passed, or kept to its block |
 | FP8 elements overflow | Saturate by default, or `(overflow := .native)` |
 | FP4, FP6 and INT8 elements overflow | Always saturate |
 
@@ -441,8 +441,8 @@ Above 2048 the spacing of binary16 is two, and the tie goes to the even signific
 | Case | Result |
 | --- | --- |
 | Exact-zero sum, the empty dot among them | Positive zero |
-| Negative sum that underflows | Keeps its sign |
-| NaN scale | NaN |
+| Negative sum that underflows | Keeps its sign, or positive zero in a format with only one zero (E4M3FNUZ, E5M2FNUZ) |
+| NaN scale | NaN, or positive zero in a format without one (E2M1, E2M3, E3M2) |
 | Zero times infinity, or adding opposite infinities | Invalid |
 
 ## Scope of the error bounds
@@ -627,9 +627,9 @@ A rounded value between `minFinite` and `maxFinite` passes. Outside that range, 
 
 | Saturation mode | A finite value that rounds above the largest finite datum | An infinite input |
 | --- | --- | --- |
-| `none`, the default | Positive infinity in an extended format, NaN in a finite one, but the largest finite value when rounding toward zero or toward negative, as in IEEE 754 | Stays infinite where the format has an infinity, NaN otherwise |
+| `none`, the default | Positive infinity in an extended format, NaN in a finite one, but the largest finite value when rounding toward zero or toward negative, as in IEEE 754 | Stays infinite where the format has that infinity, NaN otherwise, so negative infinity is NaN in an unsigned format |
 | `finite` | The nearest finite endpoint | The nearest finite endpoint |
-| `propagate` | The nearest finite endpoint | Passes through when the format has an infinity, otherwise the nearest finite endpoint |
+| `propagate` | The nearest finite endpoint | Passes through when the format has that infinity, otherwise the nearest finite endpoint |
 
 Consider converting 300 to a format whose largest finite value is 224.
 
@@ -687,7 +687,7 @@ Precision isn't the problem for 240. Its fields would spell `0 1111 111`, the in
 -- 127
 ```
 
-By default it becomes NaN, code 128, and the others give 127, the nearest finite endpoint. Unsigned formats have lower endpoint zero, so a negative input becomes NaN by default, and zero under finite saturation or a directed mode that rounds toward it. Here's -1:
+By default it becomes NaN, code 128, and the others give 127, the nearest finite endpoint. Unsigned formats have lower endpoint zero. Rounding comes first, so a negative input that rounds to zero gives zero, as one of magnitude at most half the least subnormal does under nearest-even. Any other negative input becomes NaN by default, and zero under finite saturation or a directed mode that rounds toward it. Here's -1:
 
 ```lean
 def minusOne : Numerics.Dyadic := { negative := true, significand := 1, exponent := 0 }
@@ -762,15 +762,15 @@ Here 3/16 comes back unchanged. The quantum near one third is $2^{-5}$, so neare
 
 | Flag | Raised in a P3109 conversion when |
 | --- | --- |
-| `inexact` | The returned datum differs from the exact input |
-| `overflow` | The value rounded in the requested mode lies outside the finite interval, whatever the saturation mode |
-| `underflow` | A nonzero input is below the least positive datum in magnitude, narrower than IEEE tininess |
+| `inexact` | A finite input isn't returned exactly: the datum differs from it or isn't finite |
+| `overflow` | A finite input rounded in the requested mode lies outside the finite interval, whatever the saturation mode |
+| `underflow` | A nonzero finite input is below the least positive datum in magnitude, narrower than IEEE tininess |
 | `saturated` | Saturation moved the rounded result to a finite endpoint |
 | `mappedSpecial` | A special input's class changed in projection |
 | `invalid` | The source is a signaling NaN, which also gives the single NaN |
 | `wrapped` | Never, in a P3109 projection |
 
-We can apply this policy to 232:
+An infinite or NaN input raises only `saturated`, `mappedSpecial` and `invalid`. So positive infinity into `binary8p4se` under finite saturation gives 224 with `saturated` and `mappedSpecial`, and no `inexact` or `overflow`. We can apply this policy to 232:
 
 ```lean
 #eval ExecFloat.convert (target := B8P4SE) (232 : Rat)
@@ -819,7 +819,7 @@ example : StrictMono (fun bits => (binary8p4se.decodePositiveFinite bits).toRat)
 
 In order: the round trip, `decode_project` and its rational twin, and the ordering of positive codes.
 
-The [direction and error proofs](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Projection/Direction.lean) say which multiple of $2^Q$ the six deterministic modes of the dyadic kernel pick before saturation. Directed modes never cross the input and stay within one quantum. Nearest modes stay within half a quantum, by [[FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_nearest_abs_sub_le]] and its ties-away twin, with ties going to the larger magnitude or the even code, $P = 1$ included. Round-to-odd stays within one quantum. For $P > 1$ an inexact result has an odd significand; at $P = 1$ the rule uses code parity instead. Three of them in Lean:
+The [direction and error proofs](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Projection/Direction.lean) say which multiple of $2^Q$ the six deterministic modes of the dyadic kernel pick before saturation. Directed modes never cross the input and stay within one quantum. Nearest modes stay within half a quantum, by [[FloatLib.Floats.Formats.P3109.Format.roundFiniteToPrecision_nearest_abs_sub_le]] and its ties-away twin, with ties going to the larger magnitude, or for nearest-even to the lower candidate exactly when its code parity is even, $P = 1$ included. Round-to-odd stays within one quantum. For $P > 1$ an inexact result has an odd significand; at $P = 1$ the rule uses code parity instead. Three of them in Lean:
 
 ```lean
 example (format : P3109.Format) (value : Numerics.Dyadic) :
@@ -854,7 +854,7 @@ $$
 
 are all representable. In two steps the default policy overflows 256 to infinity and stays there, while finite saturation clamps it to 224 and ends at zero. `fma` forms $xy+z$ before any rounding or saturation and gets 32 either way, and for finite operands the [arithmetic theorem](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Arithmetic/Proof.lean) `decode_fma_finite` says its output is the same datum as projecting the exact $x y + z$ once.
 
-`ExecFloat.P3109.Add`, `sub`, `mul`, `div` and `fma` take `(target := ...)`, by default the operands' format, plus `mode` and `saturation`. Each forms the exact rational result before projecting, with division's finite quotient rule needing a nonzero denominator. The exceptional cases follow the P3109 model and are proved too: opposite infinities in addition, zero times infinity, and every division by zero give the single NaN, with no IEEE signaling metadata or status flags. `square` provably equals multiplication for every target and policy. A literal such as `(1.5 : B8P4SE)` rounds once by the default policy, and `==` is numerical, so NaN is unequal to itself.
+`ExecFloat.P3109.Add`, `Subtract`, `Multiply`, `Divide` and `FMA` take `(target := ...)`, by default the operands' format, plus `mode` and `saturation`. Each forms the exact rational result before projecting, with division's finite quotient rule needing a nonzero denominator. The exceptional cases follow the P3109 model and are proved too: opposite infinities in addition, zero times infinity, and every division by zero give the single NaN, with no IEEE signaling metadata or status flags. `square` provably equals multiplication for every target and policy. A literal such as `(1.5 : B8P4SE)` rounds once by the default policy, and `==` is numerical, so NaN is unequal to itself.
 
 ### Rounding a square root
 
@@ -890,7 +890,7 @@ Binary8p1uf, the required instance for block scales, goes with `F4` or `F8` elem
 
 ## Comparisons and adjacent values
 
-Comparisons are unordered at NaN, even NaN with itself, so NaN never compares as less, equal or greater. `minimum` propagates NaN, `minimumNumber` can return the other operand and `minimumFinite` prefers a finite operand even over an infinity, and the [extrema proofs](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Arithmetic/Extrema/Proof.lean) cover them and their maximum twins, and the magnitude variants settle equal magnitudes by numerical order. At precision one, with no nonzero subnormals, `maxSubnormalOf` provably returns NaN. `nextGreaterThan` and `nextLessThan` step to a strictly greater or lesser datum, so above 224 in `binary8p4se` comes positive infinity, then NaN, because no greater datum exists. The proofs connect consecutive finite codes to numerical order with no value in between. Every operation in this section has decoding, projection, ordering and classification proofs, but they don't show compliance with every requirement of the interim report.
+Comparisons are unordered at NaN, even NaN with itself, so NaN never compares as less, equal or greater. `Minimum` propagates NaN, `MinimumNumber` can return the other operand and `MinimumFinite` prefers a finite operand even over an infinity, and the [extrema proofs](https://github.com/lean-dojo/FloatLib/blob/main/FloatLib/Floats/Formats/P3109/Arithmetic/Extrema/Proof.lean) cover them and their maximum twins, and the magnitude variants settle equal magnitudes by numerical order. At precision one, with no nonzero subnormals, `MaxSubnormalOf` provably returns NaN. `NextGreaterThan` and `NextLessThan` step to a strictly greater or lesser datum, so above 224 in `binary8p4se` comes positive infinity, then NaN, because no greater datum exists. The proofs connect consecutive finite codes to numerical order with no value in between. Every operation in this section has decoding, projection, ordering and classification proofs, but they don't show compliance with every requirement of the interim report.
 
 ## Inspecting a P3109 format
 
@@ -914,7 +914,7 @@ It reports the source specification, width, precision, signedness and datum set.
 
 ## P3109 operation coverage
 
-P3109 separates the stored format from the policy that projects a result into it. Width $K$, precision $P$, signedness and domain belong to the format, and rounding and saturation belong to the projection. We can use the table to trace a particular operation from the report to its definition in Lean. Our independent comparisons with formulas from Interim Report v4.1 include 9,818,928 projection cases, 635,040 elementary-function projections and 7,278,336 block cases. [Test methods and counts](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#the-standards-operations-and-the-complex-functions)
+P3109 separates the stored format from the policy that projects a result into it. Width $K$, precision $P$, signedness and domain belong to the format, and rounding and saturation belong to the projection. We can use the table to trace a particular operation from the report to its definition in Lean. Our independent comparisons with formulas from Interim Report v4.1 include 9,818,928 projection cases, 1,308,960 elementary-function projections and 7,278,336 block cases. [Test methods and counts](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#the-standards-operations-and-the-complex-functions)
 
 | Section | Operations | In FloatLib |
 | --- | --- | --- |
@@ -938,7 +938,7 @@ example :
   float_decide
 ```
 
-The report stops at the natural and base-two exponentials and logarithms, the trigonometric and hyperbolic functions, `Sqrt`, `RSqrt` and `Hypot`. IEEE 754-2019 recommends more in its clause 9.2, so we add `Exp10`, `Exp2MinusOne`, `Exp10MinusOne`, `Log10`, `Log2OnePlus`, `Log10OnePlus`, `Rootn`, `Cbrt`, `Pown`, `Pow`, `Powr` and `Compound` under `ExecFloat.P3109`, for every format, rounding mode and saturation mode, with the source and target formats we choose. These twelve are FloatLib's own, outside the report. They keep its conventions: one zero, one NaN, and NaN at a pole at zero, as `Recip` gives there. Each compares the exact real function with every rounding threshold of the destination, so nothing is rounded on the way, and we compare them with MPFR enclosures and exact rationals ([test methods](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#ieee-754-2019-additions)).
+The report stops at the natural and base-two exponentials and logarithms, the trigonometric and hyperbolic functions, `Sqrt`, `RSqrt` and `Hypot`. IEEE 754-2019 recommends more in its clause 9.2, so we add `Exp10`, `Exp2MinusOne`, `Exp10MinusOne`, `Log10`, `Log2OnePlus`, `Log10OnePlus`, `Rootn`, `Cbrt`, `Pown`, `Pow`, `Powr` and `Compound` under `ExecFloat.P3109`, for every format, rounding mode and saturation mode, with the source and target formats we choose. These twelve are FloatLib's own, outside the report. They keep its conventions: one zero, one NaN, a NaN operand gives NaN, and NaN at a pole at zero, as `Recip` gives there. So `Pow` of NaN to the power zero is NaN here, where IEEE 754-2019 returns one. Each compares the exact real function with every rounding threshold of the destination, so nothing is rounded on the way, and we compare them with MPFR enclosures and exact rationals ([test methods](https://github.com/lean-dojo/FloatLib/blob/main/tests/EXTERNAL.md#ieee-754-2019-additions)).
 
 Lean's kernel evaluates these operations on the encodings, with no rational number: an arithmetic operation of section 4.10 on operands of any formats, an extremum, the clamp, a comparison, a classification query or a neighbour is one function of natural numbers, and each is proved to store the reference result for every format, rounding mode, random word and saturation mode. On `Binary8p4se` the kernel takes 0.36 to 0.58 ms for an arithmetic operation, a square root, an extremum or the clamp, 0.29 ms for a comparison and 0.13 to 0.19 ms for a query ([`benchmarks/kernel/P3109.lean`](https://github.com/lean-dojo/FloatLib/blob/main/benchmarks/kernel/P3109.lean), Lean v4.36.0). A value of a binary interchange format converts into a P3109 format on its encoding as well (`convertBinary_eq`, for every binary descriptor), in 0.45 ms from binary32. The mixed operations of the report on values of P3109 formats, values of binary interchange formats and rationals, in any combination, are one projection of a class, a sign and a ratio computed from the operands (`mixedAdd_eq` and its siblings), in 0.8 to 1.4 ms. An independent `Fraction` implementation of the same sections agrees on 18,554,428 encodings. Conversions into a binary format, the scaled and the block operations and the elementary functions are evaluated by their definitions.
 

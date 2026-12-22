@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Posit.Algebraic.Power.Runtime
+public import FloatLib.Floats.Formats.Posit.Algebraic.RationalPower.Proof
 public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Proof
 
 /-!
@@ -14,8 +15,10 @@ public import FloatLib.Floats.Formats.Posit.Semantics.Exact.Proof
 
 These contracts say which exact rational power the posit rounding kernel receives on the finite
 domain. Nothing is rounded on the way there, neither inside the exponentiation nor in compound's
-addition. Zero to a negative power is outside the domain, and exponent zero gives the constant one
-on every finite input.
+addition. A power that `RationalPower.short` does not allow is rounded by `roundRatPower`, which
+forms it only for an exponent of magnitude at most the posit width, and `roundRatPower_intCast`
+identifies that with rounding the exact power. Zero to a negative power is outside the domain, and
+exponent zero gives the constant one on every finite input.
 -/
 
 @[expose] public section
@@ -33,11 +36,20 @@ base, where the result is rounded one.
 theorem roundIntPower_eq_roundRat (base : Rat) (exponent : Int)
     (hdomain : base ≠ 0 ∨ 0 ≤ exponent) :
     roundIntPower format base exponent = roundRat format (base ^ exponent) := by
-  have hvalid : ¬(base = 0 ∧ exponent < 0) := by
-    rcases hdomain with hbase | hexponent
-    · exact fun h => hbase h.1
-    · exact fun h => (not_lt.mpr hexponent) h.2
-  simp [roundIntPower, hvalid]
+  unfold roundIntPower
+  by_cases hbase : base = 0
+  · subst hbase
+    have hexponent : 0 ≤ exponent := hdomain.resolve_left (by simp)
+    rw [ite_eq_left rfl, ite_eq_right (not_lt.mpr hexponent)]
+    by_cases hzero : exponent = 0
+    · subst hzero
+      simp
+    · rw [ite_eq_right hzero, zero_zpow exponent hzero]
+      simp [roundRat]
+  · rw [ite_eq_right hbase]
+    split
+    · rfl
+    · exact roundRatPower_intCast base exponent hbase
 
 /-- Zero to a negative integer power has no finite limit. -/
 theorem roundIntPower_zero_of_neg (exponent : Int) (hexponent : exponent < 0) :
@@ -47,7 +59,7 @@ theorem roundIntPower_zero_of_neg (exponent : Int) (hexponent : exponent < 0) :
 /-- At fixed exponent zero, every finite rational base gives the constant one. -/
 @[simp] theorem roundIntPower_exponent_zero (base : Rat) :
     roundIntPower format base 0 = roundRat format 1 := by
-  simp [roundIntPower]
+  simpa using roundIntPower_eq_roundRat (format := format) base 0 (.inr le_rfl)
 
 /--
 Finite integer powers round the exact rational power once, including negative exponents and
@@ -97,8 +109,7 @@ theorem compound_exponent_zero (value : Model format) {q : Rat}
 /-- Positive integer powers of zero are zero. -/
 theorem powInt_zero_of_pos (exponent : Int) (hexponent : 0 < exponent) :
     powInt (zero format) exponent = zero format := by
-  simp [powInt, roundIntPower, not_lt.mpr hexponent.le, zero_zpow exponent (ne_of_gt hexponent),
-    roundRat]
+  simp [powInt, roundIntPower, not_lt.mpr hexponent.le, ne_of_gt hexponent]
 
 /-- Compound is undefined at base `1 + q = 0` and a negative exponent. -/
 theorem compound_eq_nar_of_neg_one (value : Model format) (exponent : Int)
@@ -110,7 +121,6 @@ theorem compound_eq_nar_of_neg_one (value : Model format) (exponent : Int)
 theorem compound_eq_zero_of_neg_one (value : Model format) (exponent : Int)
     (hvalue : value.toRat? = some (-1)) (hexponent : 0 < exponent) :
     compound value exponent = zero format := by
-  simp [compound, hvalue, roundIntPower, not_lt.mpr hexponent.le,
-    zero_zpow exponent (ne_of_gt hexponent), roundRat]
+  simp [compound, hvalue, roundIntPower, not_lt.mpr hexponent.le, ne_of_gt hexponent]
 
 end FloatLib.Floats.Formats.Posit.Model

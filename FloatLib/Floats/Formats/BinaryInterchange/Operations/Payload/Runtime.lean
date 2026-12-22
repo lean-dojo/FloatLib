@@ -20,10 +20,13 @@ homogeneous operations that raise no exception and treat a payload as a nonnegat
 floating-point integer. The semantics below are those of the C23 binding (ISO/IEC 9899:2024
 working draft N3220, Table F.2 and F.10.13.2 to F.10.13.4):
 
-* `getPayload x` is the payload of a quiet or signaling NaN as a positive-signed floating-point
-  integer, and `-1` when `x` is not a NaN.
-* `setPayload x` is the quiet NaN with a clear sign bit and the payload `x`, and `+0` when `x`
-  is not a floating-point integer that represents an admissible payload.
+* `getPayload x` is the payload of a quiet or signaling NaN rounded into the format, and `-1`
+  when `x` is not a NaN. The payload is a positive-signed floating-point integer when the format
+  holds `2 ^ fracWidth`; a format with a narrower exponent range rounds a large payload.
+* `setPayload x` is the quiet NaN with the payload `x`, and `+0` when `x` is not a
+  floating-point integer that represents an admissible payload. The NaN has a clear sign bit in
+  a format with signed zeros. A format with one zero, such as E4M3FNUZ, has one NaN, the word
+  of negative zero (`0x80` there), and its sign bit is set.
 * `setPayloadSignaling x` is the signaling NaN with that payload, and `+0` likewise.
 
 Which payloads are admissible is the implementation's choice (N3220 F.10.13.1). Here a value is
@@ -73,18 +76,22 @@ def admissiblePayload? {fmt : FloatFormat} (x : Model fmt) : Option Nat :=
   | .infinity _ | .nan _ _ _ => none
 
 /--
-IEEE 754-2019 §9.7 `getPayload` (C23 `getpayload`, N3220 F.10.13.2): the payload of a quiet or
-signaling NaN as a positive-signed floating-point integer, and `-1` for an operand that is not a
-NaN. It raises no exception, also for a signaling NaN. The integer is exact whenever the format
-can hold `2 ^ fracWidth` (`toReal_getPayload`).
+IEEE 754-2019 §9.7 `getPayload` (C23 `getpayload`, N3220 F.10.13.2): the payload `nanPayload x`
+of a quiet or signaling NaN, rounded into the format to nearest-even as the cast of a natural
+number is, and `-1` for an operand that is not a NaN. It raises no exception, also for a
+signaling NaN. In a conventional IEEE descriptor whose exponent range reaches `2 ^ fracWidth`
+the result is the payload exactly, a positive-signed floating-point integer
+(`toReal_getPayload`). A narrower range rounds a large payload: in `FloatFormat.ieee 2 4`, whose
+largest finite value is `3.875`, the payload `7` gives `+∞`.
 -/
 def getPayload {fmt : FloatFormat} (x : Model fmt) : Model fmt :=
   if isNaN x then ((nanPayload x : Nat) : Model fmt) else negOne fmt
 
 /--
-IEEE 754-2019 §9.7 `setPayload` (C23 `setpayload`, N3220 F.10.13.3): the quiet NaN with a clear
-sign bit whose payload is the admissible payload that `x` names, and `+0` when `x` names none.
-It raises no exception.
+IEEE 754-2019 §9.7 `setPayload` (C23 `setpayload`, N3220 F.10.13.3): the quiet NaN whose
+payload is the admissible payload that `x` names, and `+0` when `x` names none. The NaN has a
+clear sign bit in a format with signed zeros; the one NaN of a format with one zero, `0x80` in
+E4M3FNUZ, has it set. It raises no exception.
 -/
 def setPayload {fmt : FloatFormat} (x : Model fmt) : Model fmt :=
   match admissiblePayload? x with

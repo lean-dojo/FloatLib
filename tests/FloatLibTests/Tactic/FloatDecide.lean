@@ -1018,6 +1018,14 @@ error: float_decide: the statement is false:
 #guard_msgs in
 example : ExecFloat.Binary.toRat? (0.1 : Binary32) = some (1 / 10) := by float_decide
 
+/-- An equation between the stored bits of a named format and a literal of its width is decidable:
+the width of the format unfolds in instance search. -/
+example : (Model.posOne FloatFormat.binary32).toBits = 0x3F800000#32 := by decide +kernel
+
+example (x : Model FloatFormat.bfloat16) : Decidable (x.toBits = 0x3F80#16) := inferInstance
+
+example (x : Model (FloatFormat.ieee 6 9)) : Decidable (x.toBits = 5#16) := inferInstance
+
 /--
 error: float_decide: the statement is false:
   0.2 < 0.1

@@ -17,17 +17,18 @@ public import Mathlib.Analysis.Complex.ExponentialBounds
 
 Whenever these kernels return a datum, it is valid and finite, and its real value is the radix-ten
 Flocq nearest-even rounding of the exact real function. That's all the theorems fix. They don't
-say which member of the cohort comes back or what sign a zero result has, apart from the
-signed-zero passthrough below. The conclusions follow from rational enclosure bounds and the
-decimal projection bridge, whether or not refinement eventually succeeds.
+say which member of the cohort comes back or what sign a zero result has, apart from the zero of
+a zero operand below. The conclusions follow from rational enclosure bounds and the decimal
+projection bridge, whether or not refinement eventually succeeds.
 
 So these are partial-correctness theorems. They describe a result whenever the kernel returns
-`some`, and no theorem says which inputs succeed. The one success we prove is the signed-zero
-passthrough, `expm1_of_isZero` and `logp1_of_isZero`.
+`some`, and no theorem says which inputs succeed. The one success we prove is at a valid zero,
+which gives the zero of its sign at quantum exponent `0` brought into the quantum range of the
+format: `expm1_of_isZero` and `logp1_of_isZero`.
 
-The datum interfaces require a valid finite input, preserve signed zero and its quantum, and
-reject the logarithm's excluded domain. None of these statements assumes quantum zero lies in
-the destination range.
+The datum interfaces require a valid finite input, give a valid zero the zero of its sign at
+quantum exponent `0` brought into the range, and reject the logarithm's excluded domain. None of
+these statements assumes quantum zero lies in the destination range.
 -/
 
 @[expose] public section
@@ -272,7 +273,8 @@ private theorem isFinite_of_toRat?_eq_some {input : Datum} {argument : ℚ}
 private theorem input_cases_of_expm1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : expm1 f input budget = some result) :
-    input.Valid f ∧ (input.isZero = true ∧ input = result ∨
+    input.Valid f ∧ (input.isZero = true ∧
+        result = .finite input.isSignMinus 0 (max f.minQuantum (min 0 f.maxQuantum)) ∨
       ∃ argument : ℚ, input.toRat? = some argument ∧
         expm1Rat f argument budget = some result) := by
   simpa using onFinite_cases hresult
@@ -280,7 +282,8 @@ private theorem input_cases_of_expm1_eq_some {f : Format}
 private theorem input_cases_of_logp1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : logp1 f input budget = some result) :
-    input.Valid f ∧ (input.isZero = true ∧ input = result ∨
+    input.Valid f ∧ (input.isZero = true ∧
+        result = .finite input.isSignMinus 0 (max f.minQuantum (min 0 f.maxQuantum)) ∨
       ∃ argument : ℚ, input.toRat? = some argument ∧
         logp1Rat f argument budget = some result) := by
   simpa using onFinite_cases hresult
@@ -319,36 +322,40 @@ theorem isFinite_input_of_logp1_eq_some {f : Format}
 theorem valid_of_expm1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : expm1 f input budget = some result) : result.Valid f := by
-  obtain ⟨hvalid, ⟨_, hsame⟩ | ⟨_, _, hvalue⟩⟩ :=
+  obtain ⟨-, ⟨_, hzero⟩ | ⟨_, _, hvalue⟩⟩ :=
     input_cases_of_expm1_eq_some hresult
-  · exact hsame ▸ hvalid
+  · rw [hzero]
+    exact Datum.valid_clampedZero f _ 0
   · exact valid_of_expm1Rat_eq_some hvalue
 
 /-- Every accepted logarithm-plus-one datum is representable at the destination. -/
 theorem valid_of_logp1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : logp1 f input budget = some result) : result.Valid f := by
-  obtain ⟨hvalid, ⟨_, hsame⟩ | ⟨_, _, hvalue⟩⟩ :=
+  obtain ⟨-, ⟨_, hzero⟩ | ⟨_, _, hvalue⟩⟩ :=
     input_cases_of_logp1_eq_some hresult
-  · exact hsame ▸ hvalid
+  · rw [hzero]
+    exact Datum.valid_clampedZero f _ 0
   · exact valid_of_logp1Rat_eq_some hvalue
 
-/-- Every accepted exponential-minus-one result is finite, including preserved signed zeros. -/
+/-- Every accepted exponential-minus-one result is finite, the zero of a zero operand included. -/
 theorem isFinite_of_expm1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : expm1 f input budget = some result) : result.isFinite = true := by
   rcases (input_cases_of_expm1_eq_some hresult).2 with
-    ⟨hzero, hsame⟩ | ⟨_, _, hvalue⟩
-  · exact hsame ▸ (zero_facts hzero).1
+    ⟨_, hzero⟩ | ⟨_, _, hvalue⟩
+  · rw [hzero]
+    rfl
   · exact isFinite_of_expm1Rat_eq_some hvalue
 
-/-- Every accepted logarithm-plus-one result is finite, including preserved signed zeros. -/
+/-- Every accepted logarithm-plus-one result is finite, the zero of a zero operand included. -/
 theorem isFinite_of_logp1_eq_some {f : Format}
     {input result : Datum} {budget : Budget}
     (hresult : logp1 f input budget = some result) : result.isFinite = true := by
   rcases (input_cases_of_logp1_eq_some hresult).2 with
-    ⟨hzero, hsame⟩ | ⟨_, _, hvalue⟩
-  · exact hsame ▸ (zero_facts hzero).1
+    ⟨_, hzero⟩ | ⟨_, _, hvalue⟩
+  · rw [hzero]
+    rfl
   · exact isFinite_of_logp1Rat_eq_some hvalue
 
 /-- The real value of a returned exponential-minus-one datum is the nearest-even rounding of the
@@ -358,8 +365,8 @@ theorem toReal_of_expm1_eq_some {f : Format}
     (hresult : expm1 f input budget = some result) :
     toReal result = roundAt f (Real.exp (toReal input) - 1) := by
   rcases (input_cases_of_expm1_eq_some hresult).2 with
-    ⟨hzero, hsame⟩ | ⟨_, hinput, hvalue⟩
-  · rw [← hsame, (zero_facts hzero).2]
+    ⟨hzero, hresultZero⟩ | ⟨_, hinput, hvalue⟩
+  · rw [(zero_facts (input := result) (by rw [hresultZero]; rfl)).2, (zero_facts hzero).2]
     simp
   · rw [toReal_of_toRat?_eq_some hinput]
     exact toReal_of_expm1Rat_eq_some hvalue
@@ -371,8 +378,8 @@ theorem toReal_of_logp1_eq_some {f : Format}
     (hresult : logp1 f input budget = some result) :
     toReal result = roundAt f (Real.log (1 + toReal input)) := by
   rcases (input_cases_of_logp1_eq_some hresult).2 with
-    ⟨hzero, hsame⟩ | ⟨_, hinput, hvalue⟩
-  · rw [← hsame, (zero_facts hzero).2]
+    ⟨hzero, hresultZero⟩ | ⟨_, hinput, hvalue⟩
+  · rw [(zero_facts (input := result) (by rw [hresultZero]; rfl)).2, (zero_facts hzero).2]
     simp
   · rw [toReal_of_toRat?_eq_some hinput]
     exact toReal_of_logp1Rat_eq_some hvalue
@@ -455,17 +462,22 @@ theorem error_le_half_ulp_of_logp1_eq_some {f : Format}
   simpa only [UnaryFunction.real, add_comm (toReal input)] using
     error_le_half_ulp_of_applyUnary_eq_some (function := .logp1) hresult
 
-/-- Either valid signed zero retains its entire datum, independently of the refinement budget. -/
+/-- A valid zero of either sign gives the zero of its sign at quantum exponent `0` brought into
+the quantum range of the format, independently of the refinement budget. -/
 theorem expm1_of_isZero {f : Format} {input : Datum}
     (hvalid : input.Valid f) (hzero : input.isZero = true) (budget : Budget) :
-    expm1 f input budget = some input := by
-  simp [expm1, onFinite, hvalid, hzero]
+    expm1 f input budget =
+      some (.finite input.isSignMinus 0 (max f.minQuantum (min 0 f.maxQuantum))) := by
+  simp [expm1, onFinite, hvalid, hzero, preferredCohort_zero]
 
-/-- Either valid signed zero retains its sign and quantum under logarithm-plus-one. -/
+/-- A valid zero of either sign gives the zero of its sign at quantum exponent `0` brought into
+the quantum range of the format under logarithm-plus-one, independently of the refinement
+budget. -/
 theorem logp1_of_isZero {f : Format} {input : Datum}
     (hvalid : input.Valid f) (hzero : input.isZero = true) (budget : Budget) :
-    logp1 f input budget = some input := by
-  simp [logp1, onFinite, hvalid, hzero]
+    logp1 f input budget =
+      some (.finite input.isSignMinus 0 (max f.minQuantum (min 0 f.maxQuantum))) := by
+  simp [logp1, onFinite, hvalid, hzero, preferredCohort_zero]
 
 /-- Exponential-minus-one rejects invalid decimal representations. -/
 theorem expm1_eq_none_of_not_valid {f : Format} {input : Datum}

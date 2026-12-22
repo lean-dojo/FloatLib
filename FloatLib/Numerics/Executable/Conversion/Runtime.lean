@@ -43,9 +43,10 @@ The mode decides the direction. A policy has no direction field, so `(mode := .d
 
 Casts pass infinities and exceptional observations on to the destination's policy. The mixed
 operations `Mixed.add`, `sub`, `mul`, `div`, and `fma` need finite inputs and report the first
-rejected operand, and division also rejects a denominator that satisfies the exact domain's
-`ExactZero` predicate. Binary destinations use `SignedRat` as their exact domain, so a signed zero
-survives a cast, and mixed addition, subtraction, and FMA pick a cancellation sign from the call's
+rejected operand, and division also rejects a denominator that the exact domain's
+`ExactDivisor` rejects. Binary destinations use `SignedRat` as their exact domain, so a signed zero
+survives a cast into a format that has a negative zero (E4M3FNUZ and E5M2FNUZ have only `+0`), and
+mixed addition, subtraction, and FMA pick a cancellation sign from the call's
 rounding mode. Posit destinations use `Rat`, with a single zero.
 
 For longer finite calculations, `ExactExpression.operand` and `roundOnce` take the same path inside
@@ -155,17 +156,17 @@ namespace Conversion
   pure (.finite (operation leftValue rightValue))
 
 /--
-Prepare exact finite division and reject a zero exact denominator.
+Prepare exact finite division and reject a denominator without a quotient.
 
-`ExactZero` states and decides which values the exact domain declares to be zero. Domains with
-several zero representations justify that choice in their own bridge theorems.
+`ExactDivisor` states and decides which divisors the exact domain rejects: the zeros that
+`ExactZero` declares on a scalar domain, and the blocks with such an element.
 -/
-@[inline] def prepareDiv {Exact : Type u} [Zero Exact] [ExactZero Exact] [Div Exact]
+@[inline] def prepareDiv {Exact : Type u} [Zero Exact] [ExactDivisor Exact] [Div Exact]
     (left right : NumericalValue Exact) :
     Except ConversionFailure (NumericalValue Exact) := do
   let leftValue ← requireFinite .left left
   let rightValue ← requireFinite .right right
-  if ExactZero.test rightValue then
+  if ExactDivisor.test rightValue then
     .error .divisionByZero
   else
     pure (.finite (leftValue / rightValue))
@@ -226,10 +227,11 @@ position-indexed failures, so a longer expression can report which operand was r
 /--
 Add exact values with the cancellation-sign rule of the destination `target`, without quantizing.
 
-For signed-rational destinations, `(mode := .down)` gives an exact cancellation the negative zero
-that a later `roundOnce (mode := .down)` keeps, while ordinary `+` keeps the nearest-even positive
-zero. Name `target`: the exact domain alone does not determine it. The options are those of
-`convert`.
+For signed-rational destinations, `(mode := .down)` gives an exact cancellation the negative zero,
+which a later `roundOnce (mode := .down)` keeps when the destination has a signed zero (a
+destination without one, such as `.finiteUnsignedZero`, has only `+0`), while ordinary `+` keeps
+the nearest-even positive zero. Name `target`: the exact domain alone does not determine it. The
+options are those of `convert`.
 -/
 @[inline] def add {target : Type u} {Exact : Type v} [Add Exact]
     [quantizer : Quantizer target Exact] (left right : Exact)
@@ -252,14 +254,14 @@ quantizing. The options are those of `add`.
   .ok (quantizer.subExact (modes.withMode mode context) left right)
 
 /--
-Divide two exact finite values, rejecting a denominator declared zero by `ExactZero`.
+Divide two exact finite values, rejecting a denominator that `ExactDivisor` rejects.
 
 Use this inside a `do` expression. Ordinary exact-domain operations stay available for steps that
 cannot fail, and `add` and `sub` also follow the destination's cancellation-sign rule.
 -/
-@[inline] def div {Exact : Type u} [Zero Exact] [ExactZero Exact] [Div Exact]
+@[inline] def div {Exact : Type u} [Zero Exact] [ExactDivisor Exact] [Div Exact]
     (numerator denominator : Exact) : ExactExpression Exact :=
-  if ExactZero.test denominator then
+  if ExactDivisor.test denominator then
     .error .divisionByZero
   else
     .ok (numerator / denominator)
@@ -302,11 +304,14 @@ options of `convert`.
 These are the finite part of IEEE 754's formatOf operations and not the complete operations. A
 non-finite operand fails with `.infinity` or `.exceptional` and its position, checked left to right,
 and `div` fails with `.divisionByZero` when the exact domain declares the divisor zero. IEEE
-arithmetic would return an infinity or a NaN there and raise a flag: for binary descriptors
-`Formats.BinaryInterchange.Model.formatOfAddition` and its siblings are the complete operations
-of IEEE 754-2019 §5.4.1, with NaNs, infinities, signed zeros and flags. The P3109 report arithmetic
-`Formats.P3109.Arithmetic.Mixed` is a different interface. It takes a `Destination` value and is
-total, carrying infinities and NaN through the report's closed arithmetic.
+arithmetic returns a result in these cases: an infinity, a NaN, or a signed zero for a finite
+dividend over an infinity, with `invalid` for the invalid operations and signaling NaNs,
+`divideByZero` for a nonzero finite dividend over zero, and no flag otherwise. For binary
+descriptors `Formats.BinaryInterchange.Model.formatOfAddition` and its siblings are the complete
+operations of IEEE 754-2019 §5.4.1, with NaNs, infinities, signed zeros and flags. The P3109
+report arithmetic `Formats.P3109.Arithmetic.Mixed` is a different interface. It takes a
+`Destination` value and is total, carrying infinities and NaN through the report's closed
+arithmetic.
 -/
 
 namespace Mixed
@@ -365,10 +370,11 @@ N3220 Annex F.9.3).
 /--
 Divide finite values exactly and quantize once into `target`, with `convert`'s options.
 
-A divisor that the exact domain declares zero fails with `.divisionByZero`.
+A divisor that the exact domain rejects (`ExactDivisor`) fails with `.divisionByZero`: a zero of
+either sign, and for a block, one with a zero element.
 -/
 @[inline] def div
-    [Zero Exact] [ExactZero Exact] [Div Exact]
+    [Zero Exact] [ExactDivisor Exact] [Div Exact]
     [Quantizer target Exact]
     (left : Left) (right : Right)
     {Mode : Type} [modes : RoundingModes target Exact Mode] (mode : Mode := modes.default)

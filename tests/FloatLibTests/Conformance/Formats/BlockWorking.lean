@@ -17,7 +17,7 @@ public import FloatLib.Tactic.FloatDecide
 gives for the same order of operations (`tests/oracles/nvfp4_working.py`, NumPy float32 with the
 E4M3 and E2M1 roundings in exact fractions). The blocks cover a block without overflow, an outer
 scale so small that the scale quotient and the reciprocal overflow, a product that overflows,
-and the largest and the least binary32 magnitudes in one block.
+the largest and the least binary32 magnitudes in one block, and a block with a NaN.
 
 `float_decide` evaluates a block through the rules of `Block.Working.KernelPath`, on natural
 numbers. The last section instantiates the theorems of `Block.Working` on explicit data, so
@@ -82,6 +82,17 @@ example : nvfp4Working.words (word 0x7F000000) extremes =
 -- Without an outer scale: the outer scale is one.
 example : nvfp4Working.words (posOne _) extremes =
     (126, [7, 15, 0, 8, 0, 8, 0, 7, 7, 15, 0, 8, 0, 8, 0, 7]) := by
+  float_decide
+
+-- One NaN makes the largest magnitude a NaN, as `torch.amax` does, wherever it stands in the
+-- block. The stored scale is then the E4M3 NaN (word 127) and every product is a NaN, which E2M1,
+-- having no NaN, stores as zero.
+example : nvfp4Working.words (posOne _) (word 0x7FC00000 :: ramp) =
+    (127, List.replicate 17 0) := by
+  float_decide
+
+example : nvfp4Working.words (posOne _) (ramp ++ [word 0xFFC00000]) =
+    (127, List.replicate 17 0) := by
   float_decide
 
 /-! ## Single operations -/
@@ -157,6 +168,12 @@ example :
           toReal (posOne FloatFormat.binary32))))) :=
   (nvfp4Working_toReal_scale (isFinite_posOne _) (by rw [toReal_posOne]; norm_num)
     (by decide +kernel)).2
+
+-- A NaN anywhere in a block of any length makes its largest magnitude a NaN.
+example (block : List (Model FloatFormat.binary32)) :
+    isNaN (Working.blockMax (word 0x7FC00000 :: block)) = true := by
+  rw [Working.isNaN_blockMax, List.any_cons,
+    show isNaN (word 0x7FC00000) = true by decide +kernel, Bool.true_or]
 
 -- An element is the saturating E2M1 rounding of the product rounded to binary32: here the
 -- product of the input `3` and the reciprocal `1 / 4`.

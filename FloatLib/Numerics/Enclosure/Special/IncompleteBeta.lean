@@ -24,6 +24,13 @@ exponential of the exponent is the image of its enclosures under `exp`
 (`RationalInterval.Converges.exp`). For `x ≤ 1 / 2` the enclosures are that product
 (`betaincProduct`). For `x > 1 / 2` they are one minus the product for `I_{1 - x} (b, a)`, whose
 series converges faster. Both are cut to `[0, 1]`.
+
+At whole numbers `m ≥ 1` and `n ≥ 1` and a rational `0 ≤ x ≤ 1` the value itself is rational:
+`betaincNat m n x` is `x ^ m ∑_{k < n} C(m - 1 + k, k) (1 - x) ^ k`, or one minus the sum for
+`I_{1 - x} (n, m)` when `m < n`, so it adds `min m n` terms. In the first sum term `k + 1` is
+term `k` times `(m + k) (1 - x) / (k + 1)`, and `Taylor.ratioSum` adds such sums by binary
+splitting. `betaincNat_eq` proves it equal to `Numerics.betainc m n x`, by
+`Numerics.betainc_natCast` and the reflection.
 -/
 
 @[expose] public section
@@ -154,5 +161,63 @@ theorem betainc_bounds (a b x : ℚ) (ha : 0 < a) (hb : 0 < b) (hx0 : 0 < x) (hx
     (n : ℕ) :
     0 ≤ (betainc a b x ha hb hx0 hx1 n).lo ∧ (betainc a b x ha hb hx0 hx1 n).hi ≤ 1 :=
   clamp_bounds 0 1 _
+
+/-! ## The exact value at whole-number parameters -/
+
+/-- With the ratios `(m + j) y / (j + 1)` for a whole number `m ≥ 1`, `Taylor.ratioSum` adds
+the terms `C(m - 1 + k, k) y ^ k` for `k < n`. -/
+private theorem ratioSum_choose {m : ℕ} (hm : 0 < m) (y : ℚ) (n : ℕ) :
+    Taylor.ratioSum (fun _ => 1) (fun j => ((m + j : ℕ) : ℚ) * y / ((j + 1 : ℕ) : ℚ)) n =
+      ∑ k ∈ Finset.range n, ((m - 1 + k).choose k : ℚ) * y ^ k := by
+  obtain ⟨m, rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+  have hprod (k : ℕ) :
+      ∏ j ∈ Finset.range k, (((m + 1 + j : ℕ) : ℚ) * y / ((j + 1 : ℕ) : ℚ)) =
+        ((m + k).choose k : ℚ) * y ^ k := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [Finset.prod_range_succ, ih]
+      have h : ((m + k + 1 : ℕ) : ℚ) * (m + k).choose k =
+          (m + k + 1).choose (k + 1) * (k + 1 : ℕ) := by
+        exact_mod_cast Nat.add_one_mul_choose_eq (m + k) k
+      rw [show m + (k + 1) = m + k + 1 by omega, show m + 1 + k = m + k + 1 by omega]
+      field_simp
+      push_cast at h ⊢
+      linear_combination y ^ k * y * h
+  rw [Taylor.ratioSum_eq_sum, Nat.add_sub_cancel]
+  exact Finset.sum_congr rfl fun k _ => by rw [hprod, mul_one]
+
+/-- `I_x (m, n)` at whole numbers `m ≥ 1` and `n ≥ 1` and a rational `0 ≤ x ≤ 1`, as a
+rational: `x ^ m ∑_{k < n} C(m - 1 + k, k) (1 - x) ^ k` for `n ≤ m`, and one minus that sum for
+`I_{1 - x} (n, m)` otherwise, so that it adds `min m n` terms (`betaincNat_eq`). The sums are
+`Taylor.ratioSum`, with the term ratios `(m + j) (1 - x) / (j + 1)` and `(n + j) x / (j + 1)`. -/
+def betaincNat (m n : ℕ) (x : ℚ) : ℚ :=
+  if n ≤ m then
+    x ^ m * Taylor.ratioSum (fun _ => 1)
+      (fun j => ((m + j : ℕ) : ℚ) * (1 - x) / ((j + 1 : ℕ) : ℚ)) n
+  else
+    1 - (1 - x) ^ n * Taylor.ratioSum (fun _ => 1)
+      (fun j => ((n + j : ℕ) : ℚ) * x / ((j + 1 : ℕ) : ℚ)) m
+
+/--
+**The exact value of the incomplete beta function at whole-number parameters.** At whole
+numbers `m ≥ 1` and `n ≥ 1` and a rational `0 ≤ x ≤ 1`, `betaincNat m n x` is
+`Numerics.betainc m n x = I_x (m, n)`.
+-/
+theorem betaincNat_eq {m n : ℕ} (hm : 0 < m) (hn : 0 < n) {x : ℚ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+    (betaincNat m n x : ℝ) = Numerics.betainc m n x := by
+  unfold betaincNat
+  split_ifs with hle
+  · rw [ratioSum_choose hm, Numerics.betainc_natCast hm hn]
+    push_cast
+    rfl
+  · have hreflect := Numerics.betainc_add_betainc (a := (m : ℝ)) (b := (n : ℝ)) (x := (x : ℝ))
+      (by exact_mod_cast hm) (by exact_mod_cast hn) (by exact_mod_cast hx0)
+      (by exact_mod_cast hx1)
+    rw [Numerics.betainc_natCast hn hm] at hreflect
+    simp only [sub_sub_cancel] at hreflect
+    rw [ratioSum_choose hn]
+    push_cast
+    linarith
 
 end FloatLib.Numerics.Enclosure

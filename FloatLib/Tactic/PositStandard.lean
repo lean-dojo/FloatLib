@@ -24,10 +24,14 @@ namespace FloatLib.Floats.ExecFloat.Posit
 open FloatLib.Floats.Formats.Posit
 
 set_option hygiene false in
-/-- Expand `standard_arithmetic` into its checked family declarations. -/
+/--
+`standard_arithmetic name (args) for operation using run with spec` declares `name`, the function
+`run` on the configured posits, and the theorem named after `theorem`, which equates it with the
+specification `spec`. Each of the two has its own docstring.
+-/
 macro (name := standardArithmetic) doc:docComment "standard_arithmetic " name:ident "("
     args:ident* ")"
-    " for " operation:term " using " run:term " spec " spec:term
+    " for " operation:term " using " run:term " with " spec:term
     equalityDoc:docComment " theorem " equality:ident : command =>
   `($doc:docComment
     -- The codec and the policy are indices of the capability that instance search finds.

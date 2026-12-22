@@ -179,7 +179,7 @@ theorem roundRatScaledGeneral_mul_right (fmt : FloatFormat) (negative : Bool) (n
         roundQuotientEven (RationalBinary.scaleByPowerOfTwo n d s).1
           (RationalBinary.scaleByPowerOfTwo n d s).2 := by
     intro s
-    simp only [scaleByPowerOfTwo_eq_shifts, Nat.shiftLeft_eq]
+    simp only [RationalBinary.scaleByPowerOfTwo_eq_shifts, Nat.shiftLeft_eq]
     rw [show n * c * 2 ^ s.toNat = n * 2 ^ s.toNat * c by ac_rfl,
       show d * c * 2 ^ (-s).toNat = d * 2 ^ (-s).toNat * c by ac_rfl,
       roundQuotientEven_mul_right _ _ _ hc]

@@ -25,6 +25,25 @@ example (profile : OCP.MX.Standard.Profile) (overflow : OverflowMode) (input : S
   rw [(OCP.MX.Standard.Element.Compiled.conversion profile).run_eq_spec]
   exact OCP.MX.Standard.Element.quantize_quantizesWith profile overflow input
 
+-- FP6, FP4 and INT8 have no word that is not finite: for every input their OVF conversion is the
+-- SAT conversion, by unfolding, and their element contract is nearest-even in both modes.
+example (profile : OCP.MX.Standard.Profile) (h : profile.isFP8 = false)
+    (value : NumericalValue SignedRat) :
+    OCP.MX.Standard.Element.quantize profile value .native =
+      OCP.MX.Standard.Element.quantize profile value .saturate := by
+  cases value with
+  | finite input =>
+    simp [OCP.MX.Standard.Element.quantize, OCP.MX.Standard.Element.quantizeWith, h]
+  | infinity negative => cases profile <;> first | exact absurd h (by decide) | rfl
+  | exceptional => rfl
+
+example (profile : OCP.MX.Standard.Profile) (h : profile.isFP8 = false)
+    (overflow : OverflowMode) (input : SignedRat) :
+    OCP.MX.Standard.Element.Quantizes input
+      (OCP.MX.Standard.Element.quantize profile (.finite input) overflow) := by
+  simpa [OCP.MX.Standard.Element.QuantizesWith, h] using
+    OCP.MX.Standard.Element.quantize_quantizesWith profile overflow input
+
 private def constant (profile : OCP.MX.Standard.Profile) (scale word : Nat) :
     Block.Tensor (OCP.MX.Standard.format (fun _ : Fin 32 => ()) profile) where
   scales := (fun _ => OCP.MX.E8M0.ofNatBits scale, ())
@@ -38,6 +57,29 @@ example : (OCP.MX.Dot .binary32 (constant .e2m1 128 2) (constant .int8 126 64)
 -- Empty padded vectors give positive zero, independently of the element profiles.
 example : (OCP.MX.DotGeneral .binary32 (constant .e4m3 127 0)
     (constant .e5m2 127 0) []).toNatBits = 0 := by
+  decide +kernel
+
+/-- Ones in E4M3 under the NaN scale, so every lane is NaN. -/
+private def nanLanes := constant .e4m3 255 0x38
+
+/-- Ones in E4M3 at the scale one. -/
+private def ones := constant .e4m3 127 0x38
+
+/-- The E5M2 infinity in every lane. -/
+private def infinities := constant .e5m2 127 0x7c
+
+-- A NaN or an infinite dot is delivered in the output's own words. A NaN is E4M3's NaN 0x7f,
+-- the only NaN 0x80 of E4M3FNUZ, positive zero in E2M1, which has no NaN, and an E4M3
+-- accumulator keeps it for a binary32 output. An infinity is E4M3's NaN, since E4M3 has no
+-- infinity, and the largest value 6 of E2M1, which has neither.
+example :
+    (OCP.MX.Dot .e4m3 nanLanes ones [0]).toNatBits = 0x7f ∧
+    (OCP.MX.Dot .e4m3fnuz nanLanes ones [0]).toNatBits = 0x80 ∧
+    (OCP.MX.Dot .e2m1 nanLanes ones [0]).toNatBits = 0 ∧
+    (OCP.MX.Dot .binary32 nanLanes ones [0]
+      (.binary .e4m3 (Block.Extended.round .e4m3))).isNaN = true ∧
+    (OCP.MX.Dot .e4m3 infinities ones [0]).toNatBits = 0x7f ∧
+    (OCP.MX.Dot .e2m1 infinities ones [0]).toNatBits = 0x7 := by
   decide +kernel
 
 section Contracts

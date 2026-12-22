@@ -17,18 +17,20 @@ public import FloatLibTests.Regression.BinaryInterchange.Harness
 # Regression checks for format-generic executable transcendentals
 
 These checks evaluate the fixtures of `FloatLibTests.Fixtures.Transcendentals`: named inputs with
-their MPFR 4.1.0 results (huge sine and cosine arguments, earlier misroundings and the branch
-boundaries of the exponential), the special-value matrix in six formats, and the signaling-NaN and
-payload matrix that MPFR cannot check. They also check the cached constants of
-`Numerics.Enclosure.Constants` against an independent series at every precision to 128 bits and at
-doublings to 32768, and `Model.pi` against MPFR in ten layouts.
+their MPFR 4.1.0 results (huge sine and cosine arguments, inputs that need a kernel's full
+precision and the branch boundaries of the exponential), the special-value matrix in six formats,
+and the signaling-NaN and payload matrix that MPFR cannot check. They also check the cached
+constants of `Numerics.Enclosure.Constants` against an independent series at every precision to
+128 bits and at doublings to 32768, and `Model.pi` against MPFR in ten layouts.
 
 Other checks confirm that wide exponent fields keep generation cheap, that sine and cosine reduce
 huge binary128 and binary256 arguments at the first attempt and stop at their resource limit, and
 that the certified stable functions keep tiny inputs and signed zeros and reject domains or
 refinement budgets that cannot certify a result. Each failure prints with a leading dot, as in
 `Except.error .inconclusive`. The last ones cover the certified power's accepted and rejected
-cases, and confirm that the configured `Certified.exp`, `log`, and `pow` return the certified
+cases, the powers that `Model.pow` takes from `Power.scaledPow` where the search does not settle
+and from the §9.2 `pow` (`CorrectlyRounded.pow`) for a format that the certified power does not
+support, and confirm that the configured `Certified.exp`, `log`, and `pow` return the certified
 result or the failure, never the approximation. The final checks cover the total
 `CorrectlyRounded` functions: agreement with the certified kernels and with their own
 exact-comparison path, IEEE special values, and the weighted exponential.
@@ -288,9 +290,8 @@ abbrev wideExponentFormat : FloatFormat :=
 /--
 Check that generated data depends on the fraction width only.
 
-A wide exponent field once forced a `pi / 2` with hundreds of thousands of bits into the
-configuration. Reduction now reads the cached `2 / pi` at the size each argument needs, and the
-configuration holds no constant of `pi`.
+Reduction reads the cached `2 / pi` at the size each argument needs, so the configuration holds
+no constant of `pi` and a wide exponent field adds nothing to it.
 -/
 def failGeneratedScale : Thunk Nat := ⟨fun _ =>
   let policy := Model.Transcendentals.GenerationPolicy.standard
@@ -335,7 +336,7 @@ within `trigReductionLevelLimit`, and the first accepted attempt is found among 
 def dyadicReduction (fmt : FloatFormat) (value : FloatLib.Numerics.Dyadic) : ReductionOutcome :=
   let m := value.significand
   let leading := Int.ofNat (Nat.log2 m) + value.exponent
-  let bits := fmt.fracWidth + 1 + Model.Transcendentals.trigGuardBits
+  let bits := fmt.fracWidth + 1 + Model.Transcendentals.defaultGuardBits
   let p := Nat.log2 m + 1
   if m == 0 || Model.Transcendentals.belowThreeQuarters m leading then
     .exact
@@ -404,8 +405,8 @@ def failReductionProgress : Thunk Nat := ⟨fun _ =>
 
 /--
 No finite binary128 or binary256 argument at `±2^4096`, `±2^4097` and `±2^5000`, nor the largest
-finite values, gives a NaN sine or cosine. A fixed exponent budget once rejected binary128
-arguments from `2^4097` on.
+finite values, gives a NaN sine or cosine: every finite argument of these formats has a first
+reduction window within the cache level `trigReductionLevelLimit`.
 -/
 def failLargeArguments : Thunk Nat := ⟨fun _ =>
   let finite {fmt : FloatFormat} (x : Model fmt) : Bool :=
@@ -573,14 +574,19 @@ def failCertifiedFailureDisplays : Thunk Nat := ⟨fun _ =>
 The certified power, with the budget `Model.pow` gives it, settles exact and irrational results,
 the binary16 tie `4^-12.5` at `+0`, and `2^(1024 - 2^-43)` just below binary64's overflow
 threshold. It rounds an underflow to `+0` and leaves overflow, the exact midpoints of the
-fixtures, and nonpositive bases to their failures. `Model.pow` preserves certified overflow as
-infinity, including the power of seven whose approximate fallback was spuriously finite. An empty
+fixtures, and nonpositive bases to their failures. A power at or above the overflow threshold
+fails as `range`: binary64 `x ^ 11` for `x = 0x45c10a688680a753`, which lies between the threshold
+and `2 ^ 1024`, and `(1.25 * 2 ^ E) ^ 1.5`, between the threshold and the next power of two in the
+layouts `ieee 24 2` and `ieee 42 2`, where `E` is about two thirds of the largest exponent.
+`Model.pow` preserves certified overflow as infinity, including the power of seven, and gives `+∞`
+for those two wide powers, without forming the rational of the base. An empty
 budget is inconclusive only when the screens do not decide the result: in the 31-bit-exponent
 format the least subnormal raised to `1.5` underflows to `+0` without a refinement attempt or
 forming half the least subnormal, a rational of about a billion bits. In that format, three to
 the least subnormal power rounds to one from the stored fields alone. A base of one gives one
-even for an integer exponent as large as `±2^124`, beyond the search. Expected encodings are MPFR
-results.
+even for an integer exponent as large as `±2^124`, beyond the search. In a format with a 102-bit
+exponent field `2 ^ (2 ^ 100)` is certified exactly: the reduced argument of the search is about
+`log 2` however large the exponent is. Expected encodings are MPFR results.
 -/
 def failCertifiedPow : Thunk Nat := ⟨fun _ =>
   let f64 := FloatFormat.binary64
@@ -599,6 +605,8 @@ def failCertifiedPow : Thunk Nat := ⟨fun _ =>
   let half := double 0x3fe0000000000000
   let leastWide := Model.posMinSubnormal wide
   let wideThreeHalves : Model wide := Model.ofNatBits 0x1fffffffc00000
+  let ieee24 := FloatFormat.ieee 24 2
+  let ieee42 := FloatFormat.ieee 42 2
   countFailures
     [ acceptedAs (certified (double 0x4022000000000000) half) 0x4008000000000000
     , acceptedAs (certified two (double 0xbfe0000000000000)) 0x3fe6a09e667f3bcd
@@ -616,6 +624,15 @@ def failCertifiedPow : Thunk Nat := ⟨fun _ =>
     , (Model.pow (double 0x401c000000000000) (double 0x4076cc193acea9b4)).toNatBits ==
         0x7feffffffffffc90
     , failedWith (certified (double 0x401c000000000000) (double 0x4076cc193acea9b5)) .range
+    , failedWith (certified (double 0x45c10a688680a753) (double 0x4026000000000000)) .range
+    , failedWith (certified (Model.ofNatBits (fmt := ieee24) 0x3555551) (Model.ofNatBits 0x1fffffe))
+        .range
+    , (Model.pow (Model.ofNatBits (fmt := ieee24) 0x3555551)
+        (Model.ofNatBits 0x1fffffe)).toNatBits == 0x3fffffc
+    , failedWith (certified (Model.ofNatBits (fmt := ieee42) 0xd5555555551)
+        (Model.ofNatBits 0x7fffffffffe)) .range
+    , (Model.pow (Model.ofNatBits (fmt := ieee42) 0xd5555555551)
+        (Model.ofNatBits 0x7fffffffffe)).toNatBits == 0xffffffffffc
     , (Model.pow (double 0x401c000000000000) (double 0x4076cc193acea9b5)).toNatBits ==
         0x7ff0000000000000
     , failedWith (certified (double 0x422ffff000020000) (double 0x3ff8000000000000))
@@ -638,7 +655,71 @@ def failCertifiedPow : Thunk Nat := ⟨fun _ =>
     , acceptedAs (certified (Model.posOne f64) (double 0xc7b0000000000000)) 0x3ff0000000000000
     , acceptedAs (certified (Model.posOne f64) half) 0x3ff0000000000000
     , acceptedAs (certified (Model.posOne wide) wideThreeHalves) (Model.posOne wide).toNatBits
+    , acceptedAs (certified (Model.ofNatBits (fmt := .ieee 102 2) ((1 + 2 ^ 101 - 1) * 4))
+        (Model.ofNatBits ((100 + 2 ^ 101 - 1) * 4))) ((2 ^ 100 + 2 ^ 101 - 1) * 4)
     ]⟩
+
+/--
+`Model.pow` where the certified search does not settle is the real power rounded once to nearest
+even: the exact midpoints `x ^ 1.5` of binary64 and binary16, and those of the wide layouts
+`ieee 24 5` and `ieee 42 5`, `(25 * 2 ^ E) ^ 1.5 = 125 * 2 ^ (1.5 E)` for `E = 2 * 10 ^ 6` and
+`E = 2 * 10 ^ 11`, which round to `124 * 2 ^ (1.5 E)` without forming the base or the power as a
+rational; every non-integral power of a descriptor other than IEEE (OCP E4M3 and a format whose
+NaN is its largest encoding, `finiteMaxNaN 3 4`), which is the §9.2 `pow`; and a power of the
+six-bit IEEE layout `ieee 3 2` just above its overflow threshold. Expected encodings are the real
+powers rounded once to nearest even with the format's overflow rule, from exact rationals where
+the power is rational (`0.25 ^ -4.5 = 512`, `208065 ^ 3`, `7.5 ^ 3`) and from mpmath otherwise.
+The last rows compare `Model.pow` with `CorrectlyRounded.pow` on every pair of encodings of
+`ieee 3 2` and of E2M1, and `Power.scaledPow` with `CorrectlyRounded.pow` on every pair of
+`ieee 3 2` with a finite positive base and a finite exponent.
+-/
+def failPowCorrectlyRounded : Thunk Nat := ⟨fun _ =>
+  let powBits (fmt : FloatFormat) (x y : Nat) : Nat :=
+    (Model.pow (Model.ofNatBits (fmt := fmt) x) (Model.ofNatBits y)).toNatBits
+  let agrees (fmt : FloatFormat) : Bool :=
+    (List.range (2 ^ fmt.bitWidth)).all fun i => (List.range (2 ^ fmt.bitWidth)).all fun j =>
+      let x : Model fmt := Model.ofNatBits i
+      let y : Model fmt := Model.ofNatBits j
+      let a := Model.pow x y
+      let b := (Model.Transcendentals.CorrectlyRounded.pow x y).value
+      (Model.isNaN a && Model.isNaN b) || a.toNatBits == b.toNatBits
+  let scaledAgrees (fmt : FloatFormat) : Bool :=
+    (List.range (2 ^ fmt.bitWidth)).all fun i => (List.range (2 ^ fmt.bitWidth)).all fun j =>
+      let x : Model fmt := Model.ofNatBits i
+      let y : Model fmt := Model.ofNatBits j
+      !(Model.isFinite x && !Model.signBit x && !Model.isZero x && Model.isFinite y) ||
+        (Model.Power.scaledPow x y).toNatBits ==
+          (Model.Transcendentals.CorrectlyRounded.pow x y).value.toNatBits
+  countFailures
+    [ powBits .binary64 0x2f2dc7a71d220000 0x3ff8000000000000 == 0x26ccba70feaae364
+    , powBits .binary64 0x422428b1d3020000 0x3ff8000000000000 == 0x43400011add69b20
+    , powBits .binary16 0x5308 0x3e00 == 0x5e98
+    , powBits .e4m3 0x5f 0x3b == 0x6d
+    , powBits .e4m3 0x28 0xc9 == 0x7f
+    , powBits .e4m3 0x01 0x0e == 0x35
+    , powBits (FloatFormat.finiteMaxNaN 3 4) 0x6f 0xe7 == 0x00
+    , powBits (FloatFormat.ieee 3 2) 0x12 0x11 == 0x1c
+    , powBits (FloatFormat.ieee 24 5) 0x13d09072 0xffffff0 == 0x15b8d8be
+    , powBits (FloatFormat.ieee 42 5) 0x45d21dba0072 0x3ffffffffff0 == 0x48bb2c9700be
+    , agrees (FloatFormat.ieee 3 2)
+    , agrees .e2m1
+    , scaledAgrees (FloatFormat.ieee 3 2)
+    ]⟩
+
+/-- For an IEEE descriptor every finite `Model.pow` of a finite positive base is the real power
+rounded once to nearest even, and on OCP E4M3 a non-integral exponent gives the nearest rounding
+of the real power. -/
+example (x y : Model FloatFormat.binary64) (hx : Model.isFinite x = true)
+    (hpos : 0 < Model.toReal x) (hy : Model.isFinite y = true)
+    (hfinite : Model.isFinite (Model.pow x y) = true) :
+    Model.toReal (Model.pow x y) =
+      Model.roundAt FloatFormat.binary64 (Model.toReal x ^ Model.toReal y) :=
+  Model.Power.toReal_pow_of_pos (by decide) hx hpos hy hfinite
+
+example {x y : Model FloatFormat.e4m3} {p q : ℚ} (hx : Model.toRat? x = some p)
+    (hy : Model.toRat? y = some q) (hp : 0 < p) (hq : ∀ n : ℤ, (q : ℝ) ≠ n) :
+    Model.RoundsTo FloatFormat.e4m3 .nearest ((p : ℝ) ^ (q : ℝ)) false (Model.pow x y) :=
+  Model.Power.pow_roundsTo_of_not_isIEEE (by decide) hx hy hp hq
 
 open FloatLib.Floats in
 /--
@@ -827,6 +908,7 @@ def report : Thunk String := ⟨fun _ =>
     , ("certifiedStableRejection", failCertifiedStableRejection.get)
     , ("certifiedFailureDisplays", failCertifiedFailureDisplays.get)
     , ("certifiedPow", failCertifiedPow.get)
+    , ("powCorrectlyRounded", failPowCorrectlyRounded.get)
     , ("configuredCertified", failConfiguredCertified.get)
     , ("correctlyRoundedAgreement", failCorrectlyRoundedAgreement.get)
     , ("correctlyRoundedSpecial", failCorrectlyRoundedSpecial.get)

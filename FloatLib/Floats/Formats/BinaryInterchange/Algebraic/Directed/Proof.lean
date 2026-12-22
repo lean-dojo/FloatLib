@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Algebraic.Directed.Runtime
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Comparison.Underflow
 public import FloatLib.Numerics.Exact.RationalRoot.Proof
+public import FloatLib.Numerics.Exact.RationalPower.Proof
 
 /-!
 # `rSqrt`, `hypot`, `rootn` and `pown` are correctly rounded in every direction
@@ -41,7 +42,9 @@ the rounding of the real value with an unbounded exponent range exceeds the larg
 value in magnitude. `rSqrt_underflow_iff`, `hypot_underflow_iff`, `rootn_underflow_iff_of_pos`,
 `rootn_underflow_iff_of_neg` and `pown_underflow_iff` say that `underflow` is raised exactly
 when `inexact` is raised and the magnitude of the real value is tiny after rounding in the
-direction.
+direction. `rootn_degree_zero` says that degree zero is invalid for every operand, a NaN included
+(ISO/IEC 9899:2024 F.10.4.8): a NaN gives that NaN quieted, every other operand the invalid
+result `invalidResult fmt`, both with `invalid`.
 -/
 
 @[expose] public section
@@ -76,6 +79,12 @@ theorem locates_hypot (left right : Bool) {p q : ℚ} (hne : p ≠ 0 ∨ q ≠ 0
   simp only [hypotRule, hzero, ↓reduceIte]
   exact compareRoot_eq_cmp _ 2 _ (Real.sqrt_nonneg _) (by decide)
     (by rw [Real.sq_sqrt (by positivity)]; push_cast; ring)
+
+/-- The comparator of rational powers at a nonnegative base and an integer exponent orders the
+integer power. -/
+private theorem compare_intCast_eq {base : ℚ} (hbase : 0 ≤ base) (n : ℤ) (candidate : ℚ) :
+    RationalPower.compare base n candidate = cmp ((base : ℝ) ^ n) (candidate : ℝ) := by
+  rw [RationalPower.compare_eq_real base n candidate hbase, Rat.cast_intCast, Real.rpow_intCast]
 
 /-- The real `degree`-th root of a positive number, to the power `|degree|`, is the number for
 a positive degree and its reciprocal for a negative one. -/
@@ -118,14 +127,57 @@ theorem locates_rootn_of_neg (negative : Bool) {q : ℚ} (hneg : q < 0) {degree 
   rw [rpow_inv_pow_natAbs hq hdegree]
   split_ifs <;> simp
 
+/-- For a finite operand, `rootn` is the function of its rule. -/
+theorem rootn_eq_unary {x : Model fmt} {q : ℚ} (hq : toRat? x = some q) (degree : ℤ)
+    (mode : IEEERoundingMode) : rootn x degree mode = unary (rootnRule degree) x mode := by
+  have hnan : isNaN x = false :=
+    isNaN_eq_false_of_isFinite_eq_true x (isFinite_of_toRat?_eq_some hq)
+  simp [rootn, hnan]
+
+/--
+**`rootn` of degree zero is invalid for every operand** (ISO/IEC 9899:2024 F.10.4.8), a NaN
+included: for every format descriptor and rounding direction the result is that NaN quieted for a
+NaN and the invalid result `invalidResult fmt` for every other operand, with `invalid` and no
+other flag.
+-/
+theorem rootn_degree_zero (x : Model fmt) (mode : IEEERoundingMode) :
+    rootn x 0 mode =
+      outcomeWithInvalid (if isNaN x = true then quietNaN x else invalidResult fmt) true := by
+  by_cases hnan : isNaN x = true
+  · simp [rootn, hnan]
+  have hnan' : isNaN x = false := by simpa using hnan
+  by_cases hinf : isInfinite x = true
+  · simp [rootn, hnan', hinf, unary, Operand.of?, rootnRule, Rule.deliver]
+  obtain ⟨q, hq, -⟩ := exists_toRat?_of_isFinite
+    (isFinite_eq_true_of_isNaN_eq_false_of_isInfinite_eq_false x hnan' (by simpa using hinf))
+  rw [rootn_eq_unary hq, unary_of_toRat? _ hq]
+  simp [hnan', rootnRule, Rule.deliver]
+
 /-- The rule of `pown` at a nonzero operand locates the integer power. -/
 theorem locates_pown (negative : Bool) {q : ℚ} (hne : q ≠ 0) (exponent : ℤ) :
     (pownRule exponent (.finite negative q)).Locates ((q : ℝ) ^ exponent) := by
   by_cases hzero : exponent = 0
   · simp only [pownRule, hzero, ↓reduceIte, zpow_zero]
     exact_mod_cast Rule.locates_rational 1
-  · simp only [pownRule, hzero, hne, ↓reduceIte]
-    exact_mod_cast Rule.locates_rational (q ^ exponent)
+  simp only [pownRule, hzero, hne, ↓reduceIte]
+  split
+  · exact_mod_cast Rule.locates_rational (q ^ exponent)
+  by_cases hodd : q < 0 ∧ exponent % 2 ≠ 0
+  · rw [ite_eq_left hodd]
+    have hoddExponent : Odd exponent := Int.odd_iff.mpr (by omega)
+    intro candidate
+    have h := mirror_eq (compare_intCast_eq (base := -q) (by linarith [hodd.1]) exponent)
+      candidate
+    rwa [Rat.cast_neg, hoddExponent.neg_zpow, _root_.neg_neg] at h
+  · rw [ite_eq_right hodd]
+    intro candidate
+    rw [compare_intCast_eq (abs_nonneg q) exponent candidate]
+    rcases le_or_gt 0 q with hnonneg | hnegative
+    · rw [abs_of_nonneg hnonneg]
+    · have heven : Even exponent := Int.even_iff.mpr (by
+        by_contra h
+        exact hodd ⟨hnegative, by omega⟩)
+      rw [abs_of_neg hnegative, Rat.cast_neg, heven.neg_zpow]
 
 /--
 **`rSqrt` is correctly rounded in every direction.** For every format descriptor and each
@@ -188,6 +240,7 @@ theorem rootn_roundsTo_of_pos {mode : IEEERoundingMode}
     {x : Model fmt} {q : ℚ}
     (hq : toRat? x = some q) (hpos : 0 < q) {degree : ℤ} (hdegree : degree ≠ 0) :
     RoundsTo fmt mode ((q : ℝ) ^ ((degree : ℝ)⁻¹)) false (rootn x degree mode).value := by
+  rw [rootn_eq_unary hq]
   have htarget : 0 < (q : ℝ) ^ ((degree : ℝ)⁻¹) :=
     Real.rpow_pos_of_pos (by exact_mod_cast hpos) _
   have h := unary_roundsTo (mode := mode) (rootnRule degree) hq
@@ -207,6 +260,7 @@ theorem rootn_roundsTo_of_neg {mode : IEEERoundingMode}
     {x : Model fmt} {q : ℚ}
     (hq : toRat? x = some q) (hneg : q < 0) {degree : ℤ} (hodd : degree % 2 ≠ 0) :
     RoundsTo fmt mode (-((-q : ℝ) ^ ((degree : ℝ)⁻¹))) true (rootn x degree mode).value := by
+  rw [rootn_eq_unary hq]
   have hroot : 0 < (-q : ℝ) ^ ((degree : ℝ)⁻¹) :=
     Real.rpow_pos_of_pos (by exact_mod_cast neg_pos.mpr hneg) _
   have h := unary_roundsTo (mode := mode) (rootnRule degree) hq
@@ -287,8 +341,7 @@ theorem rootn_inexact_iff_of_pos {x : Model fmt} {q : ℚ} (hq : toRat? x = some
     (hfinite : isFinite (rootn x degree mode).value = true) :
     (rootn x degree mode).status.inexact = true ↔
       toReal (rootn x degree mode).value ≠ (q : ℝ) ^ ((degree : ℝ)⁻¹) := by
-  unfold rootn at hfinite ⊢
-  rw [unary_of_toRat? _ hq] at hfinite ⊢
+  rw [rootn_eq_unary hq, unary_of_toRat? _ hq] at hfinite ⊢
   exact Rule.deliver_inexact_iff (locates_rootn_of_pos _ hpos hdegree) mode (Hint.sound_none _)
     hfinite
 
@@ -299,8 +352,7 @@ theorem rootn_inexact_iff_of_neg {x : Model fmt} {q : ℚ} (hq : toRat? x = some
     (hfinite : isFinite (rootn x degree mode).value = true) :
     (rootn x degree mode).status.inexact = true ↔
       toReal (rootn x degree mode).value ≠ -((-q : ℝ) ^ ((degree : ℝ)⁻¹)) := by
-  unfold rootn at hfinite ⊢
-  rw [unary_of_toRat? _ hq] at hfinite ⊢
+  rw [rootn_eq_unary hq, unary_of_toRat? _ hq] at hfinite ⊢
   exact Rule.deliver_inexact_iff (locates_rootn_of_neg _ hneg hodd) mode (Hint.sound_none _)
     hfinite
 
@@ -325,15 +377,19 @@ theorem hypot_invalid_divideByZero {x y : Model fmt} {p q : ℚ} (hx : toRat? x 
 theorem rootn_invalid_divideByZero_of_pos {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (hpos : 0 < q) {degree : ℤ} (hdegree : degree ≠ 0) (mode : IEEERoundingMode) :
     (rootn x degree mode).status.invalid = false ∧
-      (rootn x degree mode).status.divideByZero = false :=
-  unary_invalid_divideByZero (rootnRule degree) hq (locates_rootn_of_pos _ hpos hdegree) mode _
+      (rootn x degree mode).status.divideByZero = false := by
+  rw [rootn_eq_unary hq]
+  exact unary_invalid_divideByZero (rootnRule degree) hq (locates_rootn_of_pos _ hpos hdegree)
+    mode _
 
 @[inherit_doc rSqrt_invalid_divideByZero]
 theorem rootn_invalid_divideByZero_of_neg {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (hneg : q < 0) {degree : ℤ} (hodd : degree % 2 ≠ 0) (mode : IEEERoundingMode) :
     (rootn x degree mode).status.invalid = false ∧
-      (rootn x degree mode).status.divideByZero = false :=
-  unary_invalid_divideByZero (rootnRule degree) hq (locates_rootn_of_neg _ hneg hodd) mode _
+      (rootn x degree mode).status.divideByZero = false := by
+  rw [rootn_eq_unary hq]
+  exact unary_invalid_divideByZero (rootnRule degree) hq (locates_rootn_of_neg _ hneg hodd)
+    mode _
 
 @[inherit_doc rSqrt_invalid_divideByZero]
 theorem pown_invalid_divideByZero {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
@@ -414,8 +470,9 @@ theorem hypot_underflow_iff {x y : Model fmt} {p q : ℚ} (hx : toRat? x = some 
 theorem rootn_overflow_iff_of_pos {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (hpos : 0 < q) {degree : ℤ} (hdegree : degree ≠ 0) (mode : IEEERoundingMode) :
     (rootn x degree mode).status.overflow = true ↔
-      toReal (posMaxFinite fmt) < |roundAt fmt ((q : ℝ) ^ ((degree : ℝ)⁻¹)) mode| :=
-  unary_overflow_iff (rootnRule degree) hq (locates_rootn_of_pos _ hpos hdegree)
+      toReal (posMaxFinite fmt) < |roundAt fmt ((q : ℝ) ^ ((degree : ℝ)⁻¹)) mode| := by
+  rw [rootn_eq_unary hq]
+  exact unary_overflow_iff (rootnRule degree) hq (locates_rootn_of_pos _ hpos hdegree)
     (Real.rpow_pos_of_pos (by exact_mod_cast hpos) _).ne' mode (hint := fun _ _ => none)
     (Hint.sound_none _) (Hint.signed_none _)
 
@@ -426,8 +483,9 @@ theorem rootn_underflow_iff_of_pos {x : Model fmt} {q : ℚ} (hq : toRat? x = so
       (rootn x degree mode).status.inexact = true ∧
         AlgebraicRounding.TinyAfterRounding fmt
           (mode.magnitudeRounding (decide ((q : ℝ) ^ ((degree : ℝ)⁻¹) < 0)))
-          |(q : ℝ) ^ ((degree : ℝ)⁻¹)| :=
-  unary_underflow_iff (rootnRule degree) hq (locates_rootn_of_pos _ hpos hdegree)
+          |(q : ℝ) ^ ((degree : ℝ)⁻¹)| := by
+  rw [rootn_eq_unary hq]
+  exact unary_underflow_iff (rootnRule degree) hq (locates_rootn_of_pos _ hpos hdegree)
     (Real.rpow_pos_of_pos (by exact_mod_cast hpos) _).ne' mode (hint := fun _ _ => none)
     (Hint.sound_none _) (Hint.signed_none _)
 
@@ -435,8 +493,9 @@ theorem rootn_underflow_iff_of_pos {x : Model fmt} {q : ℚ} (hq : toRat? x = so
 theorem rootn_overflow_iff_of_neg {x : Model fmt} {q : ℚ} (hq : toRat? x = some q)
     (hneg : q < 0) {degree : ℤ} (hodd : degree % 2 ≠ 0) (mode : IEEERoundingMode) :
     (rootn x degree mode).status.overflow = true ↔
-      toReal (posMaxFinite fmt) < |roundAt fmt (-((-q : ℝ) ^ ((degree : ℝ)⁻¹))) mode| :=
-  unary_overflow_iff (rootnRule degree) hq (locates_rootn_of_neg _ hneg hodd)
+      toReal (posMaxFinite fmt) < |roundAt fmt (-((-q : ℝ) ^ ((degree : ℝ)⁻¹))) mode| := by
+  rw [rootn_eq_unary hq]
+  exact unary_overflow_iff (rootnRule degree) hq (locates_rootn_of_neg _ hneg hodd)
     (neg_ne_zero.mpr (Real.rpow_pos_of_pos (by exact_mod_cast neg_pos.mpr hneg) _).ne') mode
     (hint := fun _ _ => none) (Hint.sound_none _) (Hint.signed_none _)
 
@@ -447,8 +506,9 @@ theorem rootn_underflow_iff_of_neg {x : Model fmt} {q : ℚ} (hq : toRat? x = so
       (rootn x degree mode).status.inexact = true ∧
         AlgebraicRounding.TinyAfterRounding fmt
           (mode.magnitudeRounding (decide (-((-q : ℝ) ^ ((degree : ℝ)⁻¹)) < 0)))
-          |-((-q : ℝ) ^ ((degree : ℝ)⁻¹))| :=
-  unary_underflow_iff (rootnRule degree) hq (locates_rootn_of_neg _ hneg hodd)
+          |-((-q : ℝ) ^ ((degree : ℝ)⁻¹))| := by
+  rw [rootn_eq_unary hq]
+  exact unary_underflow_iff (rootnRule degree) hq (locates_rootn_of_neg _ hneg hodd)
     (neg_ne_zero.mpr (Real.rpow_pos_of_pos (by exact_mod_cast neg_pos.mpr hneg) _).ne') mode
     (hint := fun _ _ => none) (Hint.sound_none _) (Hint.signed_none _)
 

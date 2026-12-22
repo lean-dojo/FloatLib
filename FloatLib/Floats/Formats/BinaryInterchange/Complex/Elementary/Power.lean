@@ -67,8 +67,10 @@ part need not be certified (`pow_parts_eq`).
 
 The sign of a zero imaginary part of the base selects the side of the cut, as for `clog`:
 `pow (-1 ± 0 i) (1 / 2) = ±i`. An exactly zero real part of a result is a positive zero, and an
-exactly zero imaginary part has the sign bit of the imaginary part of the base, so that
-`pow (conj z) (conj w) = conj (pow z w)` for exact results.
+exactly zero imaginary part has the sign bit of the imaginary part of the base, so that in a
+format with signed zeros `pow (conj z) (conj w) = conj (pow z w)` for exact results. A format
+with one zero cannot conjugate a zero imaginary part: in E4M3FNUZ, `-1 + 0 i` is its own
+conjugate and `pow (-1 + 0 i) (1 / 2)` is `+i`.
 -/
 
 @[expose] public section
@@ -155,7 +157,8 @@ def powArguments (x y c d : Rat) (negative : Bool) (precision : Nat) :
 /--
 An enclosure of `cos (φ + k π / 2)` or `sin (φ + k π / 2)` for an angle `φ` in `angle`, from the
 cosine or the sine of `φ` itself: `k` quarter turns exchange the two and change signs.
-`ProductComparison.trigBounds?` keeps its relative accuracy at an angle of any size.
+`ProductComparison.trigBounds?` aims at a relative accuracy that does not depend on the size of
+the angle.
 -/
 def turnedBounds? (trig : Trig) (angle : RationalInterval) (turns : Int) (precision : Nat) :
     Option RationalInterval :=
@@ -363,9 +366,12 @@ docstring lists the certified cases. For an IEEE descriptor, `powChecked_eq` pro
 result at finite arguments with a nonzero base correctly rounded in the direction `mode`.
 
 Special values, always certified: `z ^ 0 = 1 ± 0 i` for every `z`, also a NaN, with the sign bit
-of the imaginary part of `z`; a zero base gives `+0 + 0 i` for an exponent with positive real
-part, `∞ + NaN i` for a negative real part and `NaN + NaN i` for a zero real part; any other
-argument with a NaN or an infinite part gives `NaN + NaN i`.
+of the imaginary part of `z`; any other exponent with a NaN or an infinite part gives
+`NaN + NaN i`. At a finite exponent, a zero base gives `+0 ± 0 i` with the sign bit of the
+imaginary part of the base for a positive real part of the exponent, `∞ + NaN i` for a negative
+real part, with the positive overflow result `Model.nativeOverflow fmt false` for `∞` in a format
+without an infinity, and `NaN + NaN i` for a zero real part; a base with a NaN or an infinite
+part gives `NaN + NaN i`.
 -/
 def powChecked (z w : ExecComplex fmt) (mode : Model.IEEERoundingMode := .nearest)
     (levels : Nat := powLevels fmt) : ExecComplex fmt × Bool :=
@@ -378,8 +384,8 @@ def powChecked (z w : ExecComplex fmt) (mode : Model.IEEERoundingMode := .neares
         match Model.toRat? z.re, Model.toRat? (if negative then Model.neg z.im else z.im) with
         | some x, some y =>
             if x = 0 ∧ y = 0 then
-              (if 0 < c then ⟨Model.zero fmt false, Model.zero fmt false⟩
-                else if c < 0 then ⟨Model.posInf fmt, nan⟩
+              (if 0 < c then ⟨Model.zero fmt false, Model.zero fmt negative⟩
+                else if c < 0 then ⟨Model.nativeOverflow fmt false, nan⟩
                 else ⟨nan, nan⟩, true)
             else if c = 1 / 2 ∧ d = 0 then (sqrt z mode, true)
             else powRat fmt mode x y c d negative levels

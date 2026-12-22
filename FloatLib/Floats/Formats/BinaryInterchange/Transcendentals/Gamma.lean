@@ -38,8 +38,9 @@ For an IEEE descriptor and a finite argument that is not zero or a negative inte
   most `2 / min + max` times their distance.
 
 Special values (C23 F.10.8.3): `lgamma 1 = lgamma 2 = +0`, `lgamma (±∞) = +∞`, the result at
-zero and at a negative integer is `+∞`, and a NaN gives that NaN quieted. The divide-by-zero
-flag of a pole is not modelled.
+zero and at a negative integer is `+∞`, and a NaN gives that NaN quieted. A format without
+infinities gives `nativeOverflow` in the place of `+∞`: its NaN, or its largest finite value when
+it has neither. The divide-by-zero flag of a pole is not modelled.
 
 The evaluation carries the argument into `[1, 2)` by the recurrence of the gamma function, which
 takes about `|x|` multiplications of rationals. It is meant for arguments of moderate size, and
@@ -128,7 +129,8 @@ theorem not_pole_of_ne_neg_natCast {q : ℚ} (h : ∀ m : ℕ, q ≠ -(m : ℚ))
   exact hint.symm
 
 /--
-The rules of `lgamma` (C23 F.10.8.3): `+∞` at zero, at a negative integer and at both infinities,
+The rules of `lgamma` (C23 F.10.8.3): `+∞` (`nativeOverflow` in a format without infinities) at
+zero, at a negative integer and at both infinities,
 `+0` at one and at two, and at every other finite operand the enclosures `Enclosure.lgamma` of
 `log |Γ x|`. From enclosures the result is the real result rounded once where it is certified, and
 within the bound of a limit rounding otherwise.
@@ -155,7 +157,8 @@ The logarithm of the gamma function `log |Γ x|`, rounded in the direction `mode
 For an IEEE descriptor and a finite argument that is not zero or a negative integer, a certified
 result is `Numerics.lgamma x` rounded once (`lgamma_eq_roundReal`), and a finite result to
 nearest is within `u |v| + 2 η` of it (`lgamma_rounding`). The result is `+0` at one and at two,
-`+∞` at zero, at a negative integer and at both infinities, and a NaN gives that NaN quieted.
+`+∞` (`nativeOverflow` in a format without infinities) at zero, at a negative integer and at both
+infinities, and a NaN gives that NaN quieted.
 -/
 def lgamma (x : Model fmt) (mode : IEEERoundingMode := .nearest) : Model fmt :=
   (lgammaChecked x mode).1

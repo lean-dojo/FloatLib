@@ -15,7 +15,18 @@ import json
 from pathlib import Path
 import subprocess
 
-from p3109_functions import binary, descriptor, MODE_COUNT, NAMES, precision_counts, unary
+from p3109_functions import (binary, descriptor, MODE_COUNT, precision_counts, REPORT_UNARY_NAMES,
+                             unary)
+
+# The corpus of P3109BlockFunctions.lean: three-lane blocks with every word of the profile's
+# source descriptor, these scales and result scales of Binary8p3se, and these right-operand words.
+SCALE_VALUES = (F(0), F(1), F(-2), "+inf", "-inf", "nan")
+RESULT_SCALE_VALUES = SCALE_VALUES + (F(1, 2),)
+RIGHT_WORDS = (0, 1, 64, 127, 128, 192, 255)
+LANES = 3
+PROFILES = {0: (3, 2, True, False), 1: (3, 2, True, True), 2: (3, 2, False, True),
+            3: (3, 1, True, True)}
+LAST_PROFILE = (3, 3, False, False)
 
 
 def sign(value):
@@ -89,6 +100,43 @@ def expected_binary(target, scale, pi_scaled, y, x):
     return binary(normalized_target(target, scale), pi_scaled, y, x)
 
 
+def code(format, value):
+    """The word of `format` that decodes to `value`, the inverse of `OracleFormat.decode`."""
+    if value == "nan":
+        return format.nan
+    if value in ("+inf", "-inf"):
+        return format.infinity + (2 ** (format.width - 1) if value == "-inf" else 0)
+    magnitude = format.values[abs(value)]
+    return magnitude + 2 ** (format.width - 1) if value < 0 else magnitude
+
+
+def key(width, precision, signed, extended):
+    return f"{width},{precision},{str(signed).lower()},{str(extended).lower()}"
+
+
+def expected_rows(source, scale_format):
+    """The multiset of row identities that the producer prints for one descriptor pair."""
+    scales = [code(scale_format, value) for value in SCALE_VALUES]
+    result_scales = [code(scale_format, value) for value in RESULT_SCALE_VALUES]
+    rows = Counter()
+    for scale in scales:
+        for word in range(2 ** source.width):
+            values = [(word + lane) % 2 ** source.width for lane in range(LANES)]
+            for name in REPORT_UNARY_NAMES:
+                for result_scale in result_scales:
+                    rows.update(("U", name, scale, result_scale, value) for value in values)
+                rows.update(("S", name, scale, 0, value) for value in values)
+            for right_word in RIGHT_WORDS:
+                rights = [(right_word + lane) % 2 ** scale_format.width for lane in range(LANES)]
+                for name in ("ArcTan2", "ArcTan2Pi"):
+                    for result_scale in result_scales:
+                        rows.update(("B", name, scale, result_scale, value, right)
+                                    for value, right in zip(values, rights))
+                    rows.update(("T", name, scale, 0, value, right)
+                                for value, right in zip(values, rights))
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("producer", type=Path)
@@ -99,7 +147,9 @@ def main():
                                stdout=subprocess.PIPE)
     digest, counts, mismatches = hashlib.sha256(), Counter(), []
     scale_format = descriptor(8, 3, True, True)
-    pairs = set()
+    source_key = key(*PROFILES.get(args.profile, LAST_PROFILE))
+    expected_pairs = [source_key + "," + source_key, source_key + "," + key(8, 3, True, True)]
+    pairs, observed, sources, current = [], {}, {}, None
     try:
         for raw in process.stdout:
             digest.update(raw)
@@ -109,9 +159,14 @@ def main():
                     return descriptor(int(row[start]), int(row[start + 1]),
                                       row[start + 2] == "true", row[start + 3] == "true")
                 source, target = read(1), read(5)
-                pairs.add(tuple(row[1:]))
+                current = ",".join(row[1:])
+                pairs.append(current)
+                observed.setdefault(current, Counter())
+                sources[current] = source
                 continue
+            assert current is not None, "Observation before descriptor."
             kind, name = row[:2]
+            assert name in (REPORT_UNARY_NAMES if kind in ("U", "S") else ("ArcTan2", "ArcTan2Pi"))
             input_scale = scale_format.decode(int(row[2]))
             result_scale = scale_format.decode(int(row[3])) if kind in ("U", "B") else F(1)
             argument = multiply(input_scale, source.decode(int(row[4])))
@@ -127,6 +182,7 @@ def main():
             actual = list(map(int, row[data_start:]))
             assert len(actual) == MODE_COUNT * 3
             counts[kind + ":" + name] += 1
+            observed[current][(kind, name, *map(int, row[2:data_start]))] += 1
             if expected != actual and len(mismatches) < 20:
                 mismatches.append({
                     "formats": [source.width, source.precision, source.signed, source.extended,
@@ -138,14 +194,10 @@ def main():
         process.terminate()
         process.wait()
         raise
-    code = process.wait()
-    expected_counts = {
-        **{"U:" + name: 2016 for name in NAMES},
-        **{"S:" + name: 288 for name in NAMES},
-        **{"B:" + name: 14112 for name in ("ArcTan2", "ArcTan2Pi")},
-        **{"T:" + name: 2016 for name in ("ArcTan2", "ArcTan2Pi")},
-    }
-    coverage_complete = counts == expected_counts and len(pairs) == 2
+    exit_code = process.wait()
+    # Every row of the documented corpus, and no other, in each of the two descriptor pairs.
+    coverage_complete = pairs == expected_pairs and all(
+        observed[pair] == expected_rows(sources[pair], scale_format) for pair in pairs)
     report = {
         "document": "P3109 v4.1, 14 September 2026, unapproved",
         "clauses": ["5.3", "5.4.1", "5.4.2", "5.7", "5.8"],
@@ -155,10 +207,10 @@ def main():
         "result_scale_values": ["0", "1", "-2", "1/2", "+inf", "-inf", "nan"],
         "function_inputs": dict(counts), "projections": sum(counts.values()) * MODE_COUNT * 3,
         "mode_count": MODE_COUNT, "saturation_count": 3,
-        "mpfr_precisions": dict(precision_counts), "producer_exit": code,
+        "mpfr_precisions": dict(precision_counts), "producer_exit": exit_code,
         "coverage_complete": coverage_complete,
         "first_mismatches": mismatches, "sha256": digest.hexdigest(),
-        "status": "pass" if code == 0 and not mismatches and coverage_complete else "fail"}
+        "status": "pass" if exit_code == 0 and not mismatches and coverage_complete else "fail"}
     args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
     if report["status"] != "pass":

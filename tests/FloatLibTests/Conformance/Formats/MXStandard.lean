@@ -7,8 +7,10 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.Block.CodedDot
+public import FloatLib.Floats.Formats.OCP.MX.Standard.Conversion
 public import FloatLib.Floats.Formats.OCP.MX.Standard.ErrorBounds
 public import FloatLibTests.Accounting
+meta import FloatLib.Floats.Formats.OCP.MX.Standard.Conversion
 
 /-!
 # OCP MX 1.0 conversion and dot-product regressions
@@ -17,7 +19,9 @@ Fixed endpoint and midpoint expectations come from the OFP8 1.0 and MX 1.0 encod
 Complete FP6 and asymmetric INT8 decoding checks use independent rational tables. Block checks
 exercise the standard 32-element blocks as stored tensors of the general block format: NaN scales,
 signed zero, mixed-profile dots, and cancellation of products larger than binary32 before the
-single final rounding.
+single final rounding. The conversion flags are checked on both sides of the overflow threshold of
+each of the six profiles, across two blocks one of which has the NaN scale, and on a negative zero
+in MXINT8.
 
 References:
 <https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf>,
@@ -148,6 +152,75 @@ def blockFailures : Thunk Nat := ⟨fun _ =>
           (List.finRange 32).map fun lane => (block, lane))).toNatBits == 0x42000000
     , (OCP.MX.Dot .binary32 ones nanBlock lanes).isNaN
     , (OCP.MX.Dot .binary32 ones ones []).toNatBits == 0 ]⟩
+
+/-- Flags of the OCP MX conversion of a finite vector under the scale-selection policy
+`selection`. -/
+meta def flags {n : ℕ} {γ : Type} (group : Fin n → γ) (profile : Profile)
+    (overflow : OverflowMode) (selection : Block.Policy (Fin n) γ) (x : List SignedRat) :
+    FloatLib.Floats.ExecFloat.ConversionStatus :=
+  match Standard.Conversion.run group profile overflow selection
+      (.finite fun i => x.getD i.val (SignedRat.ofRat 0)) with
+  | .success _ status => status
+  | .failure _ => { invalid := true }
+
+/-- The rationals of a list as signed rationals. -/
+meta def ofRats (x : List ℚ) : List SignedRat :=
+  x.map SignedRat.ofRat
+
+/-- Flags of the OCP MX conversion of a rational vector at the supplied scale `1`. -/
+meta def flagsAtOne (profile : Profile) (overflow : OverflowMode) (x : List ℚ) :
+    FloatLib.Floats.ExecFloat.ConversionStatus :=
+  flags (fun _ : Fin 2 => ()) profile overflow [Block.Selection.supplied fun _ => 1] (ofRats x)
+
+-- OFP8 1.0, §5.2.1, and MX 1.0, §5.3: overflow is decided after rounding. At the scale `2 ^ 0`,
+-- E4M3 rounds the midpoint 464 to the even 448 without an overflow; 465 overflows, to NaN under
+-- OVF and to 448 under SAT, which saturates.
+#guard flags (fun _ : Fin 2 => ()) .e4m3 .native (policy (fun _ => ()) .e4m3)
+  (ofRats [464, 1]) == { inexact := true }
+#guard flags (fun _ : Fin 2 => ()) .e4m3 .native (policy (fun _ => ()) .e4m3)
+  (ofRats [465, 1]) == { inexact := true, overflow := true }
+#guard flags (fun _ : Fin 2 => ()) .e4m3 .saturate (policy (fun _ => ()) .e4m3)
+  (ofRats [465, 1]) == { inexact := true, overflow := true, saturated := true }
+
+-- E2M1 rounds 13/2 to 6; 7, the midpoint of 6 and 8, rounds to the even 8 and saturates at 6.
+#guard flags (fun _ : Fin 2 => ()) .e2m1 .saturate (policy (fun _ => ()) .e2m1)
+  (ofRats [13 / 2, 1]) == { inexact := true }
+#guard flags (fun _ : Fin 2 => ()) .e2m1 .saturate (policy (fun _ => ()) .e2m1)
+  (ofRats [7, 1]) == { inexact := true, overflow := true, saturated := true }
+
+-- MXINT8 at the supplied scale `1`: the midpoint 255/128 rounds to the even 2 and saturates at
+-- 127/64, the midpoint -257/128 rounds to the even -2, which INT8 holds, and -129/64 overflows.
+#guard flagsAtOne .int8 .saturate [255 / 128, 0] ==
+  { inexact := true, overflow := true, saturated := true }
+#guard flagsAtOne .int8 .saturate [-257 / 128, 0] == { inexact := true }
+#guard flagsAtOne .int8 .saturate [-129 / 64, 0] ==
+  { inexact := true, overflow := true, saturated := true }
+
+-- The other midpoints at the scale `1`: E5M2 rounds 60000 to 57344, and 61440, the midpoint of
+-- 57344 and `2 ^ 16`, overflows, to an infinity under OVF. E3M2 rounds 29 to 28 and overflows at
+-- 30, and saturates under OVF as under SAT. E2M3 rounds 7.7 to 7.5 and overflows at 7.75.
+#guard flagsAtOne .e5m2 .saturate [60000, 0] == { inexact := true }
+#guard flagsAtOne .e5m2 .saturate [61440, 0] ==
+  { inexact := true, overflow := true, saturated := true }
+#guard flagsAtOne .e5m2 .native [-61440, 0] == { inexact := true, overflow := true }
+#guard flagsAtOne .e3m2 .saturate [29, 0] == { inexact := true }
+#guard flagsAtOne .e3m2 .saturate [30, 0] ==
+  { inexact := true, overflow := true, saturated := true }
+#guard flagsAtOne .e3m2 .native [-30, 0] ==
+  { inexact := true, overflow := true, saturated := true }
+#guard flagsAtOne .e2m3 .saturate [77 / 10, 0] == { inexact := true }
+#guard flagsAtOne .e2m3 .saturate [31 / 4, 0] ==
+  { inexact := true, overflow := true, saturated := true }
+
+-- MX 1.0, §5.1: blocks are independent. Block 0 asks for the exponent 128 and gets the NaN scale;
+-- in block 1, 480 saturates at 448 and 1/1024, the midpoint of 0 and 2^-9, is stored as zero.
+#guard flags (fun i : Fin 4 => decide (2 ≤ i.val)) .e4m3 .saturate
+  (policy (fun i : Fin 4 => decide (2 ≤ i.val)) .e4m3) (ofRats [2 ^ 136, 0, 480, 1 / 1024]) ==
+    { inexact := true, overflow := true, underflow := true, saturated := true }
+
+-- MXINT8 has one zero, and storing a negative zero there is exact.
+#guard flags (fun _ : Fin 2 => ()) .int8 .saturate (policy (fun _ => ()) .int8)
+  [SignedRat.ofRat 1, SignedRat.negZero] == {}
 
 /-- Conversion and dot-product failure count included in the core executable suite. -/
 def totalFailures : Thunk Nat := ⟨fun _ =>

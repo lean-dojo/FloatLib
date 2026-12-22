@@ -158,6 +158,7 @@ example (format : P3109.Format) (policy : P3109.BlockPolicy P3109.Block.Named.Tw
   P3109.Block.Named.block_angles format policy y x scale lane _ List.mem_cons_self
 
 example := (List.cons.inj P3109.Block.Named.scaled_roots).1
+example := (List.cons.inj P3109.Block.Named.block_roots).1
 example := (List.cons.inj P3109.KernelPath.Examples.external_queries.1).1
 example := Posit.KernelPath.Examples.quire_sum.1
 example := Posit.KernelPath.Examples.root_fma.1

@@ -69,6 +69,6 @@ ieee_by_predicate "IEEE 754-2019 §5.11" compareQuiet {fmt : FloatFormat} (x y :
 
 ieee_by_predicate "IEEE 754-2019 §5.11" compareSignaling {fmt : FloatFormat} (x y : Model fmt) :
     Numerics.IEEEComparison.Result := fun predicate => compareSignaling predicate x y
-  without unordered ordered
+  hiding unordered ordered
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model

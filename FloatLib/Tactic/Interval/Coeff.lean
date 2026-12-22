@@ -35,8 +35,8 @@ The polynomial side may be any sum and rational multiple of blocks
 `∑ k ∈ Finset.range n, a k * f k`, monomials such as `Real.cos (2 * u)`, `x ^ 3` or `z`, and
 constants, and either side of `≤` may be a polynomial: `P u ≤ Q u` is `0 ≤ Q u - P u`. A
 coefficient `a k` is a rational, an integer or a natural number cast to `ℝ` or `ℂ`, such as an
-entry `(xs.getD k 0 : ℝ)` of a list, an entry of a packed row or the decoded value of a binary64
-number.
+entry `(xs.getD k 0 : ℝ)` of a list, an entry of a packed row or the exact value of a binary64
+number in `ExecFloat.Packed.finiteValues`.
 
 ```lean
 example : ∀ u : ℝ, |∑ k ∈ Finset.range 3, (([0, 2, -1] : List ℚ).getD k 0 : ℝ) *
@@ -375,10 +375,6 @@ private structure Side where
   /-- The certificate, if one was given. -/
   cert : Option Term
 
-/-- Decimal digits for messages. -/
-private def show? (q : ℚ) : String :=
-  if q.den = 1 then toString q.num else toString (Float.ofInt q.num / Float.ofNat q.den)
-
 /-- Prove every side of a goal on one family with one kernel check: find each check's integers,
 pick the lane width, apply the family theorem and the bound lemma, and decide all closed
 hypotheses at once. Returns one proof per side, of `b ≤ F'`, `b < F'`, `F' ≤ b` or `F' < b` for
@@ -399,13 +395,15 @@ private def proveSides (fam : Family) (sides : Array Side) (extra : Array Expr)
     | .error err =>
         if let some c := side.cert then throwErrorAt c "interval: {err}"
         unless err.isEmpty do throwError "interval: {err}"
-        -- the coefficients alone: the centre plus or minus the other entries, over `K`
+        -- the coefficients alone: the centre plus or minus the other entries, over `K`, with
+        -- its ends rounded outward where they are long
         let c := fam.T[n - 1]!
         let r : Nat := (fam.T.toList.eraseIdx (n - 1)).foldl (fun a x => a + x.natAbs) 0 +
           fam.S.foldl (fun a x => a + x.natAbs) 0
-        throwError "interval: the coefficients alone give the range [{show? (mkRat (c - r)
-          fam.scale)}, {show? (mkRat (c + r) fam.scale)}] for {fam.what}, which does not prove \
-          the goal; a sharp bound takes a sum-of-squares certificate \
+        throwError "interval: the coefficients alone give the range \
+          [{ratText (mkRat (c - r) fam.scale) (up := some false)}, \
+          {ratText (mkRat (c + r) fam.scale) (up := some true)}] for {fam.what}, which does not \
+          prove the goal; a sharp bound takes a sum-of-squares certificate \
           `({if side.lower then "lower" else "upper"} := h)`, which `scripts/coeff_cert.py` finds"
   -- one lane width for every side: enough bits for the target, the factors and the products
   let gt := guardBits (fam.T ++ fam.S)
@@ -630,7 +628,7 @@ private def proveSphere (target z hz : Expr) (certs : Certs)
         (← `(tactic| norm_num)) m!"interval: could not prove that {c} is at most zero"
       mkAppM (if strict then ``lt_of_lt_of_le else ``le_trans) #[hc, nonneg]
     else do
-      if q < 0 then throwError "interval: the bound {c} is negative, so the goal is false"
+      if q < 0 then throwError "interval: the bound {c} is negative, and a norm is not"
       let hc0 ← proveBy (← mkAppM ``LE.le #[q((0 : ℝ)), c]) (← `(tactic| norm_num))
         m!"interval: could not prove that {c} is nonnegative"
       let c2 ← mkAppM ``HPow.hPow #[c, two]

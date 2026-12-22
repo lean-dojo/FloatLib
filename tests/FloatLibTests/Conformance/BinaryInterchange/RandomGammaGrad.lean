@@ -7,6 +7,8 @@ Authors: FloatLib Team
 module
 
 public meta import FloatLibTests.Support.Axioms
+public meta import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.IncompleteGammaGrad
+public meta import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.RandomGammaGrad
 public import FloatLib.Floats.Formats.BinaryInterchange.Transcendentals.IncompleteGammaThrough
 public import FloatLib.Tactic.Roundoff
 
@@ -22,7 +24,8 @@ kernel with their certificates.
 * The real function: its definition, the density of the gamma distribution, and the form that
   is evaluated.
 * The theorems in binary32 and binary64.
-* Values in binary32 with their certificates, two directions, values in binary64, the special
+* Values in binary32 with their certificates, two directions, values in binary64, certified
+  results at `x = 10 ^ -30` within two seconds and at `a = x = 1000` within ten, the special
   values, and the function of E4M3 through binary32 on sixteen pairs.
 * The bound that `roundoff` derives for a call from its rounding bound given as a hypothesis.
 
@@ -160,6 +163,35 @@ example :
       randomGammaGrad (single 0x7F800000) (single 0x3F800000) = single 0x7FC00000 ∧
       randomGammaGrad (single 0x7FA00001) (single 0x3F800000) = single 0x7FE00001 := by
   decide +kernel
+
+set_option compiler.extract_closed false in
+-- At `x = 10 ^ -30` the factor `∂P / ∂a` is tiny, about `-1.8 * 10 ^ -305` at `a = 10`, while
+-- `randomGammaGrad` is about `7.1 * 10 ^ -30`. The exponential image keeps bits relative to the
+-- size of `x ^ a / Γ a`, so binary32 at `a = 2` upward and binary64 at `a = 10`, of
+-- `randomGammaGrad` and of `igammaGradA` downward, are certified within two seconds together.
+#eval show IO Unit from do
+  let start ← IO.monoMsNow
+  let certified ← IO.lazyPure fun _ =>
+    (randomGammaGradChecked (single 0x40000000) (single 0x0DA24260) .up).2 &&
+      (randomGammaGradChecked (double 0x4024000000000000) (double 0x39B4484BFEEBC2A0)).2 &&
+      (igammaGradAChecked (double 0x4024000000000000) (double 0x39B4484BFEEBC2A0) .down).2
+  let elapsed := (← IO.monoMsNow) - start
+  unless certified && elapsed ≤ 2000 do
+    throw <| IO.userError s!"gamma gradients at x = 1e-30: certified {certified}, {elapsed} ms"
+
+set_option compiler.extract_closed false in
+-- At `a = x = 1000` the logarithm of `x ^ a / Γ (a + 1)` is about 996, the difference of 6,908
+-- and 5,912, whose first enclosure is about 20,000 wide. The exponential image takes the power of
+-- two of the enclosure at hand, so the binary64 results are certified within ten seconds together.
+#eval show IO Unit from do
+  let thousand := double 0x408F400000000000
+  let start ← IO.monoMsNow
+  let results ← IO.lazyPure fun _ =>
+    [igammaGradAChecked thousand thousand, randomGammaGradChecked thousand thousand].map
+      fun result => (result.1.toNatBits, result.2)
+  let elapsed := (← IO.monoMsNow) - start
+  unless results = [(0xBF89D6CAAFE66E0B, true), (0x3FF000AEC7B6CAE5, true)] ∧ elapsed ≤ 10000 do
+    throw <| IO.userError s!"gamma gradients at a = x = 1000: {results}, {elapsed} ms"
 
 /-! ## Through binary32 -/
 

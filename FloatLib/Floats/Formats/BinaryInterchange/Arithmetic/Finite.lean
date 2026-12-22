@@ -9,6 +9,8 @@ module
 public import FloatLib.Floats.Formats.BinaryInterchange.Arithmetic.Proof
 public import FloatLib.Floats.Formats.BinaryInterchange.Rounding.Policy.Proof
 
+import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.Logarithm
+import FloatLib.Floats.Formats.BinaryInterchange.DirectedSemantics.Rational.NearestEven
 import FloatLib.Floats.Formats.BinaryInterchange.Model.Packing.Special
 public import FloatLib.Numerics.Exact.Dyadic.Arithmetic.Runtime
 meta import Mathlib.Tactic.DSimpPercent
@@ -28,6 +30,14 @@ selected output policy. Returning `none` keeps us from inventing arithmetic rule
 formats whose standards specify encodings and conversions but no standalone arithmetic. A
 hardware-specific layer can add its documented exceptional-value behavior and prove refinement to
 these finite paths.
+
+Compiled code keeps every intermediate about as wide as the significands, the destination
+precision and the entropy, except a sum under stochastic rounding. Division keeps the exponent
+difference apart from the quotient of the significands (`divFinite_eq_internal`). Under every other
+rounding rule, with every overflow and underflow policy, a sum is formed with
+`addDyadicForRounding`, which folds an operand far below the other into a sticky bit
+(`addFinite_eq_internal` and its siblings). The stochastic draw reads every bit of the exact sum, so
+under stochastic rounding a sum is as wide as the exponent gap of its operands.
 
 A sum, difference or fused multiply-add whose exact value is zero has no rounding to give its zero
 a sign. So `Policy.addDyadic` takes the sign from the rounding rule and the signs of the two
@@ -87,6 +97,50 @@ cancellation under rounding toward negative infinity.
   else
     exact
 
+/--
+The sum that compiled code rounds into `fmt` under `policy`. Under a policy whose rounding rule is
+not stochastic, the operands are added with `Model.addDyadicForRounding (fmt.fracWidth + 3)`, so
+operands far apart in exponent build no integer as wide as their exponent gap, and an exact zero
+sum gets the sign of `addDyadic`. Under stochastic rounding it is `addDyadic`, the exact sum, whose
+width grows with the exponent gap: the stochastic draw reads every bit of it.
+`roundDyadic_addDyadicForRounding` shows that `roundDyadic` cannot tell the two apart.
+-/
+@[inline] def addDyadicForRounding (fmt : FloatFormat) (policy : QuantizationPolicy)
+    (left right : Numerics.Dyadic) : Numerics.Dyadic :=
+  match ieeeRoundingMode? policy.rounding with
+  | some _ =>
+      let sum := Model.addDyadicForRounding (fmt.fracWidth + 3) left right
+      if sum.significand == 0 then
+        { sum with negative := zeroSumSign policy.rounding left.negative right.negative }
+      else
+        sum
+  | none => addDyadic policy.rounding left right
+
+/--
+Policy rounding of `addDyadicForRounding` is policy rounding of the exact sum, under every policy
+and entropy (`roundDyadic_shiftRightJam`).
+-/
+theorem roundDyadic_addDyadicForRounding (fmt : FloatFormat) (policy : QuantizationPolicy)
+    (entropy : Nat) (left right : Numerics.Dyadic) :
+    roundDyadic fmt policy entropy (addDyadicForRounding fmt policy left right) =
+      roundDyadic fmt policy entropy (addDyadic policy.rounding left right) := by
+  unfold addDyadicForRounding addDyadic
+  cases hmode : ieeeRoundingMode? policy.rounding with
+  | none => rfl
+  | some mode =>
+      have hrounding : policy.rounding ≠ .stochastic := by
+        intro hstochastic
+        simp [hstochastic, ieeeRoundingMode?] at hmode
+      dsimp only
+      rcases Model.addDyadicForRounding_eq (fmt.fracWidth + 3) left right with
+        h | ⟨discard, hzero, hlog, h⟩
+      · rw [h]
+      · have hfold : (Model.addDyadicForRounding (fmt.fracWidth + 3) left right).significand ≠ 0 :=
+          fun hfold => hzero
+            ((Model.addDyadicForRounding_significand_eq_zero_iff _ (by omega) _ _).1 hfold)
+        simp only [beq_iff_eq, hfold, hzero, ite_false]
+        rw [h, roundDyadic_shiftRightJam fmt policy entropy hrounding _ _ _ _ (by omega)]
+
 end Policy
 
 /--
@@ -100,6 +154,18 @@ def addFinite? (fmt : FloatFormat) (policy : QuantizationPolicy) (entropy : Nat)
   let dx ← Model.toDyadic? x
   let dy ← Model.toDyadic? y
   pure (Policy.roundDyadic fmt policy entropy (Policy.addDyadic policy.rounding dx dy))
+
+/-- `addFinite?` as compiled code runs it, with the sum `Policy.addDyadicForRounding`. -/
+@[inline] def Internal.addFinite? (fmt : FloatFormat) (policy : QuantizationPolicy)
+    (entropy : Nat) (x y : Model fmt) : Option (Model fmt) := do
+  let dx ← Model.toDyadic? x
+  let dy ← Model.toDyadic? y
+  pure (Policy.roundDyadic fmt policy entropy (Policy.addDyadicForRounding fmt policy dx dy))
+
+/-- Compiled policy addition folds far operands where the rounding cannot see it. -/
+@[csimp] theorem addFinite_eq_internal : @addFinite? = @Internal.addFinite? := by
+  funext fmt policy entropy x y
+  simp only [addFinite?, Internal.addFinite?, Policy.roundDyadic_addDyadicForRounding]
 
 /--
 Form the exact difference of two finite values and round it once into their common format.
@@ -250,6 +316,20 @@ def fmaFinite? (fmt : FloatFormat) (policy : QuantizationPolicy) (entropy : Nat)
   pure (Policy.roundDyadic fmt policy entropy
     (Policy.addDyadic policy.rounding (mulDyadic dx dy) dz))
 
+/-- `fmaFinite?` as compiled code runs it, with the sum `Policy.addDyadicForRounding`. -/
+@[inline] def Internal.fmaFinite? (fmt : FloatFormat) (policy : QuantizationPolicy)
+    (entropy : Nat) (x y z : Model fmt) : Option (Model fmt) := do
+  let dx ← Model.toDyadic? x
+  let dy ← Model.toDyadic? y
+  let dz ← Model.toDyadic? z
+  pure (Policy.roundDyadic fmt policy entropy
+    (Policy.addDyadicForRounding fmt policy (mulDyadic dx dy) dz))
+
+/-- Compiled policy FMA folds an addend far from the product where the rounding cannot see it. -/
+@[csimp] theorem fmaFinite_eq_internal : @fmaFinite? = @Internal.fmaFinite? := by
+  funext fmt policy entropy x y z
+  simp only [fmaFinite?, Internal.fmaFinite?, Policy.roundDyadic_addDyadicForRounding]
+
 /-- Divide two finite values and round the exact rational quotient once. -/
 def divFinite? (fmt : FloatFormat) (policy : QuantizationPolicy) (entropy : Nat)
     (x y : Model fmt) : Option (Model fmt) := do
@@ -267,6 +347,100 @@ def divFinite? (fmt : FloatFormat) (policy : QuantizationPolicy) (entropy : Nat)
     Policy.roundRat fmt policy entropy sign numerator denominator
 
 /--
+Nearest-even rounding of `(num / den) * 2 ^ exponent` does not depend on whether the exponent is
+kept apart or moved into the numerator or the denominator.
+-/
+private theorem roundRatScaled_scaleByPowerOfTwo (fmt : FloatFormat) (sign : Bool)
+    (num den : Nat) (exponent : Int) (hden : den ≠ 0) :
+    roundRatScaled fmt sign (RationalBinary.scaleByPowerOfTwo num den exponent).1
+        (RationalBinary.scaleByPowerOfTwo num den exponent).2 0 =
+      roundRatScaled fmt sign num den exponent := by
+  have hscaledDen := RationalBinary.scaleByPowerOfTwo_snd_ne_zero num den exponent hden
+  have hdenZero : ((RationalBinary.scaleByPowerOfTwo num den exponent).2 == 0) = (den == 0) := by
+    simp [hden, hscaledDen]
+  by_cases hnum : num = 0
+  · subst hnum
+    have hzero : (RationalBinary.scaleByPowerOfTwo 0 den exponent).1 = 0 := by
+      cases exponent <;> simp [RationalBinary.scaleByPowerOfTwo]
+    rw [hzero, roundRatScaled_num_zero fmt sign _ 0 hscaledDen,
+      roundRatScaled_num_zero fmt sign den exponent hden]
+  have hscaledNum := RationalBinary.scaleByPowerOfTwo_fst_ne_zero num den exponent hnum
+  have hnumZero : ((RationalBinary.scaleByPowerOfTwo num den exponent).1 == 0) = (num == 0) := by
+    simp [hnum, hscaledNum]
+  have hleading := floorLog2_scaleByPowerOfTwo num den exponent hnum hden
+  have hcombine (shift : Int) :
+      roundQuotientEven
+          (RationalBinary.scaleByPowerOfTwo (RationalBinary.scaleByPowerOfTwo num den exponent).1
+            (RationalBinary.scaleByPowerOfTwo num den exponent).2 shift).1
+          (RationalBinary.scaleByPowerOfTwo (RationalBinary.scaleByPowerOfTwo num den exponent).1
+            (RationalBinary.scaleByPowerOfTwo num den exponent).2 shift).2 =
+        roundQuotientEven (RationalBinary.scaleByPowerOfTwo num den (exponent + shift)).1
+          (RationalBinary.scaleByPowerOfTwo num den (exponent + shift)).2 :=
+    roundQuotientEven_scaleByPowerOfTwo_add num den exponent shift hden
+  unfold roundRatScaled
+  split
+  · rename_i hfmt
+    unfold ieeeRoundRatScaled
+    simp -zeta only [hdenZero, hnumZero, hleading, Int.add_zero, zero_add, hcombine]
+    simp only [show exponent + (Int.ofNat fmt.fracWidth - (RationalBinary.floorLog2 num den +
+      exponent)) = Int.ofNat fmt.fracWidth - RationalBinary.floorLog2 num den by omega]
+  · unfold roundRatScaledGeneral
+    simp -zeta only [hdenZero, hnumZero, hleading, Int.add_zero, zero_add, hcombine]
+    simp only [show exponent + (Int.ofNat fmt.fracWidth - (RationalBinary.floorLog2 num den +
+      exponent)) = Int.ofNat fmt.fracWidth - RationalBinary.floorLog2 num den by omega]
+
+/--
+`divFinite?` as compiled code runs it. The quotient of the two significands is rounded with the
+exponent difference kept apart, by `Model.roundRatScaled` under the nearest-even policy and by
+`Policy.Internal.roundRatScaled` under every other one, so operands far apart in exponent build no
+integer as wide as their exponent difference.
+-/
+@[inline] def Internal.divFinite? (fmt : FloatFormat) (policy : QuantizationPolicy)
+    (entropy : Nat) (x y : Model fmt) : Option (Model fmt) := do
+  let dx ← Model.toDyadic? x
+  let dy ← Model.toDyadic? y
+  if dy.significand == 0 then
+    none
+  else
+    let sign := Bool.xor dx.negative dy.negative
+    let exponentDifference := dx.exponent - dy.exponent
+    if policy == QuantizationPolicy.nearest then
+      some (Model.roundRatScaled fmt sign dx.significand dy.significand exponentDifference)
+    else
+      some (Policy.Internal.roundRatScaled fmt policy entropy sign dx.significand dy.significand
+        exponentDifference)
+
+/-- Compiled finite division keeps the exponent difference apart, with the same result. -/
+@[csimp] theorem divFinite_eq_internal : @divFinite? = @Internal.divFinite? := by
+  funext fmt policy entropy x y
+  unfold divFinite? Internal.divFinite?
+  cases Model.toDyadic? x with
+  | none => rfl
+  | some dx =>
+      cases Model.toDyadic? y with
+      | none => rfl
+      | some dy =>
+          simp only [Option.bind_eq_bind, Option.bind_some]
+          by_cases hzero : dy.significand = 0
+          · simp [hzero]
+          simp only [beq_iff_eq, hzero, ite_false]
+          have hscaledDen := RationalBinary.scaleByPowerOfTwo_snd_ne_zero dx.significand
+            dy.significand (dx.exponent - dy.exponent) hzero
+          have hnearest := roundRatScaled_scaleByPowerOfTwo fmt (Bool.xor dx.negative dy.negative)
+            dx.significand dy.significand (dx.exponent - dy.exponent) hzero
+          have hgeneral := Policy.Internal.roundRatScaled_eq fmt policy entropy
+            (Bool.xor dx.negative dy.negative) dx.significand dy.significand
+            (dx.exponent - dy.exponent) hzero
+          generalize dx.exponent - dy.exponent = difference at hscaledDen hnearest hgeneral ⊢
+          unfold Policy.roundRat
+          cases difference <;> dsimp only <;> simp only [beq_iff_eq] <;>
+            split_ifs with hden <;>
+            first
+              | exact absurd hden hscaledDen
+              | exact congrArg some hnearest
+              | exact congrArg some hgeneral.symm
+
+/--
 Fused multiply-add from one storage format into a potentially wider accumulator format.
 
 For example, `x` and `y` may be FP8 while `acc` is BF16, FP16, FP32, or a custom wider format.
@@ -281,5 +455,21 @@ def mulAddFinite? (storage accumulator : FloatFormat) (policy : QuantizationPoli
   let da ← Model.toDyadic? acc
   pure (Policy.roundDyadic accumulator policy entropy
     (Policy.addDyadic policy.rounding (mulDyadic dx dy) da))
+
+/-- `mulAddFinite?` as compiled code runs it, with the sum `Policy.addDyadicForRounding`. -/
+@[inline] def Internal.mulAddFinite? (storage accumulator : FloatFormat)
+    (policy : QuantizationPolicy) (entropy : Nat) (x y : Model storage)
+    (acc : Model accumulator) : Option (Model accumulator) := do
+  let dx ← Model.toDyadic? x
+  let dy ← Model.toDyadic? y
+  let da ← Model.toDyadic? acc
+  pure (Policy.roundDyadic accumulator policy entropy
+    (Policy.addDyadicForRounding accumulator policy (mulDyadic dx dy) da))
+
+/-- Compiled mixed-format FMA folds an accumulator far from the product where the rounding cannot
+see it. -/
+@[csimp] theorem mulAddFinite_eq_internal : @mulAddFinite? = @Internal.mulAddFinite? := by
+  funext storage accumulator policy entropy x y acc
+  simp only [mulAddFinite?, Internal.mulAddFinite?, Policy.roundDyadic_addDyadicForRounding]
 
 end FloatLib.Floats.Formats.BinaryInterchange.Model

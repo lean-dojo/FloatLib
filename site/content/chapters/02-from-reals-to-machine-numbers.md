@@ -372,7 +372,7 @@ A binary operation on $w$-bit words has $2^{2w}$ ordered pairs of inputs. As [Fi
 
 For formats of eight bits or fewer, FloatLib can construct arithmetic tables by evaluating the reference operation at every pair of inputs. [[FloatLib.Floats.Formats.BinaryInterchange.Configured.ByteTable.runBinary_eq_lift]] establishes agreement between the binary table and the configured model. Related results cover unary and ternary operations.
 
-For binary16 and bfloat16 we checked addition, subtraction, multiplication and division in the four required IEEE directions against SoftFloat and MPFR respectively. [Chapter 15](#/chapter/external-validation) specifies precisely how values, NaNs and flags were compared. At wider precisions we combine targeted external tests with refinement theorems quantified over arbitrary input words. [@hauserSoftFloat] [@fousseMpfr2007]
+For binary16 and bfloat16 we checked addition, subtraction, multiplication and division in the four required IEEE directions against SoftFloat and MPFR respectively. [Chapter 16](#/chapter/external-validation) specifies precisely how values, NaNs and flags were compared. At wider precisions we combine targeted external tests with refinement theorems quantified over arbitrary input words. [@hauserSoftFloat] [@fousseMpfr2007]
 
 ### The Pentium division bug
 
@@ -739,7 +739,7 @@ FloatLib verifies software arithmetic expressed in Lean. Running the compiled de
 
 ### Correctness of the reference specification
 
-A refinement theorem proves agreement with a formal reference. If the reference and its implementation share a mistaken interpretation of IEEE 754, their agreement can still be proved. Independent comparisons with TestFloat, MPFR, Flocq and host arithmetic provide evidence about this separate question. [Chapter 15](#/chapter/external-validation) gives the inputs, observations and limits of each comparison.
+A refinement theorem proves agreement with a formal reference. If the reference and its implementation share a mistaken interpretation of IEEE 754, their agreement can still be proved. Independent comparisons with TestFloat, MPFR, Flocq and host arithmetic provide evidence about this separate question. [Chapter 16](#/chapter/external-validation) gives the inputs, observations and limits of each comparison.
 
 ### Correctness of the numerical model
 
@@ -767,7 +767,7 @@ IEEE 854 described arithmetic in radix two or ten. The 2008 revision of IEEE 754
 
 Early machine-checked developments include Moore, Lynch and Kaufmann's ACL2 proof of the AMD5K86 division microcode, Russinoff's verification of AMD-K7 multiplication, division and square root, and Harrison's formalization of floating-point arithmetic in HOL Light. [@mooreLynchKaufmann1998] [@russinoff1998] [@harrison1999]
 
-Boldo and Melquiond's Flocq library describes floating-point numbers by mathematical grids parameterized by a radix and an exponent function. FloatLib follows that approach for rounded real arithmetic and connects the grid to executable formats in Lean. [Chapter 15](#/chapter/external-validation) compares the results with an implementation extracted from Flocq at matching precisions and exponent bounds. [@boldoMelquiond2011]
+Boldo and Melquiond's Flocq library describes floating-point numbers by mathematical grids parameterized by a radix and an exponent function. FloatLib follows that approach for rounded real arithmetic and connects the grid to executable formats in Lean. [Chapter 16](#/chapter/external-validation) compares the results with an implementation extracted from Flocq at matching precisions and exponent bounds. [@boldoMelquiond2011]
 
 ### Low-precision arithmetic
 

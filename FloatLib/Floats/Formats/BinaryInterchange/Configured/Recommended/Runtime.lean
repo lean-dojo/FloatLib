@@ -104,9 +104,10 @@ magnitude_extremum maximumMagnitudeNumber := true, Model.maximumNumber
 /-! ## NaN payloads (§9.7) -/
 
 /--
-IEEE 754-2019 §9.7 `getPayload` (C23 `getpayload`, N3220 F.10.13.2): the payload of a NaN as a
-nonnegative integral value of the format, and `-1` for an operand that is not a NaN. No flag is
-raised, also for a signaling NaN.
+IEEE 754-2019 §9.7 `getPayload` (C23 `getpayload`, N3220 F.10.13.2): the payload of a NaN
+rounded into the format (`Model.getPayload`), and `-1` for an operand that is not a NaN. No flag
+is raised, also for a signaling NaN. The payload is a nonnegative integral value of the format
+when the format holds `2 ^ fracWidth` (`Model.toReal_getPayload`).
 -/
 @[inline] def getPayload (value : Value) : Value :=
   ModelCodec.liftUnary (Model := Model format) (plan := plan) (fun x => Model.getPayload x) value

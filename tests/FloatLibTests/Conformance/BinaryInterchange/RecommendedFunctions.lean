@@ -14,15 +14,19 @@ public meta import FloatLib.Floats.Formats.BinaryInterchange.Configured.Correctl
 /-!
 # The recommended functions of IEEE 754-2019 §9.2 on binary formats
 
-Special cases of the functions of `ExecFloat.Binary.CorrectlyRounded` on binary16, as
-ISO/IEC 9899:2024 (C23, N3220) F.10.1 to F.10.4 state them: the results at zeros, infinities and
-NaNs, the domain errors with `invalid`, the poles with `divideByZero`, the exact results that
-raise no flag, and overflows and underflows in several rounding directions. `cases` holds every
-case once, and compiled evaluation checks it when this module is elaborated. `wideCases` are
-results in a layout with 35 exponent bits, where the rounding must not build the powers of two
-at the ends of the exponent range. `hintCases` compare the outcome with the enclosure search
-and the outcome of the comparisons alone, for every function. The results at ordinary operands are
-compared with `mpmath` by `tests/oracles/ieee2019.sh`.
+Special cases of the functions of `ExecFloat.Binary.CorrectlyRounded` on binary16, as ISO/IEC
+9899:2024 (C23, N3220) F.10.1 to F.10.4 state them: the results at zeros, infinities and NaNs, the
+domain errors with `invalid`, the poles with `divideByZero`, the exact results that raise no flag,
+and overflows and underflows in several rounding directions. Three overflow cases are on E4M3,
+E2M1 and E4M3FNUZ, with the functions of `Model.Transcendentals.CorrectlyRounded`. `cases` holds
+every case once, and compiled evaluation checks it when this module is elaborated. `wideCases` are
+results in a layout with 35 exponent bits, where the rounding must not build the powers of two at
+the ends of the exponent range. `hintCases` compare the outcome with the enclosure search and the
+outcome of the comparisons alone, for every function, and `guardCases` check that the search runs
+where its grids can settle the result and is skipped elsewhere. `timedCases` are calls whose
+comparisons meet long rationals, each set within a time budget, and the last check compares the
+time of the E4M3 calls to nearest with that of the calls toward positive infinity. The results at
+ordinary operands are compared with `mpmath` by `tests/oracles/ieee2019.sh`.
 
 The second half applies the theorems to binary64 and to the named functions, which shows that
 a named function is its member of the enumeration by definition and that the premise on the
@@ -195,6 +199,12 @@ def cases : List (String × Bool) :=
     ("powr 1/2 -inf is +inf", result (CorrectlyRounded.powr (b16 0x3800) (b16 0xFC00)) ==
         (0x7C00, 0)),
     ("powr 1 qNaN is the NaN", result (CorrectlyRounded.powr (b16 0x3C00) (b16 0x7E00)) ==
+        (0x7E00, 0)),
+    ("powr -1 qNaN is the NaN, invalid",
+      result (CorrectlyRounded.powr (b16 0xBC00) (b16 0x7E00)) == (0x7E00, 1)),
+    ("powr -0 qNaN is the NaN", result (CorrectlyRounded.powr (b16 0x8000) (b16 0x7E00)) ==
+        (0x7E00, 0)),
+    ("powr qNaN -1 is the NaN", result (CorrectlyRounded.powr (b16 0x7E00) (b16 0xBC00)) ==
         (0x7E00, 0)),
     ("pow 4 1/2 is 2", result (CorrectlyRounded.pow (b16 0x4400) (b16 0x3800)) == (0x4000, 0)),
     ("pow -2 3 is -8", result (CorrectlyRounded.pow (b16 0xC000) (b16 0x4200)) == (0xC800, 0)),
@@ -371,13 +381,116 @@ def hintCases : List (String × Bool) :=
         modelResult (compound x 3) ==
           modelResult (Model.ComparisonRounding.unary (compoundRule 3) x))]
 
+open Model.Transcendentals.CorrectlyRounded in
+/--
+The enclosure search runs where its grids can settle the result, and is skipped elsewhere. In
+binary64 it runs for `10 ^ (1 / 3)`, for `10 ^ -25.3`, which only the second grid resolves, for
+`10 ^ 200.1` and `10 ^ 300.1`, about `2 ^ 665` and `2 ^ 997`, and for `0.99 ^ 1000`. It is skipped
+for `10 ^ 1023.5`, beyond the range of the format, for `2 ^ -1023`, below what the grids resolve,
+and for the binary128 `compound` of the largest finite value with exponent two, beyond the range.
+The outcomes are those of the comparisons.
+-/
+def guardCases : List (String × Bool) :=
+  let b64 (bits : Nat) : Model FloatFormat.binary64 := Model.ofNatBits bits
+  let outcome {fmt : FloatFormat} (o : Model.IEEEOutcome fmt) : Nat × List Bool :=
+    (o.value.toNatBits, [o.status.overflow, o.status.underflow, o.status.inexact])
+  [ ("10 ^ 1023.5 is not enclosed in binary64",
+      Function.resolves .exp10 FloatFormat.binary64 (2047 / 2) == false),
+    ("2 ^ -1023 is not enclosed in binary64",
+      Function.resolves .exp2 FloatFormat.binary64 (-1023) == false),
+    ("10 ^ (1 / 3) is enclosed in binary64",
+      Function.resolves .exp10 FloatFormat.binary64 (1 / 3) == true),
+    ("10 ^ -25.3 is enclosed in binary64",
+      Function.resolves .exp10 FloatFormat.binary64 (-253 / 10) == true),
+    ("10 ^ 200.1 is enclosed in binary64",
+      Function.resolves .exp10 FloatFormat.binary64 (2001 / 10) == true),
+    ("10 ^ 300.1 is enclosed in binary64",
+      Function.resolves .exp10 FloatFormat.binary64 (3001 / 10) == true),
+    ("0.99 ^ 1000 is enclosed in binary64",
+      powerEnclosable (exponentLimit FloatFormat.binary64) (99 / 100) 1000 &&
+        powerResolves FloatFormat.binary64 (99 / 100) 1000),
+    ("the binary128 power of the largest value plus one with exponent two is not enclosed",
+      powerResolves FloatFormat.binary128
+        ((Model.toRat? (Model.maxFinite FloatFormat.binary128 false)).getD 0 + 1) 2 == false),
+    ("10 ^ 1023.5 overflows to +inf in binary64",
+      outcome (Function.apply .exp10 (b64 0x408FFC0000000000)) ==
+        (0x7FF0000000000000, [true, false, true])),
+    ("2 ^ -1023 is exact in binary64",
+      outcome (Function.apply .exp2 (b64 0xC08FF80000000000)) ==
+        (0x0008000000000000, [false, false, false])) ]
+
 #eval show IO Unit from do
-  let failures := (cases ++ wideCases ++ hintCases).filter fun entry => !entry.2
+  let failures := (cases ++ wideCases ++ hintCases ++ guardCases).filter fun entry => !entry.2
   unless failures.isEmpty do
     throw <| IO.userError s!"special cases that fail: {failures.map (·.1)}"
   IO.println <| s!"{cases.length} special cases of the recommended functions hold, " ++
     s!"{wideCases.length} results with 35 exponent bits, and {hintCases.length} outcomes " ++
     "agree with and without the enclosure"
+
+/-- The result of `run` and the milliseconds it took. -/
+def timed (run : Unit → Nat) : IO (Nat × Nat) := do
+  let start ← IO.monoMsNow
+  let result ← IO.lazyPure run
+  let stop ← IO.monoMsNow
+  return (result, stop - start)
+
+open Model.Transcendentals.CorrectlyRounded in
+/--
+Calls whose comparisons separate a long rational from the real result: a name, the calls, and the
+milliseconds they may take together. `1 + x` at a tiny `x`, a candidate plus one, and `1 + 2 b` at
+a tiny boundary `b` are compared on binary grids, at the bits the comparison asks for, and not
+with exact series of these rationals: the binary64 shifted logarithms and exponentials minus one
+at the largest subnormal in the six directions, binary128 `exp2m1` toward positive infinity at
+`2 ^ 14 - 2 ^ -50`, whose result is just below the largest finite value, and binary128 `sinh`
+toward zero at the largest subnormal and `cosh` downward at `2 ^ -16381`. `exp2m1` at `2 ^ 16` in
+binary256 toward positive infinity and in a layout with 31 exponent bits to nearest compares
+`2 ^ 65536` with `2 ^ 65536 + 1`, which no binary grid of the comparison tells apart, and the
+exact power decides it. The binary128 `logp1` of the largest finite number encloses the logarithm of
+`1 + x`, an integer of 16,384 bits, once for all the boundaries of its rounding.
+-/
+def timedCases : List (String × (Unit → Nat) × Nat) :=
+  let b64 : Model FloatFormat.binary64 := Model.ofNatBits 0x000FFFFFFFFFFFFF
+  let b128 (bits : Nat) : Model FloatFormat.binary128 := Model.ofNatBits bits
+  [ ("binary64 log2p1, log10p1, exp2m1 and exp10m1 of the largest subnormal",
+      fun _ => ([Function.log2p1, .log10p1, .exp2m1, .exp10m1].flatMap fun function =>
+        Model.IEEERoundingMode.all.map fun mode =>
+          (function.apply b64 mode).value.toNatBits).foldl (· + ·) 0, 3000),
+    ("binary128 exp2m1 just below 2 ^ 14 toward positive infinity",
+      fun _ => (exp2m1 (b128 0x400CFFFFFFFFFFFFFFFE000000000000) .up).value.toNatBits, 2000),
+    ("binary128 sinh and cosh of subnormal and tiny operands, rounded down in magnitude",
+      fun _ => (sinh (b128 0x0000FFFFFFFFFFFFFFFFFFFFFFFFFFFF) .towardZero).value.toNatBits +
+        (cosh (b128 0x00020000000000000000000000000000) .down).value.toNatBits, 3000),
+    ("exp2m1 at 2 ^ 16 in binary256 upward and with 31 exponent bits to nearest",
+      fun _ => (exp2m1 (Model.ofNatBits (fmt := FloatFormat.binary256)
+          (0x4000F <<< 236)) .up).value.toNatBits +
+        (exp2m1 (Model.ofNatBits (fmt := FloatFormat.ieee 31 23) 0x20000007800000)).value.toNatBits,
+      3000),
+    ("binary128 logp1 of the largest finite number in the six directions",
+      fun _ => (Model.IEEERoundingMode.all.map fun mode =>
+        (UnaryFunction.logp1.apply (b128 0x7FFEFFFFFFFFFFFFFFFFFFFFFFFFFFFF)
+          mode).value.toNatBits).foldl (· + ·) 0, 3000) ]
+
+set_option compiler.extract_closed false in
+#eval show IO Unit from do
+  for (name, run, budget) in timedCases do
+    let (_, elapsed) ← timed run
+    unless elapsed ≤ budget do
+      throw <| IO.userError s!"{name}: {elapsed} ms, more than {budget} ms"
+
+open Model.Transcendentals.CorrectlyRounded in
+set_option compiler.extract_closed false in
+-- `Enclosure.round?` rounds no enclosure on E4M3, so to nearest even the search evaluates none
+-- there, and `tan` and `exp10` of the 256 words to nearest take at most twice as long as toward
+-- positive infinity, plus 100 ms.
+#eval show IO Unit from do
+  let words : List (Model FloatFormat.e4m3) := (List.range 256).map Model.ofNatBits
+  let sweep (mode : Model.IEEERoundingMode) (_ : Unit) : Nat :=
+    words.foldl (fun total x => total + (Function.apply .tan x mode).value.toNatBits +
+      (Function.apply .exp10 x mode).value.toNatBits) 0
+  let (_, nearest) ← timed (sweep .nearest)
+  let (_, up) ← timed (sweep .up)
+  unless nearest ≤ 2 * up + 100 do
+    throw <| IO.userError s!"E4M3 tan and exp10: {nearest} ms to nearest, {up} ms upward"
 
 /-! ## The theorems on binary64 -/
 
@@ -386,6 +499,12 @@ section Contracts
 open Model.Transcendentals.CorrectlyRounded
 
 variable {x y : Model FloatFormat.binary64} {p q : ℚ}
+
+/-- At a half-integer `cosPi` is the positive zero with no flag, in every direction. -/
+example (mode : Model.IEEERoundingMode) (hq : Model.toRat? x = some q) (hden : q.den = 2) :
+    (cosPi x mode).value = Model.zero FloatFormat.binary64 false ∧
+      (cosPi x mode).status = .clear :=
+  Function.cosPi_apply_of_den_eq_two hq hden mode
 
 /-- A named function is its member of the enumeration, so the one theorem applies to it. -/
 example (hq : Model.toRat? x = some q) (hfinite : Model.isFinite (sin x).value = true) :
@@ -538,8 +657,21 @@ example (mode : Model.IEEERoundingMode) (hx : Model.toRat? x = some p)
   ⟨Classical.byCases
       (fun hdomain : Function.atanh.Domain p =>
         .inl (Function.invalid_divideByZero_apply .atanh hx hdomain mode).1) .inr,
-    (Model.ComparisonRounding.binary_invalid_divideByZero powrRule hx hy (locates_powr _ _ hp)
-      mode _).2⟩
+    by
+      rw [powr_eq_binary hy]
+      exact (Model.ComparisonRounding.binary_invalid_divideByZero powrRule hx hy
+        (locates_powr _ _ hp) mode _).2⟩
+
+/--
+`powr` at a base below zero is invalid for every exponent (ISO/IEC 9899:2024 F.10.4.7), a quiet
+NaN included: in every format and every direction a NaN exponent gives that NaN quieted, with
+`invalid`.
+-/
+example {fmt : FloatFormat} {x y : Model fmt} (mode : Model.IEEERoundingMode)
+    (hx : (Model.ComparisonRounding.Operand.of? x).any belowZero = true)
+    (hy : Model.isNaN y = true) :
+    powr x y mode = Model.outcomeWithInvalid (Model.quietNaN y) true := by
+  simp [powr, hx, hy]
 
 example (mode : Model.IEEERoundingMode) (hy : Model.toRat? y = some q)
     (hx : Model.toRat? x = some p) (hne : q ≠ 0) :

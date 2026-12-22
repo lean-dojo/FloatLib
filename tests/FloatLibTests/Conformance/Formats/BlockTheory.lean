@@ -90,8 +90,9 @@ example :
         (2 * Model.underflowErrorAt .e4m3) ∈ Set.Ioo (-1 : ℝ) 1 :=
   Format.reconstruct_eq_zero_iff_of_mode _ x i rfl (mx_scale_pos _ 8 32 x i).ne'
 
-/-- S2F6 in blocks of 32 with the scale rounded up to a power of two: nothing saturates, and the
-error of an element is at most `a / 127`. -/
+/-- S2F6 in blocks of 32 with the scale rounded up to a power of two, when the rounded-up exponent
+of `a / (127 / 64)` is inside E8M0's range: nothing saturates, and the error of an element is at
+most `a / 127`. -/
 example (ha : 0 < amax (tiles 1 32) x (tiles 1 32 i))
     (hlo : -127 ≤ Int.clog 2 (amax (tiles 1 32) x (tiles 1 32 i) / (127 / 64 : ℝ)))
     (hhi : Int.clog 2 (amax (tiles 1 32) x (tiles 1 32 i) / (127 / 64 : ℝ)) ≤ 127) :
@@ -454,8 +455,9 @@ run_cmd do
       ``CodedFormat.value_quantize, ``CodedFormat.elements_quantize, ``CodedLevel.toLevel_ofMax,
       ``CodedLevel.toLevel_supplied, ``Codec.int_rounding_round, ``Codec.exponent_rounding_round,
       ``Extended.sum_eq_infinity, ``Tensor.dotExact_eq_nan_of_scale,
-      ``Tensor.dotExact_eq_nan_of_zero_infinity, ``Tensor.Dot_nil,
-      ``Tensor.abs_toReal_Dot_sub_le, ``Tensor.sum_value_mul_value, ``sharedScale_value,
+      ``Tensor.dotExact_eq_nan_of_zero_infinity, ``Tensor.Dot_nil, ``Tensor.isNaN_Dot,
+      ``Tensor.isNaN_Dot_binary, ``Tensor.abs_toReal_Dot_sub_le, ``Tensor.sum_value_mul_value,
+      ``sharedScale_value,
       ``ExecFloat.Block.Conversion.implements_run,
       -- OCP MX and P3109 as instances
       ``OCP.MX.E8M0.codec_rounding_eq_pow2Floor, ``OCP.MX.Standard.toFormat_format,

@@ -38,10 +38,12 @@ Kernel programs, on biased rows `u : Nat` and signed rows `z : Int`:
 
 * `lane w k u` reads lane `k` by one shift and one mask, and `entry w k u` is its signed value.
 * `guard w g n u` checks that every signed entry lies in `[-2 ^ g, 2 ^ g)` with one addition, one
-  conjunction and one comparison, or with `(signed := false)` that every lane is below `2 ^ g`.
-* `laneSum w u` adds up the lanes of a row by one remainder modulo `2 ^ w - 1`, and `posSum`,
-  `absSum` and `sum` add up the positive entries, the absolute values and the entries of a signed
-  row.
+  conjunction and one comparison, and that the bound leaves a bit to spare, `g + 1 < w`; with
+  `(signed := false)` it checks that every lane is below `2 ^ g`, for `g ≤ w`.
+* `laneSum w u` adds up the lanes of a row by one remainder modulo `2 ^ w - 1`, which is their sum
+  while that is below `2 ^ w - 1`, and `posSum`, `absSum` and `sum` add up the positive entries,
+  the absolute values and the entries of a signed row whose `l1` norm is below `2 ^ (w - 1)`.
+  Beyond those bounds the remainder wraps.
 * `toInt`, `ofInt` and `pack` move between biased rows, integers and lists, and `shift` moves a
   signed row up by whole lanes.
 * `rev` reverses the lanes, and `autocorr` multiplies a row by its reverse.
@@ -148,8 +150,11 @@ def pack (w : Nat) (xs : List Int) (signed : Bool := true) : Nat :=
     Nat.add (Int.toNat (Int.add x (Int.ofNat (cond signed (pow2 (Nat.sub w 1)) 0))))
       (Nat.shiftLeft (pack w xs signed) w)
 
-/-- Every signed entry of the biased row `u` of `n` lanes lies in `[-2 ^ g, 2 ^ g)`, and `u` has no
-lanes beyond `n`. With `(signed := false)`, every lane of `u` is below `2 ^ g`.
+/-- Every signed entry of the biased row `u` of `n` lanes lies in `[-2 ^ g, 2 ^ g)`, the bound
+leaves a bit to spare, `g + 1 < w`, and `u` has no lanes beyond `n`. With `(signed := false)`,
+every lane of `u` is below `2 ^ g`, `g ≤ w`, and `u` has no lanes beyond `n`. So the signed check
+refuses a bound that fills the lanes, `g + 1 ≥ w`: `guard_sound` returns the spare bit to the
+headroom arguments of its users.
 
 Adding `2 ^ g` to every lane moves a signed entry in range to
 `[2 ^ (w - 1), 2 ^ (w - 1) + 2 ^ (g + 1))`, where its bits from `g + 1` up read `100…0`. A lane that
@@ -167,18 +172,22 @@ def guard (w g n u : Nat) (signed : Bool := true) : Bool :=
 `2 ^ w - 1`, by one remainder: `2 ^ w ≡ 1`. -/
 def laneSum (w u : Nat) : Nat := Nat.mod u (Nat.sub (pow2 w) 1)
 
-/-- The sum of the positive entries of the signed row `z` of `n` lanes. The sign bits of the biased
-row select the lanes to keep, and `laneSum` adds them up. -/
+/-- The sum of the positive entries of the signed row `z` of `n` lanes, when every entry has
+magnitude below `2 ^ (w - 1)` and that sum is below `2 ^ w - 1` (`posSum_eval`); beyond it the
+remainder wraps. The sign bits of the biased row select the lanes to keep, and `laneSum` adds them
+up. -/
 def posSum (w n : Nat) (z : Int) : Nat :=
   laneSum w (Nat.land (ofInt w n z)
     (Nat.mul (Nat.shiftRight (Nat.land (ofInt w n z) (bias w n)) (Nat.sub w 1))
       (Nat.sub (pow2 (Nat.sub w 1)) 1)))
 
-/-- The sum of the absolute values of the entries of the signed row `z` of `n` lanes. -/
+/-- The sum of the absolute values of the entries of the signed row `z` of `n` lanes, when that sum
+is below `2 ^ (w - 1)` (`absSum_eval`). -/
 def absSum (w n : Nat) (z : Int) : Nat :=
   Nat.add (posSum w n z) (posSum w n (Kernel.Z.neg z))
 
-/-- The sum of the entries of the signed row `z` of `n` lanes. -/
+/-- The sum of the entries of the signed row `z` of `n` lanes, when the sum of their absolute values
+is below `2 ^ (w - 1)` (`sum_eval`). -/
 def sum (w n : Nat) (z : Int) : Int :=
   Kernel.Z.subNat (posSum w n z) (posSum w n (Kernel.Z.neg z))
 

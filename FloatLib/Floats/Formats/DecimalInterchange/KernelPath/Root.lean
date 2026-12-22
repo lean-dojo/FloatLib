@@ -7,6 +7,7 @@ Authors: FloatLib Team
 module
 
 public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Root.Runtime
+public import FloatLib.Floats.Formats.DecimalInterchange.Algebraic.Root.ScaleProof
 public import FloatLib.Floats.Formats.DecimalInterchange.KernelPath.Power
 public import FloatLib.Kernels.IntegerRoot.Proof
 
@@ -202,7 +203,7 @@ theorem rootRatio_eq (f : Format) (mode : RoundingMode) (negative : Bool) (degre
     rw [hr, mul_div_assoc, div_self hmin.ne', mul_one]
   generalize hshift : Nat.log 10 (num / den) / degree + 1 - f.precision = shift
   have hquantum : rootQuantum f degree r = (shift : Int) - f.bias := by
-    rw [rootQuantum, hscaled, rootScaleShift, Rat.natFloor_natCast_div_natCast, hshift,
+    rw [rootQuantum_eq, hscaled, rootScaleShift, Rat.natFloor_natCast_div_natCast, hshift,
       Format.minQuantum]
     ring
   have hscale : 0 < den * (10 ^ degree) ^ shift :=
@@ -268,7 +269,7 @@ theorem rootRatio_eq (f : Format) (mode : RoundingMode) (negative : Bool) (degre
     rw [hround, f.carry_eq]
   rw [rootMagnitude]
   dsimp only
-  rw [hinexact, htiny]
+  rw [hinexact, rootTiny_eq, htiny]
   exact deliverRounded_eq f mode negative R shift _ _ preferred _ hpair
 
 /--

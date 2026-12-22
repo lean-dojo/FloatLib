@@ -205,6 +205,7 @@ theorem rsqrt_zero (hfmt : fmt.isIEEE = true) {z : ExecComplex fmt} (hz : isFini
   unfold rsqrt rsqrtParts Parts.ofUpperHalf
   split <;>
     simp [rsqrtCore, propagatedNaN, hzre, hzim, hnan, Parts.conj, Parts.round, Part.round,
+      Model.nativeOverflow_eq_signedInf_of_isIEEE fmt hfmt,
       Part.neg, ExecComplex.conj, Model.isNaN_eq_false_of_isFinite_eq_true _ hre,
       Model.isNaN_eq_false_of_isFinite_eq_true _ him,
       Model.isInfinite_eq_false_of_isFinite_eq_true _ hre,

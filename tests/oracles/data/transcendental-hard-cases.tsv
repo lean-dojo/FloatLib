@@ -17689,60 +17689,60 @@ default	trig-cf	binary128	sin,cos	0x7ffbc55f0065221d546c4599e371e356	log2|x mod 
 default	trig-cf	binary128	sin,cos	0x7ffcc55f0065221d546c4599e371e356	log2|x mod pi/2|=-112.39
 default	trig-cf	binary128	sin,cos	0x7ffd34dfb7dc1c1acf9e2e0ae1f7d6dc	log2|x mod pi/2|=-112.44
 default	trig-cf	binary128	sin,cos	0x7ffe7d1f5c209f1c120539d262b4dd19	log2|x mod pi/2|=-112.35
-default	named	binary64	sin,cos	0x7fe61a3db8c8d129	6221301883130153*2^971, sin once 2.6e6 ulps off
-default	named	binary64	sin,cos	0xffe61a3db8c8d129	6221301883130153*2^971, sin once 2.6e6 ulps off, negated
+default	named	binary64	sin,cos	0x7fe61a3db8c8d129	6221301883130153*2^971, a published hard case
+default	named	binary64	sin,cos	0xffe61a3db8c8d129	6221301883130153*2^971, a published hard case, negated
 default	named	binary64	sin,cos	0x7506ac5b262ca1ff	6381956970095103*2^797, a published hard case
 default	named	binary64	sin,cos	0xf506ac5b262ca1ff	6381956970095103*2^797, a published hard case, negated
 default	named	binary32	sin,cos	0x6f79be45	16367173*2^72, a published hard case
 default	named	binary32	sin,cos	0xef79be45	16367173*2^72, a published hard case, negated
-default	named	binary64	sin,cos	0x7f8b1c15d78e7c7c	earlier cos misrounding
-default	named	binary64	sin,cos	0xff8b1c15d78e7c7c	earlier cos misrounding, negated
-default	named	binary64	sin,cos	0x7ef36bf9a50c0440	earlier cos misrounding
-default	named	binary64	sin,cos	0xfef36bf9a50c0440	earlier cos misrounding, negated
-default	named	binary64	sin,cos	0x7ea7f6a4d2df7d7f	earlier cos misrounding
-default	named	binary64	sin,cos	0xfea7f6a4d2df7d7f	earlier cos misrounding, negated
-default	named	binary128	sin,cos	0x4fff116ddfdb67e63123e7050f2cc6ab	earlier sin misrounding
-default	named	binary128	sin,cos	0xcfff116ddfdb67e63123e7050f2cc6ab	earlier sin misrounding, negated
-default	named	binary128	sin,cos	0x4fcca4d58c542c80c4cea222bcf86c15	earlier cos misrounding
-default	named	binary128	sin,cos	0xcfcca4d58c542c80c4cea222bcf86c15	earlier cos misrounding, negated
-default	named	binary128	sin,cos	0x5000f7c5fd03b4406d52f997b02ae816	earlier NaN beyond 2^4097
-default	named	binary128	sin,cos	0xd000f7c5fd03b4406d52f997b02ae816	earlier NaN beyond 2^4097, negated
-default	named	binary128	sin,cos	0x5387e612dba772a00f53c0c0c1856739	earlier cos misrounding
-default	named	binary128	sin,cos	0xd387e612dba772a00f53c0c0c1856739	earlier cos misrounding, negated
-default	named	binary128	sin,cos	0x7ffe7d1f5c209f1c120539d262b4dd19	earlier cos misrounding
-default	named	binary128	sin,cos	0xfffe7d1f5c209f1c120539d262b4dd19	earlier cos misrounding, negated
+default	named	binary64	sin,cos	0x7f8b1c15d78e7c7c	huge argument, long reduction
+default	named	binary64	sin,cos	0xff8b1c15d78e7c7c	huge argument, long reduction, negated
+default	named	binary64	sin,cos	0x7ef36bf9a50c0440	huge argument, long reduction
+default	named	binary64	sin,cos	0xfef36bf9a50c0440	huge argument, long reduction, negated
+default	named	binary64	sin,cos	0x7ea7f6a4d2df7d7f	huge argument, long reduction
+default	named	binary64	sin,cos	0xfea7f6a4d2df7d7f	huge argument, long reduction, negated
+default	named	binary128	sin,cos	0x4fff116ddfdb67e63123e7050f2cc6ab	huge argument, long reduction
+default	named	binary128	sin,cos	0xcfff116ddfdb67e63123e7050f2cc6ab	huge argument, long reduction, negated
+default	named	binary128	sin,cos	0x4fcca4d58c542c80c4cea222bcf86c15	huge argument, long reduction
+default	named	binary128	sin,cos	0xcfcca4d58c542c80c4cea222bcf86c15	huge argument, long reduction, negated
+default	named	binary128	sin,cos	0x5000f7c5fd03b4406d52f997b02ae816	argument beyond 2^4097
+default	named	binary128	sin,cos	0xd000f7c5fd03b4406d52f997b02ae816	argument beyond 2^4097, negated
+default	named	binary128	sin,cos	0x5387e612dba772a00f53c0c0c1856739	huge argument, long reduction
+default	named	binary128	sin,cos	0xd387e612dba772a00f53c0c0c1856739	huge argument, long reduction, negated
+default	named	binary128	sin,cos	0x7ffe7d1f5c209f1c120539d262b4dd19	huge argument, long reduction
+default	named	binary128	sin,cos	0xfffe7d1f5c209f1c120539d262b4dd19	huge argument, long reduction, negated
 default	named	binary128	sin,cos	0x4fff8000000000000000000000000000	1.5*2^4096
 default	named	binary128	sin,cos	0xcfff8000000000000000000000000000	1.5*2^4096, negated
 default	named	ieee31_23	sin,cos	0x2007fedfc00000	1.5*2^1048000
 default	named	ieee31_23	sin,cos	0x2007ffff400000	1.5*2^1048575
 default	named	ieee31_23	sin,cos	0x2008000bc00000	1.5*2^1048600
-default	named	binary16	tanh	0x2743	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0xa743	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0x2893	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0xa893	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0x2bd5	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0xabd5	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0x2f20	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0xaf20	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0x319b	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0xb19b	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0x3654	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0xb654	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0x3719	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0xb719	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0x379b	earlier tanh truncation below 1/2
-default	named	binary16	tanh	0xb79b	earlier tanh truncation below 1/2
-default	named	binary16	sinh	0x35ba	earlier short sinh series
-default	named	binary16	sinh	0xb5ba	earlier short sinh series
-default	named	binary16	sinh	0x37ed	earlier short sinh series
-default	named	binary16	sinh	0xb7ed	earlier short sinh series
-default	named	binary32	tanh	0x3e891f41	earlier tanh truncation below 1/2
-default	named	binary32	tanh	0x3ed2f3a2	earlier tanh truncation below 1/2
-default	named	binary64	tanh	0xbfd90a0c65f8eaf0	earlier tanh truncation below 1/2
-default	named	binary64	tanh	0x3fc8dbb98c62e406	earlier tanh truncation below 1/2
-default	named	binary128	tanh	0x3ffda12f7f534a76c000000000000000	earlier tanh truncation
-default	named	ieee31_23	exp	0x2000000e3141b9	earlier wide-exponent exp
-default	named	ieee31_23	sinh	0x2000000e302b96	earlier wide-exponent sinh
+default	named	binary16	tanh	0x2743	below 1/2, long tanh series
+default	named	binary16	tanh	0xa743	below 1/2, long tanh series
+default	named	binary16	tanh	0x2893	below 1/2, long tanh series
+default	named	binary16	tanh	0xa893	below 1/2, long tanh series
+default	named	binary16	tanh	0x2bd5	below 1/2, long tanh series
+default	named	binary16	tanh	0xabd5	below 1/2, long tanh series
+default	named	binary16	tanh	0x2f20	below 1/2, long tanh series
+default	named	binary16	tanh	0xaf20	below 1/2, long tanh series
+default	named	binary16	tanh	0x319b	below 1/2, long tanh series
+default	named	binary16	tanh	0xb19b	below 1/2, long tanh series
+default	named	binary16	tanh	0x3654	below 1/2, long tanh series
+default	named	binary16	tanh	0xb654	below 1/2, long tanh series
+default	named	binary16	tanh	0x3719	below 1/2, long tanh series
+default	named	binary16	tanh	0xb719	below 1/2, long tanh series
+default	named	binary16	tanh	0x379b	below 1/2, long tanh series
+default	named	binary16	tanh	0xb79b	below 1/2, long tanh series
+default	named	binary16	sinh	0x35ba	below 1/2, long sinh series
+default	named	binary16	sinh	0xb5ba	below 1/2, long sinh series
+default	named	binary16	sinh	0x37ed	below 1/2, long sinh series
+default	named	binary16	sinh	0xb7ed	below 1/2, long sinh series
+default	named	binary32	tanh	0x3e891f41	below 1/2, long tanh series
+default	named	binary32	tanh	0x3ed2f3a2	below 1/2, long tanh series
+default	named	binary64	tanh	0xbfd90a0c65f8eaf0	below 1/2, long tanh series
+default	named	binary64	tanh	0x3fc8dbb98c62e406	below 1/2, long tanh series
+default	named	binary128	tanh	0x3ffda12f7f534a76c000000000000000	below 1/2, long tanh series
+default	named	ieee31_23	exp	0x2000000e3141b9	wide-exponent exp
+default	named	ieee31_23	sinh	0x2000000e302b96	wide-exponent sinh
 default	named	binary64	pow	0x4022000000000000,0x3fe0000000000000	pow(9, 0.5) = 3
 default	named	binary64	pow	0x4000000000000000,0x3fe0000000000000	pow(2, 0.5)
 default	named	binary64	pow	0x401d9e6bde20a780,0x4074a37efc2bc320	large non-integral pow

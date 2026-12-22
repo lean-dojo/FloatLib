@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Check N1169 exact-value observations using independent Python Fractions."""
+"""Check N1169 exact-value observations using independent Python Fractions.
+
+The observations must be the corpus that EmbeddedFixedPoint.lean prints for the selected layouts
+and mode, row by row and in order. A missing, extra or reordered row fails the check.
+"""
 import argparse
 import collections
 from fractions import Fraction
@@ -25,6 +29,47 @@ def truncated(value, unsigned):
     if value < 0:
         integer = -integer
     return integer if (0 if unsigned else -128) <= integer <= (255 if unsigned else 127) else None
+
+
+INTEGERS = (-129, -128, -17, -1, 0, 1, 17, 127, 128)
+
+
+def layouts(maximum):
+    """Every signed and unsigned layout through `maximum` bits, as (signed, integral, fractional)."""
+    for width in range(1, maximum + 1):
+        for signed in (0, 1):
+            precision = width - signed
+            for fractional in range(precision + 1):
+                yield signed, precision - fractional, fractional
+
+
+def corpus(formats, mode):
+    """The rows that EmbeddedFixedPoint.lean prints, each as its kind and its inputs."""
+    for signed, integral, fractional in formats:
+        yield ("F", signed, integral, fractional)
+        width = signed + integral + fractional
+        words = range(1 << width)
+        if mode == "interface":
+            yield ("L",)
+            yield from (("V", a, integer) for a in words for integer in INTEGERS)
+            continue
+        if mode == "policy":
+            yield from (("P", a, b) for a in words for b in words)
+            continue
+        for a in words:
+            yield ("U", a)
+            yield from (("S", a, count) for count in range(-1, width + 1))
+            yield from (("I", a, integer) for integer in INTEGERS)
+            yield from (("B", a, b) for b in words)
+        low = -(1 << (integral + fractional)) if signed else 0
+        for index in range(4 * (len(words) + 4)):
+            q = Fraction(4 * (low - 2) + index, 4 << fractional)
+            yield ("C", q.numerator, q.denominator)
+        yield from (("Q", a, b) for a in INTEGERS for b in INTEGERS)
+
+
+# The number of leading fields that identify a row: its kind and its inputs.
+IDENTITY = {"F": 4, "L": 1, "U": 2, "V": 3, "S": 3, "I": 3, "B": 3, "P": 3, "C": 3, "Q": 3}
 
 
 def main():
@@ -53,6 +98,10 @@ def main():
     selections = ["policy", str(args.width)] if args.policy else [selection]
     if args.interface:
         selections = ["interface", str(args.width)]
+    mode = "policy" if args.policy else "interface" if args.interface else "all"
+    selected_layouts = [(1, 0, 7), (0, 0, 8)] if args.clang_corpus else layouts(args.width)
+    expected_rows = corpus(selected_layouts, mode)
+    coverage_complete = True
     process = subprocess.Popen([str(args.executable.resolve()), *selections],
                                stdout=subprocess.PIPE, text=True)
     digest = hashlib.sha256()
@@ -65,6 +114,10 @@ def main():
         digest.update(line.encode())
         fields = line.strip().split(",")
         kind = fields[0]
+        if kind not in IDENTITY:
+            raise ValueError(f"Unknown record {kind}")
+        coverage_complete &= next(expected_rows, None) == (
+            kind, *map(int, fields[1:IDENTITY[kind]]))
         if kind == "F":
             signed, integral, fractional = map(int, fields[1:])
             precision = integral + fractional
@@ -111,7 +164,6 @@ def main():
                          [-(1 << (precision + extra)) if signed else 0,
                           (1 << (precision + extra)) - 1]]
             expected.append(1 if precision else None)
-            start = 1
         elif kind == "V":
             a, integer = map(int, fields[1:3])
             q = value(a)
@@ -134,7 +186,6 @@ def main():
                         expected += [truncated(Fraction(result, scale), unsigned)
                                      if result is not None else None
                                      for unsigned in [False, True] for result in left_fixed]
-            start = 3
         elif kind == "U":
             a = int(fields[1])
             q, c = value(a), coefficient(a)
@@ -145,7 +196,6 @@ def main():
             expected += [convert(result, mode, sat)
                          for mode in range(3) for sat in range(2)
                          for result in [-q, q + 1, q - 1]]
-            start = 2
         elif kind == "S":
             a, count = map(int, fields[1:3])
             q, c = value(a), coefficient(a)
@@ -158,7 +208,6 @@ def main():
                 expected.append(max(low, min(high, coarse)))
             else:
                 expected.append(None)
-            start = 3
         elif kind == "I":
             a, integer = map(int, fields[1:3])
             q = value(a)
@@ -168,7 +217,6 @@ def main():
             expected += [convert(result, mode, sat) if result is not None else None
                          for mode in range(3) for sat in range(2)
                          for result in [integer * q, q / integer if integer else None]]
-            start = 3
         elif kind == "B":
             a, b = map(int, fields[1:3])
             x, y = value(a), value(b)
@@ -177,7 +225,6 @@ def main():
                         for mode in range(3) for sat in range(2) for q in exact]
             expected += list(map(int, [x == y, x != y, x < y, x <= y, x > y, x >= y]))
             expected += [truncated(x / y, unsigned) if y else None for unsigned in [False, True]]
-            start = 3
         elif kind == "P":
             a, b = map(int, fields[1:3])
             x, y = value(a), value(b)
@@ -188,18 +235,14 @@ def main():
                 for mode in range(3) for sat in range(2) for policy in range(6)
                 for operation, q in enumerate(exact)
             ]
-            start = 3
         elif kind == "C":
             q = Fraction(int(fields[1]), int(fields[2]))
             expected = all_conversions(q) + [convert(q, 2, True)]
-            start = 3
-        elif kind == "Q":
+        else:
             numerator, denominator = map(int, fields[1:3])
             expected = [convert(Fraction(numerator, denominator), mode, True)
                         if denominator else None for mode in range(3)]
-            start = 3
-        else:
-            raise ValueError(f"Unknown record {kind}")
+        start = IDENTITY[kind]
         actual = [None if item == "NA" else int(item) for item in fields[start:]]
         counts[kind] += len(expected)
         cases[kind] += 1
@@ -225,12 +268,14 @@ def main():
         raise SystemExit(f"Lean producer failed: {status}")
     if clang:
         raise SystemExit(f"{len(clang)} Clang rows were not compared")
+    coverage_complete &= next(expected_rows, None) is None
     report = {
         "source": "WG14 N1169, ISO/IEC TR 18037:2006(E), clauses 4.1.3–4.1.7 and C 7.18a.6",
         "oracle": "Python fractions.Fraction, direct integer floor/ceiling/tie parity/truncation",
         "maximum_width": 8 if args.clang_corpus else args.width, "formats": formats,
         "cases": dict(cases), "comparisons": dict(counts), "total_comparisons": sum(counts.values()),
-        "corpus_sha256": digest.hexdigest(), "failure_count": failure_count, "failures": failures,
+        "corpus_sha256": digest.hexdigest(), "coverage_complete": coverage_complete,
+        "failure_count": failure_count, "failures": failures,
         "scope": [
             ("Signed short _Fract s.7 and unsigned short _Fract .8, matching the tested Clang layout."
              if args.clang_corpus else
@@ -282,7 +327,7 @@ def main():
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
-    if failure_count:
+    if failure_count or not coverage_complete:
         raise SystemExit(1)
 
 

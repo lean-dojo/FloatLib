@@ -176,24 +176,6 @@ def div (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (a b : Nat) : Nat :=
     (Nat.shiftRight a (signPos fmt)) (Nat.shiftRight b (signPos fmt))
     (Nat.land a (magnitudeMask fmt)) (Nat.land b (magnitudeMask fmt))
 
-/-! ## Quotient rounding -/
-
-/-- Scaling a ratio by a power of two shifts the numerator or the denominator. -/
-theorem scaleByPowerOfTwo_eq_shifts (n d : Nat) (s : Int) :
-    RationalBinary.scaleByPowerOfTwo n d s = (n <<< s.toNat, d <<< (-s).toNat) := by
-  cases s with
-  | ofNat k =>
-      have h1 : (Int.ofNat k).toNat = k := rfl
-      have h2 : (-Int.ofNat k).toNat = 0 := by
-        cases k <;> rfl
-      rw [h1, h2]
-      rfl
-  | negSucc k =>
-      have h1 : (Int.negSucc k).toNat = 0 := rfl
-      have h2 : (-Int.negSucc k).toNat = k + 1 := rfl
-      rw [h1, h2]
-      rfl
-
 /-! ## Normalized operands -/
 
 /-- A nonzero significand shifted until its leading bit is bit `width`. -/
@@ -220,7 +202,7 @@ theorem floorLog2_shiftLeft (n d a b : Nat) (hn : n ≠ 0) (hd : d ≠ 0) :
   have hna : n <<< a ≠ 0 := by simp [Nat.shiftLeft_eq, hn]
   have h1 := Model.floorLog2_scaleByPowerOfTwo n d (a : Int) hn hd
   have h2 := Model.floorLog2_scaleByPowerOfTwo (n <<< a) d (-(b : Int)) hna hd
-  simp only [scaleByPowerOfTwo_eq_shifts] at h1 h2
+  simp only [RationalBinary.scaleByPowerOfTwo_eq_shifts] at h1 h2
   have ha1 : ((a : Int)).toNat = a := Int.toNat_natCast a
   have ha2 : (-(a : Int)).toNat = 0 := by omega
   have hb1 : (-(b : Int)).toNat = 0 := by omega
@@ -252,7 +234,7 @@ theorem scale_shiftLeft_cross (n d a b : Nat) (s : Int) (hd : d ≠ 0) :
           (RationalBinary.scaleByPowerOfTwo n d s).2 =
         (RationalBinary.scaleByPowerOfTwo n d s).1 *
           (RationalBinary.scaleByPowerOfTwo (n <<< a) (d <<< b) (s - a + b)).2 := by
-  simp only [scaleByPowerOfTwo_eq_shifts, Nat.shiftLeft_eq]
+  simp only [RationalBinary.scaleByPowerOfTwo_eq_shifts, Nat.shiftLeft_eq]
   have hdpos : 0 < d := Nat.pos_of_ne_zero hd
   refine ⟨Nat.mul_pos (Nat.mul_pos hdpos (Nat.two_pow_pos _)) (Nat.two_pow_pos _),
     Nat.mul_pos hdpos (Nat.two_pow_pos _), ?_⟩
@@ -468,7 +450,7 @@ theorem roundRatScaledGeneral_bits (fmt : FloatFormat) (negative : Bool) (W na n
   unfold Model.roundRatScaledGeneral
   simp only [beq_iff_eq, hna0, hnb0, ite_false, hlog', FloatFormat.maxNormalExponent,
     FloatFormat.minNormalExponent, FloatFormat.minSubnormalExponent, Int.ofNat_eq_natCast,
-    scaleByPowerOfTwo_eq_shifts, gt_iff_lt]
+    RationalBinary.scaleByPowerOfTwo_eq_shifts, gt_iff_lt]
   by_cases hover : (fmt.maxFiniteExpField : Int) - fmt.exponentBias <
       -(below : Int) + ((D : Int) - U)
   · -- The quotient is above the largest finite exponent.
@@ -739,7 +721,7 @@ theorem roundRatMagnitudeDirected_bits (fmt : FloatFormat) (up negative : Bool)
   unfold Model.roundRatMagnitudeDirectedScaled
   simp only [beq_iff_eq, hna0, hnb0, ite_false, hlog', FloatFormat.maxNormalExponent,
     FloatFormat.minNormalExponent, FloatFormat.minSubnormalExponent, Int.ofNat_eq_natCast,
-    scaleByPowerOfTwo_eq_shifts, gt_iff_lt]
+    RationalBinary.scaleByPowerOfTwo_eq_shifts, gt_iff_lt]
   by_cases hover : (fmt.maxFiniteExpField : Int) - fmt.exponentBias <
       -(below : Int) + ((D : Int) - U)
   · -- The quotient is above the largest finite exponent.
@@ -887,7 +869,7 @@ theorem rationalIsGridTie_normalized (fmt : FloatFormat) (W na nb D U : Nat)
   unfold Model.rationalIsGridTieScaled
   simp only [hzero, Bool.false_eq_true, ite_false, hlog',
     FloatFormat.minNormalExponent, FloatFormat.minSubnormalExponent, Int.ofNat_eq_natCast,
-    scaleByPowerOfTwo_eq_shifts]
+    RationalBinary.scaleByPowerOfTwo_eq_shifts]
   by_cases hfar : -(below : Int) + ((D : Int) - U) + 1 <
       1 - (fmt.exponentBias : Int) - fmt.fracWidth
   · -- Below half the least subnormal there is no tie.
@@ -1037,7 +1019,7 @@ theorem scaled_quotient_le (fmt : FloatFormat) (W mx my la lb : Nat) (hmx : mx �
       simp only [h, ite_false, Int.ofNat_eq_natCast]
       push_cast
       omega
-  rw [hexp, scaleByPowerOfTwo_eq_shifts]
+  rw [hexp, RationalBinary.scaleByPowerOfTwo_eq_shifts]
   have h1 : (((fmt.fracWidth + if mx <<< la < my <<< lb then 1 else 0 : Nat) : Int)).toNat =
       fmt.fracWidth + if mx <<< la < my <<< lb then 1 else 0 := Int.toNat_natCast _
   have h2 : (-((fmt.fracWidth + if mx <<< la < my <<< lb then 1 else 0 : Nat) : Int)).toNat =

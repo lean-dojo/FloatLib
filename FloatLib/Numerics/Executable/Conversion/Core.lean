@@ -115,11 +115,17 @@ structure ConversionStatus where
   /-- The result was tiny. Binary destinations use the IEEE 754 rule, tiny after rounding and
   inexact. P3109 reports a nonzero exact input below its least positive datum. -/
   underflow : Bool := false
-  /-- The result was clamped to a finite endpoint. -/
+  /-- A saturating rule clamped the result to a finite endpoint. Each quantizer documents its own
+  rule. A binary destination raises it for its `saturate` overflow and infinity policies, and a
+  native overflow that delivers the largest finite value, in a fully finite format or in a
+  direction that truncates overflow, raises `overflow` without it. -/
   saturated : Bool := false
   /-- The result was reduced modulo a bounded storage width. -/
   wrapped : Bool := false
-  /-- A source infinity or exceptional value was mapped to another value class. -/
+  /-- A policy replaced a source infinity or exceptional value: it mapped it to another value
+  class, or a canonicalizing policy replaced it by the canonical value of its class. A binary
+  destination raises it under `canonicalNaN` for every exceptional source, the canonical NaN
+  itself included. -/
   mappedSpecial : Bool := false
   /-- The conversion signaled invalid operation. Binary destinations raise it for a signaling NaN
   source, as IEEE 754 §7.2 requires. -/

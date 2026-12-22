@@ -38,6 +38,7 @@ fi
 "$ROOT/tests/checks/public-api-docs.sh"
 "$ROOT/tests/checks/trust-surface.sh"
 python3 tests/checks/test_source_screen.py
+python3 tests/checks/test_coeff_cert.py
 python3 tests/checks/source-screen.py --check tests/checks/source-screen.txt
 
 if command -v python3 >/dev/null 2>&1 &&

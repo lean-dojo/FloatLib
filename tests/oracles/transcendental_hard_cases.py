@@ -15,7 +15,8 @@ Sets:
   binary128, the significand m whose x = m * 2^(e - fracWidth) is closest to a multiple of pi/2
   among convergent and semiconvergent multiples of the continued fraction of frac(2^E * 2/pi).
   These are hard cases for argument reduction, not certified worst cases.
-* `named`: published and previously misrounded inputs, stored by exact encoding.
+* `named`: published hard cases, huge trigonometric arguments, `tanh` and `sinh` arguments
+  below one half, and wide exponents, stored by exact encoding.
 * `boundary`: for exp, log, sinh, cosh and tanh, the overflow and underflow thresholds +-4 ulps,
   1 +- k ulps, 1/2 +- 1 ulp, the tanh saturation threshold and its binade, tiny arguments whose
   exp lies within x^2 of a rounding midpoint, and the arguments where the first Taylor
@@ -46,8 +47,8 @@ MULTIPLIER_COUNT = 3
 OFFSET_RANGE = range(-2, 3)
 # Bits of the distance computation beyond the significand width.
 DISTANCE_EXTRA_BITS = 400
-# Binades of binary128 kept in the default tier: every 64th, the edges, and the binades where
-# the earlier fixed-precision reduction failed.
+# Binades of binary128 kept in the default tier: every 64th, the edges, and the binades from
+# 2^3990 to 2^4110, around 2^4096.
 BINARY128_DEFAULT_STRIDE = 64
 BINARY128_DEFAULT_RANGES = ((-1, 63), (3990, 4110), (16320, 16383))
 
@@ -241,7 +242,7 @@ def trig_rows(format_names: list[str]) -> list[tuple[str, ...]]:
 
 
 def named_rows() -> list[tuple[str, ...]]:
-    """Published hard cases and inputs earlier kernels misrounded, by exact encoding."""
+    """Published hard cases and inputs that need long reductions or series, by exact encoding."""
     b16, b32, b64, b128 = (FORMATS[name] for name in ("binary16", "binary32", "binary64",
                                                        "binary128"))
     wide = FORMATS["ieee31_23"]
@@ -252,17 +253,17 @@ def named_rows() -> list[tuple[str, ...]]:
                      ",".join(fmt.hex(bits) for bits in arguments), note))
 
     trig = [
-        (b64, b64.encode(6221301883130153, 971), "6221301883130153*2^971, sin once 2.6e6 ulps off"),
+        (b64, b64.encode(6221301883130153, 971), "6221301883130153*2^971, a published hard case"),
         (b64, b64.encode(6381956970095103, 797), "6381956970095103*2^797, a published hard case"),
         (b32, b32.encode(16367173, 72), "16367173*2^72, a published hard case"),
-        (b64, 0x7F8B1C15D78E7C7C, "earlier cos misrounding"),
-        (b64, 0x7EF36BF9A50C0440, "earlier cos misrounding"),
-        (b64, 0x7EA7F6A4D2DF7D7F, "earlier cos misrounding"),
-        (b128, 0x4FFF116DDFDB67E63123E7050F2CC6AB, "earlier sin misrounding"),
-        (b128, 0x4FCCA4D58C542C80C4CEA222BCF86C15, "earlier cos misrounding"),
-        (b128, 0x5000F7C5FD03B4406D52F997B02AE816, "earlier NaN beyond 2^4097"),
-        (b128, 0x5387E612DBA772A00F53C0C0C1856739, "earlier cos misrounding"),
-        (b128, 0x7FFE7D1F5C209F1C120539D262B4DD19, "earlier cos misrounding"),
+        (b64, 0x7F8B1C15D78E7C7C, "huge argument, long reduction"),
+        (b64, 0x7EF36BF9A50C0440, "huge argument, long reduction"),
+        (b64, 0x7EA7F6A4D2DF7D7F, "huge argument, long reduction"),
+        (b128, 0x4FFF116DDFDB67E63123E7050F2CC6AB, "huge argument, long reduction"),
+        (b128, 0x4FCCA4D58C542C80C4CEA222BCF86C15, "huge argument, long reduction"),
+        (b128, 0x5000F7C5FD03B4406D52F997B02AE816, "argument beyond 2^4097"),
+        (b128, 0x5387E612DBA772A00F53C0C0C1856739, "huge argument, long reduction"),
+        (b128, 0x7FFE7D1F5C209F1C120539D262B4DD19, "huge argument, long reduction"),
         (b128, 0x4FFF8000000000000000000000000000, "1.5*2^4096"),
     ]
     for fmt, bits, note in trig:
@@ -273,18 +274,18 @@ def named_rows() -> list[tuple[str, ...]]:
         named(wide, "sin,cos", [wide.encode(3, exponent - 1)], f"1.5*2^{exponent}")
     tanh16 = [0x2743, 0x2893, 0x2BD5, 0x2F20, 0x319B, 0x3654, 0x3719, 0x379B]
     for bits in tanh16:
-        named(b16, "tanh", [bits], "earlier tanh truncation below 1/2")
-        named(b16, "tanh", [bits | b16.sign_bit], "earlier tanh truncation below 1/2")
+        named(b16, "tanh", [bits], "below 1/2, long tanh series")
+        named(b16, "tanh", [bits | b16.sign_bit], "below 1/2, long tanh series")
     for bits in (0x35BA, 0x37ED):
-        named(b16, "sinh", [bits], "earlier short sinh series")
-        named(b16, "sinh", [bits | b16.sign_bit], "earlier short sinh series")
-    named(b32, "tanh", [0x3E891F41], "earlier tanh truncation below 1/2")
-    named(b32, "tanh", [0x3ED2F3A2], "earlier tanh truncation below 1/2")
-    named(b64, "tanh", [0xBFD90A0C65F8EAF0], "earlier tanh truncation below 1/2")
-    named(b64, "tanh", [0x3FC8DBB98C62E406], "earlier tanh truncation below 1/2")
-    named(b128, "tanh", [0x3FFDA12F7F534A76C000000000000000], "earlier tanh truncation")
-    named(wide, "exp", [0x2000000E3141B9], "earlier wide-exponent exp")
-    named(wide, "sinh", [0x2000000E302B96], "earlier wide-exponent sinh")
+        named(b16, "sinh", [bits], "below 1/2, long sinh series")
+        named(b16, "sinh", [bits | b16.sign_bit], "below 1/2, long sinh series")
+    named(b32, "tanh", [0x3E891F41], "below 1/2, long tanh series")
+    named(b32, "tanh", [0x3ED2F3A2], "below 1/2, long tanh series")
+    named(b64, "tanh", [0xBFD90A0C65F8EAF0], "below 1/2, long tanh series")
+    named(b64, "tanh", [0x3FC8DBB98C62E406], "below 1/2, long tanh series")
+    named(b128, "tanh", [0x3FFDA12F7F534A76C000000000000000], "below 1/2, long tanh series")
+    named(wide, "exp", [0x2000000E3141B9], "wide-exponent exp")
+    named(wide, "sinh", [0x2000000E302B96], "wide-exponent sinh")
     one64 = b64.encode(1, 0)
     named(b64, "pow", [b64.encode(9, 0), b64.encode(1, -1)], "pow(9, 0.5) = 3")
     named(b64, "pow", [b64.encode(2, 0), b64.encode(1, -1)], "pow(2, 0.5)")

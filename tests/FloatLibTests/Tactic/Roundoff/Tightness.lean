@@ -26,9 +26,13 @@ public import FloatLib.Tactic.Roundoff
   closed and backward modes, also in a loop, in each of the six attributes. A directed rounding
   can return the largest finite magnitude on overflow, so the exact result is asked to be within
   the largest finite magnitude, and then the result is finite. A quotient in a directed attribute
-  has no rule.
+  has no rule, and the closed and backward refusals of it and of a square root say that the
+  forward analysis has none either.
 * A fused multiply-add rounds the exact `x * y + z` once, in the default attribute and in the
   five others, in every mode of the analysis and in a loop.
+* A quotient with the default attribute, written or not, is `/`, and the format-generic calls
+  `ExecFloat.add`, `ExecFloat.sub`, `ExecFloat.mul`, `ExecFloat.div` and `ExecFloat.fma` are the
+  operations that `+`, `-`, `*`, `/` and `fma` run, in every mode of the analysis.
 * The sum of `n` values has error at most `(n - 1) u ∑ |x i|` and the inner product at most
   `n u ∑ |x i y i|` (Rump 2012; Jeannerod and Rump 2013), here applied to loops over `Fin n`.
 * A sum of terms of one sign has a relative error only. The signs come from hypotheses about the
@@ -289,6 +293,61 @@ roundoff mixed theorem writtenNearest_mixedError :=
 example (x y : Value) (hformat : format.isIEEE = true) :=
   show _ → _ ∧ MixedError _ (real x + real y) u 0 from writtenNearest_mixedError x y hformat
 
+/-- A quotient with the default attribute is `/`, also when the attribute is not written. -/
+roundoff mixed theorem defaultQuotient_mixedError :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (ExecFloat.Binary.div x y)
+
+example (x y : Value) (hformat : format.isIEEE = true) :=
+  show _ → _ ∧ MixedError _ (real x / real y) u η from defaultQuotient_mixedError x y hformat
+
+roundoff closed theorem writtenQuotient_closed :=
+  fun (x y : Value) (hformat : format.isIEEE = true) =>
+    real (ExecFloat.Binary.div x y (mode := .nearest))
+
+example (x y : Value) (hformat : format.isIEEE = true) :=
+  show _ → |real (ExecFloat.Binary.div x y (mode := .nearest)) - real x / real y| ≤
+      |real x| * u / |real y| + η
+    from writtenQuotient_closed x y hformat
+
+/-- The format-generic calls `ExecFloat.add`, `ExecFloat.sub`, `ExecFloat.mul`, `ExecFloat.div`
+and `ExecFloat.fma` are the operations that `+`, `-`, `*`, `/` and `fma` run, in the forward,
+closed and backward modes. -/
+roundoff mixed theorem genericSum_mixedError :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (ExecFloat.add x y)
+
+example (x y : Value) (hformat : format.isIEEE = true) :=
+  show _ → _ ∧ MixedError _ (real x + real y) u 0 from genericSum_mixedError x y hformat
+
+roundoff closed theorem genericDifference_closed :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (ExecFloat.sub x y)
+
+example (x y : Value) (hformat : format.isIEEE = true) :=
+  show _ → |real (ExecFloat.sub x y) - (real x - real y)| ≤ |real x| * u + |real y| * u
+    from genericDifference_closed x y hformat
+
+roundoff (backward := true) theorem genericProduct_backward :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (ExecFloat.mul x y)
+
+example (x y : Value) (hformat : format.isIEEE = true) :=
+  show _ → ∃ δx, |δx| ≤ u ∧ |real (ExecFloat.mul x y) - real x * (1 + δx) * real y| ≤ η
+    from genericProduct_backward x y hformat
+
+roundoff mixed theorem genericQuotient_mixedError :=
+  fun (x y : Value) (hformat : format.isIEEE = true) => real (ExecFloat.div x y)
+
+example (x y : Value) (hformat : format.isIEEE = true) :=
+  show _ → _ ∧ MixedError _ (real x / real y) u η from genericQuotient_mixedError x y hformat
+
+roundoff mixed theorem genericFused_mixedError :=
+  fun (x y z : Value) (hformat : format.isIEEE = true) => real (ExecFloat.fma x y z)
+
+example (x y z : Value) (hformat : format.isIEEE = true) :=
+  show _ → _ ∧ MixedError _ (real x * real y + real z) u η
+    from genericFused_mixedError x y z hformat
+
+roundoff theorem genericFused_error :=
+  fun (x y z : Value) (hformat : format.isIEEE = true) => real (ExecFloat.fma x y z)
+
 /-- A loop of sums rounded downward, in closed form: each term is weighted by the roundings it
 takes part in, with the unit roundoff of the attribute. -/
 roundoff closed theorem lowerTotal_closed :=
@@ -392,6 +451,30 @@ expose its arithmetic or supply an explicit bound in the context
 roundoff mixed theorem lowerQuotient_mixedError :=
   fun (x y : Value) (hformat : format.isIEEE = true) =>
     real (ExecFloat.Binary.div x y (mode := .down))
+
+-- The closed and backward modes refuse it too, and so a quotient or a square root in an attribute
+-- other than the default, and say that the forward analysis has no rule either.
+/--
+error: roundoff: `ExecFloat.Binary.div x y Model.IEEERoundingMode.down` has no closed forward
+bound: no rule of `roundoff` bounds it, in the closed forward mode or in the forward analysis. A
+quotient or a square root in a rounding attribute other than the default has no rule yet;
+`roundoff mixed theorem` reads its bound from a hypothesis.
+-/
+#guard_msgs (whitespace := lax) in
+roundoff closed theorem lowerQuotient_closed :=
+  fun (x y : Value) (hformat : format.isIEEE = true) =>
+    real (ExecFloat.Binary.div x y (mode := .down))
+
+/--
+error: roundoff: `ExecFloat.Binary.sqrt x Model.IEEERoundingMode.up` has no backward-error form:
+no rule of `roundoff` bounds it, in the backward-error mode or in the forward analysis. A
+quotient or a square root in a rounding attribute other than the default has no rule yet;
+`roundoff mixed theorem` reads its bound from a hypothesis.
+-/
+#guard_msgs (whitespace := lax) in
+roundoff (backward := true) theorem upperRoot_backward :=
+  fun (x : Value) (hformat : format.isIEEE = true) =>
+    real (ExecFloat.Binary.sqrt x (mode := .up))
 
 /-! ## The extrema of IEEE 754-2019 §9.6
 

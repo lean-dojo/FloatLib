@@ -43,8 +43,8 @@ first proof, then explains how floating-point numbers work (with the short histo
 verification is hard), how running code and proofs fit together, and rounding. Then come the format
 families: IEEE binary, decimal, the small machine-learning formats with P3109, posits, and fixed
 point with the other representations, followed by elementary functions and the proof tactics. The
-book ends with performance and how FloatLib picks its kernels, Lean's native floats, and how we test
-FloatLib. Keep the bibliography as a reference list of its own, with no chapter number.
+book ends with performance and how FloatLib picks its kernels, Lean's native floats, the limitations
+and known issues, and how we test FloatLib. Keep the bibliography as a reference list of its own, with no chapter number.
 
 ## Typography and figures
 

@@ -22,7 +22,7 @@ For generated configurations, `Config.sinhTerms` selects its length from the des
 width using a Taylor-tail target, while binary32 keeps its pinned six-term table. `sinh` rounds
 the polynomial once. `cosh` integrates it exactly before one final rational rounding. `tanh`
 approximates `s / sqrt (1 + s^2)`, where `s` is the truncated `sinh` value, using an integer
-square root with `tanhGuardBits` extra bits. Larger arguments use dyadic approximations from the
+square root with `defaultGuardBits` extra bits. Larger arguments use dyadic approximations from the
 exponential polynomial, combined before destination rounding. Bounded alignment preserves the
 sign of tiny contributions at rounding midpoints.
 
@@ -86,9 +86,6 @@ def coshTaylorSmallWith {fmt : FloatFormat}
       let numerator := evalDyadicPolyAsc coefficients (mulDyadic exact exact)
       roundDyadicDivNat fmt numerator denominator
 
-/-- Extra bits carried by the integer square root in the small-argument `tanh` branch. -/
-alias tanhGuardBits := defaultGuardBits
-
 /--
 Approximate `tanh` for small arguments from a truncated `sinh` series.
 
@@ -99,7 +96,7 @@ rounds `(2q + s) * 2^(-k-1)` once. The sticky bit `s` is one when the division o
 root discarded a nonzero remainder, and zero otherwise. It keeps the truncated magnitude on the
 same side of every rounding midpoint as the quotient of the truncated series, and without it a
 value just above a midpoint would round down. The choice of `k` gives the square-root
-calculation extra working bits, controlled by `tanhGuardBits`. A real-error or ULP bound for the
+calculation extra working bits, controlled by `defaultGuardBits`. A real-error or ULP bound for the
 complete calculation is not proved.
 -/
 def tanhTaylorSmallWith {fmt : FloatFormat}
@@ -120,7 +117,7 @@ def tanhTaylorSmallWith {fmt : FloatFormat}
       if a == 0 then
         zero fmt exact.negative
       else
-        let k := fmt.fracWidth + tanhGuardBits + (Nat.log2 b + 1) / 2 + 1 - Nat.log2 a
+        let k := fmt.fracWidth + defaultGuardBits + (Nat.log2 b + 1) / 2 + 1 - Nat.log2 a
         let scaled := a * a * pow2 (2 * k)
         let quotient := scaled / b
         let q := Nat.sqrt quotient

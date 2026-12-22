@@ -22,11 +22,12 @@ finite), each rounding direction and a finite positive operand of any binary for
 exact value `q`, `formatOfSquareRoot` meets the contract `RoundsTo` for `sqrt q`
 (`formatOfSquareRoot_roundsTo`): the result is finite and denotes `roundAt destination (sqrt q)
 mode` when that is at most the largest finite magnitude of the destination, it is the overflow
-result of the direction otherwise, and in a format with signed zeros its sign bit is clear. To
-nearest-even a finite result is `roundAt destination (sqrt q)` (`toReal_formatOfSquareRoot`),
-`inexact` is raised exactly when the finite result is not `sqrt q`, in every direction
-(`formatOfSquareRoot_inexact_iff`), and in one IEEE format the value to nearest-even is
-`Model.sqrt` (`formatOfSquareRoot_value_eq_sqrt`).
+result of the direction otherwise, and in a format with signed zeros its sign bit is clear. In
+a conventional IEEE destination a finite result to nearest-even is `roundAt destination (sqrt q)`
+(`toReal_formatOfSquareRoot`); a fully finite destination delivers its largest finite value for
+a root beyond it, so the premise is needed. `inexact` is raised exactly when the finite result is
+not `sqrt q`, in every direction (`formatOfSquareRoot_inexact_iff`), and in one IEEE format the
+value to nearest-even is `Model.sqrt` (`formatOfSquareRoot_value_eq_sqrt`).
 
 The special cases are equations for every destination and every operand format:
 `formatOfSquareRoot_of_isZero`, `formatOfSquareRoot_of_negative`,
@@ -137,11 +138,12 @@ theorem formatOfSquareRoot_of_isZero {x : Model source} (hzero : isZero x = true
   simp [formatOfSquareRoot, Factor.ofValue_of_toDyadic?_eq_some hdecode]
 
 /-- The formatOf square root of a NaN is that NaN quieted and converted into the destination,
-with `invalid` when it was signaling. -/
+with `invalid` when it was signaling or when the destination has no NaN, where it is `+0`. -/
 theorem formatOfSquareRoot_of_isNaN {x : Model source} (hnan : isNaN x = true)
     (mode : IEEERoundingMode) :
     formatOfSquareRoot destination x mode =
-      outcomeWithInvalid (cast source destination (quietNaN x)) (isSignaling x) := by
+      outcomeWithInvalid (cast source destination (quietNaN x))
+        (isSignaling x || !isNaN (cast source destination (quietNaN x))) := by
   have hdecode : toDyadic? x = none :=
     toDyadic?_eq_none_of_isFinite_eq_false (isFinite_eq_false_of_isNaN hnan)
   simp [formatOfSquareRoot, Factor.ofValue, hdecode, hnan, Factor.deliver]
@@ -191,23 +193,29 @@ theorem formatOfSquareRoot_value_eq_sqrt {fmt : FloatFormat} (hfmt : fmt.isIEEE 
   exact eq_of_toReal_eq_of_nonzero (hresult.trans hsqrt.symm) (by rw [hresult]; exact hne)
 
 /--
-The formatOf square root of an infinity, in every direction: the infinity of the destination
-for the positive one, without a flag, and the default NaN with `invalid` for the negative one.
+The formatOf square root of an infinity, in every direction and for every destination: for the
+positive one the overflow result of the positive sign (`nativeOverflow`: `+∞`, or the NaN or the
+largest finite value of a destination without infinities, which raises `overflow` and
+`inexact`), and the invalid result with `invalid` for the negative one (`invalidResult`: the
+default NaN, or `+0` for a fully finite destination).
 -/
 theorem formatOfSquareRoot_of_isInfinite {x : Model source} (hinfinite : isInfinite x = true)
     (mode : IEEERoundingMode) :
     formatOfSquareRoot destination x mode =
       if signBit x = true then outcomeWithInvalid (invalidResult destination) true
       else
-        { value := nativeOverflow destination false, status := .clear
+        { value := nativeOverflow destination false
+          status := if isInfinite (nativeOverflow destination false) then .clear
+            else { overflow := true, inexact := true }
           ternary := exactInfinityTernary false (nativeOverflow destination false) } := by
   have hdecode := toDyadic?_eq_none_of_isInfinite_eq_true hinfinite
   have hnan := isNaN_eq_false_of_isInfinite_eq_true x hinfinite
   cases hsign : signBit x <;>
     simp [formatOfSquareRoot, Factor.ofValue, hdecode, hnan, hsign, Factor.deliver]
 
-/-- The formatOf square root of a negative finite number that is not a zero is the default NaN
-with `invalid`, in every direction. -/
+/-- The formatOf square root of a negative finite number that is not a zero is the invalid result
+(`invalidResult`: the default NaN, or `+0` for a fully finite destination) with `invalid`, in every
+direction. -/
 theorem formatOfSquareRoot_of_negative {x : Model source} (hfinite : isFinite x = true)
     (hzero : isZero x = false) (hsign : signBit x = true) (mode : IEEERoundingMode) :
     formatOfSquareRoot destination x mode =
@@ -229,7 +237,7 @@ theorem formatOfSquareRoot_eq_sqrt {fmt : FloatFormat} {x : Model fmt} (mode : I
   by_cases hnan : isNaN x = true
   · rw [formatOfSquareRoot_of_isNaN hnan, cast_quietNaN_self hnan, sqrt_status_of_isNaN mode hnan,
       KernelPath.sqrt_cases]
-    simp [chooseNaN1, hnan]
+    simp [chooseNaN1, hnan, isNaN_quietNaN]
   have hnanFalse : isNaN x = false := by simpa using hnan
   by_cases hzero : isZero x = true
   · have hinfinite := isInfinite_eq_false_of_isFinite_eq_true x
@@ -245,7 +253,7 @@ theorem formatOfSquareRoot_eq_sqrt {fmt : FloatFormat} {x : Model fmt} (mode : I
     cases hsign : signBit x
     · rw [sqrt_status_of_isInfinite mode hinfinite hsign, KernelPath.sqrt_cases]
       simp [chooseNaN1, hnanFalse, hinfinite, hsign, outcomeWithInvalid,
-        exactInfinityTernary_nativeOverflow hencoding]
+        exactInfinityTernary_nativeOverflow hencoding, isInfinite_nativeOverflow hencoding]
     · rw [sqrt_status_of_signBit mode hnanFalse hzeroFalse hsign, KernelPath.sqrt_cases]
       simp [chooseNaN1, hnanFalse, hinfinite, hsign]
   have hinfiniteFalse : isInfinite x = false := by simpa using hinfinite

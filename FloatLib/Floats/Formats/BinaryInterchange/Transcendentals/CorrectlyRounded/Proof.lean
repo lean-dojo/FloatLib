@@ -267,7 +267,8 @@ theorem contains_expReducedEnclosure (argument : ℚ) (multiple : ℤ)
     extraBits degree precision
   simpa [expReducedEnclosure] using h
 
-private theorem exp_sub_mul_log_two_mul_zpow (x : ℝ) (k : ℤ) :
+/-- `exp (x - k log 2) * 2 ^ k = exp x` for every integer `k`. -/
+theorem exp_sub_mul_log_two_mul_zpow (x : ℝ) (k : ℤ) :
     Real.exp (x - k * Real.log 2) * 2 ^ k = Real.exp x := by
   have hpow : (2 : ℝ) ^ k = Real.exp (k * Real.log 2) := by
     rw [← Real.log_zpow, Real.exp_log (zpow_pos (by norm_num) k)]

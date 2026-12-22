@@ -91,8 +91,10 @@ uses the appended-bit boundary, with ties going to an even retained low bit.
 
 /--
 Round a positive rational to a nonnegative posit model with the standard rule of
-`roundPositiveCode`: nearest code, ties to an even code, saturation at `maxPos`, and `minPos` for
-every positive value below it. A nonpositive input gives zero.
+`roundPositiveCode`: the appended-bit boundary between neighbouring codes, ties to an even code,
+saturation at `maxPos`, and `minPos` for every positive value below it. The boundary is the
+midpoint only when the appended bit is a fraction bit, so the result need not be the nearer
+neighbour. A nonpositive input gives zero.
 -/
 @[inline] def roundPositiveRat (format : Format) (target : Rat) : Model format :=
   ofNatBits (roundPositiveCode format target)

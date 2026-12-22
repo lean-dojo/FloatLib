@@ -99,9 +99,11 @@ theorem roundWord_toNat (src dst : FloatFormat) (bits : UInt64)
 The binary32 word with the value of the binary16 word `bits`; a NaN word gives a NaN word.
 
 The position of the leading bit of a subnormal fraction is counted with shifts and tests against
-zero, which Lean's kernel evaluates, so that `widenHalfWord_eq_cast` can check every word.
+zero, which Lean's kernel evaluates, so that `widenHalfWord_eq_cast` can check every word. It is
+irreducible so that `#eval`, which reduces the type `Carrier halfFormat` of a value before it
+uses the `Repr` instance, does not unfold these branches.
 -/
-@[inline] def widenHalfWord (bits : UInt16) : UInt32 :=
+@[inline, irreducible] def widenHalfWord (bits : UInt16) : UInt32 :=
   let word : UInt32 := bits.toUInt32
   let sign : UInt32 := (word &&& 0x8000) <<< 16
   let field : UInt32 := (word >>> 10) &&& 0x1F
@@ -146,7 +148,8 @@ structure Format where
   width_eq : exponent + fraction = 15
   /-- The designated word is a NaN word: its magnitude bits lie above the infinity word. -/
   nan_isNaN : ((2 ^ exponent - 1) * 2 ^ fraction).toUInt16 < nan &&& 0x7FFF
-  /-- Widen a word to binary32. -/
+  /-- Widen a word to binary32. `#eval` reduces this function when it shows a carrier value, so a
+  widening function that is costly to unfold should be irreducible, as `Word.widenHalfWord` is. -/
   widen : UInt16 → UInt32
   /-- On every word that is not a NaN, and on the designated NaN, widening is the nearest-even
   reference cast to binary32. Other NaN words are not carrier values. -/
@@ -224,7 +227,8 @@ theorem isNaNWord_ofBits_iff (bits : UInt16) :
 @[inline] def val (x : Carrier format) : Float32 :=
   Float32.ofBits (format.widen x.toBits)
 
-/-- Widening is the nearest-even reference cast of the stored word to binary32. -/
+/-- Widening is `Float32.ofBits` of the nearest-even reference cast of the stored word to binary32.
+The conversion from bits makes a NaN canonical, so its word need not be that of the cast. -/
 theorem val_eq_spec (x : Carrier format) :
     x.val = Float32.ofBits (Model.cast format.model FloatFormat.binary32
       (Model.ofNatBits x.toBits.toNat) .nearest).toNatBits.toUInt32 :=

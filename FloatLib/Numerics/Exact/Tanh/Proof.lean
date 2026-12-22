@@ -11,6 +11,7 @@ public import FloatLib.Numerics.Exact.Product.AngleProof
 public import FloatLib.Numerics.Enclosure.Rational.Converges
 public import FloatLib.Numerics.Enclosure.Elementary.BinaryGridProof
 public import FloatLib.Numerics.Enclosure.Elementary.Convergence
+public import FloatLib.Numerics.Exact.Elementary.Proof
 
 /-!
 # The parts of the complex hyperbolic tangent are irrational
@@ -27,12 +28,7 @@ comparisons of the tangent terminate at every rational boundary.
 namespace FloatLib.Numerics.TanhComparison
 
 open RationalInterval ProductComparison
-
-/-- The exponential ladder converges to the exponential. -/
-theorem converges_expLadder (x : ℚ) : Converges (expLadder x) (Real.exp (x : ℝ)) :=
-  (Converges.comp_two_pow
-    ⟨Enclosure.contains_exp x, Enclosure.tendsto_exp_lo x, Enclosure.tendsto_exp_hi x⟩).prefixed
-    fun _ _ => Enclosure.BinaryGrid.contains_exp x _ _
+open ElementaryComparison (expLadder converges_expLadder)
 
 /-- The numerator of the real part: `(1 - t) - (1 + t) exp (-4a) - 2 t exp (-2a) cos 2b`. -/
 noncomputable def reNumerator (a b t : ℝ) : ℝ :=
@@ -48,27 +44,31 @@ variable (a b t : ℚ)
 
 /-- The enclosures of `exp (-2a) + cos 2b` converge. -/
 theorem converges_unitInterval :
-    Converges (fun n => unitInterval (expLadder (-(2 * a)) n) (Trig.cos.intervals (2 * b) n))
+    Converges (fun n => unitInterval (expLadder 32 (-(2 * a)) n) (Trig.cos.intervals (2 * b) n))
       (Real.exp (-(2 * (a : ℝ))) + Real.cos (2 * (b : ℝ))) := by
-  have h := (converges_expLadder (-(2 * a))).add (Trig.converges_intervals .cos (2 * b))
+  have h := (converges_expLadder 32 (-(2 * a))).add (Trig.converges_intervals .cos (2 * b))
   simpa [Trig.eval, unitInterval] using h
 
 /-- The enclosures of the real-part numerator converge. -/
 theorem converges_reInterval :
-    Converges (fun n => reInterval (expLadder (-(2 * a)) n) (expLadder (-(4 * a)) n)
+    Converges (fun n => reInterval (expLadder 32 (-(2 * a)) n) (expLadder 32 (-(4 * a)) n)
       (Trig.cos.intervals (2 * b) n) t) (reNumerator a b t) := by
-  have h := ((Converges.const (1 - t)).sub ((converges_expLadder (-(4 * a))).scale (1 + t))).sub
-    (((converges_expLadder (-(2 * a))).mul (Trig.converges_intervals .cos (2 * b))).scale (2 * t))
+  have hcosine := (converges_expLadder 32 (-(2 * a))).mul (Trig.converges_intervals .cos (2 * b))
+  have h := ((Converges.const (1 - t)).sub ((converges_expLadder 32 (-(4 * a))).scale (1 + t))).sub
+    (hcosine.scale (2 * t))
   simpa [Trig.eval, reNumerator, reInterval] using h
 
-/-- The enclosures of the imaginary-part numerator converge. -/
-theorem converges_imInterval :
-    Converges (fun n => imInterval (expLadder (-(2 * a)) n) (expLadder (-(4 * a)) n)
-      (Trig.sin.intervals (2 * b) n) (Trig.cos.intervals (2 * b) n) t) (imNumerator a b t) := by
-  have hsine := (converges_expLadder (-(2 * a))).mul (Trig.converges_intervals .sin (2 * b))
-  have hcosine := (converges_expLadder (-(2 * a))).mul (Trig.converges_intervals .cos (2 * b))
+/-- The enclosures of the imaginary-part numerator converge, with the exponentials `start` levels
+ahead of the sine and the cosine. -/
+theorem converges_imInterval (start : Nat) :
+    Converges (fun n => imInterval (expLadder 32 (-(2 * a)) (n + start))
+      (expLadder 32 (-(4 * a)) (n + start)) (Trig.sin.intervals (2 * b) n)
+      (Trig.cos.intervals (2 * b) n) t) (imNumerator a b t) := by
+  have hexp (x : ℚ) := (converges_expLadder 32 x).comp (Filter.tendsto_add_atTop_nat start)
+  have hsine := (hexp (-(2 * a))).mul (Trig.converges_intervals .sin (2 * b))
+  have hcosine := (hexp (-(2 * a))).mul (Trig.converges_intervals .cos (2 * b))
   have h := (((hsine.scale 2).sub (Converges.const t)).sub
-    ((converges_expLadder (-(4 * a))).scale t)).sub (hcosine.scale (2 * t))
+    ((hexp (-(4 * a))).scale t)).sub (hcosine.scale (2 * t))
   simpa [Trig.eval, imNumerator, imInterval] using h
 
 variable {a b t}

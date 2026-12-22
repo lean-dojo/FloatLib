@@ -301,7 +301,9 @@ theorem natAbs_coefficientOfDyadic_lt_halfRange
         2 ^ (width format - 1) :=
     lt_of_lt_of_le hthirteen
       (Nat.pow_le_pow_right (by decide) hhalfExponent)
-  simpa [coefficientOfDyadic, shift, Int.natAbs_mul] using hhalf
+  rw [coefficientOfDyadic_of_scaleExponent_le
+    (scaleExponent_le_exponent_of_toDyadic?_eq_some value dyadic hvalue)]
+  simpa [shift, Int.natAbs_mul] using hhalf
 
 /-- Every ordinary posit converts to an ordinary quire coefficient without overflow. -/
 theorem coefficientOfDyadic_ordinary
@@ -600,20 +602,23 @@ theorem qSubQ_eq_nar_of_not_ordinary
   split <;> simp_all
 
 /--
-An increment whose stored exponent is below the quire scale produces quire NaR.
-
-Otherwise `coefficientOfDyadic` would clamp the negative shift to zero. The guard does not inspect
-trailing zeros in the significand, so it may reject a dyadic whose value is nevertheless aligned.
+An increment that is not an integer multiple of the quire's least significant bit produces quire
+NaR. Whether it is depends on its value alone (`Aligned`), so an increment
+written with a stored exponent below the quire scale and trailing zeros that make up the difference
+is not rejected.
 -/
-theorem addDyadic_eq_nar_of_exponent_lt
+theorem addDyadic_eq_nar_of_not_aligned
     (accumulator : Model format)
     (increment : FloatLib.Numerics.Dyadic)
-    (hexponent : increment.exponent < scaleExponent format) :
+    (haligned : ¬Aligned format increment) :
     addDyadic accumulator increment = nar format := by
+  have hcheck : isAligned format increment = false := by
+    simpa [← isAligned_iff] using haligned
   unfold addDyadic
   by_cases hnar : accumulator.isNaR = true
   · rw [ite_eq_left hnar]
-  · rw [ite_eq_right hnar, ite_eq_left hexponent]
+  · rw [ite_eq_right hnar, hcheck]
+    rfl
 
 /--
 Once the accumulator is ordinary and the increment is aligned, the kernel is `ofCoefficient`
@@ -624,21 +629,21 @@ theorem addDyadic_eq_ofCoefficient
     (increment : FloatLib.Numerics.Dyadic)
     (haccumulator :
       OrdinaryCoefficient format accumulator.coefficient)
-    (hscale : scaleExponent format ≤ increment.exponent) :
+    (haligned : Aligned format increment) :
     addDyadic accumulator increment =
       ofCoefficient format
         (accumulator.coefficient + coefficientOfDyadic format increment) := by
   have hnar : accumulator.isNaR = false :=
     (ordinaryCoefficient_iff_isNaR_eq_false accumulator).mp haccumulator
   unfold addDyadic
-  rw [hnar, ite_eq_right (not_lt.mpr hscale)]
-  simp
+  rw [hnar, (isAligned_iff increment).mpr haligned]
+  rfl
 
 /--
 If the exact coefficient sum is not ordinary, the kernel returns quire NaR. The theorem assumes
 nothing about the accumulator or the alignment of the increment, because those cases return NaR
-before the sum is formed. NaR accumulators and misaligned increments give NaR unconditionally:
-see `addDyadic_nar` and `addDyadic_eq_nar_of_exponent_lt`.
+before the sum is formed. NaR accumulators and increments that are not aligned give NaR
+unconditionally: see `addDyadic_nar` and `addDyadic_eq_nar_of_not_aligned`.
 -/
 theorem addDyadic_eq_nar_of_not_ordinary
     (accumulator : Model format)
@@ -660,26 +665,27 @@ theorem coefficient_addDyadic_of_ordinary
     (increment : FloatLib.Numerics.Dyadic)
     (haccumulator :
       OrdinaryCoefficient format accumulator.coefficient)
-    (hscale : scaleExponent format ≤ increment.exponent)
+    (haligned : Aligned format increment)
     (hresult :
       OrdinaryCoefficient format
         (accumulator.coefficient +
           coefficientOfDyadic format increment)) :
     (addDyadic accumulator increment).coefficient =
       accumulator.coefficient + coefficientOfDyadic format increment := by
-  rw [addDyadic_eq_ofCoefficient accumulator increment haccumulator hscale]
+  rw [addDyadic_eq_ofCoefficient accumulator increment haccumulator haligned]
   exact coefficient_ofCoefficient_of_ordinary hresult
 
 /--
-The shared dyadic accumulation kernel refines exact rational addition whenever the dyadic aligns
-to the quire scale and the resulting coefficient is ordinary.
+The shared dyadic accumulation kernel refines exact rational addition whenever the accumulator is
+ordinary, the increment is aligned, an integer multiple of the quire's least significant bit
+however its exponent is stored, and the resulting coefficient is ordinary.
 -/
 theorem toRat?_addDyadic_of_ordinary
     (accumulator : Model format)
     (increment : FloatLib.Numerics.Dyadic)
     (haccumulator :
       OrdinaryCoefficient format accumulator.coefficient)
-    (hscale : scaleExponent format ≤ increment.exponent)
+    (haligned : Aligned format increment)
     (hresult :
       OrdinaryCoefficient format
         (accumulator.coefficient +
@@ -689,23 +695,23 @@ theorem toRat?_addDyadic_of_ordinary
         (Rat.ofInt accumulator.coefficient *
             (2 : Rat) ^ scaleExponent format +
           increment.toRat) := by
-  rw [addDyadic_eq_ofCoefficient accumulator increment haccumulator hscale,
+  rw [addDyadic_eq_ofCoefficient accumulator increment haccumulator haligned,
     toRat?_ofCoefficient_of_ordinary hresult,
-    ← coefficientOfDyadic_denotes format increment hscale]
+    ← coefficientOfDyadic_denotes format increment haligned]
   simp only [Rat.ofInt_eq_cast, Int.cast_add]
   rw [add_mul]
 
 /--
 Accumulating the negation of an aligned increment refines exact rational subtraction whenever
-the resulting coefficient is ordinary. Negation keeps the exponent, so the increment's own
-alignment suffices.
+the resulting coefficient is ordinary. Negation keeps the significand and the exponent, so the
+increment's own alignment suffices.
 -/
 theorem toRat?_addDyadic_neg_of_ordinary
     (accumulator : Model format)
     (increment : FloatLib.Numerics.Dyadic)
     (haccumulator :
       OrdinaryCoefficient format accumulator.coefficient)
-    (hscale : scaleExponent format ≤ increment.exponent)
+    (haligned : Aligned format increment)
     (hresult :
       OrdinaryCoefficient format
         (accumulator.coefficient +
@@ -715,7 +721,7 @@ theorem toRat?_addDyadic_neg_of_ordinary
         (Rat.ofInt accumulator.coefficient *
             (2 : Rat) ^ scaleExponent format -
           increment.toRat) := by
-  rw [toRat?_addDyadic_of_ordinary accumulator increment.neg haccumulator hscale hresult,
+  rw [toRat?_addDyadic_of_ordinary accumulator increment.neg haccumulator haligned hresult,
     FloatLib.Numerics.Dyadic.neg_toRat, sub_eq_add_neg]
 
 /--
@@ -745,8 +751,8 @@ theorem toRat?_qAddP_of_ordinary
   rw [haddend]
   exact
     toRat?_addDyadic_of_ordinary accumulator dyadic haccumulator
-      (scaleExponent_le_exponent_of_toDyadic?_eq_some
-        addend dyadic haddend)
+      (aligned_of_scaleExponent_le
+        (scaleExponent_le_exponent_of_toDyadic?_eq_some addend dyadic haddend))
       hresult
 
 /-- Successful posit accumulation stores the exact coefficient sum. -/
@@ -767,7 +773,8 @@ theorem coefficient_qAddP_of_ordinary
   rw [haddend]
   exact
     coefficient_addDyadic_of_ordinary accumulator dyadic haccumulator
-      (scaleExponent_le_exponent_of_toDyadic?_eq_some addend dyadic haddend)
+      (aligned_of_scaleExponent_le
+        (scaleExponent_le_exponent_of_toDyadic?_eq_some addend dyadic haddend))
       hresult
 
 /--
@@ -815,7 +822,8 @@ theorem toRat?_qSubP_of_ordinary
   unfold qSubP
   rw [hsubtrahend]
   exact toRat?_addDyadic_neg_of_ordinary accumulator dyadic haccumulator
-    (scaleExponent_le_exponent_of_toDyadic?_eq_some subtrahend dyadic hsubtrahend) hresult
+    (aligned_of_scaleExponent_le
+      (scaleExponent_le_exponent_of_toDyadic?_eq_some subtrahend dyadic hsubtrahend)) hresult
 
 /-- Successful posit subtraction stores the exact coefficient difference. -/
 theorem coefficient_qSubP_of_ordinary
@@ -835,7 +843,8 @@ theorem coefficient_qSubP_of_ordinary
   rw [hsubtrahend]
   exact
     coefficient_addDyadic_of_ordinary accumulator dyadic.neg haccumulator
-      (scaleExponent_le_exponent_of_toDyadic?_eq_some subtrahend dyadic hsubtrahend)
+      (aligned_of_scaleExponent_le
+        (scaleExponent_le_exponent_of_toDyadic?_eq_some subtrahend dyadic hsubtrahend))
       hresult
 
 /--
@@ -935,8 +944,9 @@ theorem toRat?_qMulAdd_of_ordinary
     toRat?_addDyadic_of_ordinary accumulator
       (FloatLib.Numerics.Dyadic.mul leftDyadic rightDyadic)
       haccumulator
-      (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some
-        left right leftDyadic rightDyadic hleft hright)
+      (aligned_of_scaleExponent_le
+        (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some
+          left right leftDyadic rightDyadic hleft hright))
       hresult,
     FloatLib.Numerics.Dyadic.mul_toRat]
 
@@ -963,8 +973,9 @@ theorem coefficient_qMulAdd_of_ordinary
     coefficient_addDyadic_of_ordinary accumulator
       (FloatLib.Numerics.Dyadic.mul leftDyadic rightDyadic)
       haccumulator
-      (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some
-        left right leftDyadic rightDyadic hleft hright)
+      (aligned_of_scaleExponent_le
+        (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some
+          left right leftDyadic rightDyadic hleft hright))
       hresult
 
 /--
@@ -1019,8 +1030,9 @@ theorem toRat?_qMulSub_of_ordinary
   rw [hleft, hright,
     toRat?_addDyadic_neg_of_ordinary accumulator
       (FloatLib.Numerics.Dyadic.mul leftDyadic rightDyadic) haccumulator
-      (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some
-        left right leftDyadic rightDyadic hleft hright)
+      (aligned_of_scaleExponent_le
+        (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some
+          left right leftDyadic rightDyadic hleft hright))
       hresult,
     FloatLib.Numerics.Dyadic.mul_toRat]
 
@@ -1047,8 +1059,9 @@ theorem coefficient_qMulSub_of_ordinary
     coefficient_addDyadic_of_ordinary accumulator
       (FloatLib.Numerics.Dyadic.mul leftDyadic rightDyadic).neg
       haccumulator
-      (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some
-        left right leftDyadic rightDyadic hleft hright)
+      (aligned_of_scaleExponent_le
+        (scaleExponent_le_mul_exponent_of_toDyadic?_eq_some
+          left right leftDyadic rightDyadic hleft hright))
       hresult
 
 /--
@@ -1094,7 +1107,8 @@ theorem toRat?_pToQ
       rw [hvalue,
         toRat?_ofCoefficient_of_ordinary (coefficientOfDyadic_ordinary value dyadic hvalue),
         coefficientOfDyadic_denotes format dyadic
-          (scaleExponent_le_exponent_of_toDyadic?_eq_some value dyadic hvalue),
+          (aligned_of_scaleExponent_le
+            (scaleExponent_le_exponent_of_toDyadic?_eq_some value dyadic hvalue)),
         FloatLib.Floats.Formats.Posit.Model.toRat?_eq_toDyadic?_map, hvalue]
       rfl
 

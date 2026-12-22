@@ -80,35 +80,35 @@ theorem decode_projectFunction {format : Format}
   exact Functions.sameDatum_decode_code format _ expression
 
 
-prove_unary Log via Functions.Unary.log as decode_Log
-prove_unary Log2 via Functions.Unary.log2 as decode_Log2
-prove_unary LogOnePlus via Functions.Unary.logOnePlus as decode_LogOnePlus
-prove_unary Exp via Functions.Unary.exp as decode_Exp
-prove_unary Exp2 via Functions.Unary.exp2 as decode_Exp2
-prove_unary ExpMinusOne via Functions.Unary.expMinusOne as decode_ExpMinusOne
-prove_unary Sin via Functions.Unary.sin as decode_Sin
-prove_unary Cos via Functions.Unary.cos as decode_Cos
-prove_unary Tan via Functions.Unary.tan as decode_Tan
-prove_unary ArcSin via Functions.Unary.arcSin as decode_ArcSin
-prove_unary ArcCos via Functions.Unary.arcCos as decode_ArcCos
-prove_unary ArcTan via Functions.Unary.arcTan as decode_ArcTan
-prove_unary Sinh via Functions.Unary.sinh as decode_Sinh
-prove_unary Cosh via Functions.Unary.cosh as decode_Cosh
-prove_unary Tanh via Functions.Unary.tanh as decode_Tanh
-prove_unary ArcSinh via Functions.Unary.arcSinh as decode_ArcSinh
-prove_unary ArcCosh via Functions.Unary.arcCosh as decode_ArcCosh
-prove_unary ArcTanh via Functions.Unary.arcTanh as decode_ArcTanh
-prove_unary SinPi via Functions.Unary.sinPi as decode_SinPi
-prove_unary CosPi via Functions.Unary.cosPi as decode_CosPi
-prove_unary TanPi via Functions.Unary.tanPi as decode_TanPi
-prove_unary ArcSinPi via Functions.Unary.arcSinPi as decode_ArcSinPi
-prove_unary ArcCosPi via Functions.Unary.arcCosPi as decode_ArcCosPi
-prove_unary ArcTanPi via Functions.Unary.arcTanPi as decode_ArcTanPi
-prove_unary Softplus via Functions.Unary.softplus as decode_Softplus
+prove_unary Log via Functions.Unary.log theorem decode_Log
+prove_unary Log2 via Functions.Unary.log2 theorem decode_Log2
+prove_unary LogOnePlus via Functions.Unary.logOnePlus theorem decode_LogOnePlus
+prove_unary Exp via Functions.Unary.exp theorem decode_Exp
+prove_unary Exp2 via Functions.Unary.exp2 theorem decode_Exp2
+prove_unary ExpMinusOne via Functions.Unary.expMinusOne theorem decode_ExpMinusOne
+prove_unary Sin via Functions.Unary.sin theorem decode_Sin
+prove_unary Cos via Functions.Unary.cos theorem decode_Cos
+prove_unary Tan via Functions.Unary.tan theorem decode_Tan
+prove_unary ArcSin via Functions.Unary.arcSin theorem decode_ArcSin
+prove_unary ArcCos via Functions.Unary.arcCos theorem decode_ArcCos
+prove_unary ArcTan via Functions.Unary.arcTan theorem decode_ArcTan
+prove_unary Sinh via Functions.Unary.sinh theorem decode_Sinh
+prove_unary Cosh via Functions.Unary.cosh theorem decode_Cosh
+prove_unary Tanh via Functions.Unary.tanh theorem decode_Tanh
+prove_unary ArcSinh via Functions.Unary.arcSinh theorem decode_ArcSinh
+prove_unary ArcCosh via Functions.Unary.arcCosh theorem decode_ArcCosh
+prove_unary ArcTanh via Functions.Unary.arcTanh theorem decode_ArcTanh
+prove_unary SinPi via Functions.Unary.sinPi theorem decode_SinPi
+prove_unary CosPi via Functions.Unary.cosPi theorem decode_CosPi
+prove_unary TanPi via Functions.Unary.tanPi theorem decode_TanPi
+prove_unary ArcSinPi via Functions.Unary.arcSinPi theorem decode_ArcSinPi
+prove_unary ArcCosPi via Functions.Unary.arcCosPi theorem decode_ArcCosPi
+prove_unary ArcTanPi via Functions.Unary.arcTanPi theorem decode_ArcTanPi
+prove_unary Softplus via Functions.Unary.softplus theorem decode_Softplus
 
 
-prove_angle ArcTan2 via false as decode_ArcTan2
-prove_angle ArcTan2Pi via true as decode_ArcTan2Pi
+prove_angle ArcTan2 via false theorem decode_ArcTan2
+prove_angle ArcTan2Pi via true theorem decode_ArcTan2Pi
 
 end FloatLib.Floats.ExecFloat.P3109
 

@@ -505,7 +505,7 @@ def registeredBound? (actual : Q(ℝ)) (deriveInput : Q(ℝ) → AnalyzeM Estima
   return none
 
 /-- A registered rule stated at a successor length, for a read of a container whose outer extent is
-not literal, applied after `splitRead?` restates the read at that form. -/
+not literal, applied after `restate?` states the read at that form. -/
 def splitBound? (actual : Q(ℝ)) (deriveInput : Q(ℝ) → AnalyzeM Estimate)
     (prove : MVarId → AnalyzeM Bool) : AnalyzeM (Option (Estimate × Bool)) := do
   let session ← read

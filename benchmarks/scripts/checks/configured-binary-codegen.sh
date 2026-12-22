@@ -67,7 +67,7 @@ done
 
 # Inspect only the native entry points, not the boxed C-ABI wrappers emitted for Lean callers.
 # A planner call, capability projection, closure application, or operand box here would mean that
-# the ordinary parameterized user spelling no longer has a first-order hot path.
+# the ordinary parameterized user spelling has no first-order hot path.
 public_names=()
 unchecked_names=()
 for width in 32 64; do
@@ -169,7 +169,8 @@ done
 
 # The configured selectors: every default spelling compiles to exactly the generic operation's
 # code (after renaming the probe and its local variables), and the directed and status forms reach
-# the descriptor-model kernels without planner or thunk calls.
+# the descriptor-model kernels of their own operation with no planner, selection, thunk or closure
+# call on the way.
 python3 - "$generated_c" "$prefix" <<'PY'
 import re
 import sys
@@ -213,10 +214,53 @@ def helpers(probe):
             if name_pattern(probe).search(name) and name not in own}
 
 
-planner = re.compile(r"selectCertified|considerCertified|lean_mk_thunk|lean_thunk_get")
+identifier = re.compile(r"\b\w+\b")
+call = re.compile(r"\b(\w+)\(")
+
+
+def hot_path(probe):
+    """The entry point and every function of this file it reaches, whatever its name.
+
+    The compiler shares specializations and closed constants between the declarations of a
+    module and names each after the first declaration that needed it, so the code a probe runs
+    can carry another probe's name. Following references from the entry point finds its calls,
+    closures and the initializers of the constants it reads.
+    """
+    reached, pending = set(), [prefix + "_" + probe]
+    entry(probe)
+    while pending:
+        name = pending.pop()
+        if name not in reached:
+            reached.add(name)
+            pending.extend(word for word in set(identifier.findall(functions[name]))
+                           if word in functions)
+    return "".join(sorted(functions[name] for name in reached))
+
+
+planner = re.compile(r"selectCertified|considerCertified|lean_mk_thunk|lean_thunk_get|"
+                     r"\blean_apply_[0-9]+\b")
+# A directed form calls a `Model.Internal.Directed` kernel or a specialization of one. Where the
+# compiler inlines the kernel, as it does the `@[inline]` bounded forms that directed addition,
+# subtraction and FMA compile through, the kernel shows up as the call to its rounding step in
+# direction `.up`, `Model.roundDyadicUp`, the direction every probe below uses. A status form calls
+# a `Model.Internal.Status` kernel or a specialization of one.
+model_kernels = {
+    "Up": re.compile(r"BinaryInterchange_Model_Internal_Directed_[A-Za-z]|"
+                     r"BinaryInterchange_Model_roundDyadicUp(?![A-Za-z0-9])"),
+    "Status": re.compile(r"BinaryInterchange_Model_Internal_Status_[A-Za-z]"),
+}
+# The kernel of one operation, `Model.Internal.Directed.sub` or `Model.Internal.Status.sub` and
+# their specializations. A status form calls the status kernel of its own operation and of no other.
+# A directed form calls no other operation's directed kernel; addition, subtraction and FMA inline
+# theirs, so the six directed forms, and the six status forms, of one width must also compile to six
+# different codes: a form that ran another operation would repeat that operation's code.
+operation_kernel = re.compile(r"BinaryInterchange_Model_Internal_(Directed|Status)_"
+                              r"(add|sub|mul|div|sqrt|fma)(?![A-Za-z0-9])")
+operations = ("Add", "Sub", "Mul", "Div", "Sqrt", "Fma")
 same = kernels = 0
 for width in ("32", "64"):
-    for operation in ("Add", "Sub", "Mul", "Div", "Sqrt", "Fma"):
+    codes = {}
+    for operation in operations:
         reference = "binary%s%s" % (width, operation)
         forms = ["Binary", "Nearest", "Field"]
         forms += ["Operator"] if operation in ("Add", "Sub", "Mul", "Div") else []
@@ -233,17 +277,37 @@ for width in ("32", "64"):
                       file=sys.stderr)
                 sys.exit(1)
             same += 1
-        for form, kernel in (("Up", "Model_Internal_Directed_"),
-                             ("Status", "Model_Internal_Status_")):
+        for form, kernel in model_kernels.items():
             probe = reference + form
-            body = entry(probe) + "".join(helpers(probe).values())
-            if kernel not in body or planner.search(body):
-                print("%s does not call its %s kernel directly" % (probe, kernel),
+            code = hot_path(probe)
+            work = planner.search(code)
+            if work:
+                print("%s runs %s on its way to the model kernel" % (probe, work.group(0)),
                       file=sys.stderr)
                 sys.exit(1)
+            if not any(kernel.search(name) for name in call.findall(code)):
+                print("%s does not reach its descriptor-model kernel" % probe, file=sys.stderr)
+                sys.exit(1)
+            reached = {(match.group(1), match.group(2)) for name in call.findall(code)
+                       for match in [operation_kernel.search(name)] if match}
+            others = sorted("%s.%s" % pair for pair in reached if pair[1] != operation.lower())
+            if others or (form == "Status" and ("Status", operation.lower()) not in reached):
+                print("%s does not reach the %s kernel of %s%s" % (
+                    probe, form.lower(), operation.lower(),
+                    ": it calls " + ", ".join(others) if others else ""), file=sys.stderr)
+                sys.exit(1)
+            codes.setdefault(form, {})[operation] = normal(
+                code, *("binary%s%s%s" % (width, other, form) for other in operations))
             kernels += 1
+    for form, bodies in codes.items():
+        for operation, body in bodies.items():
+            twins = [other for other, code in bodies.items() if other != operation and code == body]
+            if twins:
+                print("binary%s%s%s compiles to the code of binary%s%s%s" % (
+                    width, operation, form, width, twins[0], form), file=sys.stderr)
+                sys.exit(1)
 print("Configured selectors: %d default spellings compile to the generic kernels, %d directed "
-      "and status forms reach the model kernels." % (same, kernels))
+      "and status forms reach the model kernels of their own operations." % (same, kernels))
 PY
 
 if [[ "$(grep -Fc 'Model_FmaBackend_word' "$generated_c")" -lt 2 ]]; then

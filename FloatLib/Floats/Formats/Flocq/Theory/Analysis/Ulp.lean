@@ -11,9 +11,10 @@ public import FloatLib.Floats.Formats.Flocq.Theory.Format.Generic
 /-!
 # Unit in the Last Place
 
-These are the `ulp` laws that hold in every format. They cover the negligible-exponent witness
-behind `ulp 0`, invariance under sign, representability, and how the ULP relates to adjacent
-rounded values. Definitions and hypotheses follow Flocq's `Core/Ulp.v`.
+These are the `ulp` laws of a general format. They cover the negligible-exponent witness behind `ulp
+0`, invariance under sign, representability of the ULP in a format that does not flush to zero
+(`ExpNotFlushToZero`), and how the ULP relates to adjacent rounded values. Definitions and
+hypotheses follow Flocq's `Core/Ulp.v`.
 
 Nothing here is an executable kernel. We keep these analysis lemmas in the Flocq theory namespace
 so that their provenance and their correspondence with Flocq's theorems stay visible, and runtime

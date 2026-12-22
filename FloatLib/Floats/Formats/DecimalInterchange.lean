@@ -61,20 +61,25 @@ of §9.6 and the NaN payload operations of §9.7. `Reduction` adds the reduction
 `sumSquare` and `sumAbs` of §9.4, which add their terms without error and round once, and
 `Reduction.ScaledProduct` the scaled products `scaledProd`, `scaledProdSum` and
 `scaledProdDiff`, which round the exact product once after scaling it by a power of ten.
-`Reduction.Schedule` has the other members of the family that §9.4 allows: `reduceAlong` and
-`reduceInOrder` add the terms of a reduction in a chosen association order and accumulator
-format, with one rounding at each addition and the flags of every step. Their error bounds
-are in `DecimalInterchange.Reduction.Schedule.Proof`.
+`Reduction.Schedule` has the floating-point evaluations that the freedom of §9.4 describes:
+`reduceAlong` and `reduceInOrder` add the terms of a reduction in a chosen association order
+and accumulator format, with one rounding at each addition and the flags of every step. They are
+loops of `Arithmetic.add`, not the reductions above: an overflow or underflow on the way stays
+in the flags, and NaN and infinite terms meet as in `add`. Their error bounds are in
+`DecimalInterchange.Reduction.Schedule.Proof`.
 
 The functions of §9.2 as total functions with flags, in the five rounding directions, are
 `Transcendentals.CorrectlyRounded.exp`, `sin`, `pow`, `atan2` and the others, behind the import
 `DecimalInterchange.Transcendentals.CorrectlyRounded.Proof`. The functions return an outcome
 for every datum. For a finite operand in the domain, `applyUnary_roundsTo` specifies the rounded
 value and flags when the exact **result** is nonzero. Thus `exp_roundsTo` includes zero as an
-input, while `log_roundsTo` needs a positive input other than one. When `vanishesAtZero` is
-true, `applyUnary_zero` shows that a zero input keeps its sign, clamps its quantum and raises no
-flags. The two-operand theorems assume finite inputs: `pow` covers a positive base or a negative
-base with an integral exponent, and `atan2` and `atan2Pi` require a nonzero `y`.
+input, while `log_roundsTo` needs a positive input other than one. An exact result has the
+quantum exponent closest to the preferred one of ISO/IEC 9899:2024 Table 5.2 that its cohort
+has in the format (`0` for the transcendental functions). When `vanishesAtZero` is true,
+`applyUnary_zero` shows that a zero input gives the zero of its sign at quantum exponent `0`,
+brought into the range of the format, and raises no flags. The two-operand theorems assume
+finite inputs: `pow` covers a positive base or a negative base with an integral exponent, and
+`atan2` and `atan2Pi` require a nonzero `y`.
 
 `KernelPath` computes sums, differences, products and fused multiply-adds on the fields of the
 data, and its theorems `add_eq`, `sub_eq`, `mul_eq` and `fma_eq`, tagged `@[kernel_optimize]`,

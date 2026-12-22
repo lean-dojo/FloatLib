@@ -49,8 +49,8 @@ static inline uint64_t floatlib_benchmark_mix_sink(
 
 /*
  * We keep the selected fixture indices separately from the result checksum.
- * The old benchmark only followed the loop counter, and a final checksum did
- * not make that mistake obvious. This trace lets the runner reject that old
+ * A loop that indexes the fixtures by its counter has no dependency, and its
+ * final checksum does not show that. This trace lets the runner reject such a
  * sequence without asking every numeric format for the same representation.
  */
 static inline uint64_t floatlib_benchmark_mix_fixture_trace(

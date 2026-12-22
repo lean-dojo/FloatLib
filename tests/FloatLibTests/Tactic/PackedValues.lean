@@ -27,10 +27,12 @@ common denominator, and the kernel checks the link once. `interval` reads such v
 * A cosine polynomial with 40 binary32 coefficients (Gaussian, decaying like `1.15 ^ (-k)`,
   `a₀ = 1.25`), whose maximum `3.06698857` is certified up to `3.0669892`, while the `l1` norm is
   `6.16`.
-* The bound from the coefficients alone on a sine polynomial with OCP E4M3 coefficients.
+* The bound from the coefficients alone on a sine polynomial with OCP E4M3 coefficients, and on
+  a cosine polynomial with subnormal binary64 coefficients, `1 - 2 ^ (-1020)`.
 * Negative controls: the kernel refuses the link with a wrong denominator, with an infinity and
-  with an extra lane, a bound above the minimum is refused, and `packed_values` rejects an
-  infinity and a lane that is too narrow.
+  with an extra lane, a bound above the minimum is refused, also with long ends of the range in
+  the message, `finiteValues` refuses a NaN, and `packed_values` rejects an infinity and a lane
+  that is too narrow.
 
 ## Implementation notes
 
@@ -136,8 +138,10 @@ def coefficients : List (Model FloatFormat.binary64) := [
     0x3F6B2EDB237564BD, 0x3F7CC845D3955DB9, 0xBF5D0888ED259E80, 0x3F1BE5C5C6873D2B].map
   Model.ofNatBits
 
+set_option maxHeartbeats 250 in
+-- About three times what the check uses: the build fails when its kernel cost grows.
 /-- The exact values of the binary64 coefficients. -/
-def doubleValues : List ℚ := (values coefficients).map (·.getD 0)
+def doubleValues : List ℚ := finiteValues coefficients
 
 /-- The lower bound for every `u`, from the binary64 values and one certificate. -/
 theorem lower_bound : ∀ u : ℝ,
@@ -157,8 +161,10 @@ def singles : List Binary32 := [
     .ofNatBits 0x3BC17109, .ofNatBits 0x3C189417, .ofNatBits 0xBB7B5227, .ofNatBits 0xBC8044C5,
     .ofNatBits 0x3C5EF314, .ofNatBits 0xBB8C250A, .ofNatBits 0x3B8019EB, .ofNatBits 0x3B8A56A5]
 
+set_option maxHeartbeats 300 in
+-- About three times what the check uses: the build fails when its kernel cost grows.
 /-- The exact values of the binary32 coefficients. -/
-def singleValues : List ℚ := (values singles).map (·.getD 0)
+def singleValues : List ℚ := finiteValues singles
 
 /-- The upper bound for every `u`, about half the `l1` norm, from the binary32 values. -/
 theorem upper_bound : ∀ u : ℝ,
@@ -168,13 +174,33 @@ theorem upper_bound : ∀ u : ℝ,
 /-- Four E4M3 values, `0.5`, `-1.5`, `0.25` and `2`. -/
 def eights : List (Model FloatFormat.e4m3) := [0x30, 0xBC, 0x28, 0x40].map Model.ofNatBits
 
+set_option maxHeartbeats 200 in
+-- About three times what the check uses: the build fails when its kernel cost grows.
 /-- The exact values of the E4M3 coefficients. -/
-def smallValues : List ℚ := (values eights).map (·.getD 0)
+def smallValues : List ℚ := finiteValues eights
 
 /-- The bound from the coefficients alone on the sine polynomial of the E4M3 values. -/
 theorem sine_bound : ∀ u : ℝ,
     |∑ k ∈ range 4, (smallValues.getD k 0 : ℝ) * Real.sin (k * u)| ≤ 4.25 := by
   interval (maxHeartbeats := 100)
+
+/-- `1`, the least subnormal `2 ^ (-1074)`, `-0` and the largest subnormal in binary64. -/
+def subnormals : List (Model FloatFormat.binary64) :=
+  [0x3FF0000000000000, 0x1, 0x8000000000000000, 0x000FFFFFFFFFFFFF].map Model.ofNatBits
+
+set_option maxHeartbeats 100 in
+-- About three times what the check uses: the build fails when its kernel cost grows.
+/-- The exact values of the subnormal coefficients, over the denominator `2 ^ 1074`. -/
+def subnormalValues : List ℚ := finiteValues subnormals
+
+/-- They are the lanes of the subnormal coefficients, each finite. -/
+example : subnormalValues.map some = values subnormals := map_some_finiteValues _
+
+/-- The coefficients alone give `1 - 2 ^ (-1022)`, which proves a bound whose power of two has an
+exponent above Lean's default `exponentiation.threshold` of 256. -/
+theorem subnormal_bound : ∀ u : ℝ,
+    1 - 2 ^ (-1020 : ℤ) ≤ ∑ k ∈ range 4, (subnormalValues.getD k 0 : ℝ) * Real.cos (k * u) := by
+  interval (maxHeartbeats := 60)
 
 /-! ## A source with a vector-valued decoder -/
 
@@ -222,6 +248,29 @@ error: interval: the certificate fails: the centre entry
 example : ∀ u : ℝ,
     -0.4382811 ≤ ∑ k ∈ range 24, (doubleValues.getD k 0 : ℝ) * Real.cos (k * u) := by
   interval (lower := "PackedValuesLower.txt")
+
+/-- error: interval: the coefficients alone give the range [0.999999, 1.00001] for the
+polynomial, which does not prove the goal; a sharp bound takes a sum-of-squares certificate
+`(lower := h)`, which `scripts/coeff_cert.py` finds
+The boxes did not prove it either: interval needs a rational lower bound for
+↑(subnormalValues.getD 0 0) -/
+#guard_msgs (error, whitespace := lax) in
+example : ∀ x ∈ Set.Icc (0 : ℝ) 1, 1 ≤ ∑ k ∈ range 4, (subnormalValues.getD k 0 : ℝ) * x ^ k := by
+  interval
+
+/-- `1.5` and a binary64 NaN. -/
+def withNaN : List (Model FloatFormat.binary64) :=
+  [0x3FF8000000000000, 0x7FF8000000000000].map Model.ofNatBits
+
+/--
+error: could not synthesize default value for parameter 'finite' using tactics
+---
+error: Tactic `decide` proved that the proposition
+  (values withNaN).all Option.isSome = true
+is false
+-/
+#guard_msgs in
+example : List ℚ := finiteValues withNaN
 
 /-- error: value 1 has no finite exact value -/
 #guard_msgs (error) in

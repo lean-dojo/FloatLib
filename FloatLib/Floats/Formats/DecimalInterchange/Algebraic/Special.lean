@@ -15,7 +15,9 @@ public import FloatLib.Floats.Formats.DecimalInterchange.Sqrt.GridProof -- shake
 These theorems pin down what the algebraic operations do at zeros, infinities, and NaNs.
 Reciprocal square root keeps the sign of zero at its pole, so `-0` goes to `-∞`. In a hypotenuse an
 infinity beats a quiet NaN, but a signaling NaN raises invalid either way. Exact zeros take the
-preferred quantum, clamped to the destination format.
+preferred quantum, clamped to the destination format. An infinity has quantum exponent `+∞`, so
+the zero of an infinite operand has preferred quantum exponent `-∞` and takes the least quantum
+exponent of the format.
 -/
 
 @[expose] public section
@@ -49,10 +51,11 @@ theorem rSqrt_zero (f : Format) (mode : RoundingMode) (s : Bool) (q : Int) :
       { value := .infinity s, status := { divideByZero := true } } := by
   simp [rSqrt]
 
-/-- The reciprocal square root of `+∞` is `+0` at the least quantum, with no flags. -/
+/-- The reciprocal square root of `+∞` is `+0` at the least quantum exponent of the format, with no
+flags. -/
 theorem rSqrt_infinity (f : Format) (mode : RoundingMode) :
     rSqrt f mode (.infinity false) = { value := .finite false 0 f.minQuantum } := by
-  simp [rSqrt, projectMagnitude_zero, f.minQuantum_le_maxQuantum]
+  simp [rSqrt]
 
 /-- The reciprocal square root of `-∞` is the default quiet NaN with the invalid flag. -/
 theorem rSqrt_negative_infinity (f : Format) (mode : RoundingMode) :
@@ -113,6 +116,12 @@ theorem pown_zero_neg (f : Format) (mode : RoundingMode) (s : Bool) (q n : Int)
     pown f mode (.finite s 0 q) n =
       { value := .infinity (powerSign s n), status := { divideByZero := true } } := by
   simp [pown, hn]
+
+/-- A negative integer power of either infinity is the zero of the sign of the power, negative only
+for `-∞` with an odd exponent, at the least quantum exponent of the format, with no flags. -/
+theorem pown_infinity_neg (f : Format) (mode : RoundingMode) (s : Bool) (n : Int) (hn : n < 0) :
+    pown f mode (.infinity s) n = { value := .finite (powerSign s n) 0 f.minQuantum } := by
+  simp [pown, hn.ne, hn]
 
 /-- A positive integer power of a signed zero is an exact zero with the sign of the power, negative
 only for `-0` with an odd exponent, and no flags. Its quantum is the operand quantum times the

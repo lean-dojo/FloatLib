@@ -33,29 +33,42 @@ public def names : Array String :=
     "Sinh", "Cosh", "Tanh", "ArcSinh", "ArcCosh", "ArcTanh",
     "SinPi", "CosPi", "TanPi", "ArcSinPi", "ArcCosPi", "ArcTanPi", "Softplus"]
 
+/-- The policies of a row in column order: each mode with finite, propagating and no
+saturation. -/
+public def policies : Array (RoundingMode × SaturationMode) :=
+  modes.flatMap fun mode => #[(mode, .finite), (mode, .propagate), (mode, .none)]
+
+/-- The policy column in which the public operation of the `index`-th call is compared. Successive
+calls go through all of them. -/
+public def column (index : Nat) : Nat :=
+  index % policies.size
+
+/-- The policy of a column. -/
+public def policy (column : Nat) : RoundingMode × SaturationMode :=
+  policies.getD column (.nearest, .none)
+
 /-- The format parameters written in each comparison row. -/
 public def descriptor (format : Format) : String :=
   s!"{format.bitWidth},{format.precision},{format.signedness == .signed},\
       {format.domain == .extended}"
 
-/-- Compare the public nearest-even code with the cached exact expression, then emit all
-policies. -/
+/-- Emit the projection of an exact expression under every policy, from one prepared comparator,
+and stop where it differs from `publicCode`, the code that the public operation returned under the
+policy of `column`. -/
 public def observe (stdout : IO.FS.Stream) (format : Format) (heading : String)
-    (expression : NumericalValue FunctionExpr) (publicCode : Nat) : IO Unit := do
+    (expression : NumericalValue FunctionExpr) (column publicCode : Nat) : IO Unit := do
   let prepared := expression.map (fun expr => expr.prepare 8)
   let mut row := heading
-  for mode in modes do
-    for saturation in [SaturationMode.finite, .propagate, .none] do
-      let datum := format.saturate saturation mode (prepared.map (fun compare =>
-        ComparisonRounding.rounded format mode compare.compare))
-      let code := (BitVec.ofNat format.bitWidth
-        (Format.Internal.encodeDatumNat format datum)).toNat
-      let publicPolicy := match mode, saturation with
-        | .nearest, .none => true
-        | _, _ => false
-      if publicPolicy && code != publicCode then
-        throw (IO.userError s!"public/cached mismatch: {heading}, {publicCode}, {code}")
-      row := row ++ s!",{code}"
+  for index in [:policies.size] do
+    let (mode, saturation) := policy index
+    let datum := format.saturate saturation mode (prepared.map (fun compare =>
+      ComparisonRounding.rounded format mode compare.compare))
+    let code := (BitVec.ofNat format.bitWidth
+      (Format.Internal.encodeDatumNat format datum)).toNat
+    if index == column && code != publicCode then
+      throw (IO.userError
+        s!"public/cached mismatch: {heading}, column {column}, {publicCode}, {code}")
+    row := row ++ s!",{code}"
   stdout.putStrLn row
 
 

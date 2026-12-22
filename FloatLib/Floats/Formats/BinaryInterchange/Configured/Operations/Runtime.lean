@@ -51,7 +51,9 @@ the result also carries the `invalid` indicator.
 
 /--
 Round to an integer and encode it in `mode` (nearest-even by default). With `status := true` the
-result also reports fractional loss and, for a custom finite-only format that saturates, overflow.
+result also reports `inexact` for a finite operand that is not an integer, `invalid` for a
+signaling NaN, and `overflow` when the integer is beyond the largest finite value, which happens
+only in a format whose largest finite value is not an integer, with IEEE encoding or not.
 -/
 @[macro_inline] def roundToIntegral (value : Value)
     (mode : Model.IEEERoundingMode := .nearest) (status : Bool := false) :
@@ -246,7 +248,12 @@ ieee_by_direction "IEEE 754-2019 §5.3.1" roundToIntegral (value : Value) : Valu
 /--
 IEEE 754-2019 §5.3.1 `roundToIntegralExact`: `roundToIntegral` in the direction `mode`, the
 rounding-direction attribute (nearest-even by default), with its flags: `inexact` is raised
-when the result differs from the operand.
+when the operand is finite and not an integer, which in the IEEE encoding is when the result
+differs from the finite operand. A format that cannot hold the rounded integer delivers its
+overflow result and raises `overflow` as well: a saturating format can return its own
+fractional operand, and `1.75` in `FloatFormat.custom 2 2 3 .finiteUnsignedZero` rounds to `2`,
+whose overflow result is that format's NaN. A NaN operand never raises `inexact`; a signaling
+one raises `invalid` and is quieted, which changes its encoding.
 -/
 @[inline] def roundToIntegralExact (value : Value)
     (mode : Model.IEEERoundingMode := .nearest) :

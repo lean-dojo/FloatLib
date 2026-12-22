@@ -15,8 +15,8 @@ public import FloatLib.Util.Provenance
 
 Decoding sorts every posit word into zero, NaR, or an ordinary value, and an ordinary value
 becomes a number in the shared exact dyadic carrier. There are two decoders. Compiled code makes a
-single pass over the word, while proofs use a transparent definition that reads the fields one
-at a time, and we prove the two equal.
+single pass over the word (`Model.decodeMagnitude`), while proofs use a transparent definition
+that reads the fields one at a time (`Model.decodeFields`), and we prove the two equal.
 -/
 
 @[expose] public section
@@ -30,7 +30,8 @@ namespace Model
 variable {format : Format}
 
 /--
-Decode a nonzero finite posit code into the shared dyadic execution carrier.
+Decode a nonzero finite posit code into the shared dyadic execution carrier: the sign, the
+significand and the scale of `decodeMagnitude` on the magnitude of the code.
 
 It takes the sign and the encoded word as two arguments, so a caller that has already classified
 the word can reuse the extraction. `decodeFiniteDyadic` below is the model-facing entry point.
@@ -38,49 +39,13 @@ the word can reuse the extraction. `decodeFiniteDyadic` below is the model-facin
 @[noinline] def decodeFiniteDyadicCode
     (format : Format) (negative : Bool) (code : Nat) :
     FloatLib.Numerics.Dyadic :=
-  let magnitude :=
-    if negative then
-      format.modulus - code
-    else
-      code
-  let regimeBit := magnitude.testBit (format.payloadBits - 1)
-  let regimeRunLength :=
-    countLeadingRun magnitude format.payloadBits regimeBit
-  let hasRegimeTerminator : Bool :=
-    regimeRunLength < format.payloadBits
-  let trailingBits :=
-    format.payloadBits - regimeRunLength -
-      (if hasRegimeTerminator then 1 else 0)
-  let usedExponentBits :=
-    min format.exponentBits trailingBits
-  let fractionBits :=
-    trailingBits - usedExponentBits
-  let fractionModulus :=
-    2 ^ fractionBits
-  let fractionField :=
-    magnitude % fractionModulus
-  let storedExponentField :=
-    magnitude / fractionModulus % 2 ^ usedExponentBits
-  let exponentField :=
-    storedExponentField * 2 ^ (format.exponentBits - usedExponentBits)
-  let regimeValue : Int :=
-    if regimeBit then
-      Int.ofNat regimeRunLength - 1
-    else
-      -Int.ofNat regimeRunLength
-  let scale :=
-    regimeValue * Int.ofNat format.regimeExponentStep +
-      Int.ofNat exponentField - Int.ofNat fractionBits
-  {
-    negative
-    significand := fractionModulus + fractionField
-    exponent := scale
-  }
+  (decodeMagnitude format negative
+    (if negative then format.modulus - code else code)).toDyadic
 
 /--
 Decode a nonzero finite posit into the shared dyadic execution carrier.
 
-This decoder computes sign restoration, regime scanning, and trailing-field powers once.
+This decoder restores the magnitude, counts the regime and forms the trailing fields once.
 `decodeFields` exposes the same quantities as independent projections for proofs, and the theorem
 below proves the two agree.
 -/
@@ -92,6 +57,7 @@ below proves the two agree.
 theorem decodeFiniteDyadic_eq_decodeFields_toDyadic
     (value : Model format) :
     value.decodeFiniteDyadic = value.decodeFields.toDyadic := by
+  rw [decodeFields_eq_decodeMagnitude]
   rfl
 
 /-- Complete exact interpretation of a posit word. -/

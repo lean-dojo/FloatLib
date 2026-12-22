@@ -18,10 +18,11 @@ and a sticky bit below the operand at the larger scale. Their combined four-word
 reduced to two words with a sticky bit (`normalizeJam128`) and rounded once by the two-word rounder
 of `Addition.Runtime` at scale offset `0`. Correctness proofs live in `Fma.Proof`.
 
-It serves eligible layouts with at most 120 fraction bits and 32 exponent bits, which keep every
-intermediate in four words and every scale in one. It returns `none` for exceptional operands, a
-zero product, a sticky alignment whose higher operand is subnormal, results below the normal
-threshold, and overflow, and `fmaFinite?` then falls back to the exact generic kernel.
+It serves the `FmaEligible` layouts, two-word layouts with at most 120 fraction bits and 32
+exponent bits, which keep every intermediate in four words and every scale in one. It returns
+`none` on every other layout, and for exceptional operands, a zero product, a sticky alignment
+whose higher operand is subnormal, results below the normal threshold, and overflow, and
+`fmaFinite?` then falls back to the exact generic kernel.
 -/
 
 @[expose] public section
@@ -29,6 +30,23 @@ threshold, and overflow, and `fmaFinite?` then falls back to the exact generic k
 namespace FloatLib.Floats.Formats.BinaryInterchange.Model.NativePair
 
 open FloatLib.Numerics.FixedWord
+
+/--
+The layouts the two-word fused multiply-add serves: two-word layouts (`Eligible`) with at most
+120 fraction bits and 32 exponent bits. On every other layout `fmaFiniteWords?` declines every
+operand triple, so the dispatcher and the planner take this route only here.
+-/
+def FmaEligible (fmt : FloatFormat) : Prop :=
+  Eligible fmt ∧ fmt.fracWidth ≤ 120 ∧ fmt.expWidth ≤ 32
+
+/--
+Decide `FmaEligible` from the descriptor fields.
+
+Written as an inline `if`, as for `Eligible`, the decision simplifies at closed-format call sites.
+-/
+@[inline] instance (fmt : FloatFormat) : Decidable (FmaEligible fmt) :=
+  if h : (fmt.isIEEE = true ∧ 64 < fmt.fracWidth ∧ fmt.bitWidth ≤ 128) ∧
+      fmt.fracWidth ≤ 120 ∧ fmt.expWidth ≤ 32 then isTrue h else isFalse h
 
 /--
 Round a nonzero four-word magnitude at product scale `scale` to normal storage words, or decline.
@@ -139,12 +157,12 @@ Round `product * 2 ^ productScale + addend * 2 ^ addendScale` once, in product c
 Two-word finite fused multiply-add on storage words, or decline.
 
 The product scale is the sum of the operands' compact finite scales, and the addend's compact
-scale is moved into product coordinates by `alignOffset fmt`. Layouts with more than 120 fraction
-or 32 exponent bits decline. `Fma.Proof.fmaFiniteWords_refines` relates every accepted result to
+scale is moved into product coordinates by `alignOffset fmt`. Layouts that are not `FmaEligible`
+decline. `Fma.Proof.fmaFiniteWords_refines` relates every accepted result to
 `FiniteKernel.fma?`.
 -/
 @[inline] def fmaFiniteWords? (fmt : FloatFormat) (x y z : UInt128) : Option UInt128 :=
-  if 120 < fmt.fracWidth || 32 < fmt.expWidth then
+  if ¬FmaEligible fmt then
     none
   else
     let xExponent := expField fmt x.hi

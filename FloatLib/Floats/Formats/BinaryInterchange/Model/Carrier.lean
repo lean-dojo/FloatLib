@@ -677,7 +677,8 @@ reserved NaN word intact, avoiding the raw-bit alias between those two encodings
 namespace Internal.Value
 
 /--
-The next representable value strictly greater than `x`, the kernel of `Model.nextUp x`.
+The least value of the format greater than `x`, for a number `x` below the positive endpoint: the
+kernel of `Model.nextUp x`.
 
 A quiet NaN and the positive endpoint are fixed. A signaling NaN becomes the corresponding quiet
 NaN, and `Model.nextUp x (status := true)` in `Operations.Runtime` reports the `invalid` signal
@@ -702,7 +703,8 @@ subnormal is reserved for NaN, so that step goes straight to the format's unique
     ofBits (x.bits + 1)
 
 /--
-The next representable value strictly less than `x`, the kernel of `Model.nextDown x`.
+The greatest value of the format less than `x`, for a number `x` above the negative endpoint: the
+kernel of `Model.nextDown x`.
 
 A quiet NaN and the negative endpoint are fixed. A signaling NaN becomes the corresponding quiet
 NaN, and the `invalid` signal it owes is reported by `Model.nextDown x (status := true)` in

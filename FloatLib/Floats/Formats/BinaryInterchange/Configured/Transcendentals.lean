@@ -100,15 +100,16 @@ correctly rounded logarithm.
   ModelCodec.liftUnary (Model := Model format) (plan := plan) Model.log value
 
 /--
-The power `base ^ exponent` by `Model.pow`, with no general error bound.
+The power `base ^ exponent` by `Model.pow`.
 
 Zeros, infinities and NaNs get their IEEE 754-2019 §9.2.1 special cases. For an IEEE descriptor, a
-finite
-result for a nonzero base and an integral exponent is correctly rounded, and a positive base with
-any other exponent runs the certified search first. A certified range failure gives positive
-overflow, and other failures fall back to `exp (exponent * log base)`. `Certified.pow` runs only
-the search, for a finite positive base and a finite exponent, and returns its failure instead
-of falling back.
+finite result for a nonzero base and an integral exponent is correctly rounded, and a positive
+base with any other exponent runs the certified search first. A certified range failure gives
+positive overflow. A descriptor other than IEEE takes the §9.2 `pow` to nearest even, and on an
+IEEE descriptor the other failures take `Model.Power.scaledPow`; both decide the rounding by exact
+comparisons. So for an IEEE descriptor every finite result at a finite positive
+base is correctly rounded (`Model.Power.toReal_pow_of_pos`). `Certified.pow` runs only the
+search, for a finite positive base and a finite exponent, and returns its failure instead.
 -/
 @[inline] def pow (base exponent : Value) : Value :=
   ModelCodec.liftBinary (Model := Model format) (plan := plan) Model.pow base exponent

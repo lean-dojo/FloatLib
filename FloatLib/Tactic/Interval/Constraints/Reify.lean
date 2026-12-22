@@ -149,24 +149,28 @@ structure Piece where
   tree : Tree
   /-- A proof of `constraint.Holds values functions` from a proof of the source. -/
   prove : Bool → Lean.Expr → BuildM Lean.Expr
+  /-- Whether no part of the source was left out of a conjunction (`Piece.conj`), so that the
+  constraint is equivalent to the source and not only implied by it. -/
+  complete : Bool := true
 
 /-- Reify a piece from another source through a proof transformation. -/
 def Piece.through (piece : Piece) (f : Lean.Expr → Lean.Expr) : Piece :=
   { piece with prove := fun outright h => piece.prove outright (f h) }
 
 /-- The conjunction of two pieces whose sources follow from one proof. A side without
-constraints is dropped. -/
+constraints is dropped, and the conjunction is then not `complete`. -/
 def Piece.conj (a b : Option Piece) (left right : Lean.Expr → Lean.Expr) : Option Piece :=
   match a, b with
   | none, none => none
-  | some a, none => some (a.through left)
-  | none, some b => some (b.through right)
+  | some a, none => some { a.through left with complete := false }
+  | none, some b => some { b.through right with complete := false }
   | some a, some b =>
     have ca : Q(Constraint) := a.constraint
     have cb : Q(Constraint) := b.constraint
     some {
       constraint := q(Constraint.and $ca $cb)
       tree := .and a.tree b.tree
+      complete := a.complete && b.complete
       prove := fun outright h => do
         let ha ← a.prove outright (left h)
         let hb ← b.prove outright (right h)
@@ -182,6 +186,7 @@ def Piece.disj (a b : Option Piece) (A B : Q(Prop)) : Option Piece :=
     some {
       constraint := q(Constraint.or $ca $cb)
       tree := .or a.tree b.tree
+      complete := a.complete && b.complete
       prove := fun _ h => do
         let left ← withLocalDeclD `h A fun x => do
           let ha ← a.prove false x
@@ -432,29 +437,50 @@ partial def definitionsToEquations (goal : MVarId) : MetaM MVarId := goal.withCo
   return goal
 
 /--
+Replace each hypothesis that `pieces?` takes apart by its pieces, which are taken apart again,
+and leave the others as they are. The pieces are found in one pass over the hypotheses, so a
+hypothesis that stays in the context, because the target or another hypothesis depends on it, is
+read once.
+-/
+partial def replaceHypotheses (goal : MVarId)
+    (pieces? : Lean.Expr → Lean.Expr → MetaM (Option (Array (Lean.Expr × Lean.Expr)))) :
+    MetaM MVarId := goal.withContext do
+  let rec leaves (type proof : Lean.Expr) : MetaM (Array (Lean.Expr × Lean.Expr)) := do
+    let some pieces ← pieces? type proof | return #[(type, proof)]
+    return (← pieces.mapM fun (type, proof) => leaves type proof).flatten
+  let mut replaced := #[]
+  let mut found : Array Hypothesis := #[]
+  for decl in ← getLCtx do
+    if decl.isImplementationDetail then continue
+    let some pieces ← pieces? (← instantiateMVars decl.type) decl.toExpr | continue
+    replaced := replaced.push decl.fvarId
+    for (type, proof) in pieces do
+      for (type, value) in ← leaves type proof do
+        found := found.push { userName := decl.userName, type, value }
+  if replaced.isEmpty then return goal
+  let (_, next) ← goal.assertHypotheses found
+  next.tryClearMany replaced
+
+/--
 Replace each hypothesis `∀ i : Fin n, P i`, for a numeral `n` of at most `limit`, by its
 instances `P 0`, …, `P (n - 1)`, so that a constraint that is stated for every coordinate of a
 vector is read for each of them.
 -/
-partial def instantiateFinite (goal : MVarId) (limit : Nat := 32) : MetaM MVarId :=
-  goal.withContext do
-    for decl in ← getLCtx do
-      if decl.isImplementationDetail then continue
-      let type ← instantiateMVars decl.type
-      unless ← isProp type do continue
-      let .forallE _ domain body _ := type | continue
-      unless body.hasLooseBVars && domain.isAppOfArity ``Fin 1 do continue
-      let some n := (← instantiateMVars domain.appArg!).nat? | continue
-      unless 0 < n && n ≤ limit do continue
-      let mut instances : Array Hypothesis := #[]
-      for k in [0:n] do
-        let index ← mkNumeral domain k
-        instances := instances.push
-          { userName := decl.userName, type := (body.instantiate1 index).headBeta,
-            value := mkApp decl.toExpr index }
-      let (_, next) ← goal.assertHypotheses instances
-      return ← instantiateFinite (← next.tryClear decl.fvarId) limit
-    return goal
+def instantiateFinite (goal : MVarId) (limit : Nat := 32) : MetaM MVarId :=
+  replaceHypotheses goal instances?
+where
+  /-- The instances of a statement for every index, those of an instance included. -/
+  instances? (type proof : Lean.Expr) : MetaM (Option (Array (Lean.Expr × Lean.Expr))) := do
+    unless ← isProp type do return none
+    let .forallE _ domain body _ := type | return none
+    unless body.hasLooseBVars && domain.isAppOfArity ``Fin 1 do return none
+    let some n := (← instantiateMVars domain.appArg!).nat? | return none
+    unless 0 < n && n ≤ limit do return none
+    let mut found := #[]
+    for k in [0:n] do
+      let index ← mkNumeral domain k
+      found := found.push ((body.instantiate1 index).headBeta, mkApp proof index)
+    return some found
 
 /--
 Bring the hypotheses of a goal to a form in which their cases are visible: an implication
@@ -519,7 +545,7 @@ def rewriteHypotheses (goal : MVarId) (term replacement equation : Lean.Expr)
       unless ← skip decl do targets := targets.push decl
     if targets.isEmpty then return (goal, false)
     let copies ← targets.mapM fun decl => do
-      let abstracted ← kabstract (← instantiateMVars decl.type) term
+      let abstracted ← withReducible (kabstract (← instantiateMVars decl.type) term)
       let motive := Lean.Expr.lam `t q(ℝ) abstracted .default
       let proof ← mkEqMP (← mkCongrArg motive equation) decl.toExpr
       let copy : Hypothesis :=
@@ -530,20 +556,11 @@ def rewriteHypotheses (goal : MVarId) (term replacement equation : Lean.Expr)
 
 /-- Make each conjunct of a hypothesis that is a conjunction a hypothesis of its own, so that a
 step that rewrites one comparison leaves the others as they are. -/
-partial def splitConjunctions (goal : MVarId) : MetaM MVarId := goal.withContext do
-  for decl in ← getLCtx do
-    if decl.isImplementationDetail then continue
-    let type ← instantiateMVars decl.type
-    match_expr type with
-    | And p q =>
-      let (_, next) ← goal.assertHypotheses #[
-        { userName := decl.userName, type := p,
-          value := mkApp3 (mkConst ``And.left) p q decl.toExpr },
-        { userName := decl.userName, type := q,
-          value := mkApp3 (mkConst ``And.right) p q decl.toExpr }]
-      return ← splitConjunctions (← next.tryClear decl.fvarId)
-    | _ => continue
-  return goal
+def splitConjunctions (goal : MVarId) : MetaM MVarId :=
+  replaceHypotheses goal fun type proof => do
+    let_expr And p q := type | return none
+    return some #[(p, mkApp3 (mkConst ``And.left) p q proof),
+      (q, mkApp3 (mkConst ``And.right) p q proof)]
 
 /-- Whether a proposition, unfolded, is a disjunction or a conjunction that contains one. -/
 partial def hasCases (type : Lean.Expr) : MetaM Bool := do

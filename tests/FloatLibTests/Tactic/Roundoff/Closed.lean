@@ -30,7 +30,8 @@ fails here.
   `x + 1`, a difference that cancels a shared input and a product of entries, which have no
   backward-error form, have closed forward bounds.
 * A quotient by a computed divisor has the premise that the change of the divisor is below its
-  magnitude.
+  magnitude. A square root changes by at most `a / √(max r a)` where its operand changes by `a`
+  from its exact value `r`, first order in `a`.
 * The exponential of an input takes a rounding as an input does, and the rounding of an
   exponential or a logarithm of a computed value stays on its result. So a sum of exponentials,
   a softmax weight and a log-sum-exp have closed forward bounds.
@@ -207,6 +208,21 @@ roundoff closed theorem norm_closed :=
     ExecFloat.Binary.toReal
       (ExecFloat.sqrt (Fin.foldl n (fun ss j => ss + x j * x j) (0 : Value)))
 
+/-- A square root of a product: its change is first order in the change `a` of the product,
+`a / √(max r a)` at the exact product `r`, not of order `√a`. -/
+roundoff closed theorem rootProduct_closed :=
+  fun (x y : Value) (hformat : format.isIEEE = true) =>
+    ExecFloat.Binary.toReal (ExecFloat.sqrt (x * y))
+
+example (x y : Value) (hformat : format.isIEEE = true) :=
+  show _ → |ExecFloat.Binary.toReal (ExecFloat.sqrt (x * y)) -
+        √(ExecFloat.Binary.toReal x * ExecFloat.Binary.toReal y)| ≤
+      |ExecFloat.Binary.toReal x| * ((1 + u) ^ 3 - 1) * |ExecFloat.Binary.toReal y| /
+          √(max (ExecFloat.Binary.toReal x * ExecFloat.Binary.toReal y)
+            (|ExecFloat.Binary.toReal x| * ((1 + u) ^ 3 - 1) * |ExecFloat.Binary.toReal y|)) +
+        (√η * (1 + u) + η)
+    from rootProduct_closed x y hformat
+
 /-! ### Literals, repeated reads, products and quotients
 
 For a forward bound each read is bounded by itself, so an exact constant and an input that
@@ -363,13 +379,14 @@ roundoff closed theorem wideDot_closed :=
 run_cmd do
   for name in [``dot_closed, ``sum_closed, ``horner_closed, ``hornerList_closed,
       ``sumList_closed, ``linear_closed, ``total_closed, ``squarePlus_closed,
-      ``perceptron_closed, ``norm_closed, ``dot32_closed, ``expSubOne64_closed, ``wideDot_closed,
+      ``perceptron_closed, ``norm_closed, ``rootProduct_closed, ``dot32_closed,
+      ``expSubOne64_closed, ``wideDot_closed,
       ``literal_closed,
       ``cancellation_closed, ``product_closed, ``quotient_closed, ``gradientSubtracted_closed,
       ``gradientDivided_closed, ``expSum_closed, ``softmax_closed, ``logSumExp_closed,
       ``exponential_closed, ``FloatLib.Numerics.Backward.deviation_div,
       ``FloatLib.Numerics.Backward.deviation_node, ``FloatLib.Numerics.Backward.deviation_exp,
-      ``FloatLib.Numerics.Backward.deviation_log,
+      ``FloatLib.Numerics.Backward.deviation_log, ``FloatLib.Numerics.Backward.deviation_sqrt,
       ``List.abs_foldl_sub_foldl_le, ``List.abs_foldl_finRange_sub_le,
       ``List.abs_foldl_zip_sub_foldl_le, ``List.foldl_finRange_add_eq_sum,
       ``FloatLib.Numerics.Backward.deviation_leaf, ``FloatLib.Numerics.Backward.deviation_mul,

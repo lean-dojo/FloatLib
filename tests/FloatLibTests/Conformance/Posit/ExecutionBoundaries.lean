@@ -18,7 +18,8 @@ separate numerical types.
 These native conformance gates execute all six public arithmetic operations immediately below and
 above every carrier boundary. They complement the refinement certificates by catching failures in
 monomorphic specialization, carrier packing, and generated runtime code. The 4096-bit case also
-exercises the same arbitrary-width backend used by every larger static width.
+exercises the same arbitrary-width backend used by every larger static width, and a last check
+rounds the word below `maxPos` at 8192 bits through narrowing, `fMM` and `qToP`.
 -/
 
 @[expose] public section
@@ -147,5 +148,26 @@ theorem posit129_execution : arithmeticPasses 129 (by decide) = true := by
 
 theorem posit4096_execution : arithmeticPasses 4096 (by decide) = true := by
   native_decide
+
+/-!
+Rounding outside the six direct kernels bisects over the codes, and each step decodes a candidate
+whose regime can fill most of the word. Compiled code counts that run from bit lengths
+(`Model.countLeadingRun_eq_byLength`), so narrowing, `fMM` and `qToP` of the word below `maxPos`
+at 8192 bits take about a second each. The check is also a timing check: with a decoder that
+scans the run bit by bit, the narrowing alone takes about eight minutes. The expected words are
+`maxPos` of 8191 bits, which the word rounds to, and the word itself.
+-/
+#guard
+  let x : ExecFloat.Posit 8192 := ExecFloat.Posit.prior (ExecFloat.Posit.prior ExecFloat.Posit.nar)
+  ExecFloat.Posit.toNatBits (ExecFloat.Posit.pₘToₙ x : ExecFloat.Posit 8191) == 2 ^ 8190 - 1 &&
+    ExecFloat.Posit.toNatBits (ExecFloat.Posit.fMM x 1 1) == 2 ^ 8191 - 2 &&
+    ExecFloat.Posit.toNatBits
+      (ExecFloat.Posit.Quire.qToP (ExecFloat.Posit.Quire.pToQ x) : ExecFloat.Posit 8192) ==
+      2 ^ 8191 - 2
+
+-- A run of ones in a word whose top bit is clear is empty, and a run of zeros in the zero word
+-- fills the width, without the mask of `2 ^ 40` bits.
+#guard Formats.Posit.Model.countLeadingRun 0 (2 ^ 40) true == 0 &&
+  Formats.Posit.Model.countLeadingRun 0 (2 ^ 40) false == 2 ^ 40
 
 end FloatLibTests.Conformance.Posit.ExecutionBoundaries

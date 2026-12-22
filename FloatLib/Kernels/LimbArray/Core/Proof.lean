@@ -773,7 +773,8 @@ theorem anyBelow_eq (v : LimbArray) (k : Nat) :
     (orLowBit v sticky).size = v.size := by
   cases sticky <;> simp [orLowBit, size]
 
-/-- Setting the sticky bit ors `1` into limb zero and leaves every other limb unchanged. -/
+/-- Setting the sticky bit of a nonempty array ors `1` into limb zero and leaves every other limb
+unchanged. An empty array stays empty (`orLowBit`). -/
 theorem limb_orLowBit_true (v : LimbArray) (hsize : 0 < v.size) (i : Nat) :
     (orLowBit v true).limb i = if i = 0 then v.limb 0 ||| 1 else v.limb i := by
   unfold limb
@@ -785,7 +786,8 @@ theorem limb_orLowBit_true (v : LimbArray) (hsize : 0 < v.size) (i : Nat) :
     simp [hsize']
   · rw [ite_eq_right (Ne.symm h0), ite_eq_right h0, ← Array.getD_eq_getD_getElem?]
 
-/-- Jamming a sticky bit sets bit zero of the value. -/
+/-- Jamming a sticky bit into a nonempty array sets bit zero of the value. An empty array stays
+empty, with value zero (`orLowBit`). -/
 theorem toNat_orLowBit (v : LimbArray) (hsize : 0 < v.size) (sticky : Bool) :
     toNat (orLowBit v sticky) = if sticky then toNat v ||| 1 else toNat v := by
   cases sticky

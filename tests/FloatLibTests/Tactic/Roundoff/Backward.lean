@@ -1244,6 +1244,28 @@ example (x y : Model FloatFormat.binary32)
         Model.underflowErrorAt FloatFormat.bfloat16 :=
   narrowed_backward x y hfinite
 
+/-- A dot product over native words that starts from the literal zero, which is exact. -/
+roundoff (backward := true) theorem nativeDot_backward :=
+  fun {n : Nat} (x y : Fin n → Float32) =>
+    (ExecFloat.Binary.ofFloat32 (Fin.foldl n (fun s j => s + x j * y j) 0) : Binary32).toReal
+
+set_option maxHeartbeats 20000 in
+-- `norm_num` takes more than this to evaluate the sum.
+/-- A long closed sum as a factor stays as it is written. -/
+roundoff (backward := true) theorem longFactor_backward :=
+  fun (x y : Model FloatFormat.binary64) =>
+    ((∑ i ∈ Finset.range 300, ∑ j ∈ Finset.range 100, i * j : ℕ) : ℝ) * (Model.add x y).toReal
+
+open Lean Elab Tactic Qq Roundoff in
+/-- The zeros that are not written as the real numeral are read as zero, and one is not. -/
+example : True := by
+  run_tac do
+    for (value, isZero) in ([(q(((0 : ℕ) : ℝ)), true), (q(((0 : ℤ) : ℝ)), true),
+        (q((0.0 : ℝ)), true), (q(((1 : ℕ) : ℝ)), false)] : List (Q(ℝ) × Bool)) do
+      unless (← Backward.closedZero? value).isSome == isZero do
+        throwError "{value} is not read as expected"
+    evalTactic (← `(tactic| trivial))
+
 -- The generated theorems and the lemmas they are built from rest on the three standard axioms.
 run_cmd do
   for name in [``horner_backward, ``dot_backward, ``dot_backward_right, ``dot_backward_factor,
@@ -1258,7 +1280,7 @@ run_cmd do
       ``negated_backward, ``largerTimesCube_backward, ``quartic_backward,
       ``fmaHorner_backward, ``evenOdd_backward, ``productOfEntries_backward, ``product_backward,
       ``squared_backward, ``quarter32_backward, ``scaled32_backward,
-      ``productList_backward, ``productPairs_backward, ``scaledSum_backward,
+      ``productList_backward, ``productPairs_backward, ``nativeDot_backward, ``scaledSum_backward,
       ``productOfMaxima_backward, ``productThen_backward,
       ``dot32_backward, ``fma_backward, ``wideDot_backward, ``narrowed_backward,
       ``List.fold_backward, ``List.fold_backward_exact, ``List.fold_backward_fixed,

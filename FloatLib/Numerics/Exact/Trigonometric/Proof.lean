@@ -87,7 +87,7 @@ theorem prepareTan_eq_real (argument : ℚ) (levels : Nat) (boundary : ℚ) :
   · subst argument
     simp [prepareTan, Enclosure.Comparison.Prepared.compare, cmp, cmpUsing]
   · rw [prepareTan, dite_eq_right hzero]
-    dsimp only [Enclosure.Comparison.Prepared.compare]
+    dsimp only [Enclosure.Comparison.Prepared.compare, Thunk.get]
     have hc := Enclosure.Comparison.compare_eq_real
       (Enclosure.Comparison.cacheIntervals
         (fun n => Enclosure.cosReduced argument (2 ^ n)) levels).get 0

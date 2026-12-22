@@ -20,8 +20,10 @@ integer division is the floor of the real square root of the rational quotient, 
 cross-multiplying squared nonnegative thresholds keeps their order. So comparisons decide the
 rounding even when the root is irrational.
 
-The precision bound proves that the rounded candidate fits the P3109 encoder for every valid
-descriptor, precision one and subnormal results included.
+The precision bound proves that the rounded candidate lies on the descriptor's precision grid
+(`FitsPrecisionGrid`) for every valid descriptor, precision one and subnormal results included. That
+is the precision half of what the encoder needs: a candidate above the largest finite value, such as
+`√4 = 2` in a signed finite format with `K = 3` and `P = 2`, is encoded only after saturation.
 -/
 
 @[expose] public section

@@ -224,14 +224,16 @@ private theorem ulpAt_le (t : ℝ) :
   change ulpAt fmt t / 2 ≤ _ at h
   linarith
 
-/-- `nextUp` moves a finite value of an IEEE format by at most one ulp at that value. -/
+/-- `nextUp` moves a finite value of an IEEE format whose `nextUp` is finite by at most one ulp at
+that value. -/
 theorem abs_toReal_nextUp_sub_le (hfmt : fmt.isIEEE = true) {x : Model fmt}
     (hx : isFinite x = true) (hnext : isFinite (nextUp x) = true) :
     |toReal (nextUp x) - toReal x| ≤ ulpAt fmt (toReal x) := by
   rw [abs_of_pos (sub_pos.mpr (toReal_lt_toReal_nextUp hfmt hx hnext)), toReal_nextUp hfmt hx hnext]
   exact succ_sub_le_ulp _
 
-/-- `nextDown` moves a finite value of an IEEE format by at most one ulp at that value. -/
+/-- `nextDown` moves a finite value of an IEEE format whose `nextDown` is finite by at most one ulp
+at that value. -/
 theorem abs_toReal_nextDown_sub_le (hfmt : fmt.isIEEE = true) {x : Model fmt}
     (hx : isFinite x = true) (hnext : isFinite (nextDown x) = true) :
     |toReal (nextDown x) - toReal x| ≤ ulpAt fmt (toReal x) := by

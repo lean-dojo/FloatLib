@@ -39,7 +39,9 @@ supplied random word, every saturation mode and every operand:
 * `Minimum_eq_kernel` to `MaximumFinite_eq_kernel`, the ten extrema of §4.11, which one command
   declares from the proof that each selects an operand, and `Clamp_eq_kernel`;
 * `CompareLess_eq_kernel` to `CompareGreaterEqual_eq_kernel` and `compare_eq_kernel`: the
-  comparisons of §4.12 and the order behind `==` and `<` are the flat comparisons;
+  comparisons of §4.12 and `ExecFloat.P3109.compare`, the order behind `==` and the generic
+  `ExecFloat.compareLess` and its siblings, are the flat comparisons. P3109 values have no `<` or
+  `≤` instance;
 * `isZero_eq`, `IsNaN_eq_kernel` to `IsOne_eq_kernel`, `NextGreaterThan_eq_kernel`,
   `NextLessThan_eq_kernel`: the queries of §4.13 and the neighbours of §4.16 are flat tests and
   codes, and the zero test is its own rule;
@@ -286,8 +288,9 @@ encodings exchanged. -/
         (exOf leftFormat) y.toNatBits x.toNatBits := by
   rw [Flat.lessEqual_eq, compareGreaterEqual_eq]
 
-/-- The order behind `==` and `<` on P3109 values (§4.12) is the flat comparisons of the
-encodings. -/
+/-- `ExecFloat.P3109.compare`, the order behind `==` and the generic comparison functions on
+P3109 values (§4.12), is the flat comparisons of the encodings. P3109 values have no `<` or `≤`
+instance. -/
 @[kernel_optimize (cost := 450)] theorem compare_eq_kernel (x : ExecFloat.P3109 leftFormat)
     (y : ExecFloat.P3109 rightFormat) :
     ExecFloat.P3109.compare x y =

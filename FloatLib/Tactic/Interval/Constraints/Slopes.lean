@@ -227,7 +227,8 @@ def introduceSlopes (literals : Array Literal) (limit : Nat := 8) :
       let mut proof := literal.proof
       let mut changed := false
       for (value, equation) in equations do
-        let abstracted ← kabstract statement value
+        -- the values are terms of the statement, so no definition is unfolded to find them
+        let abstracted ← withReducible (kabstract statement value)
         unless abstracted.hasLooseBVars do continue
         let motive := Lean.Expr.lam `t q(ℝ) abstracted .default
         proof ← mkEqMP (← mkCongrArg motive equation) proof

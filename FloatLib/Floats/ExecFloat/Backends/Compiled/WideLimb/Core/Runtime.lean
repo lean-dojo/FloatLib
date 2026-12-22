@@ -12,7 +12,9 @@ public import FloatLib.Kernels.LimbArray.Shift.Runtime -- shake: keep (public re
 /-!
 # Wide-limb storage runtime
 
-Binary descriptors wider than 128 bits go to this wide-limb backend. A stored value is a `LimbArray`
+IEEE descriptors wider than 128 bits with at most 32 exponent bits (`Eligible`), in the limb
+carrier of `ExecFloat.BinaryLimbs`, go to this wide-limb backend; other wide descriptors use the
+exact baseline. A stored value is a `LimbArray`
 of `limbCount fmt` little-endian 32-bit limbs whose bits at and above `fmt.bitWidth` are clear, and
 `Value fmt` packages the array with that invariant, which one limb comparison in `topLimbFits`
 decides. Because the invariant is a Boolean test, the smart constructor `ofLimbs` checks a candidate

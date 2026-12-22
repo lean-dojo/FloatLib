@@ -162,8 +162,8 @@ structure RangeContext where
   namesValue : List (Option UnaryOp)
   /-- The registered functions bear the names. -/
   named : Q(Range.NamesSound $names $functions)
-  /-- Heartbeats of a kernel check. -/
-  heartbeats : Nat
+  /-- The heartbeats of a kernel check, in thousands, read when the check starts. -/
+  heartbeats : TacticM Nat
 
 /-- A proof that the constraint does not hold while the atoms are in the given ranges, when it
 fails there: the evaluation is run as compiled code first, and then by the kernel. -/
@@ -181,10 +181,11 @@ def RangeContext.refuted? (ctx : RangeContext) (ranges : RangeBox) :
   have named : Q(Range.NamesSound $names $functions) := ctx.named
   have box : Q(List Range) := ranges.box
   have membership : Q(Range.BoxContains $box $values) := ranges.membership
+  let heartbeats ← ctx.heartbeats
   try
     have checked : Q(Constraint.failsOn $backend $names (Range.env $box) $constraint = true) :=
       ← verifyClosedCheck
-        q(Constraint.failsOn $backend $names (Range.env $box) $constraint = true) ctx.heartbeats
+        q(Constraint.failsOn $backend $names (Range.env $box) $constraint = true) heartbeats
     let refuted : Q(¬ Constraint.Holds $constraint $values $functions) :=
       q(Constraint.not_holds_of_failsOn $sound $decodes $named $checked $membership)
     return some refuted

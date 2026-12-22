@@ -29,6 +29,19 @@ namespace FloatLib.Floats.Formats.FixedPoint.Embedded
 
 open FloatLib.Numerics
 
+/-- WG14 N1169 (2006 TR 18037 draft), §4.1.3: conversion to a nearest adjacent value, with half
+    a step for the rounding and the whole saturation. It is registered before the bound for an
+    arbitrary adjacent value (`convert_mixedError`), so `roundoff` tries the smaller budget
+    first. -/
+@[roundoff_rule]
+theorem convert_nearest_mixedError (format : Format) (rounding : NearestRounding)
+    (overflow : Overflow) (x : ℚ) (result : format.Code)
+    (hresult : convert format rounding.toRounding overflow x = some result) :
+    MixedError (Format.decode result : ℝ) (x : ℝ) 0
+      ((format.quantizer.scale * (1 / 2 + format.clippingError x) : ℚ) : ℝ) := by
+  apply MixedError.of_abs_sub_le
+  exact_mod_cast convert_nearest_error_le_half format rounding overflow x result hresult
+
 /-- WG14 N1169 (2006 TR 18037 draft), §4.1.3: adjacent conversion with its rounding and
     saturation budget. -/
 @[roundoff_rule]
@@ -39,16 +52,6 @@ theorem convert_mixedError (format : Format) (rounding : Rounding)
       ((format.quantizer.scale * (1 + format.clippingError x) : ℚ) : ℝ) := by
   apply MixedError.of_abs_sub_le
   exact_mod_cast convert_error_le_one format rounding overflow x result hresult
-
-/-- A nearest adjacent choice halves the rounding term; saturation is unchanged. -/
-@[roundoff_rule]
-theorem convert_nearest_mixedError (format : Format) (rounding : NearestRounding)
-    (overflow : Overflow) (x : ℚ) (result : format.Code)
-    (hresult : convert format rounding.toRounding overflow x = some result) :
-    MixedError (Format.decode result : ℝ) (x : ℝ) 0
-      ((format.quantizer.scale * (1 / 2 + format.clippingError x) : ℚ) : ℝ) := by
-  apply MixedError.of_abs_sub_le
-  exact_mod_cast convert_nearest_error_le_half format rounding overflow x result hresult
 
 /-- WG14 N1169 (2006 TR 18037 draft), C clause 7.18a.6.3: saturated coarse rounding has at most
     half a coarse step of error. -/

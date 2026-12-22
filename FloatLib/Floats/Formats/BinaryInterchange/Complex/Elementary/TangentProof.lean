@@ -88,22 +88,45 @@ theorem contains_tanBounds? {b : Rat} {precision : Nat} {interval : RationalInte
         neg_pos.mpr hnegative
     · simp at h
 
+/-- For `n * logTwoUpper ≤ y`, the interval from zero to `2 ^ -n` contains `exp (-y)`. -/
+private theorem contains_exp_neg_of_le {n : ℕ} {y : ℝ}
+    (h : (n : ℝ) * (Model.Transcendentals.Certified.logTwoUpper : ℝ) ≤ y) :
+    RationalInterval.Contains ⟨0, 1 / 2 ^ n⟩ (Real.exp (-y)) := by
+  have hupper : (Model.Transcendentals.Certified.logTwoUpper : ℝ) = 0.6931471808 := by
+    norm_num [Model.Transcendentals.Certified.logTwoUpper]
+  have hlog : (n : ℝ) * Real.log 2 ≤ y :=
+    (mul_le_mul_of_nonneg_left (hupper ▸ Real.log_two_lt_d9.le) (Nat.cast_nonneg n)).trans h
+  have hpow : (2 : ℝ) ^ n ≤ Real.exp y := by
+    calc (2 : ℝ) ^ n = Real.exp (n * Real.log 2) := by
+          rw [Real.exp_natCast_mul, Real.exp_log (by norm_num)]
+      _ ≤ Real.exp y := Real.exp_le_exp.mpr hlog
+  refine ⟨by simpa using (Real.exp_pos _).le, ?_⟩
+  change Real.exp (-y) ≤ ((1 / 2 ^ n : ℚ) : ℝ)
+  rw [Real.exp_neg]
+  push_cast
+  rw [one_div]
+  exact inv_anti₀ (by positivity) hpow
+
+open Model.Transcendentals in
 /-- `decayBounds` contains `exp (-2a)`. -/
 theorem contains_decayBounds (a : Rat) (precision : Nat) :
     (decayBounds fmt a precision).Contains (Real.exp (-(2 * (a : ℝ)))) := by
   unfold decayBounds
+  dsimp only
   split
-  · exact contains_expBounds (exponent := ⟨-(2 * a), -(2 * a)⟩)
-      ⟨by push_cast; exact le_refl _, by push_cast; exact le_refl _⟩ _ _
-  · rename_i hcap
-    have hle : -(2 * (a : ℝ)) ≤ ((-(growthCap fmt : Rat) : Rat) : ℝ) := by
-      have h : ((growthCap fmt : Rat) : ℝ) < 2 * (a : ℝ) := by exact_mod_cast not_le.mp hcap
-      push_cast at h ⊢
-      linarith
-    exact ⟨by simpa using (Real.exp_pos _).le,
-      (Real.exp_le_exp.mpr hle).trans (contains_expBounds
-        (exponent := ⟨-(growthCap fmt : Rat), -(growthCap fmt : Rat)⟩)
-        ⟨le_refl _, le_refl _⟩ _ _).2⟩
+  · rename_i hle
+    exact contains_exp_neg_of_le (by exact_mod_cast hle)
+  · have h := RationalInterval.contains_scale
+      (CorrectlyRounded.contains_expReducedEnclosure (-(2 * a))
+        (CorrectlyRounded.logTwoMultiple (-(2 * a)))
+        (Certified.magnitudeBits (CorrectlyRounded.logTwoMultiple (-(2 * a))) + 1)
+        ((precision + bitsBelowOne a + 2).sqrt + 8) (precision + bitsBelowOne a + 2))
+      (2 ^ CorrectlyRounded.logTwoMultiple (-(2 * a)))
+    convert h using 1
+    rw [Rat.cast_zpow, Rat.cast_ofNat, mul_comm ((2 : ℝ) ^ _),
+      CorrectlyRounded.exp_sub_mul_log_two_mul_zpow]
+    push_cast
+    rfl
 
 /-- Every enclosure that `tanhFrom` returns contains the part of the tangent, from enclosures
 of `exp (-2a)`, `cos b` and `sin b`. -/

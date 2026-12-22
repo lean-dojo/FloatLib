@@ -228,7 +228,7 @@ theorem roundFiniteRatToPrecision_eq (format : Format) (mode : RoundingMode) (ne
   have hmin : format.minimumNormalExponent = 1 - (format.exponentBias : Int) := rfl
   unfold Format.roundFiniteRatToPrecision
   simp only [beq_iff_eq, ha, ite_false, hfl, hsign, hmin, Int.ofNat_eq_natCast, ← hQ,
-    KernelPath.scaleByPowerOfTwo_eq_shifts, Format.Internal.roundRationalAway]
+    RationalBinary.scaleByPowerOfTwo_eq_shifts, Format.Internal.roundRationalAway]
   generalize quantumOf format.exponentBias n d = Qb
   generalize hbeta : d.log2 + 1 + (format.exponentBias + format.precision) = beta
   have hs1 : (-((Qb : Int) - (beta : Int))).toNat = beta - Qb := by omega

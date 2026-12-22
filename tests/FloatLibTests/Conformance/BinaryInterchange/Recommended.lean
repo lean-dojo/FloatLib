@@ -177,6 +177,24 @@ example : (ExecFloat.Binary.sumSquare #[b16 0x4200, b16 0x4400]).toNatBits = 0x4
 example : scaled (ExecFloat.Binary.scaledProd #[b16 0x4200, b16 0x4500]) = (0x3F80, 3, {}) := by
   decide +kernel
 
+/--
+A destination whose largest finite value is below two takes the scaled product one binade lower
+when its rounding in `[1, 2)` overflows. In `FloatFormat.custom 2 2 2 .ieee` (largest finite
+value `1.75`) the product `1.25 ^ 3` rounds to `2` there, so the result is `1` (`8`) with scale
+factor one. In `FloatFormat.custom 2 2 3 .finiteMaxNaN`, whose top fraction at `1.75` is its NaN,
+the binary16 value `1.75` is the exact `0.875` (`11`) with scale factor one.
+-/
+example :
+    (Model.scaledProd (FloatFormat.custom 2 2 2 .ieee)
+        #[(Model.ofNatBits 9 : Model (FloatFormat.custom 2 2 2 .ieee)), Model.ofNatBits 9,
+          Model.ofNatBits 9]).map Model.toNatBits =
+      { product := 8, scaleFactor := 1, status := { inexact := true } } ∧
+    (Model.scaledProd (FloatFormat.custom 2 2 3 .finiteMaxNaN)
+        #[(Model.ofNatBits 0x3F00 : Model FloatFormat.binary16)] .towardZero).map
+        Model.toNatBits =
+      { product := 11, scaleFactor := 1 } := by
+  decide +kernel
+
 /-! ## The theorems on binary32 and binary64 -/
 
 section Contracts

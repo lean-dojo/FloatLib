@@ -19,8 +19,9 @@ every value:
 
 * a finite value is rounded once into `dst` (`round`), or its word is shifted when the two
   descriptors differ only by a wider destination fraction (`widens`), as the reference does;
-* an infinity becomes the overflow result of `dst`: an infinity, the NaN of a finite-with-NaN
-  encoding, or the largest finite value of a fully finite encoding;
+* an infinity becomes the overflow result of `dst` for its sign: the infinity of that sign, the NaN
+  of that sign in a maximum-NaN encoding or the one NaN of an FNUZ encoding, or the largest finite
+  value of that sign in a fully finite encoding;
 * a NaN becomes the NaN of `dst` with the source sign and, between IEEE encodings, the source
   payload when it fits (`nanWord`).
 -/

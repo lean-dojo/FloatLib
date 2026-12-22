@@ -35,12 +35,14 @@ open FloatLib.Numerics
 
 /--
 The quotient of `value` by `2 ^ shift` rounded to a natural number in the direction `mode`, for
-a value with sign `sign` (`shiftRound_eq`).
+a value with sign `sign` (`shiftRound_eq`). Every shift past the bit length of `value` gives a
+quotient below one half, so the denominator is at most `2 ^ (log2 value + 2)`, whatever the
+exponent range of the format is.
 -/
 def shiftRound (mode : Model.IEEERoundingMode) (sign value shift : Nat) : Nat :=
   (fun den =>
     (fun q => Nat.add q (roundUp mode sign q (Nat.mod value den) den)) (Nat.div value den))
-    (Nat.pow 2 shift)
+    (Nat.pow 2 (Nat.sub shift (Nat.sub shift (Nat.add (Nat.log2 value) 2))))
 
 /-- The integer with magnitude `magnitude` and the sign `negative`. -/
 def signedInt (negative : Bool) (magnitude : Nat) : Int :=
@@ -84,9 +86,26 @@ def roundToIntegral (fmt : FloatFormat) (mode : Model.IEEERoundingMode) (a : Nat
 theorem shiftRound_eq (mode : Model.IEEERoundingMode) (negative : Bool) (value shift : Nat) :
     shiftRound mode (signNat negative) value shift =
       Model.Policy.roundQuot mode.toRoundingMode negative 0 value (2 ^ shift) := by
+  have hclamp : Model.Policy.roundQuot mode.toRoundingMode negative 0 value
+      (2 ^ (shift - (shift - (value.log2 + 2)))) =
+        Model.Policy.roundQuot mode.toRoundingMode negative 0 value (2 ^ shift) := by
+    by_cases hle : shift ≤ value.log2 + 2
+    · rw [Nat.sub_eq_zero_of_le hle, Nat.sub_zero]
+    · rw [show shift - (shift - (value.log2 + 2)) = value.log2 + 2 by omega]
+      by_cases h0 : value = 0
+      · subst h0
+        unfold Model.Policy.roundQuot
+        simp
+      · have hlt : 2 * value < 2 ^ (value.log2 + 2) := by
+          have := Nat.lt_log2_self (n := value)
+          rw [show value.log2 + 2 = value.log2 + 1 + 1 from rfl, Nat.pow_succ]
+          omega
+        rw [roundQuot_tiny mode negative 0 h0 hlt,
+          roundQuot_tiny mode negative 0 h0
+            (hlt.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))]
   unfold shiftRound
-  simp only [Nat.add_eq, div_def, mod_def, Nat.pow_eq]
-  exact roundUp_eq mode negative 0 value (2 ^ shift) (Nat.two_pow_pos shift)
+  simp only [Nat.add_eq, Nat.sub_eq, div_def, mod_def, Nat.pow_eq]
+  exact (roundUp_eq mode negative 0 value _ (Nat.two_pow_pos _)).trans hclamp
 
 /-- Rounding a quotient by one leaves the value. -/
 theorem shiftRound_zero_shift (mode : Model.IEEERoundingMode) (negative : Bool) (value : Nat) :

@@ -63,7 +63,7 @@ inductive ExceptionalPolicy where
   | toNaR
   deriving DecidableEq, Repr
 
-/-- Posit conversion policies, defaulting to the Posit Standard (2022) §5.1 special-value
+/-- Posit conversion policies, defaulting to the Posit Standard (2022) §6.5 special-value
     mapping. -/
 structure Context where
   /-- Source infinity maps to `NaR` by default, as required by §6.5. -/

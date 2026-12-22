@@ -25,7 +25,8 @@ libraries. The statements are for `0 < a`, `0 < b` and `0 ≤ x ≤ 1`.
 
 * `integral_beta`: `∫₀¹ t ^ (a - 1) (1 - t) ^ (b - 1) dt = B (a, b)` at real parameters, so
   `betainc a b 1 = 1` (`betainc_one`).
-* `betainc_add_betainc`: `I_x (a, b) + I_{1 - x} (b, a) = 1`.
+* `betainc_add_betainc`: `I_x (a, b) + I_{1 - x} (b, a) = 1`, so `I_{1/2} (a, a) = 1 / 2`
+  (`betainc_half_self`).
 * `betainc_nonneg`, `betainc_le_one`, `betainc_pos`: the function is in `[0, 1]`, and positive
   for `0 < x`.
 * `hasSum_betaincTerm`: for `0 < x < 1`, the series with the terms
@@ -36,6 +37,11 @@ libraries. The statements are for `0 < a`, `0 < b` and `0 ≤ x ≤ 1`.
   the integral of `t ^ (a - 1) (1 - t) ^ (b - 1) (a - (a + K) c_K t ^ K)`.
 * `betainc_eq_exp_mul`: so `I_x (a, b) = exp (a log x + b log (1 - x) + lgamma (a + b) -
   lgamma (a + 1) - lgamma b)` times the sum of that series, the form that is evaluated.
+* `betainc_natCast`: at whole numbers `m ≥ 1` and `n ≥ 1`,
+  `I_x (m, n) = x ^ m ∑_{k < n} C(m - 1 + k, k) (1 - x) ^ k` for every real `x`, a polynomial
+  with natural coefficients. The polynomial has the derivative `t ^ (m - 1) (1 - t) ^ (n - 1)`
+  times `n C(m + n - 1, n)`, it is `0` at `0` and `1` at `1`, so it is the integral over `[0, x]`
+  divided by the integral over `[0, 1]`.
 * `abs_betainc_sub_betainc_le`: between `(a, b, x)` and `(a', b', x')` with positive parameters
   and `x`, `x'` in `(0, 1)` the function changes by at most `betaincShapeSlope a a' b |a - a'| +
   betaincShapeSlope b b' a' |b - b'|` plus a bound of the density between `x` and `x'` times
@@ -152,6 +158,12 @@ theorem betainc_add_betainc {a b x : ℝ} (ha : 0 < a) (hb : 0 < b) (hx0 : 0 ≤
     · exact intervalIntegrable_integrand_right a hb hlt hx1
   have hsplit := intervalIntegral.integral_add_adjacent_intervals hleft hright
   rw [betainc, betainc, hsymm, hreflect, ← add_div, hsplit, integral_beta ha hb, div_self hbeta.ne']
+
+/-- `I_{1/2} (a, a) = 1 / 2` for `0 < a`, by the reflection `betainc_add_betainc`. -/
+theorem betainc_half_self {a : ℝ} (ha : 0 < a) : betainc a a (1 / 2) = 1 / 2 := by
+  have h := betainc_add_betainc ha ha (x := 1 / 2) (by norm_num) (by norm_num)
+  rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num] at h
+  linarith
 
 /-- `0 ≤ I_x (a, b)` for `0 < a`, `0 < b` and `0 ≤ x ≤ 1`. -/
 theorem betainc_nonneg {a b x : ℝ} (ha : 0 < a) (hb : 0 < b) (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
@@ -435,6 +447,79 @@ theorem betainc_eq_exp_mul {a b x : ℝ} (ha : 0 < a) (hb : 0 < b) (hx0 : 0 < x)
     field_simp
   rw [hsum.unique (hasSum_betaincTerm ha hb hx0 hx1), hexp, betainc, ProbabilityTheory.beta,
     Real.Gamma_add_one ha.ne']
+  field_simp
+
+/-! ## Whole-number parameters -/
+
+/-- For natural `m` and `n`, the polynomial `t ^ (m + 1) ∑_{k ≤ n} C(m + k, k) (1 - t) ^ k` has
+the derivative `(n + 1) C(m + n + 1, n + 1) t ^ m (1 - t) ^ n`. -/
+private theorem hasDerivAt_betaincNat (m n : ℕ) (t : ℝ) :
+    HasDerivAt (fun t : ℝ => t ^ (m + 1) *
+        ∑ k ∈ Finset.range (n + 1), ((m + k).choose k : ℝ) * (1 - t) ^ k)
+      ((n + 1 : ℝ) * ((m + (n + 1)).choose (n + 1) : ℝ) * (t ^ m * (1 - t) ^ n)) t := by
+  induction n with
+  | zero =>
+    refine (hasDerivAt_pow (m + 1) t).congr_of_eventuallyEq ?_ |>.congr_deriv ?_
+    · exact Filter.Eventually.of_forall fun s => by simp
+    · simp
+  | succ n ih =>
+    have hright : HasDerivAt (fun t : ℝ => (1 - t) ^ (n + 1))
+        ((n + 1 : ℕ) * (1 - t) ^ (n + 1 - 1) * -1) t :=
+      ((hasDerivAt_id' t).const_sub 1).fun_pow (n + 1)
+    have hterm := ((hasDerivAt_pow (m + 1) t).mul hright).const_mul
+      ((m + (n + 1)).choose (n + 1) : ℝ)
+    have hfun : (fun t : ℝ => t ^ (m + 1) *
+        ∑ k ∈ Finset.range (n + 1 + 1), ((m + k).choose k : ℝ) * (1 - t) ^ k) =
+        fun t => t ^ (m + 1) * ∑ k ∈ Finset.range (n + 1), ((m + k).choose k : ℝ) * (1 - t) ^ k +
+          ((m + (n + 1)).choose (n + 1) : ℝ) * (t ^ (m + 1) * (1 - t) ^ (n + 1)) := by
+      funext s
+      rw [Finset.sum_range_succ]
+      ring
+    have hchoose : ((m + (n + 1 + 1)).choose (n + 1 + 1) : ℝ) * (n + 1 + 1 : ℝ) =
+        (m + (n + 1) + 1 : ℝ) * ((m + (n + 1)).choose (n + 1) : ℝ) := by
+      have h := Nat.add_one_mul_choose_eq (m + (n + 1)) (n + 1)
+      rw [show m + (n + 1) + 1 = m + (n + 1 + 1) by omega] at h
+      exact_mod_cast h.symm
+    rw [hfun]
+    refine (ih.add hterm).congr_deriv ?_
+    simp only [Nat.add_sub_cancel]
+    push_cast at hchoose ⊢
+    linear_combination (-(t ^ m * (1 - t) ^ (n + 1))) * hchoose
+
+/--
+**The incomplete beta function at whole-number parameters.** For natural `m ≥ 1` and `n ≥ 1`
+and every real `x`, `I_x (m, n) = x ^ m ∑_{k < n} C(m - 1 + k, k) (1 - x) ^ k`: a polynomial in
+`x` with natural coefficients.
+-/
+theorem betainc_natCast {m n : ℕ} (hm : 0 < m) (hn : 0 < n) (x : ℝ) :
+    betainc m n x = x ^ m * ∑ k ∈ Finset.range n, ((m - 1 + k).choose k : ℝ) * (1 - x) ^ k := by
+  obtain ⟨m, rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+  obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+  simp only [Nat.add_sub_cancel]
+  have hchoose : ((m + (n + 1)).choose (n + 1) : ℝ) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (Nat.choose_pos (by omega)).ne'
+  have hintegrand : ∀ t : ℝ, t ^ (((m + 1 : ℕ) : ℝ) - 1) * (1 - t) ^ (((n + 1 : ℕ) : ℝ) - 1) =
+      t ^ m * (1 - t) ^ n := fun t => by
+    rw [show ((m + 1 : ℕ) : ℝ) - 1 = (m : ℝ) by push_cast; ring,
+      show ((n + 1 : ℕ) : ℝ) - 1 = (n : ℝ) by push_cast; ring, Real.rpow_natCast,
+      Real.rpow_natCast]
+  have hintegral : ∀ y : ℝ,
+      ∫ t in (0 : ℝ)..y, t ^ (((m + 1 : ℕ) : ℝ) - 1) * (1 - t) ^ (((n + 1 : ℕ) : ℝ) - 1) =
+        y ^ (m + 1) * (∑ k ∈ Finset.range (n + 1), ((m + k).choose k : ℝ) * (1 - y) ^ k) /
+          ((n + 1 : ℝ) * ((m + (n + 1)).choose (n + 1) : ℝ)) := fun y => by
+    simp_rw [hintegrand]
+    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (f := fun t => t ^ (m + 1) *
+        (∑ k ∈ Finset.range (n + 1), ((m + k).choose k : ℝ) * (1 - t) ^ k) /
+          ((n + 1 : ℝ) * ((m + (n + 1)).choose (n + 1) : ℝ)))
+      (fun t _ => ((hasDerivAt_betaincNat m n t).div_const _).congr_deriv
+        (by field_simp))
+      ((by fun_prop : Continuous fun t : ℝ => t ^ m * (1 - t) ^ n).intervalIntegrable 0 y)]
+    simp
+  have hbeta := integral_beta (a := ((m + 1 : ℕ) : ℝ)) (b := ((n + 1 : ℕ) : ℝ)) (by positivity)
+    (by positivity)
+  rw [hintegral] at hbeta
+  rw [betainc, hintegral, ← hbeta]
+  simp [Finset.sum_range_succ']
   field_simp
 
 /-! ## How the function changes with its arguments -/

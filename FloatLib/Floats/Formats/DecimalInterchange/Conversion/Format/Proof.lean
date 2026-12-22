@@ -9,6 +9,7 @@ public import FloatLib.Floats.Formats.DecimalInterchange.Arithmetic.Proof
 public import FloatLib.Floats.Formats.DecimalInterchange.Conversion.Format.Runtime
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Cohort
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Direction
+public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Saturation
 public import FloatLib.Floats.Formats.DecimalInterchange.Projection.Zero
 
 /-!
@@ -39,22 +40,31 @@ theorem project_signed_magnitude (f : Format) (mode : RoundingMode) (s : Bool)
 theorem convertFormat_finite (f : Format) (mode : RoundingMode) (s : Bool)
     (c : Nat) (q : Int) :
     convertFormat f mode (.finite s c q) =
-      projectMagnitude f mode s ((c : ℚ) * (10 : ℚ) ^ q) q := by
+      projectMagnitude f mode s ((c : ℚ) * (10 : ℚ) ^ q) q :=
+  projectScaled_eq f mode s c q q
+
+/-- Finite conversion is one `project` of the exact value at the source quantum, with the sign of
+the source for a zero. -/
+theorem convertFormat_finite_eq_project (f : Format) (mode : RoundingMode) (s : Bool)
+    (c : Nat) (q : Int) :
+    convertFormat f mode (.finite s c q) = project f mode (Datum.finiteValue s c q) q s := by
   have hx : 0 ≤ (c : ℚ) * (10 : ℚ) ^ q :=
     mul_nonneg (Nat.cast_nonneg c) (zpow_pos (by norm_num) _).le
   have he : Datum.finiteValue s c q =
       if s then -((c : ℚ) * (10 : ℚ) ^ q) else (c : ℚ) * (10 : ℚ) ^ q := by
     cases s <;> simp [Datum.finiteValue]
-  simp only [convertFormat, he]
-  exact project_signed_magnitude f mode s _ hx q
+  rw [convertFormat_finite, he, project_signed_magnitude f mode s _ hx q]
 
 /-- Every conversion produces a valid destination datum, even from an unrestricted datum. -/
 theorem convertFormat_valid (f : Format) (mode : RoundingMode) (x : Datum) :
     (convertFormat f mode x).value.Valid f := by
-  cases x <;> simp only [convertFormat]
-  · exact project_valid ..
-  · trivial
-  · exact Arithmetic.nanResult_valid ..
+  cases x with
+  | finite s c q =>
+      rw [convertFormat_finite]
+      exact projectMagnitude_valid f mode s
+        (mul_nonneg (Nat.cast_nonneg c) (zpow_pos (by norm_num) q).le) q
+  | infinity s => trivial
+  | nan s t p => exact Arithmetic.nanResult_valid ..
 
 /-- Infinity retains its sign and raises no exception. -/
 @[simp] theorem convertFormat_infinity (f : Format) (mode : RoundingMode) (s : Bool) :
@@ -71,7 +81,8 @@ theorem convertFormat_valid (f : Format) (mode : RoundingMode) (x : Datum) :
 @[simp] theorem convertFormat_zero (f : Format) (mode : RoundingMode) (s : Bool) (q : Int) :
     convertFormat f mode (.finite s 0 q) =
       { value := .finite s 0 (max f.minQuantum (min q f.maxQuantum)) } := by
-  simpa [convertFormat, Datum.finiteValue] using project_zero f mode s q
+  rw [convertFormat_finite_eq_project]
+  simpa [Datum.finiteValue] using project_zero f mode s q
 
 /-- A source cohort need not itself fit the destination: any valid destination
 representation of the same magnitude makes the conversion exact. -/
@@ -125,6 +136,7 @@ theorem convertFormat_error_le_half (f : Format) (mode : RoundingMode)
       |value - a| ≤ (10 : ℚ) ^ roundingQuantum f |a| / 2 := by
   cases x <;> simp only [Datum.toRat?_eq, Option.some.injEq, reduceCtorEq] at hx
   subst a
+  rw [convertFormat_finite_eq_project] at hfinite ⊢
   exact project_error_le_half f mode hm _ _ _ hfinite
 
 /-- All five directions keep a nonoverflowing conversion within one selected grid unit. -/
@@ -135,6 +147,7 @@ theorem convertFormat_error_lt_one (f : Format) (mode : RoundingMode)
       |value - a| < (10 : ℚ) ^ roundingQuantum f |a| := by
   cases x <;> simp only [Datum.toRat?_eq, Option.some.injEq, reduceCtorEq] at hx
   subst a
+  rw [convertFormat_finite_eq_project] at hfinite ⊢
   exact project_error_lt_one f mode _ _ _ hfinite
 
 /-- Upward conversion encloses the input from above whenever it does not overflow. -/
@@ -144,6 +157,7 @@ theorem le_convertFormat_up (f : Format) (x : Datum) (a : ℚ)
     ∃ value, (convertFormat f .up x).value.toRat? = some value ∧ a ≤ value := by
   cases x <;> simp only [Datum.toRat?_eq, Option.some.injEq, reduceCtorEq] at hx
   subst a
+  rw [convertFormat_finite_eq_project] at hfinite ⊢
   exact le_project_up f _ _ _ hfinite
 
 /-- Downward conversion encloses the input from below whenever it does not overflow. -/
@@ -153,6 +167,7 @@ theorem convertFormat_down_le (f : Format) (x : Datum) (a : ℚ)
     ∃ value, (convertFormat f .down x).value.toRat? = some value ∧ value ≤ a := by
   cases x <;> simp only [Datum.toRat?_eq, Option.some.injEq, reduceCtorEq] at hx
   subst a
+  rw [convertFormat_finite_eq_project] at hfinite ⊢
   exact project_down_le f _ _ _ hfinite
 
 /-- Finite conversion with a finite result raises inexact if and only if the numerical value
@@ -163,6 +178,7 @@ theorem convertFormat_inexact_iff (f : Format) (mode : RoundingMode)
     (convertFormat f mode x).status.inexact = true ↔ value ≠ a := by
   cases x <;> simp only [Datum.toRat?_eq, Option.some.injEq, reduceCtorEq] at hx
   subst a
+  rw [convertFormat_finite_eq_project] at hv ⊢
   exact project_inexact_iff f mode _ value _ _ hv
 
 /-- Decimal underflow looks at the exact input magnitude and requires inexactness, and an
@@ -173,6 +189,7 @@ theorem convertFormat_underflow_iff (f : Format) (mode : RoundingMode)
       |a| < f.minNormal ∧ (convertFormat f mode x).status.inexact = true := by
   cases x <;> simp only [Datum.toRat?_eq, Option.some.injEq, reduceCtorEq] at hx
   subst a
+  rw [convertFormat_finite_eq_project]
   exact project_underflow_iff f mode _ _ _
 
 end FloatLib.Floats.Formats.DecimalInterchange.Conversion

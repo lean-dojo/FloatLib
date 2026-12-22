@@ -17,6 +17,9 @@ depends on the numerical magnitude and has nothing to do with coefficient length
 and `1e0` are both normal in decimal32, and every member of a cohort gets the same classification.
 `quantumExponent` is a finite-datum query of our own that IEEE doesn't name. Canonicality is a
 property of the stored word, since decoding accepts redundant words.
+
+Compiled code decides normality from the exponent of the leading digit (`Internal.isTiny`), so the
+classification of a datum forms no power of ten, whatever its quantum exponent.
 -/
 
 @[expose] public section
@@ -27,6 +30,22 @@ namespace FloatLib.Floats.Formats.DecimalInterchange
 abbrev Class := Numerics.IEEEClass
 
 namespace Datum
+
+/-- Whether the exponent of the leading digit of `c * 10 ^ q` is below that of the least normal
+value of the format. -/
+def Internal.isTiny (f : Format) (c : Nat) (q : Int) : Bool :=
+  decide ((Nat.log 10 c : Int) + q < (f.precision : Int) - 1 + f.minQuantum)
+
+/-- For a nonzero coefficient, `Internal.isTiny` decides whether `c * 10 ^ q` is below the least
+normal value. -/
+theorem Internal.isTiny_eq (f : Format) {c : Nat} (hc : c ≠ 0) (q : Int) :
+    Internal.isTiny f c q = decide ((c : ℚ) * (10 : ℚ) ^ q < f.minNormal) := by
+  have hpos : (0 : ℚ) < c := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hc)
+  have hx : (0 : ℚ) < (c : ℚ) * (10 : ℚ) ^ q := mul_pos hpos (zpow_pos (by norm_num) q)
+  have hlog := Numerics.RationalBinary.log_div_zpow (K := ℚ) (by norm_num : 1 < 10) hpos (-q)
+  rw [Nat.cast_ofNat, zpow_neg, div_inv_eq_mul, Int.log_natCast, sub_neg_eq_add] at hlog
+  rw [← Format.isTiny_eq, Format.isTiny, hlog, Internal.isTiny]
+  simp [hx]
 
 /-- Finiteness includes either sign of zero. -/
 def isFinite : Datum → Bool
@@ -58,10 +77,47 @@ def isNormal (f : Format) : Datum → Bool
   | .finite _ c q => decide (f.minNormal ≤ (c : ℚ) * (10 : ℚ) ^ q)
   | _ => false
 
+/-- `isNormal` from the exponent of the leading digit. -/
+def Internal.isNormal (f : Format) : Datum → Bool
+  | .finite _ c q => c != 0 && !isTiny f c q
+  | _ => false
+
+/-- The compiler evaluates `isNormal` from the exponent of the leading digit: the two definitions
+are equal. -/
+@[csimp] theorem isNormal_eq_internal : @isNormal = @Internal.isNormal := by
+  funext f x
+  cases x with
+  | finite s c q =>
+      by_cases hc : c = 0
+      · have hnormal : ¬f.minNormal ≤ 0 := not_le.mpr
+          (mul_pos (pow_pos (by norm_num) _) (zpow_pos (by norm_num) _))
+        simp [isNormal, Internal.isNormal, hc, hnormal]
+      · rw [Bool.eq_iff_iff]
+        simp [isNormal, Internal.isNormal, hc, Internal.isTiny_eq f hc]
+  | infinity s => rfl
+  | nan s t p => rfl
+
 /-- A subnormal is nonzero and smaller in magnitude than the normal threshold. -/
 def isSubnormal (f : Format) : Datum → Bool
   | .finite _ c q => decide (c ≠ 0 ∧ (c : ℚ) * (10 : ℚ) ^ q < f.minNormal)
   | _ => false
+
+/-- `isSubnormal` from the exponent of the leading digit. -/
+def Internal.isSubnormal (f : Format) : Datum → Bool
+  | .finite _ c q => c != 0 && isTiny f c q
+  | _ => false
+
+/-- The compiler evaluates `isSubnormal` from the exponent of the leading digit: the two
+definitions are equal. -/
+@[csimp] theorem isSubnormal_eq_internal : @isSubnormal = @Internal.isSubnormal := by
+  funext f x
+  cases x with
+  | finite s c q =>
+      by_cases hc : c = 0
+      · simp [isSubnormal, Internal.isSubnormal, hc]
+      · simp [isSubnormal, Internal.isSubnormal, hc, Internal.isTiny_eq f hc]
+  | infinity s => rfl
+  | nan s t p => rfl
 
 /-- Classify a datum without changing it or raising invalid on a signaling NaN. -/
 def classify (f : Format) : Datum → Class
@@ -74,6 +130,30 @@ def classify (f : Format) : Datum → Class
         if s then .negativeSubnormal else .positiveSubnormal
       else
         if s then .negativeNormal else .positiveNormal
+
+/-- `classify` from the exponent of the leading digit. -/
+def Internal.classify (f : Format) : Datum → Class
+  | .nan _ t _ => if t then .signalingNaN else .quietNaN
+  | .infinity s => if s then .negativeInfinity else .positiveInfinity
+  | .finite s c q =>
+      if c = 0 then
+        if s then .negativeZero else .positiveZero
+      else if isTiny f c q then
+        if s then .negativeSubnormal else .positiveSubnormal
+      else
+        if s then .negativeNormal else .positiveNormal
+
+/-- The compiler evaluates `classify` from the exponent of the leading digit: the two definitions
+are equal. -/
+@[csimp] theorem classify_eq_internal : @classify = @Internal.classify := by
+  funext f x
+  cases x with
+  | finite s c q =>
+      by_cases hc : c = 0
+      · simp [classify, Internal.classify, hc]
+      · simp [classify, Internal.classify, hc, Internal.isTiny_eq f hc]
+  | infinity s => rfl
+  | nan s t p => rfl
 
 /-- Return a finite datum's stored quantum exponent, or `none` for special values. -/
 def quantumExponent : Datum → Option Int

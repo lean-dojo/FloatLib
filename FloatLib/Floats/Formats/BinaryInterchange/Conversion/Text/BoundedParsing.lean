@@ -12,7 +12,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Conversion.Text.Parsing
 # Binary character input with explicit resource limits
 
 Text that is too long, or whose exponent is too large, is refused before any exact numerical
-conversion. Byte length is checked before scanning, even before ASCII whitespace is trimmed. For the
+conversion. Byte length is checked before scanning, even before edge white space is trimmed. For the
 exponent limit, what counts is the parsed exponent after fractional digits adjust its scale. A limit
 never clamps or approximates an accepted value, whose value and exception status agree with
 `TextParser.run`.
@@ -44,14 +44,15 @@ def TextValue.exponentMagnitude : TextValue → Nat
   | .dyadic value => value.exponent.natAbs
   | .infinity _ | .nan _ _ _ => 0
 
-/-- Scan with the same ASCII trimming and syntax errors as `TextParser.run`, without rounding. -/
+/-- Scan with the same trimming and syntax errors as `TextParser.run`, without rounding. -/
 def readTextInput (input : String) : Except ParseError TextValue :=
   match readText input with
   | some value => .ok value
   | none =>
-      let trimmed := input.trimAscii.toString
-      if trimmed.isEmpty then .error .emptyInput
-      else match readText trimmed with
+      match trimCharacters input.toList with
+      | [] => .error .emptyInput
+      | first :: rest =>
+        match readText (String.ofList (first :: rest)) with
         | some value => .ok value
         | none => .error (.invalidSyntax input)
 
@@ -63,10 +64,11 @@ theorem TextParser.run_eq_bind_readTextInput (fmt : FloatFormat) (mode : IEEERou
   cases readText input with
   | some value => rfl
   | none =>
-      dsimp
-      split
-      · rfl
-      · cases readText input.trimAscii.toString <;> rfl
+      dsimp only
+      cases trimCharacters input.toList with
+      | nil => rfl
+      | cons first rest =>
+          cases h : readText (String.ofList (first :: rest)) <;> simp only [h] <;> rfl
 
 /--
 Check the original byte length before scanning, then check the adjusted exponent before conversion.

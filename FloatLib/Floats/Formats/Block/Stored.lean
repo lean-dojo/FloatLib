@@ -22,11 +22,14 @@ The executable storage formats and scale-selection policies of the block formats
 * NVFP4: `nvfp4Stored outer block` has E2M1 elements, an E4M3 scale per block and a binary32 scale
   per outer group. `nvfp4Policy` is an exact-arithmetic interpretation of NVIDIA's description
   (arXiv:2509.25149v2, Appendix B.1–B.3), and `nvfp4Supplied` uses outer scales the caller
-    calibrated.
+  calibrated.
   `nvfp4Stored_abs_value_sub_le` and `nvfp4Stored_abs_scale_sub_le`: the stored element and the
   stored block scale are nearest among the words of their formats, for every policy.
   `nvfp4Stored_abs_value_sub_le_budget` and `nvfp4Stored_value_eq_zero_iff`: the error bound and
-  the flush-to-zero rule of the real format hold for the stored codes.
+  the flush-to-zero rule of the real format hold for the stored codes at a positive total scale.
+  `nvfp4Policy` has no scale floor, so it can store a zero total scale: a block scale that rounds
+  to zero in E4M3, or an outer scale that rounds to zero in binary32. Every element under it is
+  then stored as zero.
   `nvfp4Stored_value_eq_saturating`: each stored element is the real saturating E2M1 rounding
   of its input at the stored scale. The E4M3 scale codec is the real saturating E4M3 rounding
   as well (`OCP.MX.Standard.Profile.codec_round_eq_real`).
@@ -39,8 +42,12 @@ The executable storage formats and scale-selection policies of the block formats
   binary32 values.
 * Four Over Six: `fourOverSixPolicy measure` tries the targets `6` and `4` for each block.
 * The fixed-point combine format: `OCP.MX.Standard.format group .int8` stores S2F6 elements with
-  an E8M0 scale, and `mxMaxCeil` with target `127 / 64` selects the least power-of-two scale under
-  which no element saturates. `int8_value_eq_signedFixed`: each stored element is the real S2F6
+  an E8M0 scale, and `mxMaxCeil` with target `127 / 64` selects, for a block that is not all
+  zero, the least power-of-two scale under which every scaled magnitude is at most `127 / 64`,
+  when that scale is inside E8M0's range `[2 ^ -127, 2 ^ 127]`, so that no element saturates. It
+  is not always the least scale under which nothing saturates: S2F6 holds `-2`, so the block
+  `-2, 1 / 64` fits at scale `1`, where `mxMaxCeil` selects `2`. An all-zero block gets the scale
+  `1`. `int8_value_eq_signedFixed`: each stored element is the real S2F6
   rounding `Rounding.signedFixed 2 6` of its input at the stored scale.
   `mxMaxCeil_value_eq_reconstruct`: with the scale rounded up (`mxCeil`, `mxMaxCeil`), stored MX
   of every profile has the values of the real format with the scale format `Rounding.pow2Ceil`,
@@ -66,9 +73,12 @@ def ceilPow2 (q : ℚ) : ℚ :=
   (2 : ℚ) ^ Numerics.Quantization.Saturating.clamp (-127) 127 (Int.clog 2 q)
 
 /--
-OCP MX with the scale rounded up: the largest magnitude of each block is mapped below the
-element format's largest power of two `2 ^ emax`, so the scaled maximum lies in
-`(2 ^ (emax - 1), 2 ^ emax]`.
+OCP MX with the scale rounded up: the ideal scale `amax / 2 ^ emax` of each block is rounded up to
+a power of two, with the exponent clamped to E8M0's range `[-127, 127]`. When the rounded-up
+exponent is at most `127`, the largest magnitude of the block is mapped to at most `2 ^ emax`, the
+element format's largest power of two, and for a nonzero block whose rounded-up exponent is inside
+`[-127, 127]` the scaled maximum lies in `(2 ^ (emax - 1), 2 ^ emax]`. Above `127` the scale is
+`2 ^ 127`, and the scaled maximum is above `2 ^ emax`.
 
 Reference: The rounded-up selection is a FloatLib variant of OCP Microscaling Formats (MX)
 Specification v1.0, §6.3.
@@ -77,8 +87,17 @@ def mxCeil [Fintype ι] [DecidableEq γ] (group : ι → γ) (emax : ℤ) : Poli
   [(Selection.ofMax group (2 ^ emax) 1).map ceilPow2]
 
 /--
-The least power-of-two scale under which the largest magnitude of each block is at most `target`.
-With `target` the largest element magnitude, no element saturates.
+OCP MX with the scale `amax / target` of each block that is not all zero rounded up to a power of
+two, with the exponent clamped to E8M0's range `[-127, 127]`. For a positive `target` and
+`amax / target` at most `2 ^ 127`, it is the least power of two in `[2 ^ -127, 2 ^ 127]` under
+which the largest magnitude of the block is at most `target`. With `target` the largest magnitude
+that elements of both signs reach, no element of such a block saturates. For S2F6 that is
+`127 / 64`, not `2`: under the target `2` the block `2, 0` gets the scale `1`, and `2` saturates
+at `127 / 64`. Above `2 ^ 127` the scale is `2 ^ 127`, which maps the block maximum above
+`target`.
+
+An all-zero block gets the scale `1`. Every scale maps it to zero, so `2 ^ -127` would fit it
+too.
 -/
 def mxMaxCeil [Fintype ι] [DecidableEq γ] (group : ι → γ) (target : ℚ) : Policy ι γ :=
   [(Selection.ofMax group target 1).map ceilPow2]
@@ -98,7 +117,7 @@ extend the described sixteen-element blocks; this vendor description is not a st
 
 /--
 Each stored NVFP4 element minimizes the decoded absolute error among the sixteen E2M1 words at its
-total scale, for every scale-selection policy, Four Over Six included.
+total scale, for every scale-selection policy, Four Over Six included, when that scale is positive.
 -/
 theorem nvfp4Stored_abs_value_sub_le (outer block : ι → γ) (policy : Policy ι γ)
     (x : ι → SignedRat) (i : ι) {other : OCP.MX.Standard.Element .e2m1} {q : ℚ}
@@ -110,9 +129,10 @@ theorem nvfp4Stored_abs_value_sub_le (outer block : ι → γ) (policy : Policy 
     hother hσ
 
 /--
-Error of a stored NVFP4 element, for every scale-selection policy: a quarter of the input's
-magnitude, a quarter of its total scale, and its excess over six times that scale. This is the
-bound `nvfp4_abs_reconstruct_sub_le` of the real format, proved for the stored codes.
+Error of a stored NVFP4 element at a positive total scale, for every scale-selection policy: a
+quarter of the input's magnitude, a quarter of its total scale, and its excess over six times that
+scale. This is the bound `nvfp4_abs_reconstruct_sub_le` of the real format, proved for the stored
+codes.
 -/
 theorem nvfp4Stored_abs_value_sub_le_budget (outer block : ι → γ) (policy : Policy ι γ)
     (x : ι → SignedRat) (i : ι)
@@ -124,8 +144,9 @@ theorem nvfp4Stored_abs_value_sub_le_budget (outer block : ι → γ) (policy : 
     policy x i hσ
 
 /--
-Flush to zero of stored NVFP4 elements, for every scale-selection policy: the stored value is
-zero exactly when the input's magnitude is at most a quarter of its total scale.
+Flush to zero of stored NVFP4 elements at a positive total scale, for every scale-selection
+policy: the stored value is zero exactly when the input's magnitude is at most a quarter of its
+total scale. Under a zero total scale every element is stored as zero.
 -/
 theorem nvfp4Stored_value_eq_zero_iff (outer block : ι → γ) (policy : Policy ι γ)
     (x : ι → SignedRat) (i : ι)
