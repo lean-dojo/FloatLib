@@ -427,6 +427,12 @@ def guardCases : List (String × Bool) :=
     s!"{wideCases.length} results with 35 exponent bits, and {hintCases.length} outcomes " ++
     "agree with and without the enclosure"
 
+/-- How many times its budget a timed case may take: `FLOATLIB_TIME_BUDGET_SCALE`, a whole number,
+for a machine with slower cores (1 when unset, empty or zero). -/
+def timeBudgetScale : IO Nat := do
+  let scale := (← IO.getEnv "FLOATLIB_TIME_BUDGET_SCALE").bind String.toNat? |>.getD 1
+  return max scale 1
+
 /-- The result of `run` and the milliseconds it took. -/
 def timed (run : Unit → Nat) : IO (Nat × Nat) := do
   let start ← IO.monoMsNow
@@ -472,10 +478,13 @@ def timedCases : List (String × (Unit → Nat) × Nat) :=
 
 set_option compiler.extract_closed false in
 #eval show IO Unit from do
+  let scale ← timeBudgetScale
   for (name, run, budget) in timedCases do
     let (_, elapsed) ← timed run
-    unless elapsed ≤ budget do
-      throw <| IO.userError s!"{name}: {elapsed} ms, more than {budget} ms"
+    unless elapsed ≤ budget * scale do
+      throw <| IO.userError <| s!"{name}: {elapsed} ms, more than {budget * scale} ms" ++
+        (if scale = 1 then " (FLOATLIB_TIME_BUDGET_SCALE raises the budgets on slower cores)"
+         else "")
 
 open Model.Transcendentals.CorrectlyRounded in
 set_option compiler.extract_closed false in
