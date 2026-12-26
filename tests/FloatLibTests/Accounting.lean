@@ -126,4 +126,14 @@ def runSectionedReport {ρ : Type u} [ForIn Id ρ ReportSection]
   IO.println <| renderSectionedReport sections
   pure <| exitCode (sectionFailureTotal sections)
 
+/-- How many times its budget a timed check may take: `FLOATLIB_TIME_BUDGET_SCALE`, a whole number,
+for a machine with slower cores (1 when unset, empty or zero). -/
+def timeBudgetScale : IO Nat := do
+  let scale := (← IO.getEnv "FLOATLIB_TIME_BUDGET_SCALE").bind String.toNat? |>.getD 1
+  return max scale 1
+
+/-- The hint printed with a time over budget when `FLOATLIB_TIME_BUDGET_SCALE` is not set. -/
+def timeBudgetHint (scale : Nat) : String :=
+  if scale = 1 then " (FLOATLIB_TIME_BUDGET_SCALE raises the budgets on slower cores)" else ""
+
 end FloatLibTests.Accounting

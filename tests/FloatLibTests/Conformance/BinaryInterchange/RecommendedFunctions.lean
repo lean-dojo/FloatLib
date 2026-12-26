@@ -10,6 +10,7 @@ public import FloatLib.Floats.Formats.BinaryInterchange.Configured
 public import FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded
 public meta import FloatLib.Floats.Formats.BinaryInterchange.Configured
 public meta import FloatLib.Floats.Formats.BinaryInterchange.Configured.CorrectlyRounded
+public meta import FloatLibTests.Accounting
 
 /-!
 # The recommended functions of IEEE 754-2019 §9.2 on binary formats
@@ -472,10 +473,12 @@ def timedCases : List (String × (Unit → Nat) × Nat) :=
 
 set_option compiler.extract_closed false in
 #eval show IO Unit from do
+  let scale ← FloatLibTests.Accounting.timeBudgetScale
   for (name, run, budget) in timedCases do
     let (_, elapsed) ← timed run
-    unless elapsed ≤ budget do
-      throw <| IO.userError s!"{name}: {elapsed} ms, more than {budget} ms"
+    unless elapsed ≤ budget * scale do
+      throw <| IO.userError <| s!"{name}: {elapsed} ms, more than {budget * scale} ms" ++
+        FloatLibTests.Accounting.timeBudgetHint scale
 
 open Model.Transcendentals.CorrectlyRounded in
 set_option compiler.extract_closed false in
