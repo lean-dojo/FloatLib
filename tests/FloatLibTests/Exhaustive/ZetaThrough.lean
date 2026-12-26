@@ -40,6 +40,8 @@ def inBlock (top lower upper s q : ℚ) : Bool :=
 
 /-! ## The check at every pair of the block -/
 
+set_option maxHeartbeats 400000 in
+-- The kernel checks every pair of the block, which needs more than the default limit.
 /-- `zeta` through binary32 at every pair of E4M3 with a multiple `s` of `1 / 2`, `1 < s ≤ 4`
 and `1 / 2 ≤ q ≤ 2`. -/
 theorem zeta_checked_e4m3 :
@@ -47,6 +49,8 @@ theorem zeta_checked_e4m3 :
       (fun a b => zetaChecked a b) (inBlock 4 (1 / 2) 2) = true := by
   decide +kernel
 
+set_option maxHeartbeats 400000 in
+-- The kernel checks every pair of the block, which needs more than the default limit.
 /-- `zeta` through binary32 at every pair of E5M2 with a multiple `s` of `1 / 2`, `1 < s ≤ 16`
 and `1 / 4 ≤ q ≤ 4`. -/
 theorem zeta_checked_e5m2 :
