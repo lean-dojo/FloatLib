@@ -219,13 +219,16 @@ def powers : IO UInt32 := do
   pure <| exitCode total
 
 def numerics : IO UInt32 := do
+  let scale ← timeBudgetScale
+  let budget := FloatLibTests.Regression.Numerics.budget * scale
   let mut total := 0
   for (name, compute) in FloatLibTests.Regression.Numerics.checks do
     let start ← IO.monoMsNow
     let failures ← runCheck name compute
     let stop ← IO.monoMsNow
-    let slow := stop - start > FloatLibTests.Regression.Numerics.budget
-    IO.println s!"{name} time: {stop - start} ms{if slow then " (over budget)" else ""}"
+    let slow := stop - start > budget
+    let note := if slow then s!" (over budget, {budget} ms){timeBudgetHint scale}" else ""
+    IO.println s!"{name} time: {stop - start} ms{note}"
     total := total + failures + (if slow then 1 else 0)
   IO.println s!"TOTAL: {total}"
   pure <| exitCode total

@@ -32,10 +32,10 @@ opt-in because the whole library takes about an hour of processor time. Set
 `KERNEL_REPLAY_JOBS` to the number of processes to run at a time (default 4, up to 6 GB each),
 or name module prefixes to replay a part: `bash tests/checks/kernel-replay.sh FloatLib.Numerics.Kernel`.
 
-The timed cases of `FloatLibTests.Conformance.BinaryInterchange.RecommendedFunctions` must each
-finish within a budget in milliseconds. On a machine with slower cores, set
-`FLOATLIB_TIME_BUDGET_SCALE` to a whole number to multiply every budget by it: for example,
-`FLOATLIB_TIME_BUDGET_SCALE=2 bash tests/verify.sh` gives each case twice its budget.
+The timed cases of `FloatLibTests.Conformance.BinaryInterchange.RecommendedFunctions` and the
+groups of the `numerics` suite must each finish within a budget in milliseconds. On a machine with
+slower cores, set `FLOATLIB_TIME_BUDGET_SCALE` to a whole number to multiply every budget by it: for
+example, `FLOATLIB_TIME_BUDGET_SCALE=2 bash tests/verify.sh` gives each case twice its budget.
 
 To also evaluate the special functions at every word of the 8-bit formats in Lean's kernel:
 
