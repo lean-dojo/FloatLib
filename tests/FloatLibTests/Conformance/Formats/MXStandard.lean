@@ -9,6 +9,7 @@ module
 public import FloatLib.Floats.Formats.Block.CodedDot
 public import FloatLib.Floats.Formats.OCP.MX.Standard.Conversion
 public import FloatLib.Floats.Formats.OCP.MX.Standard.ErrorBounds
+public import FloatLib.Floats.Formats.OCP.MX.Standard.Representable
 public import FloatLibTests.Accounting
 meta import FloatLib.Floats.Formats.OCP.MX.Standard.Conversion
 
@@ -21,7 +22,8 @@ exercise the standard 32-element blocks as stored tensors of the general block f
 signed zero, mixed-profile dots, and cancellation of products larger than binary32 before the
 single final rounding. The conversion flags are checked on both sides of the overflow threshold of
 each of the six profiles, across two blocks one of which has the NaN scale, and on a negative zero
-in MXINT8.
+in MXINT8. Exact decoding in binary32 is applied to a stored tensor, and a tensor just outside each
+bound of its hypotheses is checked to be inexact.
 
 References:
 <https://www.opencompute.org/documents/ocp-microscaling-formats-mx-v1-0-spec-final-pdf>,
@@ -221,6 +223,76 @@ meta def flagsAtOne (profile : Profile) (overflow : OverflowMode) (x : List ℚ)
 -- MXINT8 has one zero, and storing a negative zero there is exact.
 #guard flags (fun _ : Fin 2 => ()) .int8 .saturate (policy (fun _ => ()) .int8)
   [SignedRat.ofRat 1, SignedRat.negZero] == {}
+
+/-! ## Exact decoding in a binary format
+
+The theorems of `Standard.Representable` at binary32, and for each bound that
+`Tensor.toRat?_ofRat_decode` puts on the fraction bits, the least subnormal and the range, a stored
+tensor that breaks this bound alone and whose value the format doesn't hold. -/
+
+open BinaryInterchange in
+/-- Every finite binary32-range value of an MX tensor is a binary32 value. -/
+example {ι γ : Type} {group : ι → γ} {profile : Profile} {overflow : OverflowMode}
+    (t : Block.Tensor (format group profile overflow)) (i : ι) {v : SignedRat}
+    (h : t.decode i = .finite v)
+    (hrange : |(v.value : ℝ)| ≤ Model.toReal (Model.posMaxFinite .binary32)) :
+    Model.toRat? (Model.ofRat .binary32 v.value) = some v.value :=
+  Tensor.toRat?_ofRat_decode (by decide) (by decide) (by decide) t i h hrange
+
+/-- One element word stored at one shared scale. -/
+private def stored (profile : Profile) (scale : E8M0) (word : Element profile) :
+    Block.Tensor (format (fun _ : Fin 1 => ()) profile) where
+  scales := (fun _ => scale, ())
+  elements _ := word
+
+/-- Whether `value` is at most the largest finite value of `fmt` in magnitude. -/
+private def inRange (fmt : BinaryInterchange.FloatFormat) (value : Rat) : Bool :=
+  (BinaryInterchange.Model.toRat? (BinaryInterchange.Model.posMaxFinite fmt)).any (|value| ≤ ·)
+
+/-- Whether converting `value` to `fmt` loses nothing. -/
+private def exactIn (fmt : BinaryInterchange.FloatFormat) (value : Rat) : Bool :=
+  BinaryInterchange.Model.toRat? (BinaryInterchange.Model.ofRat fmt value) == some value
+
+-- The least positive value of any profile, the E5M2 subnormal `2 ^ (-16)` at the scale
+-- `2 ^ (-127)`, is a binary32 subnormal. Bfloat16 has the precision and the range for it, but its
+-- least subnormal is `2 ^ (-133)`.
+example : (stored .e5m2 (E8M0.ofNatBits 0) 1).decode 0 =
+    .finite (SignedRat.ofRat (2 ^ (-143 : Int))) := by decide +kernel
+example : inRange .binary32 (2 ^ (-143 : Int)) ∧ exactIn .binary32 (2 ^ (-143 : Int)) := by
+  decide +kernel
+example : BinaryInterchange.Model.toRat? (BinaryInterchange.Model.mul
+    (BinaryInterchange.Model.ofRat .binary32 (2 ^ (-16 : Int)))
+    (BinaryInterchange.Model.ofRat .binary32 (2 ^ (-127 : Int)))) = some (2 ^ (-143 : Int)) :=
+  Tensor.toRat?_mul_decode_binary32 (stored .e5m2 (E8M0.ofNatBits 0) 1) 0
+    (v := SignedRat.ofRat (2 ^ (-143 : Int))) (by decide +kernel)
+    (by
+      rw [BinaryInterchange.Model.Algebraic.toReal_of_toRat?_eq_some
+        (q := (2 ^ 24 - 1) * 2 ^ 104) (by decide +kernel), ← Rat.cast_abs, Rat.cast_le]
+      decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+example : BinaryInterchange.FloatFormat.bfloat16.isIEEE ∧
+    6 ≤ BinaryInterchange.FloatFormat.bfloat16.fracWidth ∧
+    inRange .bfloat16 (2 ^ (-143 : Int)) ∧ ¬ exactIn .bfloat16 (2 ^ (-143 : Int)) := by
+  decide +kernel
+
+/-- Binary64's exponent field with `fracWidth` fraction bits. -/
+private def withFraction (fracWidth : Nat) (h : 0 < fracWidth) : BinaryInterchange.FloatFormat :=
+  { BinaryInterchange.FloatFormat.binary64 with fracWidth := fracWidth, fracWidth_pos := h }
+
+-- The INT8 value `127 / 64` needs 6 fraction bits.
+example : (stored .int8 (E8M0.ofNatBits 127) 127).decode 0 =
+    .finite (SignedRat.ofRat (127 / 64)) := by decide +kernel
+example : (withFraction 5 (by decide)).isIEEE ∧
+    (withFraction 5 (by decide)).minSubnormalExponent ≤ -143 ∧
+    inRange (withFraction 5 (by decide)) (127 / 64) ∧
+    ¬ exactIn (withFraction 5 (by decide)) (127 / 64) ∧
+    exactIn (withFraction 6 (by decide)) (127 / 64) := by decide +kernel
+
+-- The largest E5M2 value at the largest scale is beyond binary32.
+example : (stored .e5m2 (E8M0.ofNatBits 254) 123).decode 0 =
+    .finite (SignedRat.ofRat (57344 * 2 ^ 127)) := by decide +kernel
+example : ¬ inRange .binary32 (57344 * 2 ^ 127) ∧ ¬ exactIn .binary32 (57344 * 2 ^ 127) := by
+  decide +kernel
 
 /-- Conversion and dot-product failure count included in the core executable suite. -/
 def totalFailures : Thunk Nat := ⟨fun _ =>
