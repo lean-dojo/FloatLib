@@ -352,6 +352,17 @@ example (block : Block4) (lane : Fin 4) {value : SignedRat}
   block.value_of_decode lane h
 ```
 
+A decoder that returns binary32 computes the product with one binary32 multiplication, and inside binary32's finite range that multiplication is exact. An element is $m \cdot 2^e$ with $|m| < 2^7$ and $e \ge -16$, and a scale is at least $2^{-127}$, so every finite decoded value has at most 7 significant bits and is a multiple of $2^{-143}$, while binary32 has 24 bits and subnormals down to $2^{-149}$. [[FloatLib.Floats.Formats.OCP.MX.Standard.Tensor.toRat?_ofRat_decode]] says such a value converts with no error, in every IEEE format with at least 6 fraction bits and a least subnormal of at most $2^{-143}$. Bfloat16's is $2^{-133}$, so it's too coarse. [[FloatLib.Floats.Formats.OCP.MX.Standard.Tensor.toRat?_mul_decode_binary32]] says the element and the scale, converted to binary32 and multiplied once, give the decoded value. The range is a real condition: the largest E5M2 element at the scale $2^{127}$ overflows binary32.
+
+```lean
+open FloatLib.Floats.Formats.BinaryInterchange in
+example (block : Block4) (lane : Fin 4) {value : SignedRat}
+    (h : block.decode lane = .finite value)
+    (hrange : |(value.value : ℝ)| ≤ Model.toReal (Model.posMaxFinite .binary32)) :
+    Model.toRat? (Model.ofRat .binary32 value.value) = some value.value :=
+  Standard.Tensor.toRat?_ofRat_decode (by decide) (by decide) (by decide) block lane h hrange
+```
+
 <a id="choosing-a-scale-for-32-lanes"></a>
 
 ## Selection of a block scale

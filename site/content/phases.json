@@ -1602,6 +1602,14 @@
           "title": "Decoding an element applies the scale exactly"
         },
         {
+          "name": "FloatLib.Floats.Formats.OCP.MX.Standard.Tensor.toRat?_ofRat_decode",
+          "title": "A decoded value in range is a binary32 value"
+        },
+        {
+          "name": "FloatLib.Floats.Formats.OCP.MX.Standard.Tensor.toRat?_mul_decode_binary32",
+          "title": "Decoding by one binary32 multiplication is exact in range"
+        },
+        {
           "name": "FloatLib.Floats.Formats.Block.Tensor",
           "title": "A stored block-scaled tensor"
         },

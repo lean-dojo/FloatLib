@@ -21,6 +21,7 @@ public import FloatLib.Floats.Formats.OCP.MX.E8M0.Semantics
 public import FloatLib.Floats.Formats.OCP.MX.Standard.Format
 public import FloatLib.Floats.Formats.OCP.MX.Standard.Compiled
 public import FloatLib.Floats.Formats.OCP.MX.Standard.KernelPath
+public import FloatLib.Floats.Formats.OCP.MX.Standard.Representable
 
 /-!
 # OCP microscaling formats
